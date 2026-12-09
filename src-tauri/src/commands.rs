@@ -271,3 +271,17 @@ pub fn shared_cards(state: AppStateRef<'_>) -> Result<Vec<SharedCard>> {
 pub fn resolve_shared_card(state: AppStateRef<'_>, oracle_id: String, decisions: Vec<DeckDecision>) -> Result<()> {
     library::resolve_shared(&mut *lock(&state)?, &oracle_id, &decisions)
 }
+
+// ---------- Collection (phase 4) ----------
+
+use crate::collection::{self, CardDetail, CollectionEntry};
+
+#[tauri::command]
+pub fn collection_entries(state: AppStateRef<'_>, include_decks: bool) -> Result<Vec<CollectionEntry>> {
+    collection::collection(&*lock(&state)?, include_decks)
+}
+
+#[tauri::command]
+pub fn card_detail(state: AppStateRef<'_>, oracle_id: String) -> Result<CardDetail> {
+    collection::card_detail(&*lock(&state)?, &oracle_id)
+}

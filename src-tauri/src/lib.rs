@@ -4,6 +4,7 @@
 //! The Svelte interface only calls the commands registered in `run()`,
 //! and shows card images through the `img` URL scheme (see `images.rs`).
 
+pub mod collection;
 mod commands;
 pub mod db;
 pub mod error;
@@ -58,6 +59,8 @@ pub fn run() {
             commands::delete_location,
             commands::shared_cards,
             commands::resolve_shared_card,
+            commands::collection_entries,
+            commands::card_detail,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

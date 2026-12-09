@@ -4,6 +4,8 @@
   import { onMount } from "svelte";
   import { appInfo, listLocations, type AppInfo, type LocationSummary } from "$lib/api";
   import ImportView from "$lib/ImportView.svelte";
+  import CollectionView from "$lib/CollectionView.svelte";
+  import "mana-font/css/mana.min.css";
 
   let tab = $state<"collection" | "decks" | "import">("collection");
   let locations = $state<LocationSummary[]>([]);
@@ -35,10 +37,7 @@
 
   <main>
     {#if tab === "collection"}
-      <p class="placeholder">The Collection screen comes in phase 4.</p>
-      <ul>
-        {#each locations.filter((l) => l.kind === "box") as l (l.id)}<li>{l.name}: {l.cards} cards</li>{/each}
-      </ul>
+      <CollectionView />
     {:else if tab === "decks"}
       <p class="placeholder">The Decks screen comes in phase 5.</p>
       <ul>

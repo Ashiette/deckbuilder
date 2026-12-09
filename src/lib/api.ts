@@ -103,3 +103,84 @@ export function nameFromFile(file: string): string {
   const dot = base.lastIndexOf(".");
   return (dot > 0 ? base.slice(0, dot) : base).trim();
 }
+
+// ---------- Collection (phase 4) ----------
+
+export type CollectionEntry = {
+  oracle_id: string;
+  name: string;
+  mana_cost: string | null;
+  cmc: number;
+  type_line: string;
+  colors: string;
+  rarity: string;
+  scryfall_id: string;
+  qty: number;
+  foil: number;
+  proxies: number;
+  in_decks: [string, number][];
+  price_eur: number | null;
+};
+
+export type OwnedCopy = {
+  scryfall_id: string;
+  set_code: string;
+  set_name: string;
+  collector_number: string;
+  rarity: string;
+  lang: string | null;
+  finish: string;
+  qty: number;
+  is_proxy: boolean;
+  location_kind: "box" | "deck";
+  location_name: string;
+  price_eur: number | null;
+  has_back: boolean;
+};
+
+export type Face = {
+  name: string;
+  mana_cost: string | null;
+  type_line: string | null;
+  oracle_text: string | null;
+  power: string | null;
+  toughness: string | null;
+  loyalty: string | null;
+};
+
+export type CardDetail = {
+  oracle_id: string;
+  name: string;
+  mana_cost: string | null;
+  type_line: string;
+  oracle_text: string | null;
+  power: string | null;
+  toughness: string | null;
+  loyalty: string | null;
+  faces: Face[];
+  game_changer: boolean;
+  commander_legality: string | null;
+  copies: OwnedCopy[];
+  wanted_by: [string, number][];
+};
+
+export const collectionEntries = (includeDecks: boolean) =>
+  invoke<CollectionEntry[]>("collection_entries", { includeDecks });
+export const cardDetail = (oracleId: string) => invoke<CardDetail>("card_detail", { oracleId });
+
+/** Small settings kept between sessions on this device. Storage can be unavailable: then defaults are used. */
+export function remember<T>(key: string, fallback: T): T {
+  try {
+    const v = localStorage.getItem(`deckbuilder.${key}`);
+    return v === null ? fallback : (JSON.parse(v) as T);
+  } catch {
+    return fallback;
+  }
+}
+export function keep(key: string, value: unknown) {
+  try {
+    localStorage.setItem(`deckbuilder.${key}`, JSON.stringify(value));
+  } catch {
+    /* not kept: fine */
+  }
+}
