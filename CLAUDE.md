@@ -80,6 +80,9 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
 4. Collection tab: done
 5. Decks tab, card detail with location tracking and moves: done
 6. Stats, rule checks, mana-base advice, bracket estimate: next
+   - Pending fix from phase 5 (asked by Warren): a "Remove from deck" button (deck view card actions and card
+     detail). Not physically in the deck: delete the slot. A copy still there: ask which box it goes to, then
+     delete the slot and move the copy in one step (proxies there are deleted), so no copy is left unlisted.
 7. Sync with flavros (Warren's Raspberry Pi, over WireGuard)
 8. Proxy list and token maker (A4 PDF, 63×88 mm, original images unaltered; Ratadrabik 2/2 black Zombie copies)
 9. Search/filters, wishlist, notes, test hand
