@@ -17,6 +17,8 @@
   import ManaCost from "$lib/ManaCost.svelte";
   import CardDetailView from "$lib/CardDetailView.svelte";
   import RemoveFromDeck from "$lib/RemoveFromDeck.svelte";
+  import DeckStatsView from "$lib/DeckStatsView.svelte";
+  import DeckInfoView from "$lib/DeckInfoView.svelte";
 
   let { deckId, onback }: { deckId: number; onback: () => void } = $props();
 
@@ -28,11 +30,14 @@
   let busy = $state(false);
   let message = $state("");
   let detail = $state<string | null>(null);
+  // Bumped after each change to the deck, so Stats and Info reload.
+  let version = $state(0);
 
   async function load() {
     try {
       deck = await deckView(deckId);
       error = "";
+      version++;
     } catch (e) {
       error = String(e);
     }
@@ -156,9 +161,9 @@
 {:else if !deck}
   <p class="hint">Loading…</p>
 {:else if sub === "stats"}
-  <p class="hint">Charts, mana-base advice and rule checks come in phase 6.</p>
+  <DeckStatsView {deckId} {version} />
 {:else if sub === "info"}
-  <p class="hint">Notes, deck value, bracket estimate and test hand come in phases 6 and 9.</p>
+  <DeckInfoView {deckId} {version} />
 {:else if sub === "build"}
   <p class="hint">EDHREC recommendations and Commander Spellbook combos come in phase 10.</p>
 {:else}

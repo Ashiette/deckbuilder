@@ -185,6 +185,7 @@ export type DeckTile = {
   in_box: number;
   other_deck: number;
   missing: number;
+  failed_rules: string[];
 };
 
 export type SlotStatus = "here" | "proxy" | "in_box" | "other_deck" | "missing";
@@ -229,6 +230,69 @@ export type RemoveResult = { moved: number; discarded: number };
 export const removeFromDeck = (deckId: number, oracleId: string, toBox: number | null) =>
   invoke<RemoveResult>("remove_from_deck", { deckId, oracleId, toBox });
 export const setProxy = (copyId: number, isProxy: boolean) => invoke<void>("set_proxy", { copyId, isProxy });
+
+// ---------- Stats and checks (phase 6) ----------
+
+export type CurveBar = { mv: number; by_colour: Record<string, number> };
+export type Count = { name: string; count: number };
+export type ColourRow = {
+  colour: "W" | "U" | "B" | "R" | "G";
+  pips: number;
+  pip_share: number;
+  land_sources: number;
+  other_sources: number;
+  source_share: number;
+  basics: number;
+  suggested_basics: number;
+};
+export type TokenMade = { name: string; type_line: string | null; scryfall_id: string; made_by: string[] };
+export type RuleCheck = { key: string; rule: string; ok: boolean | null; detail: string; cards: string[] };
+export type Bracket = {
+  minimum: number;
+  reasons: string[];
+  game_changers: string[];
+  mass_land_denial: string[];
+  extra_turns: string[];
+  lists_known: boolean;
+  target: number | null;
+};
+export type DeckStats = {
+  curve: CurveBar[];
+  avg_mv: number;
+  avg_mv_with_lands: number;
+  mana: { weight: number; colours: ColourRow[]; advice: string };
+  types: Count[];
+  subtypes: Count[];
+  tokens: TokenMade[];
+  value: { total_eur: number; top: { name: string; qty: number; price_eur: number }[]; unpriced: string[] };
+  rules: RuleCheck[];
+  bracket: Bracket;
+};
+
+export const deckStats = (deckId: number, weight: number) => invoke<DeckStats>("deck_stats", { deckId, weight });
+export const setTargetBracket = (deckId: number, bracket: number | null) =>
+  invoke<void>("set_target_bracket", { deckId, bracket });
+export const refreshCardLists = (force: boolean) => invoke<{ refreshed: string[] }>("refresh_card_lists", { force });
+
+/** Chart colours per Magic colour (validated against the dark background; see DeckStatsView). */
+export const MANA_COLOURS: Record<string, string> = {
+  W: "#ece0a8",
+  U: "#2f9be6",
+  B: "#7d6f8f",
+  R: "#ef8a6a",
+  G: "#24804a",
+  M: "#c99a26",
+  C: "#8e959c",
+};
+export const MANA_NAMES: Record<string, string> = {
+  W: "White",
+  U: "Blue",
+  B: "Black",
+  R: "Red",
+  G: "Green",
+  M: "Multicolour",
+  C: "Colourless",
+};
 
 /** Small settings kept between sessions on this device. Storage can be unavailable: then defaults are used. */
 export function remember<T>(key: string, fallback: T): T {

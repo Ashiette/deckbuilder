@@ -1,7 +1,7 @@
 <script lang="ts">
   // Decks tab: a grid of commander tiles. Tapping one opens the deck.
   import { onMount } from "svelte";
-  import { cardImage, deckTiles, keep, remember, type DeckTile } from "$lib/api";
+  import { cardImage, deckTiles, keep, refreshCardLists, remember, type DeckTile } from "$lib/api";
   import DeckView from "$lib/DeckView.svelte";
 
   let tiles = $state<DeckTile[]>([]);
@@ -32,9 +32,23 @@
     return parts.join(", ");
   }
 
+  // The rule checks need Scryfall's lists of commanders etc.: fetched in the background when a week old.
+  function refreshLists() {
+    refreshCardLists(false)
+      .then((r) => {
+        if (r.refreshed.length && open === null) load();
+      })
+      .catch(() => {
+        /* offline: the checks that need the lists say "not checked yet" */
+      });
+  }
+
   const pips = (identity: string) => (identity ? identity.toLowerCase().split("") : ["c"]);
 
-  onMount(load);
+  onMount(() => {
+    load();
+    refreshLists();
+  });
 </script>
 
 {#if open !== null}
@@ -59,9 +73,14 @@
           {:else}
             <div class="noart">No commander</div>
           {/each}
-          {#if notHere(t)}
-            <span class="warn" title={warning(t)}>⚠ {notHere(t)}</span>
-          {/if}
+          <span class="badges">
+            {#if t.failed_rules.length}
+              <span class="rules" title={t.failed_rules.join("\n")}>✗ {t.failed_rules.length} rule{t.failed_rules.length > 1 ? "s" : ""}</span>
+            {/if}
+            {#if notHere(t)}
+              <span class="warn" title={warning(t)}>⚠ {notHere(t)}</span>
+            {/if}
+          </span>
         </div>
         {#if t.commanders.length}
           <small class="artist">
@@ -74,6 +93,7 @@
           <span class="count">{t.cards} cards</span>
         </span>
         {#if notHere(t)}<small class="why">{warning(t)}</small>{/if}
+        {#if t.failed_rules.length}<small class="why bad">Fails: {t.failed_rules.join("; ")}</small>{/if}
       </button>
     {/each}
   </div>
@@ -123,10 +143,22 @@
     margin: auto;
     color: #8b8a88;
   }
-  .warn {
+  .badges {
     position: absolute;
     top: 6px;
     right: 6px;
+    display: flex;
+    gap: 4px;
+  }
+  .rules {
+    background: #8a2a2a;
+    color: #fff;
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 0.1rem 0.45rem;
+    border-radius: 4px;
+  }
+  .warn {
     background: #8a5a12;
     color: #fff;
     font-size: 0.8rem;
@@ -156,6 +188,9 @@
   .count {
     color: #b9b7b3;
     font-size: 0.85rem;
+  }
+  .why.bad {
+    color: #e0a08f;
   }
   .why {
     color: #d9a650;
