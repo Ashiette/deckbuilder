@@ -1,0 +1,713 @@
+//! The Decks tab: commander tiles, a deck's cards with where each one physically is,
+//! and moving copies between decks and boxes.
+//!
+//! A slot (what the decklist asks for) gets its status live from the copies (what exists where):
+//! Here, Proxy (here, but some are proxies), In a box, In another deck, or Missing.
+//! Moves always act on one physical copy at a time.
+
+use crate::error::{Error, Result};
+use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use serde::Serialize;
+use std::collections::{BTreeMap, HashMap};
+
+// ---------- Where copies are ----------
+
+/// Copies of one card in one location.
+#[derive(Debug, Clone, Serialize)]
+pub struct Source {
+    pub location_id: i64,
+    pub name: String,
+    pub kind: String,
+    /// Real copies there (proxies are never offered as a source).
+    pub qty: i64,
+}
+
+#[derive(Debug, Clone, Default)]
+struct Held {
+    real: i64,
+    proxies: i64,
+}
+
+/// For every card: what each location holds of it.
+struct Copies {
+    by_card: HashMap<String, Vec<(Source, Held)>>,
+}
+
+impl Copies {
+    fn load(conn: &Connection) -> Result<Self> {
+        let mut st = conn.prepare(
+            "SELECT p.oracle_id, l.id, l.name, l.kind,
+                    SUM(CASE WHEN cp.is_proxy THEN 0 ELSE cp.qty END),
+                    SUM(CASE WHEN cp.is_proxy THEN cp.qty ELSE 0 END)
+             FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id JOIN location l ON l.id = cp.location_id
+             GROUP BY p.oracle_id, l.id
+             ORDER BY l.kind, l.name COLLATE NOCASE",
+        )?;
+        let mut by_card: HashMap<String, Vec<(Source, Held)>> = HashMap::new();
+        for row in st.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                Source { location_id: r.get(1)?, name: r.get(2)?, kind: r.get(3)?, qty: r.get(4)? },
+                Held { real: r.get(4)?, proxies: r.get(5)? },
+            ))
+        })? {
+            let (oracle, src, held) = row?;
+            by_card.entry(oracle).or_default().push((src, held));
+        }
+        Ok(Self { by_card })
+    }
+
+    fn here(&self, oracle: &str, deck: i64) -> Held {
+        self.by_card
+            .get(oracle)
+            .and_then(|v| v.iter().find(|(s, _)| s.location_id == deck))
+            .map(|(_, h)| h.clone())
+            .unwrap_or_default()
+    }
+
+    /// Real copies outside this deck: boxes first, then decks (the order of the query).
+    fn elsewhere(&self, oracle: &str, deck: i64) -> Vec<Source> {
+        self.by_card
+            .get(oracle)
+            .map(|v| {
+                v.iter()
+                    .filter(|(s, _)| s.location_id != deck && s.qty > 0)
+                    .map(|(s, _)| s.clone())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    /// Every copy the list asks for is here, all real.
+    Here,
+    /// Every copy is here, some of them proxies.
+    Proxy,
+    /// Short here, and a real copy sits in a storage box.
+    InBox,
+    /// Short here, and the real copies are in other decks.
+    OtherDeck,
+    /// Short here, and no real copy exists anywhere.
+    Missing,
+}
+
+fn status(wanted: i64, here: &Held, elsewhere: &[Source]) -> Status {
+    if here.real >= wanted {
+        Status::Here
+    } else if here.real + here.proxies >= wanted {
+        Status::Proxy
+    } else if elsewhere.iter().any(|s| s.kind == "box") {
+        Status::InBox
+    } else if !elsewhere.is_empty() {
+        Status::OtherDeck
+    } else {
+        Status::Missing
+    }
+}
+
+// ---------- Deck tiles ----------
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Commander {
+    pub oracle_id: String,
+    pub name: String,
+    /// Printing whose art is shown: a copy in the deck, else the decklist's printing.
+    pub scryfall_id: String,
+    pub artist: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DeckTile {
+    pub id: i64,
+    pub name: String,
+    pub commanders: Vec<Commander>,
+    /// Colour identity in WUBRG order: the commanders', or every card's when there is no commander.
+    pub color_identity: String,
+    /// Cards in the commander and main boards.
+    pub cards: i64,
+    /// Cards (counting quantities) the list asks for that are not physically here, by reason.
+    pub in_box: i64,
+    pub other_deck: i64,
+    pub missing: i64,
+}
+
+struct SlotRow {
+    id: i64,
+    deck_id: i64,
+    oracle_id: String,
+    qty: i64,
+    board: String,
+    preferred: Option<String>,
+    color_identity: String,
+}
+
+fn slot_rows(conn: &Connection, deck: Option<i64>) -> Result<Vec<SlotRow>> {
+    let mut st = conn.prepare(
+        "SELECT s.id, s.deck_id, s.oracle_id, s.qty, s.board, s.preferred_printing, c.color_identity
+         FROM deck_slot s JOIN card c ON c.oracle_id = s.oracle_id
+         WHERE ?1 IS NULL OR s.deck_id = ?1",
+    )?;
+    let rows = st
+        .query_map([deck], |r| {
+            Ok(SlotRow {
+                id: r.get(0)?,
+                deck_id: r.get(1)?,
+                oracle_id: r.get(2)?,
+                qty: r.get(3)?,
+                board: r.get(4)?,
+                preferred: r.get(5)?,
+                color_identity: r.get(6)?,
+            })
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+/// Colours in WUBRG order, without repeats.
+fn wubrg(colors: impl Iterator<Item = char>) -> String {
+    let set: Vec<char> = colors.collect();
+    "WUBRG".chars().filter(|c| set.contains(c)).collect()
+}
+
+/// The printing to show for a card in a deck: a copy that is there, else the list's printing,
+/// else any printing of the card.
+fn shown_printing(conn: &Connection, deck: i64, oracle: &str, preferred: Option<&str>) -> Result<String> {
+    let here: Option<String> = conn
+        .query_row(
+            "SELECT cp.scryfall_id FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+             WHERE cp.location_id = ?1 AND p.oracle_id = ?2 ORDER BY cp.is_proxy, cp.id LIMIT 1",
+            params![deck, oracle],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(id) = here.or_else(|| preferred.map(String::from)) {
+        return Ok(id);
+    }
+    Ok(conn.query_row(
+        "SELECT scryfall_id FROM printing WHERE oracle_id = ?1 ORDER BY lang = 'en' DESC, rowid LIMIT 1",
+        [oracle],
+        |r| r.get(0),
+    )?)
+}
+
+fn commanders(conn: &Connection, deck: i64, slots: &[&SlotRow]) -> Result<Vec<Commander>> {
+    let mut out = Vec::new();
+    for s in slots.iter().filter(|s| s.board == "commander") {
+        let sid = shown_printing(conn, deck, &s.oracle_id, s.preferred.as_deref())?;
+        let (name, artist) = conn.query_row(
+            "SELECT c.name, p.artist FROM printing p JOIN card c ON c.oracle_id = p.oracle_id WHERE p.scryfall_id = ?1",
+            [&sid],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        out.push(Commander { oracle_id: s.oracle_id.clone(), name, scryfall_id: sid, artist });
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(out)
+}
+
+/// One tile per deck, sorted by name.
+pub fn deck_tiles(conn: &Connection) -> Result<Vec<DeckTile>> {
+    let copies = Copies::load(conn)?;
+    let slots = slot_rows(conn, None)?;
+    let mut per_deck: BTreeMap<i64, Vec<&SlotRow>> = BTreeMap::new();
+    for s in &slots {
+        per_deck.entry(s.deck_id).or_default().push(s);
+    }
+    let mut st = conn.prepare("SELECT id, name FROM location WHERE kind = 'deck' ORDER BY name COLLATE NOCASE")?;
+    let decks = st
+        .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+
+    let mut out = Vec::new();
+    for (id, name) in decks {
+        let slots = per_deck.remove(&id).unwrap_or_default();
+        let cmds: Vec<&SlotRow> = slots.iter().copied().filter(|s| s.board == "commander").collect();
+        let identity_from = if cmds.is_empty() { &slots } else { &cmds };
+        let mut tile = DeckTile {
+            id,
+            name,
+            commanders: commanders(conn, id, &slots)?,
+            color_identity: wubrg(identity_from.iter().flat_map(|s| s.color_identity.chars())),
+            cards: 0,
+            in_box: 0,
+            other_deck: 0,
+            missing: 0,
+        };
+        for s in slots.iter().filter(|s| s.board != "maybe") {
+            tile.cards += s.qty;
+            let here = copies.here(&s.oracle_id, id);
+            let short = s.qty - here.real - here.proxies;
+            match status(s.qty, &here, &copies.elsewhere(&s.oracle_id, id)) {
+                Status::InBox => tile.in_box += short,
+                Status::OtherDeck => tile.other_deck += short,
+                Status::Missing => tile.missing += short,
+                Status::Here | Status::Proxy => {}
+            }
+        }
+        out.push(tile);
+    }
+    Ok(out)
+}
+
+// ---------- One deck ----------
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SlotView {
+    pub slot_id: i64,
+    pub oracle_id: String,
+    pub name: String,
+    pub mana_cost: Option<String>,
+    pub cmc: f64,
+    pub type_line: String,
+    pub colors: String,
+    /// commander, main or maybe.
+    pub board: String,
+    /// Copies the list asks for.
+    pub qty: i64,
+    /// Printing shown as the thumbnail.
+    pub scryfall_id: String,
+    /// Real copies here, and proxies here.
+    pub here: i64,
+    pub proxies: i64,
+    pub status: Status,
+    /// Real copies in other locations, boxes first.
+    pub elsewhere: Vec<Source>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DeckView {
+    pub id: i64,
+    pub name: String,
+    pub commanders: Vec<Commander>,
+    pub color_identity: String,
+    pub slots: Vec<SlotView>,
+}
+
+pub fn deck_view(conn: &Connection, deck: i64) -> Result<DeckView> {
+    let name: String = conn
+        .query_row("SELECT name FROM location WHERE id = ?1 AND kind = 'deck'", [deck], |r| r.get(0))
+        .optional()?
+        .ok_or_else(|| Error::Other("this deck no longer exists".into()))?;
+    let copies = Copies::load(conn)?;
+    let rows = slot_rows(conn, Some(deck))?;
+    let refs: Vec<&SlotRow> = rows.iter().collect();
+    let cmds: Vec<&SlotRow> = rows.iter().filter(|s| s.board == "commander").collect();
+    let identity_from = if cmds.is_empty() { &refs } else { &cmds };
+    let color_identity = wubrg(identity_from.iter().flat_map(|s| s.color_identity.chars()));
+
+    let mut card = conn.prepare("SELECT name, mana_cost, cmc, type_line, colors FROM card WHERE oracle_id = ?1")?;
+    let mut slots = Vec::new();
+    for s in &rows {
+        let (name, mana_cost, cmc, type_line, colors) =
+            card.query_row([&s.oracle_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?;
+        let here = copies.here(&s.oracle_id, deck);
+        let elsewhere = copies.elsewhere(&s.oracle_id, deck);
+        slots.push(SlotView {
+            slot_id: s.id,
+            oracle_id: s.oracle_id.clone(),
+            name,
+            mana_cost,
+            cmc,
+            type_line,
+            colors,
+            board: s.board.clone(),
+            qty: s.qty,
+            scryfall_id: shown_printing(conn, deck, &s.oracle_id, s.preferred.as_deref())?,
+            here: here.real,
+            proxies: here.proxies,
+            status: status(s.qty, &here, &elsewhere),
+            elsewhere,
+        });
+    }
+    slots.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(DeckView { id: deck, name, commanders: commanders(conn, deck, &refs)?, color_identity, slots })
+}
+
+// ---------- Moving copies ----------
+
+/// The fields that make two copy rows interchangeable.
+struct CopyRow {
+    id: i64,
+    scryfall_id: String,
+    location_id: i64,
+    qty: i64,
+    finish: String,
+    condition: Option<String>,
+    lang: Option<String>,
+    is_proxy: bool,
+    purchase_price: Option<f64>,
+    added_at: Option<String>,
+}
+
+fn copy_row(tx: &Transaction, id: i64) -> Result<CopyRow> {
+    tx.query_row(
+        "SELECT id, scryfall_id, location_id, qty, finish, condition, lang, is_proxy, purchase_price, added_at
+         FROM copy WHERE id = ?1",
+        [id],
+        |r| {
+            Ok(CopyRow {
+                id: r.get(0)?,
+                scryfall_id: r.get(1)?,
+                location_id: r.get(2)?,
+                qty: r.get(3)?,
+                finish: r.get(4)?,
+                condition: r.get(5)?,
+                lang: r.get(6)?,
+                is_proxy: r.get(7)?,
+                purchase_price: r.get(8)?,
+                added_at: r.get(9)?,
+            })
+        },
+    )
+    .optional()?
+    .ok_or_else(|| Error::Other("this copy no longer exists".into()))
+}
+
+/// Takes one copy off a row (deleting the row when it was the last).
+fn take_one(tx: &Transaction, c: &CopyRow) -> Result<()> {
+    if c.qty > 1 {
+        tx.execute("UPDATE copy SET qty = qty - 1 WHERE id = ?1", [c.id])?;
+    } else {
+        tx.execute("DELETE FROM copy WHERE id = ?1", [c.id])?;
+    }
+    Ok(())
+}
+
+/// Puts one copy like `c` (but at `location`, proxy or not) into a matching row, or a new one.
+fn put_one(tx: &Transaction, c: &CopyRow, location: i64, is_proxy: bool) -> Result<()> {
+    let existing: Option<i64> = tx
+        .query_row(
+            "SELECT id FROM copy WHERE location_id = ?1 AND scryfall_id = ?2 AND finish = ?3
+               AND condition IS ?4 AND lang IS ?5 AND is_proxy = ?6 LIMIT 1",
+            params![location, c.scryfall_id, c.finish, c.condition, c.lang, is_proxy],
+            |r| r.get(0),
+        )
+        .optional()?;
+    match existing {
+        Some(id) => tx.execute("UPDATE copy SET qty = qty + 1 WHERE id = ?1", [id])?,
+        None => tx.execute(
+            "INSERT INTO copy (scryfall_id, location_id, qty, finish, condition, lang, is_proxy, purchase_price, added_at)
+             VALUES (?1, ?2, 1, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![c.scryfall_id, location, c.finish, c.condition, c.lang, is_proxy, c.purchase_price, c.added_at],
+        )?,
+    };
+    Ok(())
+}
+
+fn oracle_of(tx: &Transaction, scryfall_id: &str) -> Result<String> {
+    Ok(tx.query_row("SELECT oracle_id FROM printing WHERE scryfall_id = ?1", [scryfall_id], |r| r.get(0))?)
+}
+
+/// When a real copy arrives in a deck that already had enough cards for its list thanks to proxies,
+/// the proxies it replaces are taken out. Returns how many were removed.
+fn drop_surplus_proxies(tx: &Transaction, deck: i64, oracle: &str) -> Result<i64> {
+    let wanted: i64 = tx.query_row(
+        "SELECT COALESCE(SUM(qty), 0) FROM deck_slot WHERE deck_id = ?1 AND oracle_id = ?2",
+        params![deck, oracle],
+        |r| r.get(0),
+    )?;
+    let (real, proxies): (i64, i64) = tx.query_row(
+        "SELECT COALESCE(SUM(CASE WHEN cp.is_proxy THEN 0 ELSE cp.qty END), 0),
+                COALESCE(SUM(CASE WHEN cp.is_proxy THEN cp.qty ELSE 0 END), 0)
+         FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+         WHERE cp.location_id = ?1 AND p.oracle_id = ?2",
+        params![deck, oracle],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    // A deck with no slot for the card keeps its proxies: they may be there on purpose.
+    let surplus = if wanted == 0 { 0 } else { (real + proxies - wanted).min(proxies).max(0) };
+    for _ in 0..surplus {
+        let id: i64 = tx.query_row(
+            "SELECT cp.id FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+             WHERE cp.location_id = ?1 AND p.oracle_id = ?2 AND cp.is_proxy LIMIT 1",
+            params![deck, oracle],
+            |r| r.get(0),
+        )?;
+        let row = copy_row(tx, id)?;
+        take_one(tx, &row)?;
+    }
+    Ok(surplus)
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MoveResult {
+    /// Proxies taken out of the destination deck because the real card replaced them.
+    pub proxies_removed: i64,
+}
+
+fn location_kind(tx: &Transaction, id: i64) -> Result<String> {
+    tx.query_row("SELECT kind FROM location WHERE id = ?1", [id], |r| r.get(0))
+        .optional()?
+        .ok_or_else(|| Error::Other("this deck or box no longer exists".into()))
+}
+
+fn move_in(tx: &Transaction, c: &CopyRow, to: i64) -> Result<MoveResult> {
+    if c.location_id == to {
+        return Err(Error::Other("the copy is already there".into()));
+    }
+    let kind = location_kind(tx, to)?;
+    take_one(tx, c)?;
+    put_one(tx, c, to, c.is_proxy)?;
+    let proxies_removed = if kind == "deck" && !c.is_proxy {
+        drop_surplus_proxies(tx, to, &oracle_of(tx, &c.scryfall_id)?)?
+    } else {
+        0
+    };
+    Ok(MoveResult { proxies_removed })
+}
+
+/// Moves one copy from a copy row to another deck or box.
+pub fn move_copy(conn: &mut Connection, copy_id: i64, to: i64) -> Result<MoveResult> {
+    let tx = conn.transaction()?;
+    let c = copy_row(&tx, copy_id)?;
+    let r = move_in(&tx, &c, to)?;
+    tx.commit()?;
+    Ok(r)
+}
+
+/// "Move here" / "Pull from box": brings one real copy of a card from a location into a deck.
+/// The decklist's printing is taken first when that location has it.
+pub fn bring_here(conn: &mut Connection, deck: i64, oracle_id: &str, from: i64) -> Result<MoveResult> {
+    let tx = conn.transaction()?;
+    let id: i64 = tx
+        .query_row(
+            "SELECT cp.id FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+             WHERE cp.location_id = ?1 AND p.oracle_id = ?2 AND NOT cp.is_proxy
+             ORDER BY cp.scryfall_id = (SELECT preferred_printing FROM deck_slot
+                                        WHERE deck_id = ?3 AND oracle_id = ?2 LIMIT 1) DESC,
+                      cp.finish = 'normal' DESC, cp.id
+             LIMIT 1",
+            params![from, oracle_id, deck],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or_else(|| Error::Other("no real copy of this card is there any more".into()))?;
+    let c = copy_row(&tx, id)?;
+    let r = move_in(&tx, &c, deck)?;
+    tx.commit()?;
+    Ok(r)
+}
+
+/// "Mark as proxy": records one proxy of the card in the deck, in the decklist's printing.
+pub fn add_proxy(conn: &mut Connection, deck: i64, oracle_id: &str) -> Result<()> {
+    let tx = conn.transaction()?;
+    let preferred: Option<String> = tx
+        .query_row(
+            "SELECT preferred_printing FROM deck_slot WHERE deck_id = ?1 AND oracle_id = ?2 LIMIT 1",
+            params![deck, oracle_id],
+            |r| r.get(0),
+        )
+        .optional()?
+        .flatten();
+    let sid = shown_printing(&tx, deck, oracle_id, preferred.as_deref())?;
+    let template = CopyRow {
+        id: 0,
+        scryfall_id: sid,
+        location_id: deck,
+        qty: 1,
+        finish: "normal".into(),
+        condition: None,
+        lang: None,
+        is_proxy: true,
+        purchase_price: None,
+        added_at: None,
+    };
+    put_one(&tx, &template, deck, true)?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Turns one copy of a row into a proxy, or back into a real card.
+pub fn set_proxy(conn: &mut Connection, copy_id: i64, is_proxy: bool) -> Result<()> {
+    let tx = conn.transaction()?;
+    let c = copy_row(&tx, copy_id)?;
+    if c.is_proxy != is_proxy {
+        take_one(&tx, &c)?;
+        put_one(&tx, &c, c.location_id, is_proxy)?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Every box and deck, for the "Move one to…" menu.
+#[derive(Debug, Clone, Serialize)]
+pub struct Place {
+    pub id: i64,
+    pub name: String,
+    pub kind: String,
+}
+
+pub fn places(conn: &Connection) -> Result<Vec<Place>> {
+    let mut st = conn.prepare("SELECT id, name, kind FROM location ORDER BY kind, name COLLATE NOCASE")?;
+    let list = st
+        .query_map([], |r| Ok(Place { id: r.get(0)?, name: r.get(1)?, kind: r.get(2)? }))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(list)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db;
+    use crate::import::{Board, CsvRow, DeckLine};
+    use crate::library;
+
+    fn add(conn: &Connection, oracle: &str, name: &str, type_line: &str, identity: &str, printing: &str) {
+        conn.execute(
+            "INSERT OR IGNORE INTO card (oracle_id, name, layout, cmc, type_line, colors, color_identity,
+                produced_mana, keywords, game_changer, faces, tokens, updated_at)
+             VALUES (?1, ?2, 'normal', 2, ?3, ?4, ?4, '', '[]', 0, '[]', '[]', 0)",
+            params![oracle, name, type_line, identity],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO printing (scryfall_id, oracle_id, set_code, set_name, collector_number, rarity, lang,
+                artist, raw, updated_at)
+             VALUES (?1, ?2, 'SET', 'Set', '1', 'rare', 'en', 'Some Artist', '{}', 0)",
+            params![printing, oracle],
+        )
+        .unwrap();
+    }
+
+    fn line(name: &str, qty: i64, board: Board) -> DeckLine {
+        DeckLine { line: 1, qty, name: name.into(), set: None, collector_number: None, finish: "normal".into(), board }
+    }
+
+    fn csv(id: &str, qty: i64) -> CsvRow {
+        CsvRow {
+            line: 0,
+            name: String::new(),
+            scryfall_id: id.into(),
+            qty,
+            finish: "normal".into(),
+            condition: None,
+            lang: Some("en".into()),
+            is_proxy: false,
+            purchase_price: None,
+            added_at: None,
+        }
+    }
+
+    fn slot<'a>(v: &'a DeckView, name: &str) -> &'a SlotView {
+        v.slots.iter().find(|s| s.name == name).unwrap()
+    }
+
+    /// Two decks that both list Sheoldred and Sol Ring; one Sol Ring and one Arcane Signet in a box.
+    fn setup() -> (Connection, i64, i64, i64) {
+        let mut conn = db::open_in_memory().unwrap();
+        add(&conn, "o-rata", "Ratadrabik of Urborg", "Legendary Creature — Zombie Wizard", "WB", "p-rata");
+        add(&conn, "o-sheo", "Sheoldred, Whispering One", "Legendary Creature — Phyrexian Praetor", "B", "p-sheo");
+        add(&conn, "o-sol", "Sol Ring", "Artifact", "", "p-sol");
+        add(&conn, "o-signet", "Arcane Signet", "Artifact", "", "p-signet");
+        let rata = library::replace_deck(
+            &mut conn,
+            "Ratadrabik",
+            &[
+                (line("Ratadrabik of Urborg", 1, Board::Commander), "p-rata".into()),
+                (line("Sheoldred, Whispering One", 1, Board::Main), "p-sheo".into()),
+                (line("Sol Ring", 1, Board::Main), "p-sol".into()),
+            ],
+        )
+        .unwrap();
+        let other = library::replace_deck(
+            &mut conn,
+            "Other",
+            &[
+                (line("Sheoldred, Whispering One", 1, Board::Main), "p-sheo".into()),
+                (line("Sol Ring", 1, Board::Main), "p-sol".into()),
+                (line("Arcane Signet", 1, Board::Main), "p-signet".into()),
+            ],
+        )
+        .unwrap();
+        let (red, _) = library::replace_box(&mut conn, "Red", &[csv("p-sol", 1), csv("p-signet", 1)]).unwrap();
+        // Sort out the shared cards: one real Sheoldred and one real Sol Ring, both in Ratadrabik.
+        for oracle in ["o-sheo", "o-sol"] {
+            library::resolve_shared(
+                &mut conn,
+                oracle,
+                &[
+                    library::DeckDecision { deck_id: rata, holding: library::Holding::Real },
+                    library::DeckDecision { deck_id: other, holding: library::Holding::Absent },
+                ],
+            )
+            .unwrap();
+        }
+        // Signet: the deck import put one in "Other"; take it out so the box one is the only copy.
+        conn.execute(
+            "DELETE FROM copy WHERE location_id = ?1 AND scryfall_id = 'p-signet'",
+            [other],
+        )
+        .unwrap();
+        (conn, rata, other, red)
+    }
+
+    #[test]
+    fn statuses_and_tiles() {
+        let (conn, rata, other, _) = setup();
+        let v = deck_view(&conn, other).unwrap();
+        assert_eq!(slot(&v, "Sheoldred, Whispering One").status, Status::OtherDeck);
+        assert_eq!(slot(&v, "Sheoldred, Whispering One").elsewhere[0].name, "Ratadrabik");
+        // Sol Ring: one in a box and one in Ratadrabik; the box comes first since it can be pulled.
+        let sol = slot(&v, "Sol Ring");
+        assert_eq!(sol.status, Status::InBox);
+        assert_eq!(sol.elsewhere.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Red", "Ratadrabik"]);
+        assert_eq!(slot(&v, "Arcane Signet").status, Status::InBox);
+
+        let tiles = deck_tiles(&conn).unwrap();
+        let t = tiles.iter().find(|t| t.id == rata).unwrap();
+        assert_eq!((t.cards, t.in_box, t.other_deck, t.missing), (3, 0, 0, 0));
+        assert_eq!(t.color_identity, "WB");
+        assert_eq!(t.commanders[0].artist.as_deref(), Some("Some Artist"));
+        let t = tiles.iter().find(|t| t.id == other).unwrap();
+        assert_eq!((t.cards, t.in_box, t.other_deck, t.missing), (3, 2, 1, 0));
+        assert_eq!(t.color_identity, "B", "no commander: identity of every card");
+    }
+
+    #[test]
+    fn moves_and_proxies() {
+        let (mut conn, rata, other, red) = setup();
+
+        // A proxy Sheoldred in Other, then the real one arrives: the proxy goes.
+        add_proxy(&mut conn, other, "o-sheo").unwrap();
+        assert_eq!(slot(&deck_view(&conn, other).unwrap(), "Sheoldred, Whispering One").status, Status::Proxy);
+        let r = bring_here(&mut conn, other, "o-sheo", rata).unwrap();
+        assert_eq!(r.proxies_removed, 1);
+        let v = deck_view(&conn, other).unwrap();
+        let s = slot(&v, "Sheoldred, Whispering One");
+        assert_eq!((s.status, s.here, s.proxies), (Status::Here, 1, 0));
+        assert_eq!(slot(&deck_view(&conn, rata).unwrap(), "Sheoldred, Whispering One").status, Status::OtherDeck);
+
+        // Pull Sol Ring from the box: the box row (qty 1) disappears.
+        bring_here(&mut conn, other, "o-sol", red).unwrap();
+        assert_eq!(slot(&deck_view(&conn, other).unwrap(), "Sol Ring").status, Status::Here);
+        let in_red: i64 = conn
+            .query_row("SELECT COUNT(*) FROM copy WHERE location_id = ?1 AND scryfall_id = 'p-sol'", [red], |r| r.get(0))
+            .unwrap();
+        assert_eq!(in_red, 0);
+        assert!(bring_here(&mut conn, other, "o-sol", red).is_err(), "nothing left to pull");
+
+        // Moving a copy back to the box by its row id.
+        let id: i64 = conn
+            .query_row("SELECT id FROM copy WHERE location_id = ?1 AND scryfall_id = 'p-sol'", [other], |r| r.get(0))
+            .unwrap();
+        move_copy(&mut conn, id, red).unwrap();
+        assert!(move_copy(&mut conn, id, red).is_err(), "the row was used up");
+
+        // The proxy toggle splits one copy off a row of two.
+        let (box2, _) = library::replace_box(&mut conn, "Blue", &[csv("p-signet", 2)]).unwrap();
+        let id: i64 = conn.query_row("SELECT id FROM copy WHERE location_id = ?1", [box2], |r| r.get(0)).unwrap();
+        set_proxy(&mut conn, id, true).unwrap();
+        let rows: Vec<(i64, bool)> = conn
+            .prepare("SELECT qty, is_proxy FROM copy WHERE location_id = ?1 ORDER BY is_proxy")
+            .unwrap()
+            .query_map([box2], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        assert_eq!(rows, vec![(1, false), (1, true)]);
+        assert_eq!(places(&conn).unwrap().len(), 4);
+    }
+}

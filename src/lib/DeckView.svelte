@@ -1,0 +1,431 @@
+<script lang="ts">
+  // One deck: header, four sub-tabs, and the Cards list grouped by type.
+  // Each card shows where it physically is; its status button opens the moves that apply.
+  import { onMount } from "svelte";
+  import {
+    addProxy,
+    bringHere,
+    cardImage,
+    deckView,
+    keep,
+    remember,
+    type DeckView,
+    type SlotView,
+  } from "$lib/api";
+  import { TYPE_ORDER, plural, typeGroup } from "$lib/grouping";
+  import ManaCost from "$lib/ManaCost.svelte";
+  import CardDetailView from "$lib/CardDetailView.svelte";
+
+  let { deckId, onback }: { deckId: number; onback: () => void } = $props();
+
+  let deck = $state<DeckView | null>(null);
+  let error = $state("");
+  let sub = $state<"cards" | "stats" | "info" | "build">("cards");
+  let onlyNotHere = $state(remember("onlyNotHere", false));
+  let actionsFor = $state<number | null>(null); // slot id whose moves are shown
+  let busy = $state(false);
+  let message = $state("");
+  let detail = $state<string | null>(null);
+
+  async function load() {
+    try {
+      deck = await deckView(deckId);
+      error = "";
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  $effect(() => keep("onlyNotHere", onlyNotHere));
+
+  // Type sections, in deck order: commander first, lands after spells, maybeboard last.
+  const SECTIONS = ["Commander", ...TYPE_ORDER.filter((t) => t !== "Other"), "Land", "Other", "Maybe"];
+  const sectionOf = (s: SlotView) =>
+    s.board === "commander"
+      ? "Commander"
+      : s.board === "maybe"
+        ? "Maybe"
+        : /\bLand\b/.test(s.type_line.split(" // ")[0])
+          ? "Land"
+          : typeGroup(s.type_line);
+  const sectionLabel = (k: string) =>
+    k === "Commander" ? "Commander" : k === "Maybe" ? "Maybeboard" : k === "Land" ? "Lands" : plural(k);
+
+  const sections = $derived.by(() => {
+    if (!deck) return [];
+    const map = new Map<string, SlotView[]>();
+    for (const s of deck.slots) {
+      if (onlyNotHere && (s.status === "here" || s.board === "maybe")) continue;
+      const k = sectionOf(s);
+      map.set(k, [...(map.get(k) ?? []), s]);
+    }
+    return SECTIONS.filter((k) => map.has(k)).map((k) => {
+      const cards = map.get(k)!;
+      return { key: k, cards, count: cards.reduce((n, c) => n + c.qty, 0) };
+    });
+  });
+
+  // Counts for the summary line (maybeboard left out).
+  const counts = $derived.by(() => {
+    const c = { cards: 0, here: 0, proxy: 0, in_box: 0, other_deck: 0, missing: 0 };
+    for (const s of deck?.slots ?? []) {
+      if (s.board === "maybe") continue;
+      c.cards += s.qty;
+      const short = s.qty - s.here - s.proxies;
+      c.here += Math.min(s.here, s.qty);
+      c.proxy += Math.min(s.proxies, s.qty - Math.min(s.here, s.qty));
+      if (short > 0 && s.status !== "here" && s.status !== "proxy") c[s.status] += short;
+    }
+    return c;
+  });
+
+  function statusLabel(s: SlotView): string {
+    switch (s.status) {
+      case "here":
+        return "Here";
+      case "proxy":
+        return s.here ? `Here · ${s.proxies} proxy` : "Proxy here";
+      case "in_box":
+        return `In box: ${s.elsewhere.find((e) => e.kind === "box")?.name ?? ""}`;
+      case "other_deck": {
+        const [first, ...rest] = s.elsewhere;
+        return `In ${first?.name ?? "another deck"}${rest.length ? ` +${rest.length}` : ""}`;
+      }
+      case "missing":
+        return "Missing";
+    }
+  }
+
+  async function act(what: () => Promise<unknown>, done: string) {
+    busy = true;
+    message = "";
+    try {
+      const r = await what();
+      const removed = (r as { proxies_removed?: number } | undefined)?.proxies_removed ?? 0;
+      message = removed ? `${done} ${removed} proxy taken out of the deck.` : done;
+      actionsFor = null;
+      await load();
+    } catch (e) {
+      message = String(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  const bring = (s: SlotView, from: number, fromName: string) =>
+    act(() => bringHere(deckId, s.oracle_id, from), `${s.name}: moved here from ${fromName}.`);
+  const proxy = (s: SlotView) => act(() => addProxy(deckId, s.oracle_id), `${s.name}: proxy recorded.`);
+
+  const pips = (identity: string) => (identity ? identity.toLowerCase().split("") : ["c"]);
+
+  onMount(load);
+</script>
+
+<div class="top">
+  <button class="back" onclick={onback}>‹ Decks</button>
+  {#if deck}
+    <h2>{deck.name}</h2>
+    <span class="pips">{#each pips(deck.color_identity) as p}<i class="ms ms-{p} ms-cost ms-shadow"></i>{/each}</span>
+  {/if}
+</div>
+
+{#if deck && deck.commanders.length}
+  <div class="commanders">
+    {#each deck.commanders as c (c.oracle_id)}
+      <figure>
+        <img src={cardImage(c.scryfall_id, "art_crop")} alt={c.name} />
+        <figcaption>{c.name}<br /><small>Art: {c.artist ?? "unknown"}</small></figcaption>
+      </figure>
+    {/each}
+  </div>
+{/if}
+
+<nav class="sub">
+  <button class:on={sub === "cards"} onclick={() => (sub = "cards")}>Cards</button>
+  <button class:on={sub === "stats"} onclick={() => (sub = "stats")}>Stats</button>
+  <button class:on={sub === "info"} onclick={() => (sub = "info")}>Info</button>
+  <button class:on={sub === "build"} onclick={() => (sub = "build")}>Build</button>
+</nav>
+
+{#if error}
+  <p class="error">{error}</p>
+{:else if !deck}
+  <p class="hint">Loading…</p>
+{:else if sub === "stats"}
+  <p class="hint">Charts, mana-base advice and rule checks come in phase 6.</p>
+{:else if sub === "info"}
+  <p class="hint">Notes, deck value, bracket estimate and test hand come in phases 6 and 9.</p>
+{:else if sub === "build"}
+  <p class="hint">EDHREC recommendations and Commander Spellbook combos come in phase 10.</p>
+{:else}
+  <div class="bar">
+    <p class="summary">
+      {counts.cards} cards · {counts.here} here{counts.proxy ? ` · ${counts.proxy} proxies` : ""}{counts.other_deck
+        ? ` · ${counts.other_deck} in other decks`
+        : ""}{counts.in_box ? ` · ${counts.in_box} in boxes` : ""}{counts.missing ? ` · ${counts.missing} missing` : ""}
+    </p>
+    <label><input type="checkbox" bind:checked={onlyNotHere} /> Only cards not here</label>
+  </div>
+  {#if message}<p class="message">{message}</p>{/if}
+
+  {#if onlyNotHere && sections.length === 0}
+    <p class="hint">Every card of this deck is here.</p>
+  {/if}
+
+  {#each sections as sec (sec.key)}
+    <h3>{sectionLabel(sec.key)} <span class="count">{sec.count}</span></h3>
+    <ul>
+      {#each sec.cards as s (s.slot_id)}
+        <li>
+          <div class="row">
+            <button class="card" onclick={() => (detail = s.oracle_id)}>
+              <img src={cardImage(s.scryfall_id)} alt="" loading="lazy" />
+              <span class="qty">{s.qty > 1 ? s.qty : ""}</span>
+              <span class="name">{s.name}</span>
+              <ManaCost cost={s.mana_cost} />
+            </button>
+            <button
+              class="status {s.status}"
+              onclick={() => (actionsFor = actionsFor === s.slot_id ? null : s.slot_id)}
+              aria-expanded={actionsFor === s.slot_id}
+            >
+              {statusLabel(s)}
+            </button>
+          </div>
+          {#if actionsFor === s.slot_id}
+            <div class="actions">
+              {#if s.here < s.qty}
+                {#each s.elsewhere as e (e.location_id)}
+                  <button disabled={busy} onclick={() => bring(s, e.location_id, e.name)}>
+                    {e.kind === "box" ? `Pull from box ${e.name}` : `Move here from ${e.name}`}
+                    {e.qty > 1 ? ` (${e.qty} there)` : ""}
+                  </button>
+                {/each}
+              {/if}
+              {#if s.here + s.proxies < s.qty}
+                <button disabled={busy} onclick={() => proxy(s)}>Mark as proxy</button>
+              {/if}
+              <button onclick={() => (detail = s.oracle_id)}>Card detail…</button>
+              {#if s.here >= s.qty}
+                <small>All {s.qty > 1 ? `${s.qty} copies are` : "of it is"} here. To move it elsewhere, use Card detail.</small>
+              {/if}
+            </div>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {/each}
+{/if}
+
+{#if detail}
+  <CardDetailView oracleId={detail} onclose={() => (detail = null)} onchange={load} />
+{/if}
+
+<style>
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+  }
+  .back {
+    background: none;
+    border: none;
+    color: #e0a526;
+    font: inherit;
+    cursor: pointer;
+    padding: 0.3rem 0;
+  }
+  h2 {
+    margin: 0;
+    font-size: 1.3rem;
+  }
+  .pips {
+    display: inline-flex;
+    gap: 2px;
+  }
+  .commanders {
+    display: flex;
+    gap: 0.8rem;
+    flex-wrap: wrap;
+    margin: 0.6rem 0;
+  }
+  figure {
+    margin: 0;
+    flex: 1 1 12rem;
+    max-width: 22rem;
+  }
+  figure img {
+    width: 100%;
+    aspect-ratio: 626 / 457;
+    object-fit: cover;
+    border-radius: 8px;
+    background: #26262b;
+    display: block;
+  }
+  figcaption {
+    font-size: 0.85rem;
+    padding-top: 0.2rem;
+  }
+  figcaption small {
+    color: #8b8a88;
+  }
+  .sub {
+    display: flex;
+    gap: 0.25rem;
+    border-bottom: 1px solid #2c2c31;
+    margin: 0.5rem 0;
+  }
+  .sub button {
+    flex: 1;
+    max-width: 8rem;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: inherit;
+    font: inherit;
+    padding: 0.5rem;
+    cursor: pointer;
+  }
+  .sub button.on {
+    border-bottom-color: #e0a526;
+    color: #e0a526;
+  }
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1rem;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .summary {
+    color: #b9b7b3;
+    margin: 0.3rem 0;
+  }
+  label {
+    display: flex;
+    gap: 0.3rem;
+    align-items: center;
+  }
+  .message {
+    background: #24303a;
+    border-radius: 6px;
+    padding: 0.4rem 0.6rem;
+  }
+  h3 {
+    font-size: 1rem;
+    margin: 1rem 0 0.2rem;
+    border-bottom: 1px solid #2c2c31;
+    padding-bottom: 0.2rem;
+  }
+  .count {
+    color: #8b8a88;
+    font-weight: normal;
+    font-size: 0.85em;
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  li {
+    border-bottom: 1px solid #232327;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .card {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: none;
+    border: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    padding: 0.3rem 0;
+    cursor: pointer;
+  }
+  .card img {
+    width: 34px;
+    height: 47px;
+    border-radius: 3px;
+    background: #222226;
+    flex: none;
+  }
+  .qty {
+    min-width: 1.2rem;
+    color: #b9b7b3;
+    text-align: right;
+  }
+  .name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .status {
+    flex: none;
+    max-width: 45%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    border: none;
+    border-radius: 4px;
+    padding: 0.2rem 0.5rem;
+    cursor: pointer;
+    color: #fff;
+  }
+  .status.here {
+    background: #2d6a4f;
+  }
+  .status.proxy {
+    background: #6c4fb0;
+  }
+  .status.in_box {
+    background: #2f5d8a;
+  }
+  .status.other_deck {
+    background: #8a5a12;
+  }
+  .status.missing {
+    background: #8a2a2a;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+    padding: 0.2rem 0 0.6rem 2.6rem;
+  }
+  .actions button {
+    background: #2c2c31;
+    color: inherit;
+    border: 1px solid #3a3a40;
+    border-radius: 6px;
+    padding: 0.35rem 0.7rem;
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+  }
+  .actions button:disabled {
+    opacity: 0.5;
+  }
+  .actions small {
+    color: #8b8a88;
+  }
+  .hint {
+    color: #8b8a88;
+  }
+  .error {
+    color: #e07a6a;
+  }
+</style>

@@ -127,6 +127,9 @@ pub fn collection(conn: &Connection, include_decks: bool) -> Result<Vec<Collecti
 
 #[derive(Debug, Clone, Serialize)]
 pub struct OwnedCopy {
+    /// The copy row, for the proxy toggle and moves (a row can hold several identical copies).
+    pub copy_id: i64,
+    pub location_id: i64,
     pub scryfall_id: String,
     pub set_code: String,
     pub set_name: String,
@@ -189,14 +192,16 @@ pub fn card_detail(conn: &Connection, oracle_id: &str) -> Result<CardDetail> {
         "SELECT p.scryfall_id, p.set_code, p.set_name, p.collector_number, p.rarity, cp.lang, cp.finish,
                 cp.qty, cp.is_proxy, l.kind, l.name,
                 CASE WHEN cp.finish = 'normal' THEN p.price_eur ELSE COALESCE(p.price_eur_foil, p.price_eur) END,
-                p.back_small IS NOT NULL
+                p.back_small IS NOT NULL, cp.id, l.id
          FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id JOIN location l ON l.id = cp.location_id
          WHERE p.oracle_id = ?1
-         ORDER BY l.kind, l.name COLLATE NOCASE, p.set_code",
+         ORDER BY l.kind, l.name COLLATE NOCASE, p.set_code, cp.is_proxy",
     )?;
     d.copies = st
         .query_map([oracle_id], |r| {
             Ok(OwnedCopy {
+                copy_id: r.get(13)?,
+                location_id: r.get(14)?,
                 scryfall_id: r.get(0)?,
                 set_code: r.get(1)?,
                 set_name: r.get(2)?,

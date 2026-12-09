@@ -285,3 +285,46 @@ pub fn collection_entries(state: AppStateRef<'_>, include_decks: bool) -> Result
 pub fn card_detail(state: AppStateRef<'_>, oracle_id: String) -> Result<CardDetail> {
     collection::card_detail(&*lock(&state)?, &oracle_id)
 }
+
+// ---------- Decks (phase 5) ----------
+
+use crate::decks::{self, DeckTile, DeckView, MoveResult, Place};
+
+#[tauri::command]
+pub fn deck_tiles(state: AppStateRef<'_>) -> Result<Vec<DeckTile>> {
+    decks::deck_tiles(&*lock(&state)?)
+}
+
+#[tauri::command]
+pub fn deck_view(state: AppStateRef<'_>, deck_id: i64) -> Result<DeckView> {
+    decks::deck_view(&*lock(&state)?, deck_id)
+}
+
+#[tauri::command]
+pub fn places(state: AppStateRef<'_>) -> Result<Vec<Place>> {
+    decks::places(&*lock(&state)?)
+}
+
+/// Moves one copy of a copy row to another deck or box.
+#[tauri::command]
+pub fn move_copy(state: AppStateRef<'_>, copy_id: i64, to: i64) -> Result<MoveResult> {
+    decks::move_copy(&mut *lock(&state)?, copy_id, to)
+}
+
+/// "Move here" / "Pull from box": one real copy of a card from a location into a deck.
+#[tauri::command]
+pub fn bring_here(state: AppStateRef<'_>, deck_id: i64, oracle_id: String, from: i64) -> Result<MoveResult> {
+    decks::bring_here(&mut *lock(&state)?, deck_id, &oracle_id, from)
+}
+
+/// "Mark as proxy": one proxy of the card, recorded in the deck.
+#[tauri::command]
+pub fn add_proxy(state: AppStateRef<'_>, deck_id: i64, oracle_id: String) -> Result<()> {
+    decks::add_proxy(&mut *lock(&state)?, deck_id, &oracle_id)
+}
+
+/// Turns one copy of a row into a proxy, or back into a real card.
+#[tauri::command]
+pub fn set_proxy(state: AppStateRef<'_>, copy_id: i64, is_proxy: bool) -> Result<()> {
+    decks::set_proxy(&mut *lock(&state)?, copy_id, is_proxy)
+}

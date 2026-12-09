@@ -2,17 +2,13 @@
   // Placeholder shell: two main tabs and a footer showing what this build contains.
   // The real screens and the visual style come in later phases.
   import { onMount } from "svelte";
-  import { appInfo, listLocations, type AppInfo, type LocationSummary } from "$lib/api";
+  import { appInfo, type AppInfo } from "$lib/api";
   import ImportView from "$lib/ImportView.svelte";
   import CollectionView from "$lib/CollectionView.svelte";
+  import DecksView from "$lib/DecksView.svelte";
   import "mana-font/css/mana.min.css";
 
   let tab = $state<"collection" | "decks" | "import">("collection");
-  let locations = $state<LocationSummary[]>([]);
-
-  $effect(() => {
-    if (tab !== "import") listLocations().then((l) => (locations = l));
-  });
   let info = $state<AppInfo | null>(null);
   let error = $state("");
 
@@ -39,12 +35,7 @@
     {#if tab === "collection"}
       <CollectionView />
     {:else if tab === "decks"}
-      <p class="placeholder">The Decks screen comes in phase 5.</p>
-      <ul>
-        {#each locations.filter((l) => l.kind === "deck") as l (l.id)}
-          <li>{l.name}: {l.cards} cards{l.commanders.length ? ` (${l.commanders.join(" + ")})` : ""}</li>
-        {/each}
-      </ul>
+      <DecksView />
     {:else}
       <ImportView />
     {/if}
@@ -111,10 +102,6 @@
   main {
     flex: 1;
     padding: 1rem;
-  }
-
-  .placeholder {
-    color: #8b8a88;
   }
 
   footer {

@@ -43,6 +43,7 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src-tauri/src/library.rs` | Boxes, decks, copies, shared cards |
 | `src-tauri/src/resolve.rs` | Matching imported lines to printings (database first, then Scryfall) |
 | `src-tauri/src/collection.rs` | Collection screen data and card detail |
+| `src-tauri/src/decks.rs` | Deck tiles, slot status (Here / Proxy / In a box / In another deck / Missing), moves |
 | `src/lib/api.ts` | Typed wrappers around the commands |
 | `src/lib/grouping.ts` | Colour group / type / rarity rules of the Collection screen |
 | `.github/workflows/build.yml` | Android APK (Linux AppImage only when asked) |
@@ -75,8 +76,8 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
 2. Scryfall layer, database, image cache: done
 3. Import (binder CSV, deck TXT, shared cards): done
 4. Collection tab: done
-5. Decks tab, card detail with location tracking and moves: next
-6. Stats, rule checks, mana-base advice, bracket estimate
+5. Decks tab, card detail with location tracking and moves: done
+6. Stats, rule checks, mana-base advice, bracket estimate: next
 7. Sync with flavros (Warren's Raspberry Pi, over WireGuard)
 8. Proxy list and token maker (A4 PDF, 63×88 mm, original images unaltered; Ratadrabik 2/2 black Zombie copies)
 9. Search/filters, wishlist, notes, test hand

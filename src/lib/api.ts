@@ -123,6 +123,8 @@ export type CollectionEntry = {
 };
 
 export type OwnedCopy = {
+  copy_id: number;
+  location_id: number;
   scryfall_id: string;
   set_code: string;
   set_name: string;
@@ -167,6 +169,61 @@ export type CardDetail = {
 export const collectionEntries = (includeDecks: boolean) =>
   invoke<CollectionEntry[]>("collection_entries", { includeDecks });
 export const cardDetail = (oracleId: string) => invoke<CardDetail>("card_detail", { oracleId });
+
+// ---------- Decks (phase 5) ----------
+
+export type Commander = { oracle_id: string; name: string; scryfall_id: string; artist: string | null };
+
+export type DeckTile = {
+  id: number;
+  name: string;
+  commanders: Commander[];
+  color_identity: string;
+  cards: number;
+  in_box: number;
+  other_deck: number;
+  missing: number;
+};
+
+export type SlotStatus = "here" | "proxy" | "in_box" | "other_deck" | "missing";
+export type Source = { location_id: number; name: string; kind: "box" | "deck"; qty: number };
+
+export type SlotView = {
+  slot_id: number;
+  oracle_id: string;
+  name: string;
+  mana_cost: string | null;
+  cmc: number;
+  type_line: string;
+  colors: string;
+  board: "commander" | "main" | "maybe";
+  qty: number;
+  scryfall_id: string;
+  here: number;
+  proxies: number;
+  status: SlotStatus;
+  elsewhere: Source[];
+};
+
+export type DeckView = {
+  id: number;
+  name: string;
+  commanders: Commander[];
+  color_identity: string;
+  slots: SlotView[];
+};
+
+export type Place = { id: number; name: string; kind: "box" | "deck" };
+export type MoveResult = { proxies_removed: number };
+
+export const deckTiles = () => invoke<DeckTile[]>("deck_tiles");
+export const deckView = (deckId: number) => invoke<DeckView>("deck_view", { deckId });
+export const places = () => invoke<Place[]>("places");
+export const moveCopy = (copyId: number, to: number) => invoke<MoveResult>("move_copy", { copyId, to });
+export const bringHere = (deckId: number, oracleId: string, from: number) =>
+  invoke<MoveResult>("bring_here", { deckId, oracleId, from });
+export const addProxy = (deckId: number, oracleId: string) => invoke<void>("add_proxy", { deckId, oracleId });
+export const setProxy = (copyId: number, isProxy: boolean) => invoke<void>("set_proxy", { copyId, isProxy });
 
 /** Small settings kept between sessions on this device. Storage can be unavailable: then defaults are used. */
 export function remember<T>(key: string, fallback: T): T {

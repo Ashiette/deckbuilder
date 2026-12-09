@@ -1,24 +1,79 @@
 <script lang="ts">
   // Full view of one card: picture, rules text, the copies owned and where they are,
   // and the decks whose list asks for it. Opens over the current screen.
+  // Each copy row can be turned into a proxy (or back) and moved, one copy at a time.
   import { onMount } from "svelte";
-  import { cardDetail, cardImage, type CardDetail } from "$lib/api";
+  import { cardDetail, cardImage, moveCopy, places, setProxy, type CardDetail, type OwnedCopy, type Place } from "$lib/api";
   import ManaCost from "$lib/ManaCost.svelte";
 
-  let { oracleId, onclose }: { oracleId: string; onclose: () => void } = $props();
+  let { oracleId, onclose, onchange }: { oracleId: string; onclose: () => void; onchange?: () => void } = $props();
 
   let d = $state<CardDetail | null>(null);
   let error = $state("");
   let shown = $state(""); // scryfall id of the printing shown
   let back = $state(false);
+  let where = $state<Place[]>([]);
+  let busy = $state(false);
+  let message = $state("");
+
+  async function load() {
+    d = await cardDetail(oracleId);
+    if (!d.copies.some((c) => c.scryfall_id === shown)) {
+      shown = d.copies.find((c) => !c.is_proxy)?.scryfall_id ?? d.copies[0]?.scryfall_id ?? "";
+    }
+  }
 
   onMount(async () => {
     try {
-      d = await cardDetail(oracleId);
-      shown = d.copies.find((c) => !c.is_proxy)?.scryfall_id ?? d.copies[0]?.scryfall_id ?? "";
+      await Promise.all([load(), places().then((p) => (where = p))]);
     } catch (e) {
       error = String(e);
     }
+  });
+
+  async function act(what: () => Promise<unknown>, done: string) {
+    busy = true;
+    message = "";
+    try {
+      const r = (await what()) as { proxies_removed?: number } | undefined;
+      const removed = r?.proxies_removed ?? 0;
+      message = removed ? `${done} ${removed} proxy taken out of that deck.` : done;
+      await load();
+      onchange?.();
+    } catch (e) {
+      message = String(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function moveTo(c: OwnedCopy, ev: Event) {
+    const sel = ev.currentTarget as HTMLSelectElement;
+    const to = Number(sel.value);
+    sel.value = "";
+    const place = where.find((p) => p.id === to);
+    if (place) act(() => moveCopy(c.copy_id, to), `One copy moved to ${place.name}.`);
+  }
+
+  const toggleProxy = (c: OwnedCopy) =>
+    act(
+      () => setProxy(c.copy_id, !c.is_proxy),
+      c.qty > 1 ? `One copy marked as ${c.is_proxy ? "real" : "proxy"}.` : `Marked as ${c.is_proxy ? "real" : "proxy"}.`,
+    );
+
+  // "1 owned, now in Ratadrabik; also listed in 2 other decks"
+  const summary = $derived.by(() => {
+    if (!d) return "";
+    const real = d.copies.filter((c) => !c.is_proxy);
+    const owned = real.reduce((n, c) => n + c.qty, 0);
+    const holders = [...new Set(real.map((c) => c.location_name))];
+    const proxyDecks = [...new Set(d.copies.filter((c) => c.is_proxy).map((c) => c.location_name))];
+    const others = d.wanted_by.filter(([n]) => !holders.includes(n)).length;
+    let s = `${owned} owned`;
+    if (holders.length) s += `, now in ${holders.join(", ")}`;
+    if (proxyDecks.length) s += `; proxy in ${proxyDecks.join(", ")}`;
+    if (others) s += `; also listed in ${others} other deck${others > 1 ? "s" : ""}`;
+    return s;
   });
 
   const hasBack = $derived(d?.copies.find((c) => c.scryfall_id === shown)?.has_back ?? false);
@@ -72,6 +127,8 @@
       </div>
 
       <h3>Copies</h3>
+      <p class="summary">{d.name}: {summary}</p>
+      {#if message}<p class="message">{message}</p>{/if}
       <table>
         <tbody>
           {#each d.copies as c}
@@ -82,7 +139,32 @@
                 {c.rarity}{c.finish !== "normal" ? ` · ${c.finish}` : ""}{c.lang && c.lang !== "en" ? ` · ${c.lang}` : ""}
                 {#if c.is_proxy}<span class="tag">proxy</span>{/if}
               </td>
-              <td>{c.location_kind === "deck" ? "Deck" : "Box"}: {c.location_name}</td>
+              <td>
+                {c.location_kind === "deck" ? "Deck" : "Box"}: {c.location_name}
+                <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+                <div class="controls" onclick={(e) => e.stopPropagation()}>
+                  {#if c.qty === 1}
+                    <label><input type="checkbox" checked={c.is_proxy} disabled={busy} onchange={() => toggleProxy(c)} /> Proxy</label>
+                  {:else}
+                    <button disabled={busy} onclick={() => toggleProxy(c)}>
+                      Make one {c.is_proxy ? "real" : "a proxy"}
+                    </button>
+                  {/if}
+                  <select disabled={busy} onchange={(e) => moveTo(c, e)} aria-label="Move one copy to">
+                    <option value="">Move one to…</option>
+                    <optgroup label="Decks">
+                      {#each where.filter((p) => p.kind === "deck" && p.id !== c.location_id) as p (p.id)}
+                        <option value={p.id}>{p.name}</option>
+                      {/each}
+                    </optgroup>
+                    <optgroup label="Boxes">
+                      {#each where.filter((p) => p.kind === "box" && p.id !== c.location_id) as p (p.id)}
+                        <option value={p.id}>{p.name}</option>
+                      {/each}
+                    </optgroup>
+                  </select>
+                </div>
+              </td>
               <td class="price">{c.price_eur != null ? `${c.price_eur.toFixed(2)} €` : ""}</td>
             </tr>
           {/each}
@@ -229,5 +311,41 @@
   }
   .error {
     color: #e07a6a;
+  }
+  .summary {
+    margin: 0 0 0.5rem;
+    color: #c9c7c3;
+  }
+  .message {
+    background: #24303a;
+    border-radius: 6px;
+    padding: 0.4rem 0.6rem;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+    margin-top: 0.3rem;
+    cursor: default;
+  }
+  .controls label {
+    display: flex;
+    gap: 0.25rem;
+    align-items: center;
+  }
+  .controls button {
+    padding: 0.2rem 0.5rem;
+    font-size: 0.8rem;
+  }
+  select {
+    background: #2c2c31;
+    color: inherit;
+    border: 1px solid #3a3a40;
+    border-radius: 6px;
+    padding: 0.2rem 0.3rem;
+    font: inherit;
+    font-size: 0.8rem;
+    max-width: 11rem;
   }
 </style>

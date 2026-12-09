@@ -7,6 +7,7 @@
 pub mod collection;
 mod commands;
 pub mod db;
+pub mod decks;
 pub mod error;
 pub mod images;
 pub mod import;
@@ -61,6 +62,13 @@ pub fn run() {
             commands::resolve_shared_card,
             commands::collection_entries,
             commands::card_detail,
+            commands::deck_tiles,
+            commands::deck_view,
+            commands::places,
+            commands::move_copy,
+            commands::bring_here,
+            commands::add_proxy,
+            commands::set_proxy,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
