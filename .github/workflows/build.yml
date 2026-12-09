@@ -127,23 +127,26 @@ jobs:
           BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           UNSIGNED=$(find src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk' | head -1)
           echo "Unsigned APK: $UNSIGNED"
+          USE_OWN_KEY=no
           if [ -n "$KEYSTORE_B64" ]; then
             # Spaces and line breaks (e.g. from copy-pasting) are removed before decoding.
-            printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n\t' | base64 -d > release.jks || {
-              echo "::error::ANDROID_KEYSTORE_B64 is not valid base64. Recreate it with: base64 -w0 deckbuilder.jks"
-              exit 1
-            }
-            keytool -list -keystore release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null || {
-              echo "::error::The keystore opened, but the password or alias secret does not match it."
-              exit 1
-            }
+            if printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n\t' | base64 -d > release.jks 2>/dev/null \
+               && keytool -list -keystore release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+              USE_OWN_KEY=yes
+            else
+              echo "::warning::The signing secrets are set but don't work (ANDROID_KEYSTORE_B64 must be the output of: base64 -w0 deckbuilder.jks, and the password and alias must match). Falling back to a throwaway key."
+            fi
           else
             echo "::warning::No signing secrets set: signing with a throwaway key."
+          fi
+          if [ "$USE_OWN_KEY" = no ]; then
+            rm -f release.jks
             KEYSTORE_PASSWORD=throwaway
             KEY_ALIAS=throwaway
             keytool -genkeypair -keystore release.jks -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" \
               -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Deckbuilder"
           fi
+          echo "Signed with own key: $USE_OWN_KEY"
           "$BT/zipalign" -f -p 4 "$UNSIGNED" aligned.apk
           mkdir -p out
           "$BT/apksigner" sign --ks release.jks --ks-pass "pass:$KEYSTORE_PASSWORD" --ks-key-alias "$KEY_ALIAS" \

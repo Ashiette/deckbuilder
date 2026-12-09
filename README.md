@@ -53,6 +53,12 @@ Without the secrets below, each build uses a throwaway key, and the app must be 
    | `ANDROID_KEYSTORE_PASSWORD` | the password you chose |
    | `ANDROID_KEY_ALIAS` | `deckbuilder` |
 
+   The first value is one very long line. The surest way to copy it whole is to put it straight into the clipboard
+   (Wayland: `wl-copy < deckbuilder.jks.b64`, from the `wl-clipboard` package) and paste it into the secret.
+   With the GitHub CLI installed, this also works: `gh secret set ANDROID_KEYSTORE_B64 -R Ashiette/deckbuilder < deckbuilder.jks.b64`.
+
+   If the secrets don't work, the build still succeeds with a throwaway key and shows a warning on the run page.
+
 3. Keep `deckbuilder.jks` and its password somewhere safe, outside the repository. If they are lost, the app can no longer be updated in place.
 
 ## Build options
