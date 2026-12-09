@@ -1,34 +1,53 @@
 //! Deckbuilder: Magic: The Gathering collection and Commander deck manager.
 //!
 //! The Rust side owns the database, network calls and files.
-//! The Svelte interface only calls the commands registered in `run()`.
+//! The Svelte interface only calls the commands registered in `run()`,
+//! and shows card images through the `img` URL scheme (see `images.rs`).
 
-use serde::Serialize;
+mod commands;
+pub mod db;
+pub mod error;
+mod images;
+pub mod scryfall;
 
-/// Basic facts about this build, shown in the app's footer.
-#[derive(Serialize)]
-struct AppInfo {
-    version: String,
-    /// True only when the app was built with `--features sync`.
-    sync_enabled: bool,
-    /// "linux", "android", ...
-    platform: &'static str,
-}
+use std::sync::{Arc, Mutex};
+use tauri::Manager;
 
-#[tauri::command]
-fn app_info(app: tauri::AppHandle) -> AppInfo {
-    AppInfo {
-        version: app.package_info().version.to_string(),
-        sync_enabled: cfg!(feature = "sync"),
-        platform: std::env::consts::OS,
-    }
+/// Everything the commands share, created once at start-up.
+pub struct AppState {
+    pub db: Mutex<rusqlite::Connection>,
+    pub scryfall: scryfall::Scryfall,
+    pub images: images::ImageCache,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![app_info])
+        .setup(|app| {
+            let data_dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&data_dir)?;
+            let state = AppState {
+                db: Mutex::new(db::open(&data_dir.join("deckbuilder.sqlite"))?),
+                scryfall: scryfall::Scryfall::new()?,
+                images: images::ImageCache::new(data_dir.join("images")),
+            };
+            app.manage(Arc::new(state));
+            Ok(())
+        })
+        .register_asynchronous_uri_scheme_protocol("img", |ctx, request, responder| {
+            let state = ctx.app_handle().state::<Arc<AppState>>().inner().clone();
+            let path = request.uri().path().to_string();
+            tauri::async_runtime::spawn(async move {
+                responder.respond(images::handle_request(&state, &path).await);
+            });
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::app_info,
+            commands::lookup_cards,
+            commands::library_stats,
+            commands::refresh_card_data,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

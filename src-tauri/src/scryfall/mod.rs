@@ -1,0 +1,175 @@
+//! Scryfall API client: card lookups in batches, with Scryfall's rate limits built in.
+//! <https://scryfall.com/docs/api>
+
+pub mod model;
+
+use crate::error::{Error, Result};
+use model::ScryCard;
+use serde::{Deserialize, Serialize};
+use std::time::{Duration, Instant};
+use tokio::sync::Mutex;
+
+const API: &str = "https://api.scryfall.com";
+const USER_AGENT: &str = concat!("Deckbuilder/", env!("CARGO_PKG_VERSION"), " (github.com/Ashiette/deckbuilder)");
+
+/// Scryfall asks for 50–100 ms between calls in general...
+const MIN_GAP: Duration = Duration::from_millis(100);
+/// ...and allows /cards/collection at most twice per second.
+const COLLECTION_GAP: Duration = Duration::from_millis(500);
+/// /cards/collection takes at most 75 identifiers per call.
+pub const BATCH: usize = 75;
+
+/// How a card is asked for.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(untagged)]
+pub enum Identifier {
+    Id { id: String },
+    Name { name: String },
+    SetNumber { set: String, collector_number: String },
+}
+
+#[derive(Deserialize)]
+struct CollectionResponse {
+    data: Vec<ScryCard>,
+    #[serde(default)]
+    not_found: Vec<serde_json::Value>,
+}
+
+/// What one lookup returned: the cards (with their raw JSON) and what Scryfall did not find.
+pub struct Lookup {
+    pub cards: Vec<(ScryCard, serde_json::Value)>,
+    pub not_found: Vec<serde_json::Value>,
+}
+
+pub struct Scryfall {
+    http: reqwest::Client,
+    last_call: Mutex<Option<Instant>>,
+}
+
+impl Scryfall {
+    pub fn new() -> Result<Self> {
+        let http = reqwest::Client::builder()
+            .user_agent(USER_AGENT)
+            .timeout(Duration::from_secs(30))
+            .build()?;
+        Ok(Scryfall { http, last_call: Mutex::new(None) })
+    }
+
+    /// The HTTP client, shared with the image cache (images are not rate-limited).
+    pub fn http(&self) -> &reqwest::Client {
+        &self.http
+    }
+
+    /// Waits until at least `gap` has passed since the previous API call.
+    async fn throttle(&self, gap: Duration) {
+        let mut last = self.last_call.lock().await;
+        if let Some(t) = *last {
+            let since = t.elapsed();
+            if since < gap {
+                tokio::time::sleep(gap - since).await;
+            }
+        }
+        *last = Some(Instant::now());
+    }
+
+    /// Looks cards up, 75 at a time. Cards Scryfall cannot match are listed in `not_found`.
+    pub async fn collection(&self, ids: &[Identifier]) -> Result<Lookup> {
+        let mut out = Lookup { cards: Vec::new(), not_found: Vec::new() };
+        for chunk in ids.chunks(BATCH) {
+            let body = serde_json::json!({ "identifiers": chunk });
+            let text = self.post_with_retry("/cards/collection", &body).await?;
+            let raw: serde_json::Value = serde_json::from_str(&text)?;
+            let parsed: CollectionResponse = serde_json::from_value(raw.clone())?;
+            let raw_cards = raw["data"].as_array().cloned().unwrap_or_default();
+            out.cards.extend(parsed.data.into_iter().zip(raw_cards));
+            out.not_found.extend(parsed.not_found);
+        }
+        Ok(out)
+    }
+
+    /// POSTs to the API, waiting and retrying (3 tries) when Scryfall answers 429 "too many requests".
+    async fn post_with_retry(&self, path: &str, body: &serde_json::Value) -> Result<String> {
+        let mut attempt = 0;
+        loop {
+            self.throttle(COLLECTION_GAP.max(MIN_GAP)).await;
+            let resp = self
+                .http
+                .post(format!("{API}{path}"))
+                .header("Accept", "application/json")
+                .json(body)
+                .send()
+                .await?;
+            let status = resp.status();
+            if status.as_u16() == 429 && attempt < 2 {
+                attempt += 1;
+                let wait = resp
+                    .headers()
+                    .get("retry-after")
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|v| v.parse::<u64>().ok())
+                    .unwrap_or(2);
+                tokio::time::sleep(Duration::from_secs(wait)).await;
+                continue;
+            }
+            let text = resp.text().await?;
+            if !status.is_success() {
+                let details = serde_json::from_str::<serde_json::Value>(&text)
+                    .ok()
+                    .and_then(|v| v["details"].as_str().map(String::from))
+                    .unwrap_or(text);
+                return Err(Error::Scryfall { status: status.as_u16(), details });
+            }
+            return Ok(text);
+        }
+    }
+}
+
+/// Turns a line typed by the user into an identifier: a Scryfall ID if it looks like one, else a card name.
+pub fn identifier_from_line(line: &str) -> Option<Identifier> {
+    let line = line.trim();
+    if line.is_empty() {
+        return None;
+    }
+    let is_uuid = line.len() == 36
+        && line.chars().enumerate().all(|(i, c)| match i {
+            8 | 13 | 18 | 23 => c == '-',
+            _ => c.is_ascii_hexdigit(),
+        });
+    Some(if is_uuid {
+        Identifier::Id { id: line.to_lowercase() }
+    } else {
+        Identifier::Name { name: line.to_string() }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lines_become_identifiers() {
+        assert_eq!(
+            identifier_from_line(" 1a9945ec-0996-434e-b177-97203eabaf24 "),
+            Some(Identifier::Id { id: "1a9945ec-0996-434e-b177-97203eabaf24".into() })
+        );
+        assert_eq!(
+            identifier_from_line("Sol Ring"),
+            Some(Identifier::Name { name: "Sol Ring".into() })
+        );
+        assert_eq!(identifier_from_line("   "), None);
+    }
+
+    #[test]
+    fn identifiers_serialise_as_scryfall_expects() {
+        let v = serde_json::to_value(vec![
+            Identifier::Id { id: "x".into() },
+            Identifier::Name { name: "Sol Ring".into() },
+            Identifier::SetNumber { set: "m20".into(), collector_number: "141".into() },
+        ])
+        .unwrap();
+        assert_eq!(
+            v,
+            serde_json::json!([{"id":"x"},{"name":"Sol Ring"},{"set":"m20","collector_number":"141"}])
+        );
+    }
+}

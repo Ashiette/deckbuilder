@@ -1,0 +1,357 @@
+//! The SQLite database: opening, schema migrations, and storing Scryfall data.
+//!
+//! Schema changes are numbered migrations; SQLite's `user_version` records the last one applied,
+//! so an older database is upgraded in place when a new app version opens it.
+
+use crate::error::Result;
+use crate::scryfall::model::{CardRow, FaceImages, PrintingRow, ScryCard};
+use rusqlite::{params, Connection, OptionalExtension};
+use std::path::Path;
+
+const MIGRATIONS: &[&str] = &[
+    // 1: Scryfall data.
+    r#"
+    CREATE TABLE card (
+        oracle_id          TEXT PRIMARY KEY,
+        name               TEXT NOT NULL,
+        layout             TEXT NOT NULL,
+        mana_cost          TEXT,
+        cmc                REAL NOT NULL,
+        type_line          TEXT NOT NULL,
+        oracle_text        TEXT,
+        colors             TEXT NOT NULL,       -- e.g. 'WB', '' = colourless
+        color_identity     TEXT NOT NULL,
+        produced_mana      TEXT NOT NULL,
+        keywords           TEXT NOT NULL,       -- JSON array
+        game_changer       INTEGER NOT NULL,
+        commander_legality TEXT,
+        faces              TEXT NOT NULL,       -- JSON array
+        tokens             TEXT NOT NULL,       -- JSON array
+        power              TEXT,
+        toughness          TEXT,
+        loyalty            TEXT,
+        updated_at         INTEGER NOT NULL     -- Unix time
+    );
+    CREATE INDEX card_name ON card(name);
+
+    CREATE TABLE printing (
+        scryfall_id      TEXT PRIMARY KEY,
+        oracle_id        TEXT NOT NULL REFERENCES card(oracle_id),
+        set_code         TEXT NOT NULL,
+        set_name         TEXT NOT NULL,
+        collector_number TEXT NOT NULL,
+        rarity           TEXT NOT NULL,
+        lang             TEXT NOT NULL,
+        artist           TEXT,
+        printed_name     TEXT,
+        img_small TEXT, img_normal TEXT, img_large TEXT, img_png TEXT, img_art_crop TEXT,
+        back_small TEXT, back_normal TEXT, back_large TEXT, back_png TEXT, back_art_crop TEXT,
+        price_eur        REAL,
+        price_eur_foil   REAL,
+        raw              TEXT NOT NULL,         -- Scryfall's full JSON
+        updated_at       INTEGER NOT NULL
+    );
+    CREATE INDEX printing_oracle ON printing(oracle_id);
+    CREATE INDEX printing_set_number ON printing(set_code, collector_number);
+    "#,
+];
+
+pub fn open(path: &Path) -> Result<Connection> {
+    let mut conn = Connection::open(path)?;
+    conn.pragma_update(None, "journal_mode", "WAL")?;
+    conn.pragma_update(None, "foreign_keys", "ON")?;
+    migrate(&mut conn)?;
+    Ok(conn)
+}
+
+pub fn open_in_memory() -> Result<Connection> {
+    let mut conn = Connection::open_in_memory()?;
+    conn.pragma_update(None, "foreign_keys", "ON")?;
+    migrate(&mut conn)?;
+    Ok(conn)
+}
+
+fn migrate(conn: &mut Connection) -> Result<()> {
+    let current: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    for (i, sql) in MIGRATIONS.iter().enumerate().skip(current as usize) {
+        let tx = conn.transaction()?;
+        tx.execute_batch(sql)?;
+        tx.pragma_update(None, "user_version", (i + 1) as i64)?;
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+pub fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// Stores (or updates) the cards Scryfall returned. Returns how many were stored.
+pub fn store_cards(conn: &mut Connection, cards: &[(ScryCard, serde_json::Value)]) -> Result<usize> {
+    let tx = conn.transaction()?;
+    let t = now();
+    let mut n = 0;
+    for (card, raw) in cards {
+        let Some((c, p)) = card.to_rows() else { continue };
+        upsert_card(&tx, &c, t)?;
+        upsert_printing(&tx, &p, raw, t)?;
+        n += 1;
+    }
+    tx.commit()?;
+    Ok(n)
+}
+
+fn upsert_card(conn: &Connection, c: &CardRow, t: i64) -> Result<()> {
+    conn.execute(
+        "INSERT INTO card (oracle_id, name, layout, mana_cost, cmc, type_line, oracle_text, colors,
+            color_identity, produced_mana, keywords, game_changer, commander_legality, faces, tokens,
+            power, toughness, loyalty, updated_at)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
+         ON CONFLICT(oracle_id) DO UPDATE SET
+            name=excluded.name, layout=excluded.layout, mana_cost=excluded.mana_cost, cmc=excluded.cmc,
+            type_line=excluded.type_line, oracle_text=excluded.oracle_text, colors=excluded.colors,
+            color_identity=excluded.color_identity, produced_mana=excluded.produced_mana,
+            keywords=excluded.keywords, game_changer=excluded.game_changer,
+            commander_legality=excluded.commander_legality, faces=excluded.faces, tokens=excluded.tokens,
+            power=excluded.power, toughness=excluded.toughness, loyalty=excluded.loyalty,
+            updated_at=excluded.updated_at",
+        params![
+            c.oracle_id,
+            c.name,
+            c.layout,
+            c.mana_cost,
+            c.cmc,
+            c.type_line,
+            c.oracle_text,
+            c.colors,
+            c.color_identity,
+            c.produced_mana,
+            serde_json::to_string(&c.keywords)?,
+            c.game_changer,
+            c.commander_legality,
+            serde_json::to_string(&c.faces)?,
+            serde_json::to_string(&c.tokens)?,
+            c.power,
+            c.toughness,
+            c.loyalty,
+            t
+        ],
+    )?;
+    Ok(())
+}
+
+fn upsert_printing(conn: &Connection, p: &PrintingRow, raw: &serde_json::Value, t: i64) -> Result<()> {
+    let back = p.back.clone().unwrap_or_default();
+    conn.execute(
+        "INSERT INTO printing (scryfall_id, oracle_id, set_code, set_name, collector_number, rarity, lang,
+            artist, printed_name, img_small, img_normal, img_large, img_png, img_art_crop,
+            back_small, back_normal, back_large, back_png, back_art_crop,
+            price_eur, price_eur_foil, raw, updated_at)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23)
+         ON CONFLICT(scryfall_id) DO UPDATE SET
+            oracle_id=excluded.oracle_id, set_code=excluded.set_code, set_name=excluded.set_name,
+            collector_number=excluded.collector_number, rarity=excluded.rarity, lang=excluded.lang,
+            artist=excluded.artist, printed_name=excluded.printed_name,
+            img_small=excluded.img_small, img_normal=excluded.img_normal, img_large=excluded.img_large,
+            img_png=excluded.img_png, img_art_crop=excluded.img_art_crop,
+            back_small=excluded.back_small, back_normal=excluded.back_normal, back_large=excluded.back_large,
+            back_png=excluded.back_png, back_art_crop=excluded.back_art_crop,
+            price_eur=excluded.price_eur, price_eur_foil=excluded.price_eur_foil,
+            raw=excluded.raw, updated_at=excluded.updated_at",
+        params![
+            p.scryfall_id,
+            p.oracle_id,
+            p.set_code,
+            p.set_name,
+            p.collector_number,
+            p.rarity,
+            p.lang,
+            p.artist,
+            p.printed_name,
+            p.front.small,
+            p.front.normal,
+            p.front.large,
+            p.front.png,
+            p.front.art_crop,
+            back.small,
+            back.normal,
+            back.large,
+            back.png,
+            back.art_crop,
+            p.price_eur,
+            p.price_eur_foil,
+            raw.to_string(),
+            t
+        ],
+    )?;
+    Ok(())
+}
+
+/// Image sizes Scryfall offers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageSize {
+    Small,
+    Normal,
+    Large,
+    Png,
+    ArtCrop,
+}
+
+impl ImageSize {
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "small" => Self::Small,
+            "normal" => Self::Normal,
+            "large" => Self::Large,
+            "png" => Self::Png,
+            "art_crop" => Self::ArtCrop,
+            _ => return None,
+        })
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Small => "small",
+            Self::Normal => "normal",
+            Self::Large => "large",
+            Self::Png => "png",
+            Self::ArtCrop => "art_crop",
+        }
+    }
+    pub fn extension(self) -> &'static str {
+        if self == Self::Png { "png" } else { "jpg" }
+    }
+    fn pick(self, f: &FaceImages) -> Option<String> {
+        match self {
+            Self::Small => f.small.clone(),
+            Self::Normal => f.normal.clone(),
+            Self::Large => f.large.clone(),
+            Self::Png => f.png.clone(),
+            Self::ArtCrop => f.art_crop.clone(),
+        }
+    }
+}
+
+/// The Scryfall link of one image of a printing, if the printing is known.
+pub fn image_url(conn: &Connection, scryfall_id: &str, size: ImageSize, back: bool) -> Result<Option<String>> {
+    let prefix = if back { "back" } else { "img" };
+    let sql = format!(
+        "SELECT {p}_small, {p}_normal, {p}_large, {p}_png, {p}_art_crop FROM printing WHERE scryfall_id = ?1",
+        p = prefix
+    );
+    let imgs = conn
+        .query_row(&sql, [scryfall_id], |r| {
+            Ok(FaceImages {
+                small: r.get(0)?,
+                normal: r.get(1)?,
+                large: r.get(2)?,
+                png: r.get(3)?,
+                art_crop: r.get(4)?,
+            })
+        })
+        .optional()?;
+    Ok(imgs.and_then(|f| size.pick(&f)))
+}
+
+/// Scryfall IDs of printings whose data is older than `max_age_secs`.
+pub fn stale_printings(conn: &Connection, max_age_secs: i64) -> Result<Vec<String>> {
+    let mut st = conn.prepare("SELECT scryfall_id FROM printing WHERE updated_at < ?1")?;
+    let ids = st
+        .query_map([now() - max_age_secs], |r| r.get(0))?
+        .collect::<std::result::Result<Vec<String>, _>>()?;
+    Ok(ids)
+}
+
+/// A short description of a printing, for the interface.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct PrintingSummary {
+    pub scryfall_id: String,
+    pub name: String,
+    pub set_code: String,
+    pub collector_number: String,
+    pub rarity: String,
+    pub mana_cost: Option<String>,
+    pub type_line: String,
+    pub colors: String,
+    pub has_back: bool,
+    pub price_eur: Option<f64>,
+}
+
+pub fn printing_summaries(conn: &Connection, ids: &[String]) -> Result<Vec<PrintingSummary>> {
+    let mut st = conn.prepare(
+        "SELECT p.scryfall_id, c.name, p.set_code, p.collector_number, p.rarity, c.mana_cost, c.type_line,
+                c.colors, p.back_small IS NOT NULL, p.price_eur
+         FROM printing p JOIN card c ON c.oracle_id = p.oracle_id WHERE p.scryfall_id = ?1",
+    )?;
+    let mut out = Vec::new();
+    for id in ids {
+        let row = st
+            .query_row([id], |r| {
+                Ok(PrintingSummary {
+                    scryfall_id: r.get(0)?,
+                    name: r.get(1)?,
+                    set_code: r.get(2)?,
+                    collector_number: r.get(3)?,
+                    rarity: r.get(4)?,
+                    mana_cost: r.get(5)?,
+                    type_line: r.get(6)?,
+                    colors: r.get(7)?,
+                    has_back: r.get(8)?,
+                    price_eur: r.get(9)?,
+                })
+            })
+            .optional()?;
+        out.extend(row);
+    }
+    Ok(out)
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct DbCounts {
+    pub cards: i64,
+    pub printings: i64,
+}
+
+pub fn counts(conn: &Connection) -> Result<DbCounts> {
+    Ok(DbCounts {
+        cards: conn.query_row("SELECT COUNT(*) FROM card", [], |r| r.get(0))?,
+        printings: conn.query_row("SELECT COUNT(*) FROM printing", [], |r| r.get(0))?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture(name: &str) -> (ScryCard, serde_json::Value) {
+        let text = match name {
+            "normal" => include_str!("../tests/fixtures/normal.json"),
+            "transform" => include_str!("../tests/fixtures/transform.json"),
+            _ => unreachable!(),
+        };
+        (serde_json::from_str(text).unwrap(), serde_json::from_str(text).unwrap())
+    }
+
+    #[test]
+    fn store_and_read_back() {
+        let mut db = open_in_memory().unwrap();
+        let cards = vec![fixture("normal"), fixture("transform")];
+        assert_eq!(store_cards(&mut db, &cards).unwrap(), 2);
+        // Storing again updates instead of duplicating.
+        store_cards(&mut db, &cards).unwrap();
+        let c = counts(&db).unwrap();
+        assert_eq!((c.cards, c.printings), (2, 2));
+
+        let id = "aaaaaaaa-0000-0000-0000-000000000002".to_string();
+        let s = printing_summaries(&db, &[id.clone()]).unwrap();
+        assert_eq!(s[0].name, "Voltaic Visionary // Volt-Charged Berserker");
+        assert!(s[0].has_back);
+
+        let back = image_url(&db, &id, ImageSize::Small, true).unwrap().unwrap();
+        assert!(back.contains("/back/"));
+        assert_eq!(image_url(&db, "missing", ImageSize::Small, false).unwrap(), None);
+        assert!(stale_printings(&db, 3600).unwrap().is_empty());
+    }
+}

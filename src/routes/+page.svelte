@@ -1,10 +1,9 @@
 <script lang="ts">
   // Placeholder shell: two main tabs and a footer showing what this build contains.
   // The real screens and the visual style come in later phases.
-  import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
-
-  type AppInfo = { version: string; sync_enabled: boolean; platform: string };
+  import { appInfo, type AppInfo } from "$lib/api";
+  import ScryfallTest from "$lib/ScryfallTest.svelte";
 
   let tab = $state<"collection" | "decks">("collection");
   let info = $state<AppInfo | null>(null);
@@ -12,7 +11,7 @@
 
   onMount(async () => {
     try {
-      info = await invoke<AppInfo>("app_info");
+      info = await appInfo();
     } catch (e) {
       error = String(e);
     }
@@ -30,7 +29,7 @@
 
   <main>
     {#if tab === "collection"}
-      <p>Collection: cards in storage boxes will appear here.</p>
+      <ScryfallTest />
     {:else}
       <p>Decks: your Commander decks will appear here.</p>
     {/if}

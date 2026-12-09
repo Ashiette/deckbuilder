@@ -1,0 +1,37 @@
+# Runs the Rust tests, including those that call the real Scryfall API.
+# Started by hand (Actions tab > Checks > Run workflow) or by Claude after a change.
+
+name: Checks
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      # SHA-256 repository: see build.yml.
+      - name: Check out
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          git fetch -q --depth 1 origin "${{ github.ref }}"
+          git checkout -q FETCH_HEAD
+
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      # Tauri checks at compile time that the interface folder exists.
+      - run: mkdir -p build
+
+      - name: Tests (offline and live)
+        working-directory: src-tauri
+        run: cargo test -- --include-ignored --nocapture
