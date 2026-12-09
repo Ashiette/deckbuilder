@@ -128,7 +128,15 @@ jobs:
           UNSIGNED=$(find src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk' | head -1)
           echo "Unsigned APK: $UNSIGNED"
           if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > release.jks
+            # Spaces and line breaks (e.g. from copy-pasting) are removed before decoding.
+            printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n\t' | base64 -d > release.jks || {
+              echo "::error::ANDROID_KEYSTORE_B64 is not valid base64. Recreate it with: base64 -w0 deckbuilder.jks"
+              exit 1
+            }
+            keytool -list -keystore release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null || {
+              echo "::error::The keystore opened, but the password or alias secret does not match it."
+              exit 1
+            }
           else
             echo "::warning::No signing secrets set: signing with a throwaway key."
             KEYSTORE_PASSWORD=throwaway
