@@ -7,13 +7,17 @@ and `npm run tauri android dev` shows changes live on the phone.
 ## 1. System packages
 
 ```sh
-sudo pacman -S --needed base-devel git nodejs npm rustup jdk17-openjdk android-tools unzip \
+sudo pacman -S --needed base-devel git rustup jdk17-openjdk android-tools unzip \
   webkit2gtk-4.1 curl wget file openssl appmenu-gtk-module libappindicator-gtk3 librsvg xdotool
 rustup default stable
 rustup target add aarch64-linux-android
 ```
 
 (`webkit2gtk-4.1` and the packages after it are only needed for the Linux version of the app.)
+
+Node.js and npm are needed too. If you already have a Node.js package (for example `nodejs-lts-iron`, Node 20),
+keep it: Node 20.19 or later works. Check with `node -v`. Don't add `nodejs` to the command above: pacman
+would refuse the whole command because the two packages conflict.
 
 ## 2. Android SDK and NDK (without Android Studio)
 
@@ -34,6 +38,13 @@ $SDKM --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-36" "build-
 
 If `sdkmanager` says a version does not exist, list what is available with
 `$SDKM --sdk_root="$ANDROID_HOME" --list | grep -E "platforms;|build-tools;|ndk;"` and take the newest stable ones.
+
+Recent command-line tools announce that `sdkmanager` is deprecated and download Google's new "Android CLI"
+(`android sdk install ...`) to do the work. When it finishes, check that the SDK landed in the right place:
+
+```sh
+ls ~/Android/Sdk          # expected: build-tools  ndk  platform-tools  platforms (and licenses)
+```
 
 ## 3. Environment variables
 
@@ -74,8 +85,13 @@ adb devices
 
 ```sh
 mkdir -p ~/keys && cp /path/to/deckbuilder.jks ~/keys/   # once
+cp .env.example .env && chmod 600 .env && nano .env      # once: fill in KEYSTORE_PASSWORD
 scripts/android-release.sh
 ```
+
+`.env` holds the keystore password so the script doesn't ask for it. It is ignored by git (never pushed),
+`chmod 600` makes it readable by you only, and `.claude/settings.json` stops Claude Code from reading it.
+Anyone who gets both `.env` and the keystore can sign apps as you, so keep the keystore out of shared folders.
 
 **Live development** (the interface reloads by itself when its code changes):
 
