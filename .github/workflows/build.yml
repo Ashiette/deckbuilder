@@ -11,6 +11,10 @@ on:
         description: "Include flavros sync (untick for a build to share with colleagues)"
         type: boolean
         default: true
+      own_key:
+        description: "Sign with my own key (off = throwaway test key)"
+        type: boolean
+        default: false
       linux:
         description: "Also build the Linux AppImage"
         type: boolean
@@ -123,12 +127,16 @@ jobs:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          # Tag builds (releases) always use the own key.
+          OWN_KEY: ${{ github.event_name == 'push' || inputs.own_key }}
         run: |
           BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           UNSIGNED=$(find src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk' | head -1)
           echo "Unsigned APK: $UNSIGNED"
           USE_OWN_KEY=no
-          if [ -n "$KEYSTORE_B64" ]; then
+          if [ "$OWN_KEY" != true ]; then
+            echo "Test build: signing with a throwaway key."
+          elif [ -n "$KEYSTORE_B64" ]; then
             # Spaces and line breaks (e.g. from copy-pasting) are removed before decoding.
             if printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n\t' | base64 -d > release.jks 2>/dev/null \
                && keytool -list -keystore release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
