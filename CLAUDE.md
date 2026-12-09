@@ -3,6 +3,18 @@
 Warren's own Magic: The Gathering collection and Commander deck manager, replacing ManaBox.
 Android first (his phone, Android 15; minimum Android 12 so colleagues can use it), Linux later.
 Warren reviews and builds; Claude writes the code. Explain things in English, plainly.
+
+## How we work (local)
+
+- Claude Code runs on Warren's PC in `~/Projects/deckbuilder`, sandboxed by `.claude/settings.json`:
+  writes only in the project (plus the cargo/gradle/npm caches), reads blocked in the rest of the home
+  folder, network limited to package registries, Scryfall and EDHREC. Don't try to work around it;
+  if something legitimately needs more access, say what and why, and let Warren change the settings.
+- Build and test locally (`cargo test`, `npm run check`, a Gradle/Tauri build). GitHub Actions builds are
+  kept for occasional use only.
+- `scripts/android-release.sh` (signs and installs) and `adb` run outside the sandbox: they always ask
+  Warren first. Never read `.env` or `~/keys`.
+- Commit with clear messages; never push. Warren reviews (`git log -p`) and pushes himself.
 Warren uses `nano` as terminal editor, zsh, Arch Linux with Hyprland.
 
 The full specification (decisions, data model, screens, build order) is the Claude Doc

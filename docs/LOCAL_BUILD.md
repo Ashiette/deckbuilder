@@ -117,3 +117,34 @@ cargo test -- --include-ignored # also the tests that call Scryfall
 npm run tauri dev -- --features sync      # run it
 npm run tauri build -- --bundles appimage --features sync
 ```
+
+## 7. Claude Code, sandboxed to this project
+
+Install the sandbox tools once:
+
+```sh
+sudo pacman -S --needed bubblewrap socat
+```
+
+Then start Claude Code from the project folder:
+
+```sh
+cd ~/Projects/deckbuilder
+claude
+```
+
+The project's `.claude/settings.json` turns the sandbox on for every command Claude runs:
+
+| What | Allowed |
+| --- | --- |
+| Writing files | This project, `/tmp`, and the build caches (`~/.cargo`, `~/.gradle`, `~/.npm`, `~/.android`) |
+| Reading files | This project and the build tools (`~/.cargo`, `~/.rustup`, `~/Android`, ...); the rest of your home folder is hidden, and so are `.env`, `~/keys`, `~/.ssh` |
+| Network | crates.io, npm, Google/Maven/Gradle (Android build), Scryfall, EDHREC; anything else asks you first |
+| Outside the sandbox | Only `scripts/android-release.sh` and `adb`, and each run asks you first |
+| git push | Refused: you review the commits (`git log -p`) and push yourself |
+
+Claude Code also refuses to start if the sandbox can't run, rather than running without it.
+Type `/sandbox` inside Claude Code to see the sandbox's status.
+
+If a build fails with "permission denied" or a blocked network address, the sandbox is probably missing a
+path or site the build needs: tell Claude, which will say what to add and why, and decide yourself.

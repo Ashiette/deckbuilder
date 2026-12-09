@@ -3,7 +3,57 @@
     "deny": [
       "Read(./.env)",
       "Read(./.env.*)",
-      "Read(~/keys/**)"
+      "Read(~/keys/**)",
+      "Read(~/.ssh/**)",
+      "Read(~/.gnupg/**)",
+      "Read(~/.config/gh/**)",
+      "Read(~/.git-credentials)",
+      "Bash(git push *)"
+    ],
+    "ask": [
+      "Bash(scripts/android-release.sh*)",
+      "Bash(adb *)"
     ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "autoAllowBashIfSandboxed": true,
+    "excludedCommands": ["scripts/android-release.sh", "adb"],
+    "filesystem": {
+      "denyRead": ["~/", "./.env"],
+      "allowRead": [
+        ".",
+        "~/.cargo",
+        "~/.rustup",
+        "~/.gradle",
+        "~/.npm",
+        "~/.android",
+        "~/Android",
+        "~/.gitconfig",
+        "~/.config/git"
+      ],
+      "allowWrite": ["~/.cargo", "~/.gradle", "~/.npm", "~/.android"]
+    },
+    "network": {
+      "allowedDomains": [
+        "crates.io",
+        "index.crates.io",
+        "static.crates.io",
+        "static.rust-lang.org",
+        "registry.npmjs.org",
+        "dl.google.com",
+        "maven.google.com",
+        "repo.maven.apache.org",
+        "repo1.maven.org",
+        "plugins.gradle.org",
+        "services.gradle.org",
+        "downloads.gradle.org",
+        "api.scryfall.com",
+        "cards.scryfall.io",
+        "json.edhrec.com"
+      ]
+    }
   }
 }
