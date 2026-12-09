@@ -1,0 +1,25 @@
+// Signs debug builds (`tauri android dev`) with Warren's own key, so they install over the
+// signed app on the phone and keep its data. Loaded by src-tauri/gen/android/app/build.gradle.kts;
+// scripts/android-dev.sh adds that line and provides the settings below from .env.
+//
+// Without KEYSTORE and KEYSTORE_PASSWORD (GitHub, colleagues), debug builds keep Android's debug key.
+def ks = System.getenv("KEYSTORE")
+def pass = System.getenv("KEYSTORE_PASSWORD")
+if (ks && pass && new File(ks).isFile()) {
+    android {
+        signingConfigs {
+            warren {
+                storeFile new File(ks)
+                storePassword pass
+                keyAlias(System.getenv("KEY_ALIAS") ?: "deckbuilder")
+                keyPassword(System.getenv("KEY_PASSWORD") ?: pass)
+            }
+        }
+        buildTypes {
+            debug {
+                signingConfig signingConfigs.warren
+            }
+        }
+    }
+    logger.lifecycle("Debug build signed with ${ks}")
+}

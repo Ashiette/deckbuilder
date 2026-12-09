@@ -2,7 +2,7 @@
 
 One-time setup takes about 30 minutes and several GB of downloads.
 After that, a build that changes only the app's code takes about a minute,
-and `npm run tauri android dev` shows changes live on the phone.
+and `scripts/android-dev.sh` shows changes live on the phone.
 
 ## 1. System packages
 
@@ -97,11 +97,15 @@ Anyone who gets both `.env` and the keystore can sign apps as you, so keep the k
 **Live development** (the interface reloads by itself when its code changes):
 
 ```sh
-npm run tauri android dev -- --features sync
+scripts/android-dev.sh
 ```
 
-This installs a *debug* version signed with a different key. Android refuses to put it over your signed app:
-uninstall the signed app first (its data goes with it), or keep live development for when the data doesn't matter.
+It signs the debug version with your own key (same `.env` and keystore as the release script), so it installs
+over your signed app and keeps its data. The signing settings are in `scripts/android-dev-signing.gradle`;
+the script adds the line that loads them to `src-tauri/gen/android/app/build.gradle.kts`, which is not in git.
+
+Plain `npm run tauri android dev -- --features sync` still works, but signs with Android's debug key:
+Android then refuses to put it over your signed app, and uninstalling that app deletes its data.
 
 **Tests:**
 
@@ -140,7 +144,7 @@ The project's `.claude/settings.json` turns the sandbox on for every command Cla
 | Writing files | This project, `/tmp`, and the build caches (`~/.cargo`, `~/.gradle`, `~/.npm`, `~/.android`) |
 | Reading files | This project and the build tools (`~/.cargo`, `~/.rustup`, `~/Android`, ...); the rest of your home folder is hidden, and so are `.env`, `~/keys`, `~/.ssh` |
 | Network | crates.io, npm, Google/Maven/Gradle (Android build), Scryfall, EDHREC; anything else asks you first |
-| Outside the sandbox | Only `scripts/android-release.sh` and `adb`, and each run asks you first |
+| Outside the sandbox | Only `scripts/android-release.sh`, `scripts/android-dev.sh` and `adb`, and each run asks you first |
 | git push | Refused: you review the commits (`git log -p`) and push yourself |
 
 Claude Code also refuses to start if the sandbox can't run, rather than running without it.
