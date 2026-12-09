@@ -61,3 +61,23 @@ async fn real_cards_parse_and_store() {
     let bytes = sf.http().get(url).send().await.unwrap().bytes().await.unwrap();
     assert!(bytes.len() > 5_000 && bytes[0] == 0xFF && bytes[1] == 0xD8, "a JPEG image");
 }
+
+/// The three card lists the rule checks and bracket estimate download (tags.rs).
+#[tokio::test]
+#[ignore]
+async fn card_lists_download() {
+    let sf = Scryfall::new().unwrap();
+    let rata = sf.collection(&[name("Ratadrabik of Urborg")]).await.unwrap().cards[0].0.oracle_id.clone().unwrap();
+    let sol = sf.collection(&[name("Sol Ring")]).await.unwrap().cards[0].0.oracle_id.clone().unwrap();
+    let geddon = sf.collection(&[name("Armageddon")]).await.unwrap().cards[0].0.oracle_id.clone().unwrap();
+
+    let commanders = sf.search_oracle_ids("is:commander").await.unwrap();
+    assert!(commanders.len() > 3000, "several pages followed: {}", commanders.len());
+    assert!(commanders.contains(&rata));
+    assert!(!commanders.contains(&sol));
+
+    let mld = sf.search_oracle_ids("otag:mass-land-denial").await.unwrap();
+    assert!(mld.contains(&geddon));
+    assert!(sf.search_oracle_ids("otag:extra-turn").await.unwrap().len() > 30);
+    assert!(sf.search_oracle_ids("otag:no-such-tag-at-all").await.unwrap().is_empty());
+}

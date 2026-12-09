@@ -334,3 +334,43 @@ pub fn set_proxy(state: AppStateRef<'_>, copy_id: i64, is_proxy: bool) -> Result
 pub fn remove_from_deck(state: AppStateRef<'_>, deck_id: i64, oracle_id: String, to_box: Option<i64>) -> Result<RemoveResult> {
     decks::remove_from_deck(&mut *lock(&state)?, deck_id, &oracle_id, to_box)
 }
+
+// ---------- Stats and checks (phase 6) ----------
+
+use crate::stats::{self, DeckStats};
+use crate::tags;
+
+/// `weight`: 0 counts every pip the same; 1 makes cheap spells' pips count most (see stats::pip_weight).
+#[tauri::command]
+pub fn deck_stats(state: AppStateRef<'_>, deck_id: i64, weight: f64) -> Result<DeckStats> {
+    stats::deck_stats(&*lock(&state)?, deck_id, weight)
+}
+
+#[tauri::command]
+pub fn set_target_bracket(state: AppStateRef<'_>, deck_id: i64, bracket: Option<i64>) -> Result<()> {
+    stats::set_target_bracket(&*lock(&state)?, deck_id, bracket)
+}
+
+#[derive(Serialize)]
+pub struct ListsRefresh {
+    /// Lists downloaded now (empty when all were fresh).
+    refreshed: Vec<String>,
+}
+
+/// Downloads the card lists the rule checks and bracket estimate use (possible commanders,
+/// mass land denial, extra turns) when missing or a week old, or all of them with `force`.
+#[tauri::command]
+pub async fn refresh_card_lists(state: AppStateRef<'_>, force: bool) -> Result<ListsRefresh> {
+    let due: Vec<&str> = if force {
+        tags::SEARCHES.iter().map(|(t, _)| *t).collect()
+    } else {
+        tags::stale(&*lock(&state)?, tags::WEEK)?
+    };
+    let mut refreshed = Vec::new();
+    for (tag, query) in tags::SEARCHES.iter().filter(|(t, _)| due.contains(t)) {
+        let ids = state.scryfall.search_oracle_ids(query).await?;
+        tags::store(&mut *lock(&state)?, tag, &ids)?;
+        refreshed.push(tag.to_string());
+    }
+    Ok(ListsRefresh { refreshed })
+}

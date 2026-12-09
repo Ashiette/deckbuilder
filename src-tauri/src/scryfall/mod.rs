@@ -87,18 +87,65 @@ impl Scryfall {
         Ok(out)
     }
 
-    /// POSTs to the API, waiting and retrying (3 tries) when Scryfall answers 429 "too many requests".
+    /// Oracle IDs of every card matching a Scryfall search, e.g. `is:commander` (all pages).
+    /// A search that matches nothing gives an empty list.
+    pub async fn search_oracle_ids(&self, query: &str) -> Result<Vec<String>> {
+        #[derive(Deserialize)]
+        struct Face {
+            oracle_id: Option<String>,
+        }
+        #[derive(Deserialize)]
+        struct Hit {
+            oracle_id: Option<String>,
+            #[serde(default)]
+            card_faces: Vec<Face>,
+        }
+        #[derive(Deserialize)]
+        struct Page {
+            data: Vec<Hit>,
+            #[serde(default)]
+            has_more: bool,
+            next_page: Option<String>,
+        }
+        let mut url = reqwest::Url::parse_with_params(&format!("{API}/cards/search"), &[("q", query), ("unique", "cards")])
+            .map_err(|e| Error::Other(e.to_string()))?;
+        let mut out = Vec::new();
+        loop {
+            let text = match self.send_with_retry(|| self.http.get(url.clone())).await {
+                Ok(t) => t,
+                Err(Error::Scryfall { status: 404, .. }) => break, // no match
+                Err(e) => return Err(e),
+            };
+            let page: Page = serde_json::from_str(&text)?;
+            for hit in page.data {
+                // Reversible cards keep their oracle ID on the faces.
+                match hit.oracle_id {
+                    Some(id) => out.push(id),
+                    None => out.extend(hit.card_faces.into_iter().filter_map(|f| f.oracle_id)),
+                }
+            }
+            match (page.has_more, page.next_page) {
+                (true, Some(next)) => url = reqwest::Url::parse(&next).map_err(|e| Error::Other(e.to_string()))?,
+                _ => break,
+            }
+        }
+        out.sort();
+        out.dedup();
+        Ok(out)
+    }
+
+    /// POSTs to the API (see `send_with_retry`).
     async fn post_with_retry(&self, path: &str, body: &serde_json::Value) -> Result<String> {
+        self.send_with_retry(|| self.http.post(format!("{API}{path}")).json(body)).await
+    }
+
+    /// Sends a request, 500 ms after the previous one, retrying (3 tries) when Scryfall answers
+    /// 429 "too many requests". Other errors come back as `Error::Scryfall` with Scryfall's details.
+    async fn send_with_retry(&self, build: impl Fn() -> reqwest::RequestBuilder) -> Result<String> {
         let mut attempt = 0;
         loop {
             self.throttle(COLLECTION_GAP.max(MIN_GAP)).await;
-            let resp = self
-                .http
-                .post(format!("{API}{path}"))
-                .header("Accept", "application/json")
-                .json(body)
-                .send()
-                .await?;
+            let resp = build().header("Accept", "application/json").send().await?;
             let status = resp.status();
             if status.as_u16() == 429 && attempt < 2 {
                 attempt += 1;

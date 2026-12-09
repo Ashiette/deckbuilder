@@ -1,0 +1,112 @@
+//! Card lists downloaded from Scryfall searches and kept offline, refreshed weekly at most:
+//! which cards can be a commander, and which count as mass land denial or extra turns
+//! for the bracket estimate (Scryfall's community tags).
+
+use crate::db::now;
+use crate::error::Result;
+use rusqlite::{params, Connection, OptionalExtension};
+use std::collections::{HashMap, HashSet};
+
+/// (tag stored in `card_tag`, Scryfall search that fills it)
+pub const SEARCHES: &[(&str, &str)] = &[
+    (COMMANDER, "is:commander"),
+    (MASS_LAND_DENIAL, "otag:mass-land-denial"),
+    (EXTRA_TURN, "otag:extra-turn"),
+];
+pub const COMMANDER: &str = "commander";
+pub const MASS_LAND_DENIAL: &str = "mass-land-denial";
+pub const EXTRA_TURN: &str = "extra-turn";
+
+pub const WEEK: i64 = 7 * 86_400;
+
+fn meta_key(tag: &str) -> String {
+    format!("tag:{tag}")
+}
+
+/// Tags whose list is missing or older than `max_age` seconds.
+pub fn stale(conn: &Connection, max_age: i64) -> Result<Vec<&'static str>> {
+    let mut out = Vec::new();
+    for (tag, _) in SEARCHES {
+        let at: Option<i64> = conn
+            .query_row("SELECT updated_at FROM cache_meta WHERE key = ?1", [meta_key(tag)], |r| r.get(0))
+            .optional()?;
+        if at.map_or(true, |t| now() - t > max_age) {
+            out.push(*tag);
+        }
+    }
+    Ok(out)
+}
+
+/// Replaces a tag's list.
+pub fn store(conn: &mut Connection, tag: &str, oracle_ids: &[String]) -> Result<()> {
+    let tx = conn.transaction()?;
+    tx.execute("DELETE FROM card_tag WHERE tag = ?1", [tag])?;
+    {
+        let mut ins = tx.prepare("INSERT OR IGNORE INTO card_tag (tag, oracle_id) VALUES (?1, ?2)")?;
+        for id in oracle_ids {
+            ins.execute(params![tag, id])?;
+        }
+    }
+    tx.execute(
+        "INSERT INTO cache_meta (key, updated_at) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET updated_at = excluded.updated_at",
+        params![meta_key(tag), now()],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Every downloaded list, and which lists have been downloaded at all.
+#[derive(Debug, Default)]
+pub struct Tags {
+    lists: HashMap<String, HashSet<String>>,
+}
+
+impl Tags {
+    pub fn load(conn: &Connection) -> Result<Self> {
+        let mut lists: HashMap<String, HashSet<String>> = HashMap::new();
+        let mut st = conn.prepare("SELECT key FROM cache_meta WHERE key LIKE 'tag:%'")?;
+        for key in st.query_map([], |r| r.get::<_, String>(0))? {
+            lists.entry(key?.trim_start_matches("tag:").to_string()).or_default();
+        }
+        let mut st = conn.prepare("SELECT tag, oracle_id FROM card_tag")?;
+        for row in st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
+            let (tag, id) = row?;
+            lists.entry(tag).or_default().insert(id);
+        }
+        Ok(Self { lists })
+    }
+
+    /// None when the list has never been downloaded (no network yet).
+    pub fn has(&self, tag: &str, oracle_id: &str) -> Option<bool> {
+        self.lists.get(tag).map(|l| l.contains(oracle_id))
+    }
+
+    pub fn known(&self, tag: &str) -> bool {
+        self.lists.contains_key(tag)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db;
+
+    #[test]
+    fn store_and_staleness() {
+        let mut conn = db::open_in_memory().unwrap();
+        assert_eq!(stale(&conn, WEEK).unwrap().len(), 3);
+        let t = Tags::load(&conn).unwrap();
+        assert_eq!(t.has(COMMANDER, "x"), None, "never downloaded");
+
+        store(&mut conn, COMMANDER, &["a".into(), "b".into()]).unwrap();
+        store(&mut conn, EXTRA_TURN, &[]).unwrap();
+        assert_eq!(stale(&conn, WEEK).unwrap(), vec![MASS_LAND_DENIAL]);
+        let t = Tags::load(&conn).unwrap();
+        assert_eq!(t.has(COMMANDER, "a"), Some(true));
+        assert_eq!(t.has(COMMANDER, "z"), Some(false));
+        assert_eq!(t.has(EXTRA_TURN, "a"), Some(false), "downloaded but empty");
+        store(&mut conn, COMMANDER, &["c".into()]).unwrap();
+        assert_eq!(Tags::load(&conn).unwrap().has(COMMANDER, "a"), Some(false), "replaced");
+    }
+}

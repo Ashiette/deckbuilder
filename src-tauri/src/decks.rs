@@ -132,6 +132,8 @@ pub struct DeckTile {
     pub in_box: i64,
     pub other_deck: i64,
     pub missing: i64,
+    /// Commander rules the deck fails (see stats.rs).
+    pub failed_rules: Vec<String>,
 }
 
 struct SlotRow {
@@ -221,6 +223,7 @@ pub fn deck_tiles(conn: &Connection) -> Result<Vec<DeckTile>> {
         .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
         .collect::<std::result::Result<Vec<_>, _>>()?;
 
+    let tags = crate::tags::Tags::load(conn)?;
     let mut out = Vec::new();
     for (id, name) in decks {
         let slots = per_deck.remove(&id).unwrap_or_default();
@@ -235,6 +238,7 @@ pub fn deck_tiles(conn: &Connection) -> Result<Vec<DeckTile>> {
             in_box: 0,
             other_deck: 0,
             missing: 0,
+            failed_rules: crate::stats::failed_rules(conn, id, &tags)?,
         };
         for s in slots.iter().filter(|s| s.board != "maybe") {
             tile.cards += s.qty;

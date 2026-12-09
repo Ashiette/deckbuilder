@@ -115,6 +115,19 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     WHERE NOT EXISTS (SELECT 1 FROM deck_slot s WHERE s.deck_id = d.location_id AND s.oracle_id = p.oracle_id)
     GROUP BY d.location_id, p.oracle_id;
     "#,
+    // 4: card lists downloaded from Scryfall searches (commander, mass-land-denial, extra-turn),
+    // and when each cached thing was last refreshed.
+    r#"
+    CREATE TABLE card_tag (
+        tag       TEXT NOT NULL,
+        oracle_id TEXT NOT NULL,
+        PRIMARY KEY (tag, oracle_id)
+    );
+    CREATE TABLE cache_meta (
+        key        TEXT PRIMARY KEY,
+        updated_at INTEGER NOT NULL
+    );
+    "#,
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

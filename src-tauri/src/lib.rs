@@ -14,6 +14,8 @@ pub mod import;
 pub mod library;
 pub mod resolve;
 pub mod scryfall;
+pub mod stats;
+pub mod tags;
 
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
@@ -70,6 +72,9 @@ pub fn run() {
             commands::add_proxy,
             commands::set_proxy,
             commands::remove_from_deck,
+            commands::deck_stats,
+            commands::set_target_bracket,
+            commands::refresh_card_lists,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
