@@ -5,6 +5,7 @@
   import { onMount } from "svelte";
   import { cardDetail, cardImage, moveCopy, places, setProxy, type CardDetail, type MoveResult, type OwnedCopy, type Place } from "$lib/api";
   import ManaCost from "$lib/ManaCost.svelte";
+  import RemoveFromDeck from "$lib/RemoveFromDeck.svelte";
 
   let { oracleId, onclose, onchange }: { oracleId: string; onclose: () => void; onchange?: () => void } = $props();
 
@@ -70,7 +71,7 @@
     const owned = real.reduce((n, c) => n + c.qty, 0);
     const holders = [...new Set(real.map((c) => c.location_name))];
     const proxyDecks = [...new Set(d.copies.filter((c) => c.is_proxy).map((c) => c.location_name))];
-    const others = d.wanted_by.filter(([n]) => !holders.includes(n)).length;
+    const others = d.wanted_by.filter((w) => !holders.includes(w.name)).length;
     let s = `${owned} owned`;
     if (holders.length) s += `, now in ${holders.join(", ")}`;
     if (proxyDecks.length) s += `; proxy in ${proxyDecks.join(", ")}`;
@@ -175,7 +176,28 @@
 
       {#if d.wanted_by.length}
         <h3>In decklists</h3>
-        <p>{d.wanted_by.map(([n, q]) => (q > 1 ? `${n} (${q})` : n)).join(" · ")}</p>
+        <ul class="lists">
+          {#each d.wanted_by as w (w.deck_id)}
+            {@const here = d.copies.filter((c) => c.location_id === w.deck_id)}
+            <li>
+              <span class="deckname">{w.name}{w.qty > 1 ? ` (${w.qty})` : ""}</span>
+              <RemoveFromDeck
+                deckId={w.deck_id}
+                deckName={w.name}
+                oracleId={d.oracle_id}
+                cardName={d.name}
+                real={here.filter((c) => !c.is_proxy).reduce((n, c) => n + c.qty, 0)}
+                proxies={here.filter((c) => c.is_proxy).reduce((n, c) => n + c.qty, 0)}
+                basic={/^Basic /.test(d.type_line)}
+                onremoved={async (m) => {
+                  message = m;
+                  await load();
+                  onchange?.();
+                }}
+              />
+            </li>
+          {/each}
+        </ul>
       {/if}
 
       {#if shown}
@@ -313,6 +335,22 @@
   }
   .error {
     color: #e07a6a;
+  }
+  .lists {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .lists li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.8rem;
+    padding: 0.3rem 0;
+    border-bottom: 1px solid #2c2c31;
+  }
+  .deckname {
+    flex: 1 1 8rem;
   }
   .summary {
     margin: 0 0 0.5rem;

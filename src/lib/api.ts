@@ -150,6 +150,8 @@ export type Face = {
   loyalty: string | null;
 };
 
+export type WantedBy = { deck_id: number; name: string; qty: number };
+
 export type CardDetail = {
   oracle_id: string;
   name: string;
@@ -163,7 +165,7 @@ export type CardDetail = {
   game_changer: boolean;
   commander_legality: string | null;
   copies: OwnedCopy[];
-  wanted_by: [string, number][];
+  wanted_by: WantedBy[];
 };
 
 export const collectionEntries = (includeDecks: boolean) =>
@@ -223,6 +225,9 @@ export const moveCopy = (copyId: number, to: number) => invoke<MoveResult>("move
 export const bringHere = (deckId: number, oracleId: string, from: number) =>
   invoke<MoveResult>("bring_here", { deckId, oracleId, from });
 export const addProxy = (deckId: number, oracleId: string) => invoke<void>("add_proxy", { deckId, oracleId });
+export type RemoveResult = { moved: number; discarded: number };
+export const removeFromDeck = (deckId: number, oracleId: string, toBox: number | null) =>
+  invoke<RemoveResult>("remove_from_deck", { deckId, oracleId, toBox });
 export const setProxy = (copyId: number, isProxy: boolean) => invoke<void>("set_proxy", { copyId, isProxy });
 
 /** Small settings kept between sessions on this device. Storage can be unavailable: then defaults are used. */

@@ -69,6 +69,7 @@ pub fn run() {
             commands::bring_here,
             commands::add_proxy,
             commands::set_proxy,
+            commands::remove_from_deck,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -145,6 +145,13 @@ pub struct OwnedCopy {
     pub has_back: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct WantedBy {
+    pub deck_id: i64,
+    pub name: String,
+    pub qty: i64,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct CardDetail {
     pub oracle_id: String,
@@ -160,7 +167,7 @@ pub struct CardDetail {
     pub commander_legality: Option<String>,
     pub copies: Vec<OwnedCopy>,
     /// Decks whose list asks for this card, with the quantity asked.
-    pub wanted_by: Vec<(String, i64)>,
+    pub wanted_by: Vec<WantedBy>,
 }
 
 pub fn card_detail(conn: &Connection, oracle_id: &str) -> Result<CardDetail> {
@@ -219,11 +226,11 @@ pub fn card_detail(conn: &Connection, oracle_id: &str) -> Result<CardDetail> {
         })?
         .collect::<std::result::Result<Vec<_>, _>>()?;
     let mut st = conn.prepare(
-        "SELECT l.name, SUM(s.qty) FROM deck_slot s JOIN location l ON l.id = s.deck_id
+        "SELECT l.id, l.name, SUM(s.qty) FROM deck_slot s JOIN location l ON l.id = s.deck_id
          WHERE s.oracle_id = ?1 GROUP BY l.id ORDER BY l.name COLLATE NOCASE",
     )?;
     d.wanted_by = st
-        .query_map([oracle_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .query_map([oracle_id], |r| Ok(WantedBy { deck_id: r.get(0)?, name: r.get(1)?, qty: r.get(2)? }))?
         .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(d)
 }
@@ -303,6 +310,6 @@ mod tests {
 
         let d = card_detail(&conn, "o-sheo").unwrap();
         assert_eq!(d.copies.len(), 1);
-        assert_eq!(d.wanted_by, vec![("Rata".to_string(), 1)]);
+        assert_eq!((d.wanted_by[0].name.as_str(), d.wanted_by[0].qty), ("Rata", 1));
     }
 }

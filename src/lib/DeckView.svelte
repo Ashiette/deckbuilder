@@ -16,6 +16,7 @@
   import { TYPE_ORDER, plural, typeGroup } from "$lib/grouping";
   import ManaCost from "$lib/ManaCost.svelte";
   import CardDetailView from "$lib/CardDetailView.svelte";
+  import RemoveFromDeck from "$lib/RemoveFromDeck.svelte";
 
   let { deckId, onback }: { deckId: number; onback: () => void } = $props();
 
@@ -209,9 +210,16 @@
                 <button disabled={busy} onclick={() => proxy(s)}>Mark as proxy</button>
               {/if}
               <button onclick={() => (detail = s.oracle_id)}>Card detail…</button>
-              {#if s.here >= s.qty}
-                <small>All {s.qty > 1 ? `${s.qty} copies are` : "of it is"} here. To move it elsewhere, use Card detail.</small>
-              {/if}
+              <RemoveFromDeck
+                deckId={deck.id}
+                deckName={deck.name}
+                oracleId={s.oracle_id}
+                cardName={s.name}
+                real={s.here}
+                proxies={s.proxies}
+                basic={/^Basic /.test(s.type_line)}
+                onremoved={(m) => ((message = m), (actionsFor = null), load())}
+              />
             </div>
           {/if}
         </li>
@@ -421,9 +429,6 @@
   }
   .actions button:disabled {
     opacity: 0.5;
-  }
-  .actions small {
-    color: #8b8a88;
   }
   .hint {
     color: #8b8a88;

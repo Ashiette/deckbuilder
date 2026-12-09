@@ -288,7 +288,7 @@ pub fn card_detail(state: AppStateRef<'_>, oracle_id: String) -> Result<CardDeta
 
 // ---------- Decks (phase 5) ----------
 
-use crate::decks::{self, DeckTile, DeckView, MoveResult, Place};
+use crate::decks::{self, DeckTile, DeckView, MoveResult, Place, RemoveResult};
 
 #[tauri::command]
 pub fn deck_tiles(state: AppStateRef<'_>) -> Result<Vec<DeckTile>> {
@@ -327,4 +327,10 @@ pub fn add_proxy(state: AppStateRef<'_>, deck_id: i64, oracle_id: String) -> Res
 #[tauri::command]
 pub fn set_proxy(state: AppStateRef<'_>, copy_id: i64, is_proxy: bool) -> Result<()> {
     decks::set_proxy(&mut *lock(&state)?, copy_id, is_proxy)
+}
+
+/// "Remove from deck": the list stops asking for the card; real copies still there go to `to_box`.
+#[tauri::command]
+pub fn remove_from_deck(state: AppStateRef<'_>, deck_id: i64, oracle_id: String, to_box: Option<i64>) -> Result<RemoveResult> {
+    decks::remove_from_deck(&mut *lock(&state)?, deck_id, &oracle_id, to_box)
 }

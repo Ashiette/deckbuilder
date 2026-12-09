@@ -378,6 +378,11 @@ fn take_one(tx: &Transaction, c: &CopyRow) -> Result<()> {
 
 /// Puts one copy like `c` (but at `location`, proxy or not) into a matching row, or a new one.
 fn put_one(tx: &Transaction, c: &CopyRow, location: i64, is_proxy: bool) -> Result<()> {
+    put_n(tx, c, location, is_proxy, 1)
+}
+
+/// Puts `n` copies like `c` at `location`, merging with a matching row when there is one.
+fn put_n(tx: &Transaction, c: &CopyRow, location: i64, is_proxy: bool, n: i64) -> Result<()> {
     let existing: Option<i64> = tx
         .query_row(
             "SELECT id FROM copy WHERE location_id = ?1 AND scryfall_id = ?2 AND finish = ?3
@@ -387,11 +392,11 @@ fn put_one(tx: &Transaction, c: &CopyRow, location: i64, is_proxy: bool) -> Resu
         )
         .optional()?;
     match existing {
-        Some(id) => tx.execute("UPDATE copy SET qty = qty + 1 WHERE id = ?1", [id])?,
+        Some(id) => tx.execute("UPDATE copy SET qty = qty + ?1 WHERE id = ?2", params![n, id])?,
         None => tx.execute(
             "INSERT INTO copy (scryfall_id, location_id, qty, finish, condition, lang, is_proxy, purchase_price, added_at)
-             VALUES (?1, ?2, 1, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![c.scryfall_id, location, c.finish, c.condition, c.lang, is_proxy, c.purchase_price, c.added_at],
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![c.scryfall_id, location, n, c.finish, c.condition, c.lang, is_proxy, c.purchase_price, c.added_at],
         )?,
     };
     Ok(())
@@ -570,6 +575,51 @@ pub fn set_proxy(conn: &mut Connection, copy_id: i64, is_proxy: bool) -> Result<
     }
     tx.commit()?;
     Ok(())
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RemoveResult {
+    /// Real copies moved out to the box.
+    pub moved: i64,
+    /// Proxies and basic lands that were in the deck and are no longer recorded.
+    pub discarded: i64,
+}
+
+/// "Remove from deck": the deck's list stops asking for the card (every board).
+/// Real copies still in the deck go to `to_box`, so no copy is left in a deck that does not list it;
+/// proxies and basic lands there are dropped (neither is tracked in the collection).
+/// When a real copy is there and no box is given, nothing changes and an error says so.
+pub fn remove_from_deck(conn: &mut Connection, deck: i64, oracle_id: &str, to_box: Option<i64>) -> Result<RemoveResult> {
+    let tx = conn.transaction()?;
+    let basic: bool = tx
+        .query_row("SELECT type_line LIKE 'Basic %' FROM card WHERE oracle_id = ?1", [oracle_id], |r| r.get(0))
+        .optional()?
+        .unwrap_or(false);
+    let ids: Vec<i64> = tx
+        .prepare(
+            "SELECT cp.id FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+             WHERE cp.location_id = ?1 AND p.oracle_id = ?2",
+        )?
+        .query_map(params![deck, oracle_id], |r| r.get(0))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let mut result = RemoveResult { moved: 0, discarded: 0 };
+    for id in ids {
+        let c = copy_row(&tx, id)?;
+        tx.execute("DELETE FROM copy WHERE id = ?1", [id])?;
+        if c.is_proxy || basic {
+            result.discarded += c.qty;
+            continue;
+        }
+        let to = to_box.ok_or_else(|| Error::Other("a real copy is still in the deck: choose the box it goes to".into()))?;
+        if location_kind(&tx, to)? != "box" {
+            return Err(Error::Other("copies taken out of a deck go to a box".into()));
+        }
+        put_n(&tx, &c, to, false, c.qty)?;
+        result.moved += c.qty;
+    }
+    tx.execute("DELETE FROM deck_slot WHERE deck_id = ?1 AND oracle_id = ?2", params![deck, oracle_id])?;
+    tx.commit()?;
+    Ok(result)
 }
 
 /// Every box and deck, for the "Move one to…" menu.
@@ -778,6 +828,39 @@ mod tests {
         move_copy(&mut conn, id, red).unwrap();
         let r = bring_here(&mut conn, rata, "o-signet", red).unwrap();
         assert!(!r.added_to_list);
+    }
+
+    #[test]
+    fn remove_from_deck_moves_real_copies_out() {
+        let (mut conn, rata, other, red) = setup();
+        // Not physically there (Sheoldred is in Ratadrabik): only the list changes.
+        let r = remove_from_deck(&mut conn, other, "o-sheo", None).unwrap();
+        assert_eq!((r.moved, r.discarded), (0, 0));
+        assert!(deck_view(&conn, other).unwrap().slots.iter().all(|s| s.name != "Sheoldred, Whispering One"));
+
+        // A real copy is there: refused without a box, and nothing changes.
+        assert!(remove_from_deck(&mut conn, rata, "o-sol", None).is_err());
+        assert!(deck_view(&conn, rata).unwrap().slots.iter().any(|s| s.name == "Sol Ring"));
+
+        // With a box, plus a proxy: the real one goes to the box, the proxy is dropped.
+        add_proxy(&mut conn, rata, "o-sol").unwrap();
+        let r = remove_from_deck(&mut conn, rata, "o-sol", Some(red)).unwrap();
+        assert_eq!((r.moved, r.discarded), (1, 1));
+        let in_red: i64 = conn
+            .query_row("SELECT SUM(qty) FROM copy WHERE location_id = ?1 AND scryfall_id = 'p-sol'", [red], |r| r.get(0))
+            .unwrap();
+        assert_eq!(in_red, 2);
+        let left: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+                 WHERE cp.location_id = ?1 AND p.oracle_id = 'o-sol'",
+                [rata],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(left, 0);
+        // A deck is not a valid destination.
+        assert!(remove_from_deck(&mut conn, rata, "o-sheo", Some(other)).is_err());
     }
 
     #[test]
