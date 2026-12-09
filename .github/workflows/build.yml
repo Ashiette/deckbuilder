@@ -11,6 +11,10 @@ on:
         description: "Include flavros sync (untick for a build to share with colleagues)"
         type: boolean
         default: true
+      linux:
+        description: "Also build the Linux AppImage"
+        type: boolean
+        default: false
   push:
     tags: ["v*"]
 
@@ -21,6 +25,8 @@ env:
 
 jobs:
   linux:
+    # Android only for now: Linux is built only when its box is ticked.
+    if: ${{ inputs.linux }}
     runs-on: ubuntu-24.04
     steps:
       # This repository uses SHA-256 commit IDs, which actions/checkout does not support yet,

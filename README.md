@@ -11,6 +11,7 @@ Builds are made by GitHub Actions, so nothing needs installing on your PC.
 
 1. Open the repository on GitHub, then **Actions → Build → Run workflow**.
 2. Leave **Include flavros sync** ticked for your own build. Untick it for a build to share with colleagues.
+   Tick **Also build the Linux AppImage** only when you need it (Android is built every time).
 3. When the run finishes (about 20–30 minutes), download the files under **Artifacts** at the bottom of the run page:
    - `deckbuilder-linux-…`: a zip holding the AppImage
    - `deckbuilder-android-…`: a zip holding the APK
