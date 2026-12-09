@@ -144,7 +144,7 @@ The project's `.claude/settings.json` turns the sandbox on for every command Cla
 | Writing files | This project, `/tmp`, and the build caches (`~/.cargo`, `~/.gradle`, `~/.npm`, `~/.android`) |
 | Reading files | This project and the build tools (`~/.cargo`, `~/.rustup`, `~/Android`, ...); the rest of your home folder is hidden, and so are `.env`, `~/keys`, `~/.ssh` |
 | Network | crates.io, npm, Google/Maven/Gradle (Android build), Scryfall, EDHREC; anything else asks you first |
-| Outside the sandbox | Only `scripts/android-release.sh`, `scripts/android-dev.sh` and `adb`, and each run asks you first |
+| Outside the sandbox | `scripts/android-release.sh` and `adb`, each run asking you first; `scripts/android-dev.sh` without asking (your choice, in `.claude/settings.local.json`) |
 | git push | Refused: you review the commits (`git log -p`) and push yourself |
 
 Claude Code also refuses to start if the sandbox can't run, rather than running without it.

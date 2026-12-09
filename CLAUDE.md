@@ -12,8 +12,10 @@ Warren reviews and builds; Claude writes the code. Explain things in English, pl
   if something legitimately needs more access, say what and why, and let Warren change the settings.
 - Build and test locally (`cargo test`, `npm run check`, a Gradle/Tauri build). GitHub Actions builds are
   kept for occasional use only.
-- `scripts/android-release.sh` (signs and installs), `scripts/android-dev.sh` (live, signed with the same key) and `adb` run outside the sandbox: they always ask
-  Warren first. Never read `.env` or `~/keys`.
+- `scripts/android-release.sh` (signs and installs) and `adb` run outside the sandbox and always ask Warren first.
+  `scripts/android-dev.sh` (live on the phone, signed with the same key) runs outside the sandbox without asking:
+  Warren allowed it (`.claude/settings.local.json`). It runs until stopped, so start it in the background.
+  Never read `.env` or `~/keys`.
 - Commit with clear messages; never push. Warren reviews (`git log -p`) and pushes himself.
 Warren uses `nano` as terminal editor, zsh, Arch Linux with Hyprland.
 
