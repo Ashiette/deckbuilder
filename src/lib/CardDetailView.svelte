@@ -3,7 +3,7 @@
   // and the decks whose list asks for it. Opens over the current screen.
   // Each copy row can be turned into a proxy (or back) and moved, one copy at a time.
   import { onMount } from "svelte";
-  import { cardDetail, cardImage, moveCopy, places, setProxy, type CardDetail, type OwnedCopy, type Place } from "$lib/api";
+  import { cardDetail, cardImage, moveCopy, places, setProxy, type CardDetail, type MoveResult, type OwnedCopy, type Place } from "$lib/api";
   import ManaCost from "$lib/ManaCost.svelte";
 
   let { oracleId, onclose, onchange }: { oracleId: string; onclose: () => void; onchange?: () => void } = $props();
@@ -35,9 +35,11 @@
     busy = true;
     message = "";
     try {
-      const r = (await what()) as { proxies_removed?: number } | undefined;
+      const r = (await what()) as Partial<MoveResult> | undefined;
       const removed = r?.proxies_removed ?? 0;
-      message = removed ? `${done} ${removed} proxy taken out of that deck.` : done;
+      message = done;
+      if (removed) message += ` ${removed} proxy taken out of that deck.`;
+      if (r?.added_to_list) message += ` Added to that deck's list.`;
       await load();
       onchange?.();
     } catch (e) {

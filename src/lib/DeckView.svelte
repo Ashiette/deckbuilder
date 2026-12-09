@@ -10,6 +10,7 @@
     keep,
     remember,
     type DeckView,
+    type MoveResult,
     type SlotView,
   } from "$lib/api";
   import { TYPE_ORDER, plural, typeGroup } from "$lib/grouping";
@@ -100,9 +101,11 @@
     busy = true;
     message = "";
     try {
-      const r = await what();
-      const removed = (r as { proxies_removed?: number } | undefined)?.proxies_removed ?? 0;
-      message = removed ? `${done} ${removed} proxy taken out of the deck.` : done;
+      const r = (await what()) as Partial<MoveResult> | undefined;
+      const removed = r?.proxies_removed ?? 0;
+      message = done;
+      if (removed) message += ` ${removed} proxy taken out of the deck.`;
+      if (r?.added_to_list) message += ` Added to the deck's list.`;
       actionsFor = null;
       await load();
     } catch (e) {

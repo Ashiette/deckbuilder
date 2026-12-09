@@ -436,6 +436,44 @@ fn drop_surplus_proxies(tx: &Transaction, deck: i64, oracle: &str) -> Result<i64
 pub struct MoveResult {
     /// Proxies taken out of the destination deck because the real card replaced them.
     pub proxies_removed: i64,
+    /// The destination deck's list did not ask for this many copies, so it now does.
+    pub added_to_list: bool,
+}
+
+/// A deck shows the cards its list asks for. When a deck holds more copies of a card than its list
+/// asks for (a card moved in by hand), the list grows to match: a new main-board slot, or a larger one.
+fn grow_list(tx: &Transaction, deck: i64, oracle: &str, printing: &str) -> Result<bool> {
+    let wanted: i64 = tx.query_row(
+        "SELECT COALESCE(SUM(qty), 0) FROM deck_slot WHERE deck_id = ?1 AND oracle_id = ?2",
+        params![deck, oracle],
+        |r| r.get(0),
+    )?;
+    let held: i64 = tx.query_row(
+        "SELECT COALESCE(SUM(cp.qty), 0) FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+         WHERE cp.location_id = ?1 AND p.oracle_id = ?2",
+        params![deck, oracle],
+        |r| r.get(0),
+    )?;
+    if held <= wanted {
+        return Ok(false);
+    }
+    tx.execute("INSERT OR IGNORE INTO deck (location_id) VALUES (?1)", [deck])?;
+    let slot: Option<i64> = tx
+        .query_row(
+            "SELECT id FROM deck_slot WHERE deck_id = ?1 AND oracle_id = ?2
+             ORDER BY board = 'main' DESC, board = 'commander' DESC LIMIT 1",
+            params![deck, oracle],
+            |r| r.get(0),
+        )
+        .optional()?;
+    match slot {
+        Some(id) => tx.execute("UPDATE deck_slot SET qty = qty + ?1 WHERE id = ?2", params![held - wanted, id])?,
+        None => tx.execute(
+            "INSERT INTO deck_slot (deck_id, oracle_id, qty, board, preferred_printing) VALUES (?1, ?2, ?3, 'main', ?4)",
+            params![deck, oracle, held - wanted, printing],
+        )?,
+    };
+    Ok(true)
 }
 
 fn location_kind(tx: &Transaction, id: i64) -> Result<String> {
@@ -451,12 +489,14 @@ fn move_in(tx: &Transaction, c: &CopyRow, to: i64) -> Result<MoveResult> {
     let kind = location_kind(tx, to)?;
     take_one(tx, c)?;
     put_one(tx, c, to, c.is_proxy)?;
-    let proxies_removed = if kind == "deck" && !c.is_proxy {
-        drop_surplus_proxies(tx, to, &oracle_of(tx, &c.scryfall_id)?)?
-    } else {
-        0
-    };
-    Ok(MoveResult { proxies_removed })
+    if kind != "deck" {
+        return Ok(MoveResult { proxies_removed: 0, added_to_list: false });
+    }
+    let oracle = oracle_of(tx, &c.scryfall_id)?;
+    // First the proxies the real card replaces, then the list, so a replaced proxy does not grow it.
+    let proxies_removed = if c.is_proxy { 0 } else { drop_surplus_proxies(tx, to, &oracle)? };
+    let added_to_list = grow_list(tx, to, &oracle, &c.scryfall_id)?;
+    Ok(MoveResult { proxies_removed, added_to_list })
 }
 
 /// Moves one copy from a copy row to another deck or box.
@@ -709,5 +749,48 @@ mod tests {
             .collect();
         assert_eq!(rows, vec![(1, false), (1, true)]);
         assert_eq!(places(&conn).unwrap().len(), 4);
+    }
+
+    #[test]
+    fn card_moved_into_a_deck_that_does_not_list_it_shows_up() {
+        let (mut conn, rata, _, red) = setup();
+        // Arcane Signet is in box Red; Ratadrabik's list does not ask for it.
+        let id: i64 = conn
+            .query_row("SELECT id FROM copy WHERE location_id = ?1 AND scryfall_id = 'p-signet'", [red], |r| r.get(0))
+            .unwrap();
+        move_copy(&mut conn, id, rata).unwrap();
+        let v = deck_view(&conn, rata).unwrap();
+        let s = v.slots.iter().find(|s| s.name == "Arcane Signet").expect("the moved card is listed in the deck");
+        assert_eq!((s.status, s.qty, s.board.as_str()), (Status::Here, 1, "main"));
+
+        // A second Sol Ring into a deck that lists one: the slot grows instead of hiding the copy.
+        let (b, _) = library::replace_box(&mut conn, "Blue", &[csv("p-sol", 1)]).unwrap();
+        let id: i64 = conn.query_row("SELECT id FROM copy WHERE location_id = ?1", [b], |r| r.get(0)).unwrap();
+        assert!(move_copy(&mut conn, id, rata).unwrap().added_to_list);
+        let v = deck_view(&conn, rata).unwrap();
+        let sol: Vec<_> = v.slots.iter().filter(|s| s.name == "Sol Ring").collect();
+        assert_eq!((sol.len(), sol[0].qty, sol[0].here), (1, 2, 2));
+
+        // A move that the list already covers leaves the list alone.
+        let id: i64 = conn
+            .query_row("SELECT id FROM copy WHERE location_id = ?1 AND scryfall_id = 'p-signet'", [rata], |r| r.get(0))
+            .unwrap();
+        move_copy(&mut conn, id, red).unwrap();
+        let r = bring_here(&mut conn, rata, "o-signet", red).unwrap();
+        assert!(!r.added_to_list);
+    }
+
+    #[test]
+    fn repair_lists_copies_moved_before_the_fix() {
+        let (conn, rata, _, red) = setup();
+        // What the bug left behind: a copy in a deck whose list does not name the card.
+        conn.execute("UPDATE copy SET location_id = ?1 WHERE location_id = ?2 AND scryfall_id = 'p-signet'", [rata, red])
+            .unwrap();
+        conn.execute_batch(crate::db::MIGRATIONS[2]).unwrap();
+        let v = deck_view(&conn, rata).unwrap();
+        assert_eq!(v.slots.iter().find(|s| s.name == "Arcane Signet").unwrap().status, Status::Here);
+        // Running it again adds nothing.
+        conn.execute_batch(crate::db::MIGRATIONS[2]).unwrap();
+        assert_eq!(deck_view(&conn, rata).unwrap().slots.len(), 4);
     }
 }

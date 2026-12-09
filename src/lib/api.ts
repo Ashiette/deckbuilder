@@ -214,7 +214,7 @@ export type DeckView = {
 };
 
 export type Place = { id: number; name: string; kind: "box" | "deck" };
-export type MoveResult = { proxies_removed: number };
+export type MoveResult = { proxies_removed: number; added_to_list: boolean };
 
 export const deckTiles = () => invoke<DeckTile[]>("deck_tiles");
 export const deckView = (deckId: number) => invoke<DeckView>("deck_view", { deckId });

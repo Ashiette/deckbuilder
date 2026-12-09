@@ -8,7 +8,7 @@ use crate::scryfall::model::{CardRow, FaceImages, PrintingRow, ScryCard};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::Path;
 
-const MIGRATIONS: &[&str] = &[
+pub(crate) const MIGRATIONS: &[&str] = &[
     // 1: Scryfall data.
     r#"
     CREATE TABLE card (
@@ -103,6 +103,17 @@ const MIGRATIONS: &[&str] = &[
         oracle_id TEXT PRIMARY KEY,
         at        INTEGER NOT NULL
     );
+    "#,
+    // 3: repair. Before this version, a card moved by hand into a deck whose list did not name it
+    // was put in the deck but not listed, so the deck did not show it. List those cards (main board).
+    r#"
+    INSERT INTO deck_slot (deck_id, oracle_id, qty, board, preferred_printing)
+    SELECT d.location_id, p.oracle_id, SUM(cp.qty), 'main', MIN(cp.scryfall_id)
+    FROM copy cp
+    JOIN printing p ON p.scryfall_id = cp.scryfall_id
+    JOIN deck d ON d.location_id = cp.location_id
+    WHERE NOT EXISTS (SELECT 1 FROM deck_slot s WHERE s.deck_id = d.location_id AND s.oracle_id = p.oracle_id)
+    GROUP BY d.location_id, p.oracle_id;
     "#,
 ];
 
