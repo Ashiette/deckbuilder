@@ -1,0 +1,72 @@
+# Deckbuilder
+
+A Magic: The Gathering collection and Commander deck manager for Linux and Android.
+Card data and images come from [Scryfall](https://scryfall.com).
+
+Built with Tauri 2 (Rust) and SvelteKit (TypeScript).
+
+## Getting a build
+
+Builds are made by GitHub Actions, so nothing needs installing on your PC.
+
+1. Open the repository on GitHub, then **Actions → Build → Run workflow**.
+2. Leave **Include flavros sync** ticked for your own build. Untick it for a build to share with colleagues.
+3. When the run finishes (about 20–30 minutes), download the files under **Artifacts** at the bottom of the run page:
+   - `deckbuilder-linux-…`: a zip holding the AppImage
+   - `deckbuilder-android-…`: a zip holding the APK
+
+Artifacts are deleted after 5 days to stay within the free storage.
+
+Pushing a tag such as `v0.2.0` also starts a build, with sync included.
+
+### Linux
+
+```sh
+unzip deckbuilder-linux-sync.zip
+chmod +x Deckbuilder_*.AppImage
+./Deckbuilder_*.AppImage
+```
+
+### Android
+
+Copy the APK to the phone and open it. Android asks once to allow installing apps from that source.
+
+## Signing the Android app (one-time setup)
+
+Android only updates an app in place when every version is signed with the same key.
+Without the secrets below, each build uses a throwaway key, and the app must be uninstalled before installing the next build (which deletes its data).
+
+1. Create the key on your PC (`keytool` comes with the `jdk-openjdk` package on Arch):
+
+   ```sh
+   keytool -genkeypair -v -keystore deckbuilder.jks -storetype PKCS12 \
+     -keyalg RSA -keysize 4096 -validity 10000 -alias deckbuilder
+   base64 -w0 deckbuilder.jks > deckbuilder.jks.b64
+   ```
+
+2. On GitHub, open **Settings → Secrets and variables → Actions → New repository secret** and add:
+
+   | Name | Value |
+   | --- | --- |
+   | `ANDROID_KEYSTORE_B64` | the content of `deckbuilder.jks.b64` |
+   | `ANDROID_KEYSTORE_PASSWORD` | the password you chose |
+   | `ANDROID_KEY_ALIAS` | `deckbuilder` |
+
+3. Keep `deckbuilder.jks` and its password somewhere safe, outside the repository. If they are lost, the app can no longer be updated in place.
+
+## Build options
+
+| Option | Effect |
+| --- | --- |
+| `--features sync` | Includes sync with the flavros server. Leave it out for colleagues' builds. |
+
+## Developing locally (optional)
+
+On Arch Linux:
+
+```sh
+sudo pacman -S --needed webkit2gtk-4.1 base-devel curl wget file openssl appmenu-gtk-module libappindicator-gtk3 librsvg xdotool nodejs npm rustup
+rustup default stable
+npm install
+npm run tauri dev -- --features sync
+```

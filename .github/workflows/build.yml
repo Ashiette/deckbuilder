@@ -1,0 +1,126 @@
+# Builds the Linux AppImage and the Android APK.
+# Runs only when started by hand (Actions tab > Build > Run workflow) or when a tag like v0.2.0 is pushed,
+# so the free monthly minutes are not spent on every commit.
+
+name: Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      sync:
+        description: "Include flavros sync (untick for a build to share with colleagues)"
+        type: boolean
+        default: true
+  push:
+    tags: ["v*"]
+
+env:
+  # Tag builds are Warren's builds, so they include sync.
+  FEATURES: ${{ (github.event_name == 'push' || inputs.sync) && '--features sync' || '' }}
+  SUFFIX: ${{ (github.event_name == 'push' || inputs.sync) && 'sync' || 'share' }}
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - run: npm ci
+
+      - name: Build AppImage
+        run: npx tauri build --bundles appimage $FEATURES
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deckbuilder-linux-${{ env.SUFFIX }}
+          path: src-tauri/target/release/bundle/appimage/*.AppImage
+          retention-days: 5
+
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install the Android NDK
+        run: |
+          sdkmanager --install "ndk;27.2.12479018"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - run: npm ci
+
+      # The Android project (src-tauri/gen/android) is generated here, not stored in the repository.
+      - name: Generate the Android project
+        run: npx tauri android init --ci
+
+      # Only 64-bit ARM: every phone from the last several years uses it.
+      - name: Build APK
+        run: npx tauri android build --apk --target aarch64 $FEATURES
+
+      # Signs with Warren's key when the repository secrets exist (see README).
+      # Without them, a throwaway key is used: the APK installs, but the next build
+      # can't update it in place (uninstall first).
+      - name: Sign APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          UNSIGNED=$(find src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk' | head -1)
+          echo "Unsigned APK: $UNSIGNED"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > release.jks
+          else
+            echo "::warning::No signing secrets set: signing with a throwaway key."
+            KEYSTORE_PASSWORD=throwaway
+            KEY_ALIAS=throwaway
+            keytool -genkeypair -keystore release.jks -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" \
+              -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Deckbuilder"
+          fi
+          "$BT/zipalign" -f -p 4 "$UNSIGNED" aligned.apk
+          mkdir -p out
+          "$BT/apksigner" sign --ks release.jks --ks-pass "pass:$KEYSTORE_PASSWORD" --ks-key-alias "$KEY_ALIAS" \
+            --out "out/Deckbuilder_${SUFFIX}.apk" aligned.apk
+          rm release.jks
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deckbuilder-android-${{ env.SUFFIX }}
+          path: out/*.apk
+          retention-days: 5
