@@ -105,3 +105,169 @@ pub async fn refresh_card_data(state: AppStateRef<'_>, max_age_days: u32) -> Res
 fn lock<'a>(state: &'a AppState) -> Result<std::sync::MutexGuard<'a, rusqlite::Connection>> {
     state.db.lock().map_err(|_| Error::Other("database lock poisoned".into()))
 }
+
+// ---------- Import (phase 3) ----------
+
+use crate::import::{self, DeckLine};
+use crate::library::{self, BoxDiff, DeckDecision, LocationSummary, SharedCard};
+use crate::resolve::{resolve, Want};
+
+#[derive(Serialize)]
+pub struct BoxPreview {
+    name: String,
+    /// True when a box with this name exists and will be replaced.
+    exists: bool,
+    total_cards: i64,
+    rows: usize,
+    diff: BoxDiff,
+    /// CSV rows Scryfall does not know (they will be skipped).
+    unknown: Vec<String>,
+    /// Lines that could not be read.
+    errors: Vec<String>,
+}
+
+/// Reads a binder CSV and fetches the printings the database lacks, without changing the box yet.
+async fn read_box(state: &AppState, text: &str) -> Result<(Vec<import::CsvRow>, Vec<String>, Vec<String>)> {
+    let file = import::parse_csv(text).map_err(Error::Other)?;
+    let wants: Vec<Want> = file.rows.iter().map(|r| Want::Id(r.scryfall_id.clone())).collect();
+    let found = resolve(state, &wants).await?;
+    let unknown = file
+        .rows
+        .iter()
+        .zip(&found)
+        .filter(|(_, f)| f.is_none())
+        .map(|(r, _)| format!("line {}: {}", r.line, r.name))
+        .collect();
+    Ok((file.rows, unknown, file.errors))
+}
+
+#[tauri::command]
+pub async fn preview_box_import(state: AppStateRef<'_>, name: String, text: String) -> Result<BoxPreview> {
+    let name = library::clean_name(&name)?;
+    let (rows, unknown, errors) = read_box(&state, &text).await?;
+    let conn = lock(&state)?;
+    Ok(BoxPreview {
+        exists: library::location_id(&conn, "box", &name)?.is_some(),
+        total_cards: rows.iter().map(|r| r.qty).sum(),
+        rows: rows.len(),
+        diff: library::diff_box(&conn, &name, &rows)?,
+        name,
+        unknown,
+        errors,
+    })
+}
+
+#[tauri::command]
+pub async fn apply_box_import(state: AppStateRef<'_>, name: String, text: String) -> Result<Vec<LocationSummary>> {
+    let name = library::clean_name(&name)?;
+    let (rows, _, _) = read_box(&state, &text).await?;
+    let ids: Vec<String> = rows.iter().map(|r| r.scryfall_id.clone()).collect();
+    let list = {
+        let mut conn = lock(&state)?;
+        library::replace_box(&mut conn, &name, &rows)?;
+        library::list_locations(&conn)?
+    };
+    prefetch_later(&state, ids);
+    Ok(list)
+}
+
+#[derive(Serialize)]
+pub struct DeckPreview {
+    name: String,
+    exists: bool,
+    total_cards: i64,
+    commanders: Vec<String>,
+    /// Lines no card could be matched to (they will be left out).
+    unmatched: Vec<String>,
+    errors: Vec<String>,
+}
+
+async fn read_deck(state: &AppState, text: &str) -> Result<(Vec<(DeckLine, String)>, Vec<String>, Vec<String>)> {
+    let file = import::parse_deck(text);
+    let wants: Vec<Want> = file
+        .lines
+        .iter()
+        .map(|l| match (&l.set, &l.collector_number) {
+            (Some(set), Some(number)) => Want::SetNumber { set: set.clone(), number: number.clone(), name: l.name.clone() },
+            _ => Want::Name(l.name.clone()),
+        })
+        .collect();
+    let found = resolve(state, &wants).await?;
+    let mut matched = Vec::new();
+    let mut unmatched = Vec::new();
+    for (l, f) in file.lines.into_iter().zip(found) {
+        match f {
+            Some(id) => matched.push((l, id)),
+            None => unmatched.push(format!("line {}: {}", l.line, l.name)),
+        }
+    }
+    Ok((matched, unmatched, file.errors))
+}
+
+#[tauri::command]
+pub async fn preview_deck_import(state: AppStateRef<'_>, name: String, text: String) -> Result<DeckPreview> {
+    let name = library::clean_name(&name)?;
+    let (matched, unmatched, errors) = read_deck(&state, &text).await?;
+    let conn = lock(&state)?;
+    let mut commanders = Vec::new();
+    for (_, id) in matched.iter().filter(|(l, _)| l.board == import::Board::Commander) {
+        let n: String = conn.query_row(
+            "SELECT c.name FROM printing p JOIN card c ON c.oracle_id = p.oracle_id WHERE p.scryfall_id = ?1",
+            [id],
+            |r| r.get(0),
+        )?;
+        commanders.push(n);
+    }
+    Ok(DeckPreview {
+        exists: library::location_id(&conn, "deck", &name)?.is_some(),
+        total_cards: matched.iter().map(|(l, _)| l.qty).sum(),
+        commanders,
+        unmatched,
+        errors,
+        name,
+    })
+}
+
+#[tauri::command]
+pub async fn apply_deck_import(state: AppStateRef<'_>, name: String, text: String) -> Result<Vec<LocationSummary>> {
+    let name = library::clean_name(&name)?;
+    let (matched, _, _) = read_deck(&state, &text).await?;
+    let ids: Vec<String> = matched.iter().map(|(_, id)| id.clone()).collect();
+    let list = {
+        let mut conn = lock(&state)?;
+        library::replace_deck(&mut conn, &name, &matched)?;
+        library::list_locations(&conn)?
+    };
+    prefetch_later(&state, ids);
+    Ok(list)
+}
+
+/// Downloads thumbnails in the background, so the import returns at once.
+fn prefetch_later(state: &Arc<AppState>, ids: Vec<String>) {
+    let state = state.clone();
+    tauri::async_runtime::spawn(async move {
+        images::prefetch(&state, ids, ImageSize::Small).await;
+    });
+}
+
+#[tauri::command]
+pub fn list_locations(state: AppStateRef<'_>) -> Result<Vec<LocationSummary>> {
+    library::list_locations(&*lock(&state)?)
+}
+
+#[tauri::command]
+pub fn delete_location(state: AppStateRef<'_>, id: i64) -> Result<Vec<LocationSummary>> {
+    let conn = lock(&state)?;
+    library::delete_location(&conn, id)?;
+    library::list_locations(&conn)
+}
+
+#[tauri::command]
+pub fn shared_cards(state: AppStateRef<'_>) -> Result<Vec<SharedCard>> {
+    library::shared_cards(&*lock(&state)?)
+}
+
+#[tauri::command]
+pub fn resolve_shared_card(state: AppStateRef<'_>, oracle_id: String, decisions: Vec<DeckDecision>) -> Result<()> {
+    library::resolve_shared(&mut *lock(&state)?, &oracle_id, &decisions)
+}

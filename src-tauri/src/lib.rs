@@ -7,7 +7,10 @@
 mod commands;
 pub mod db;
 pub mod error;
-mod images;
+pub mod images;
+pub mod import;
+pub mod library;
+pub mod resolve;
 pub mod scryfall;
 
 use std::sync::{Arc, Mutex};
@@ -47,6 +50,14 @@ pub fn run() {
             commands::lookup_cards,
             commands::library_stats,
             commands::refresh_card_data,
+            commands::preview_box_import,
+            commands::apply_box_import,
+            commands::preview_deck_import,
+            commands::apply_deck_import,
+            commands::list_locations,
+            commands::delete_location,
+            commands::shared_cards,
+            commands::resolve_shared_card,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

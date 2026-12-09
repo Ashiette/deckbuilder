@@ -12,9 +12,9 @@ on:
         type: boolean
         default: true
       own_key:
-        description: "Sign with my own key (off = throwaway test key)"
+        description: "Sign with my own key (untick for a throwaway test key)"
         type: boolean
-        default: false
+        default: true
       linux:
         description: "Also build the Linux AppImage"
         type: boolean

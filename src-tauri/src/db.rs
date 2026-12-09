@@ -54,6 +54,56 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX printing_oracle ON printing(oracle_id);
     CREATE INDEX printing_set_number ON printing(set_code, collector_number);
     "#,
+    // 2: storage boxes, decks and physical copies.
+    r#"
+    CREATE TABLE location (
+        id         INTEGER PRIMARY KEY,
+        name       TEXT NOT NULL,
+        kind       TEXT NOT NULL CHECK (kind IN ('box', 'deck')),
+        created_at INTEGER NOT NULL,
+        UNIQUE (kind, name)
+    );
+
+    -- Physical cards (and proxies): where each one is.
+    CREATE TABLE copy (
+        id             INTEGER PRIMARY KEY,
+        scryfall_id    TEXT NOT NULL REFERENCES printing(scryfall_id),
+        location_id    INTEGER NOT NULL REFERENCES location(id) ON DELETE CASCADE,
+        qty            INTEGER NOT NULL CHECK (qty > 0),
+        finish         TEXT NOT NULL DEFAULT 'normal',   -- normal, foil, etched
+        condition      TEXT,
+        lang           TEXT,
+        is_proxy       INTEGER NOT NULL DEFAULT 0,
+        purchase_price REAL,
+        added_at       TEXT
+    );
+    CREATE INDEX copy_location ON copy(location_id);
+    CREATE INDEX copy_printing ON copy(scryfall_id);
+
+    CREATE TABLE deck (
+        location_id    INTEGER PRIMARY KEY REFERENCES location(id) ON DELETE CASCADE,
+        notes          TEXT NOT NULL DEFAULT '',
+        target_bracket INTEGER
+    );
+
+    -- What a decklist asks for (whether or not a copy is physically there).
+    CREATE TABLE deck_slot (
+        id                 INTEGER PRIMARY KEY,
+        deck_id            INTEGER NOT NULL REFERENCES deck(location_id) ON DELETE CASCADE,
+        oracle_id          TEXT NOT NULL REFERENCES card(oracle_id),
+        qty                INTEGER NOT NULL CHECK (qty > 0),
+        board              TEXT NOT NULL DEFAULT 'main',  -- commander, main, maybe
+        preferred_printing TEXT REFERENCES printing(scryfall_id)
+    );
+    CREATE INDEX deck_slot_deck ON deck_slot(deck_id);
+    CREATE INDEX deck_slot_card ON deck_slot(oracle_id);
+
+    -- Cards shared between decks that Warren has already sorted out.
+    CREATE TABLE reconciled (
+        oracle_id TEXT PRIMARY KEY,
+        at        INTEGER NOT NULL
+    );
+    "#,
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
