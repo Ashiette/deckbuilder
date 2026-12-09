@@ -8,7 +8,8 @@ and `npm run tauri android dev` shows changes live on the phone.
 
 ```sh
 sudo pacman -S --needed base-devel git rustup jdk17-openjdk android-tools unzip \
-  webkit2gtk-4.1 curl wget file openssl appmenu-gtk-module libappindicator-gtk3 librsvg xdotool
+  webkit2gtk-4.1 curl wget file openssl libappindicator-gtk3 librsvg xdotool
+sudo archlinux-java set java-17-openjdk   # if another Java is the default (check: archlinux-java status)
 rustup default stable
 rustup target add aarch64-linux-android
 ```

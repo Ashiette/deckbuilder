@@ -73,7 +73,7 @@ Without the secrets below, each build uses a throwaway key, and the app must be 
 On Arch Linux:
 
 ```sh
-sudo pacman -S --needed webkit2gtk-4.1 base-devel curl wget file openssl appmenu-gtk-module libappindicator-gtk3 librsvg xdotool nodejs npm rustup
+sudo pacman -S --needed webkit2gtk-4.1 base-devel curl wget file openssl libappindicator-gtk3 librsvg xdotool nodejs npm rustup
 rustup default stable
 npm install
 npm run tauri dev -- --features sync
