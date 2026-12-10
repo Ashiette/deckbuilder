@@ -651,6 +651,43 @@ pub async fn deck_combos(state: AppStateRef<'_>, deck_id: i64) -> Result<crate::
     crate::advice::deck_combos(&state, deck_id).await
 }
 
+// ---------- Build tab (phase 12) ----------
+
+#[tauri::command]
+pub fn commander_candidates(state: AppStateRef<'_>) -> Result<Vec<crate::advice::Candidate>> {
+    crate::advice::commander_candidates(&*lock(&state)?)
+}
+
+/// EDHREC's suggestions for one or two commanders (by oracle ID), not tied to a deck.
+#[tauri::command]
+pub async fn build_suggestions(state: AppStateRef<'_>, commanders: Vec<String>) -> Result<crate::advice::Suggestions> {
+    let names: Vec<String> = {
+        let conn = lock(&state)?;
+        let mut v = Vec::new();
+        for o in &commanders {
+            v.push(conn.query_row("SELECT name FROM card WHERE oracle_id = ?1", [o], |r| r.get::<_, String>(0))?);
+        }
+        v
+    };
+    crate::advice::suggestions(&state, &names, None).await
+}
+
+#[tauri::command]
+pub fn owned_in_identity(state: AppStateRef<'_>, identity: String) -> Result<Vec<crate::advice::Suggestion>> {
+    crate::advice::owned_in_identity(&*lock(&state)?, &identity)
+}
+
+#[tauri::command]
+pub async fn create_planned_deck(
+    state: AppStateRef<'_>,
+    name: String,
+    commanders: Vec<String>,
+    cards: Vec<String>,
+    basics: Vec<(String, i64)>,
+) -> Result<i64> {
+    crate::advice::create_deck(&state, &name, &commanders, &cards, &basics).await
+}
+
 /// Adds a card to a deck's list (board: main or maybe) without moving copies.
 #[tauri::command]
 pub fn add_to_deck_list(state: AppStateRef<'_>, deck_id: i64, oracle_id: String, board: String) -> Result<()> {

@@ -310,3 +310,181 @@ pub fn two_card_combos(conn: &Connection, deck: i64) -> Result<Option<Vec<String
         c.included.into_iter().filter(|c| c.cards.len() == 2).map(|c| c.cards.join(" + ")).collect()
     }))
 }
+
+// ---------- Build tab: a new deck from a commander Warren owns ----------
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Candidate {
+    pub oracle_id: String,
+    pub name: String,
+    pub scryfall_id: String,
+    pub color_identity: String,
+    pub type_line: String,
+    /// Decks this card already leads.
+    pub leads: Vec<String>,
+    pub in_boxes: i64,
+}
+
+/// Cards owned (real copies) that can lead a deck: Scryfall's commander list, or legendary
+/// creatures when that list has not been downloaded yet.
+pub fn commander_candidates(conn: &Connection) -> Result<Vec<Candidate>> {
+    let tags = Tags::load(conn)?;
+    let known = tags.known(tags::COMMANDER);
+    let mut st = conn.prepare(
+        "SELECT c.oracle_id, c.name, c.color_identity, c.type_line,
+                (SELECT cp.scryfall_id FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+                 WHERE p.oracle_id = c.oracle_id AND NOT cp.is_proxy ORDER BY cp.id LIMIT 1)
+         FROM card c
+         WHERE EXISTS (SELECT 1 FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+                       WHERE p.oracle_id = c.oracle_id AND NOT cp.is_proxy)
+         ORDER BY c.name",
+    )?;
+    let rows = st
+        .query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?))
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let mut out = Vec::new();
+    for (oracle, name, identity, type_line, sid) in rows {
+        let front = type_line.split(" // ").next().unwrap_or("");
+        let can = if known {
+            tags.has(tags::COMMANDER, &oracle) == Some(true) || front.contains("Background")
+        } else {
+            front.contains("Legendary") && front.contains("Creature")
+        };
+        if !can {
+            continue;
+        }
+        let leads: Vec<String> = conn
+            .prepare(
+                "SELECT l.name FROM deck_slot s JOIN location l ON l.id = s.deck_id
+                 WHERE s.oracle_id = ?1 AND s.board = 'commander' ORDER BY l.name",
+            )?
+            .query_map([&oracle], |r| r.get(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let (in_boxes, _, _) = holdings(conn, &oracle)?;
+        out.push(Candidate { oracle_id: oracle, name, scryfall_id: sid, color_identity: identity, type_line, leads, in_boxes });
+    }
+    Ok(out)
+}
+
+/// Everything owned (real copies) that fits a colour identity and is allowed in Commander,
+/// basic lands left out, shaped like suggestions (no EDHREC numbers).
+pub fn owned_in_identity(conn: &Connection, identity: &str) -> Result<Vec<Suggestion>> {
+    let tags = Tags::load(conn)?;
+    let mut st = conn.prepare(
+        "SELECT c.oracle_id, c.name, c.type_line, c.cmc, c.color_identity,
+                (SELECT cp.scryfall_id FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+                 WHERE p.oracle_id = c.oracle_id AND NOT cp.is_proxy ORDER BY cp.id LIMIT 1)
+         FROM card c
+         WHERE c.type_line NOT LIKE 'Basic %' AND COALESCE(c.commander_legality, 'legal') = 'legal'
+           AND EXISTS (SELECT 1 FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+                       WHERE p.oracle_id = c.oracle_id AND NOT cp.is_proxy)
+         ORDER BY c.name",
+    )?;
+    let rows = st
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, f64>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, String>(5)?,
+            ))
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let mut out = Vec::new();
+    for (oracle, name, type_line, cmc, ci, sid) in rows {
+        if !ci.chars().all(|c| identity.contains(c)) {
+            continue;
+        }
+        let (in_boxes, owned, in_decks) = holdings(conn, &oracle)?;
+        let front = type_line.split(" // ").next().unwrap_or("").to_string();
+        let section = ["Creature", "Planeswalker", "Instant", "Sorcery", "Artifact", "Enchantment", "Battle", "Land"]
+            .iter()
+            .find(|t| front.contains(*t))
+            .map(|t| format!("{t}s"))
+            .unwrap_or_else(|| "Other".into());
+        out.push(Suggestion {
+            roles: roles(&tags, &oracle),
+            name,
+            oracle_id: Some(oracle),
+            scryfall_id: Some(sid),
+            type_line,
+            cmc,
+            section,
+            inclusion: 0.0,
+            synergy: 0.0,
+            top: false,
+            in_deck: false,
+            owned,
+            in_boxes,
+            in_decks,
+        });
+    }
+    Ok(out)
+}
+
+/// Creates a new deck as a plan (list only, no copies moved): the commanders, the picked cards,
+/// and basic lands by name. Returns the deck's id. Fails if a deck of that name exists.
+pub async fn create_deck(
+    state: &AppState,
+    name: &str,
+    commanders: &[String],
+    cards: &[String],
+    basics: &[(String, i64)],
+) -> Result<i64> {
+    use crate::import::{Board, DeckLine};
+    let name = crate::library::clean_name(name)?;
+    // Basic lands may never have been seen on this device.
+    let missing: Vec<Identifier> = {
+        let conn = lock(state)?;
+        let mut v = Vec::new();
+        for (b, _) in basics {
+            if crate::library::printing_by_name(&conn, b)?.is_none() {
+                v.push(Identifier::Name { name: b.clone() });
+            }
+        }
+        v
+    };
+    if !missing.is_empty() {
+        let lookup = state.scryfall.collection(&missing).await?;
+        db::store_cards(&mut *lock(state)?, &lookup.cards)?;
+    }
+    let mut conn = lock(state)?;
+    if crate::library::location_id(&conn, "deck", &name)?.is_some() {
+        return Err(Error::Other(format!("a deck named “{name}” already exists")));
+    }
+    let printing = |conn: &Connection, oracle: &str| -> Result<String> {
+        conn.query_row(
+            "SELECT p.scryfall_id FROM printing p LEFT JOIN copy cp ON cp.scryfall_id = p.scryfall_id AND NOT cp.is_proxy
+             WHERE p.oracle_id = ?1 ORDER BY cp.id IS NULL, p.lang = 'en' DESC, p.rowid LIMIT 1",
+            [oracle],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or_else(|| Error::Other("a picked card is unknown on this device".into()))
+    };
+    let line = |n: usize, qty: i64, board: Board| DeckLine {
+        line: n,
+        qty,
+        name: String::new(),
+        set: None,
+        collector_number: None,
+        finish: "normal".into(),
+        board,
+    };
+    let mut lines = Vec::new();
+    for o in commanders {
+        lines.push((line(lines.len() + 1, 1, Board::Commander), printing(&conn, o)?));
+    }
+    for o in cards.iter().filter(|o| !commanders.contains(o)) {
+        lines.push((line(lines.len() + 1, 1, Board::Main), printing(&conn, o)?));
+    }
+    for (b, qty) in basics.iter().filter(|(_, q)| *q > 0) {
+        let id = crate::library::printing_by_name(&conn, b)?.ok_or_else(|| Error::Other(format!("{b} not found")))?;
+        lines.push((line(lines.len() + 1, *qty, Board::Main), id));
+    }
+    crate::library::replace_deck_with(&mut conn, &name, &lines, false)
+}

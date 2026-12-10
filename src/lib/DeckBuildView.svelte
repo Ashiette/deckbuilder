@@ -153,6 +153,7 @@
     <SuggestionList
       cards={sug.cards}
       actionLabel="Add to deck"
+      doneText="added to the deck"
       onaction={async (s) => {
         await addToDeckList(deckId, s.oracle_id!);
         s.in_deck = true;

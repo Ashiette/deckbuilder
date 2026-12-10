@@ -8,11 +8,12 @@
   import DecksView from "$lib/DecksView.svelte";
   import SettingsView from "$lib/SettingsView.svelte";
   import ListsView from "$lib/ListsView.svelte";
+  import BuildView from "$lib/BuildView.svelte";
   import { syncSettings } from "$lib/api";
   import { sync } from "$lib/sync.svelte";
   import "mana-font/css/mana.min.css";
 
-  let tab = $state<"collection" | "decks" | "lists" | "import" | "settings">("collection");
+  let tab = $state<"collection" | "decks" | "build" | "lists" | "import" | "settings">("collection");
   let info = $state<AppInfo | null>(null);
   let error = $state("");
 
@@ -52,6 +53,7 @@
     <nav>
       <button class:active={tab === "collection"} onclick={() => (tab = "collection")}>Collection</button>
       <button class:active={tab === "decks"} onclick={() => (tab = "decks")}>Decks</button>
+      <button class:active={tab === "build"} onclick={() => (tab = "build")}>Build</button>
       <button class:active={tab === "lists"} onclick={() => (tab = "lists")}>Lists</button>
       <button class:active={tab === "import"} onclick={() => (tab = "import")}>Import</button>
       <button class:active={tab === "settings"} onclick={() => (tab = "settings")}>Settings</button>
@@ -65,6 +67,8 @@
         <CollectionView />
       {:else if tab === "decks"}
         <DecksView />
+      {:else if tab === "build"}
+        <BuildView />
       {:else if tab === "lists"}
         <ListsView />
       {:else if tab === "import"}
@@ -143,12 +147,15 @@
   nav {
     display: flex;
     gap: 0.25rem;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
 
   nav button {
-    flex: 1;
+    flex: 1 0 auto;
     max-width: 12rem;
-    padding: 0.6rem 1rem;
+    padding: 0.6rem 0.7rem;
+    white-space: nowrap;
     border: none;
     border-bottom: 3px solid transparent;
     background: none;

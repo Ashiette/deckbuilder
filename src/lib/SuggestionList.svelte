@@ -6,6 +6,7 @@
   let {
     cards,
     actionLabel,
+    doneText = "done",
     onaction,
     picked = (s: Suggestion) => s.in_deck,
     pickedLabel = "In the deck",
@@ -13,6 +14,7 @@
   }: {
     cards: Suggestion[];
     actionLabel: string;
+    doneText?: string;
     onaction: (s: Suggestion) => Promise<void> | void;
     picked?: (s: Suggestion) => boolean;
     pickedLabel?: string;
@@ -103,7 +105,7 @@
           {#if picked(s)}
             <span class="done">{pickedLabel}</span>
           {:else}
-            <button disabled={busy} onclick={() => run(() => onaction(s), `${s.name}: done.`)}>{actionLabel}</button>
+            <button disabled={busy} onclick={() => run(() => onaction(s), `${s.name}: ${doneText}.`)}>{actionLabel}</button>
           {/if}
           {#if s.owned === 0}
             <button class="link" disabled={busy} onclick={() => run(() => addToWishlist(s.oracle_id!), `${s.name} added to the wishlist.`)}

@@ -273,7 +273,7 @@ pub fn parse_combos(body: &str, deck: &[String]) -> Result<Combos> {
         }
     };
     let mut almost: Vec<Combo> = a.results.almost_included.into_iter().map(conv).filter(|c| c.missing.len() == 1).collect();
-    almost.sort_by(|x, y| y.popularity.cmp(&x.popularity));
+    almost.sort_by_key(|c| std::cmp::Reverse(c.popularity));
     Ok(Combos { included: a.results.included.into_iter().map(conv).collect(), almost })
 }
 

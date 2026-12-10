@@ -107,5 +107,5 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
    planned decks (list only) and "Pull everything from boxes": done
 10. Playmat (replaces the test hand): zones, tap, draw, search; mulligan = 7, 7, 6, 5… with the discarded cards shuffled back: done
 11. EDHREC (unofficial json.edhrec.com, read-only, cached 7 days) and Commander Spellbook (two-card combos count in the bracket): done
-12. Build tab: start a deck from a commander Warren owns, using what he has
+12. Build tab: start a deck from a commander Warren owns, using what he has (created as a planned deck): done
 13. Visual style, decided with Warren (stop before this one)

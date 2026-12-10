@@ -1,0 +1,486 @@
+<script lang="ts">
+  // Build tab: start a new deck from a commander you own, with the cards you have.
+  // 1. Pick a commander (and a partner or background if it allows one).
+  // 2. Pick cards from EDHREC's suggestions or from everything you own in its colours,
+  //    watching the tally against a usual skeleton.
+  // 3. Create the deck: only the list is recorded; the deck then shows where each card is,
+  //    and "Pull everything from boxes" fills it.
+  import { onMount } from "svelte";
+  import {
+    buildSuggestions,
+    canPair,
+    cardImage,
+    commanderCandidates,
+    createPlannedDeck,
+    keep,
+    openUrl,
+    ownedInIdentity,
+    remember,
+    SKELETON,
+    type Candidate,
+    type Suggestion,
+    type Suggestions,
+    type Tally,
+  } from "$lib/api";
+  import SuggestionList from "$lib/SuggestionList.svelte";
+  import CardDetailView from "$lib/CardDetailView.svelte";
+
+  type Draft = { commanders: Candidate[]; picked: Suggestion[]; name: string; basics: Record<string, number> };
+  const EMPTY: Draft = { commanders: [], picked: [], name: "", basics: {} };
+
+  let draft = $state<Draft>(remember("buildDraft", EMPTY));
+  $effect(() => keep("buildDraft", $state.snapshot(draft)));
+
+  let candidates = $state<Candidate[]>([]);
+  let search = $state("");
+  let partnerFor = $state<Candidate[] | null>(null); // candidates that can pair with the first commander
+  let source = $state<"edhrec" | "owned">("edhrec");
+  let sug = $state<Suggestions | null>(null);
+  let owned = $state<Suggestion[] | null>(null);
+  let error = $state("");
+  let message = $state("");
+  let busy = $state(false);
+  let detail = $state<string | null>(null);
+  let showPicked = $state(false);
+
+  onMount(async () => {
+    try {
+      candidates = await commanderCandidates();
+    } catch (e) {
+      error = String(e);
+    }
+    if (draft.commanders.length) loadCards();
+  });
+
+  const identity = $derived(
+    "WUBRG"
+      .split("")
+      .filter((c) => draft.commanders.some((k) => k.color_identity.includes(c)))
+      .join(""),
+  );
+  const shownCandidates = $derived(
+    candidates.filter((c) => !search.trim() || c.name.toLowerCase().includes(search.trim().toLowerCase())),
+  );
+
+  async function loadCards() {
+    sug = null;
+    owned = null;
+    error = "";
+    const ids = draft.commanders.map((c) => c.oracle_id);
+    ownedInIdentity(identity)
+      .then((o) => (owned = o))
+      .catch((e) => (error = String(e)));
+    try {
+      sug = await buildSuggestions(ids);
+    } catch (e) {
+      error = `EDHREC: ${e}`;
+      source = "owned";
+    }
+  }
+
+  async function choose(c: Candidate) {
+    draft.commanders = [c];
+    draft.picked = draft.picked.filter((p) => p.oracle_id !== c.oracle_id);
+    if (!draft.name) draft.name = c.name.split(",")[0].split(" // ")[0];
+    partnerFor = null;
+    resetBasics();
+    await loadCards();
+  }
+
+  async function findPartners() {
+    const first = draft.commanders[0];
+    busy = true;
+    const out: Candidate[] = [];
+    for (const c of candidates) {
+      if (c.oracle_id !== first.oracle_id && (await canPair(first.scryfall_id, c.scryfall_id).catch(() => false))) out.push(c);
+    }
+    partnerFor = out;
+    busy = false;
+  }
+
+  async function addPartner(c: Candidate) {
+    draft.commanders = [draft.commanders[0], c];
+    partnerFor = null;
+    resetBasics();
+    await loadCards();
+  }
+
+  function startOver() {
+    draft = { ...EMPTY, basics: {} };
+    sug = null;
+    owned = null;
+    partnerFor = null;
+    message = "";
+  }
+
+  const isPicked = (s: Suggestion) => draft.picked.some((p) => p.oracle_id === s.oracle_id);
+  function togglePick(s: Suggestion) {
+    if (isPicked(s)) draft.picked = draft.picked.filter((p) => p.oracle_id !== s.oracle_id);
+    else draft.picked = [...draft.picked, { ...s }];
+  }
+
+  // ---------- Basic lands and the tally ----------
+  const BASIC: Record<string, string> = { W: "Plains", U: "Island", B: "Swamp", R: "Mountain", G: "Forest" };
+  const basicNames = $derived(identity ? identity.split("").map((c) => BASIC[c]) : ["Wastes"]);
+  const basicCount = $derived(Object.values(draft.basics).reduce((n, q) => n + (q || 0), 0));
+  const total = $derived(draft.commanders.length + draft.picked.length + basicCount);
+
+  /** Basic lands split evenly between the deck's colours: none, enough to reach 36 lands,
+   *  or enough to fill the deck to 100 cards. */
+  function resetBasics(fill: "none" | "lands" | "deck" = "none") {
+    const names = identity ? identity.split("").map((c) => BASIC[c]) : ["Wastes"];
+    const pickedLands = draft.picked.filter((p) => /\bLand\b/.test(front(p.type_line))).length;
+    const room =
+      fill === "deck"
+        ? Math.max(0, 100 - draft.commanders.length - draft.picked.length)
+        : fill === "lands"
+          ? Math.max(0, 36 - pickedLands)
+          : 0;
+    const b: Record<string, number> = {};
+    names.forEach((n, i) => (b[n] = Math.floor(room / names.length) + (i < room % names.length ? 1 : 0)));
+    draft.basics = b;
+  }
+
+  const front = (t: string) => t.split(" // ")[0];
+  const tally = $derived.by<Tally>(() => {
+    const t: Tally = { cards: total, lands: basicCount, ramp: 0, draw: 0, removal: 0, board_wipe: 0 };
+    for (const p of draft.picked) {
+      if (/\bLand\b/.test(front(p.type_line))) {
+        t.lands++;
+        continue;
+      }
+      if (p.roles.includes("ramp")) t.ramp++;
+      if (p.roles.includes("draw")) t.draw++;
+      if (p.roles.includes("board-wipe")) t.board_wipe++;
+      else if (p.roles.includes("removal")) t.removal++;
+    }
+    return t;
+  });
+
+  async function create() {
+    busy = true;
+    message = "";
+    try {
+      await createPlannedDeck(
+        draft.name,
+        draft.commanders.map((c) => c.oracle_id),
+        draft.picked.map((p) => p.oracle_id!),
+        Object.entries(draft.basics).filter(([, q]) => q > 0),
+      );
+      message = `Deck “${draft.name}” created with ${total} cards. Open it in the Decks tab: each card shows where it is, and “Pull everything from boxes” fills it.`;
+      const keepMsg = message;
+      startOver();
+      message = keepMsg;
+    } catch (e) {
+      message = String(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  const pips = (ci: string) => (ci ? ci.toLowerCase().split("") : ["c"]);
+</script>
+
+{#if error}<p class="error">{error}</p>{/if}
+{#if message}<p class="message">{message}</p>{/if}
+
+{#if !draft.commanders.length}
+  <!-- ---------- Step 1: the commander ---------- -->
+  <h2>Pick a commander you own</h2>
+  <input class="search" placeholder="Search…" bind:value={search} />
+  <p class="hint">{shownCandidates.length} card{shownCandidates.length === 1 ? "" : "s"} in your collection can lead a deck.</p>
+  <div class="grid">
+    {#each shownCandidates as c (c.oracle_id)}
+      <button class="cand" onclick={() => choose(c)}>
+        <img src={cardImage(c.scryfall_id)} alt={c.name} loading="lazy" />
+        <span class="pips">{#each pips(c.color_identity) as p}<i class="ms ms-{p} ms-cost"></i>{/each}</span>
+        <small>{c.leads.length ? `Leads ${c.leads.join(", ")}` : c.in_boxes ? "In a box" : "In a deck"}</small>
+      </button>
+    {/each}
+  </div>
+{:else}
+  <!-- ---------- Step 2: the cards ---------- -->
+  <div class="head">
+    {#each draft.commanders as c (c.oracle_id)}
+      <figure>
+        <img src={cardImage(c.scryfall_id, "art_crop")} alt="" />
+        <figcaption>{c.name}</figcaption>
+      </figure>
+    {/each}
+    <div class="headacts">
+      <span class="pips">{#each pips(identity) as p}<i class="ms ms-{p} ms-cost ms-shadow"></i>{/each}</span>
+      {#if draft.commanders.length === 1}
+        <button disabled={busy} onclick={findPartners}>Add a partner or background…</button>
+      {/if}
+      <button class="link" onclick={startOver}>Start over</button>
+    </div>
+  </div>
+  {#if partnerFor}
+    <div class="partners">
+      {#if partnerFor.length}
+        <p>Can lead together with {draft.commanders[0].name}:</p>
+        <div class="grid">
+          {#each partnerFor as c (c.oracle_id)}
+            <button class="cand" onclick={() => addPartner(c)}><img src={cardImage(c.scryfall_id)} alt={c.name} /></button>
+          {/each}
+        </div>
+      {:else}
+        <p class="hint">No card you own can lead together with {draft.commanders[0].name}.</p>
+      {/if}
+      <button class="link" onclick={() => (partnerFor = null)}>Close</button>
+    </div>
+  {/if}
+
+  <section class="sticky">
+    <div class="tally">
+      <div><strong>{tally.cards}</strong><span>Cards</span><small>100</small></div>
+      {#each SKELETON as k}
+        <div class:low={tally[k.key] < k.min}>
+          <strong>{tally[k.key]}</strong><span>{k.label}</span><small>{k.target}</small>
+        </div>
+      {/each}
+    </div>
+    <button class="link" onclick={() => (showPicked = !showPicked)}>
+      {showPicked ? "Hide" : "Show"} the {draft.picked.length} picked card{draft.picked.length === 1 ? "" : "s"} and finish…
+    </button>
+  </section>
+
+  {#if showPicked}
+    <section class="finish">
+      <ul class="picked">
+        {#each draft.picked as p (p.oracle_id)}
+          <li>
+            <span>{p.name}</span>
+            <small>{p.owned ? (p.in_boxes ? "in a box" : `in ${p.in_decks.join(", ")}`) : "not owned"}</small>
+            <button class="link" onclick={() => togglePick(p)}>Remove</button>
+          </li>
+        {:else}
+          <li class="hint">No card picked yet.</li>
+        {/each}
+      </ul>
+      <h4>Basic lands</h4>
+      <div class="basics">
+        {#each basicNames as b}
+          <label>{b} <input type="number" min="0" max="99" bind:value={draft.basics[b]} /></label>
+        {/each}
+        <button onclick={() => resetBasics("lands")}>Lands to 36</button>
+        <button onclick={() => resetBasics("deck")}>Fill to 100</button>
+      </div>
+      <label class="name">Deck name <input bind:value={draft.name} /></label>
+      <button class="primary" disabled={busy || !draft.name.trim()} onclick={create}>Create the deck ({total} cards)</button>
+      <p class="hint">Only the list is recorded: no card moves until you pull it from its box.</p>
+    </section>
+  {/if}
+
+  <nav class="sub">
+    <button class:on={source === "edhrec"} onclick={() => (source = "edhrec")}>EDHREC suggestions</button>
+    <button class:on={source === "owned"} onclick={() => (source = "owned")}>All I own in these colours</button>
+  </nav>
+  {#if source === "edhrec"}
+    {#if sug}
+      <p class="hint">
+        From {sug.num_decks.toLocaleString()} decks. <button class="link" onclick={() => openUrl(sug!.url)}>Open on EDHREC</button>
+        {#if !sug.roles_known}<br />Roles (ramp, draw…) appear once the weekly Scryfall lists are downloaded (Stats or Build sub-tab of a deck).{/if}
+      </p>
+      <SuggestionList cards={sug.cards} actionLabel="Pick" doneText="picked" onaction={togglePick} picked={isPicked} pickedLabel="Picked" onopen={(s) => (detail = s.oracle_id)} />
+    {:else if !error}
+      <p class="hint">Asking EDHREC…</p>
+    {/if}
+  {:else if owned}
+    <SuggestionList cards={owned} actionLabel="Pick" doneText="picked" onaction={togglePick} picked={isPicked} pickedLabel="Picked" onopen={(s) => (detail = s.oracle_id)} />
+  {:else}
+    <p class="hint">Loading your cards…</p>
+  {/if}
+{/if}
+
+{#if detail}
+  <CardDetailView oracleId={detail} onclose={() => (detail = null)} />
+{/if}
+
+<style>
+  h2 {
+    font-size: 1.1rem;
+  }
+  .search,
+  .name input,
+  .basics input {
+    background: #222226;
+    color: inherit;
+    border: 1px solid #3a3a40;
+    border-radius: 0.3rem;
+    padding: 0.35rem;
+  }
+  .search {
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+    gap: 0.5rem;
+    margin: 0.5rem 0;
+  }
+  .cand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0;
+    background: none;
+    border: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  .cand img {
+    width: 100%;
+    border-radius: 5px;
+  }
+  .cand small {
+    font-size: 0.7rem;
+    opacity: 0.7;
+    text-align: center;
+  }
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-items: flex-end;
+  }
+  figure {
+    margin: 0;
+    width: 9rem;
+  }
+  figure img {
+    width: 100%;
+    border-radius: 0.4rem;
+  }
+  figcaption {
+    font-size: 0.85rem;
+  }
+  .headacts {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    align-items: flex-start;
+  }
+  .partners {
+    border: 1px solid #2c2c31;
+    border-radius: 0.4rem;
+    padding: 0.5rem;
+    margin: 0.5rem 0;
+  }
+  .sticky {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: #17171a;
+    padding: 0.4rem 0;
+  }
+  .tally {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 0.25rem;
+  }
+  .tally div {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    border: 1px solid #2c2c31;
+    border-radius: 0.35rem;
+    padding: 0.2rem;
+    font-size: 0.7rem;
+    text-align: center;
+  }
+  .tally strong {
+    font-size: 1.05rem;
+  }
+  .tally .low strong {
+    color: #e0a526;
+  }
+  .tally small {
+    opacity: 0.6;
+  }
+  .finish {
+    border: 1px solid #2c2c31;
+    border-radius: 0.4rem;
+    padding: 0.5rem;
+    margin-bottom: 0.6rem;
+  }
+  .picked {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    max-height: 16rem;
+    overflow-y: auto;
+  }
+  .picked li {
+    display: flex;
+    gap: 0.5rem;
+    align-items: baseline;
+    padding: 0.15rem 0;
+  }
+  .picked span {
+    flex: 1;
+  }
+  .picked small {
+    opacity: 0.7;
+  }
+  .basics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .basics input {
+    width: 3.5rem;
+  }
+  .name {
+    display: block;
+    margin: 0.6rem 0;
+  }
+  .sub {
+    display: flex;
+    gap: 0.25rem;
+    margin: 0.6rem 0;
+  }
+  .sub button {
+    flex: 1;
+    background: none;
+    border: 1px solid #2c2c31;
+    color: inherit;
+    padding: 0.4rem;
+    border-radius: 0.3rem;
+    cursor: pointer;
+  }
+  .sub button.on {
+    background: #2c2c31;
+    font-weight: 600;
+  }
+  button {
+    background: #26262b;
+    color: inherit;
+    border: 1px solid #3a3a40;
+    border-radius: 0.3rem;
+    padding: 0.3rem 0.5rem;
+    cursor: pointer;
+  }
+  button.primary {
+    border-color: #e0a526;
+  }
+  .link {
+    background: none;
+    border: none;
+    color: #8ab4f8;
+    padding: 0;
+  }
+  .hint {
+    opacity: 0.75;
+    font-size: 0.85rem;
+  }
+  .message {
+    color: #9bd29b;
+  }
+  .error {
+    color: #e07a6a;
+  }
+</style>

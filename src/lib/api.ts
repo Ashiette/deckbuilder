@@ -525,3 +525,20 @@ export const SKELETON: { key: keyof Tally; label: string; target: string; min: n
   { key: "board_wipe", label: "Board wipes", target: "2–3", min: 2 },
 ];
 export const ROLE_NAMES: Record<string, string> = { ramp: "Ramp", draw: "Draw", removal: "Removal", "board-wipe": "Wipe" };
+
+// ---------- Build tab (phase 12) ----------
+
+export type Candidate = {
+  oracle_id: string;
+  name: string;
+  scryfall_id: string;
+  color_identity: string;
+  type_line: string;
+  leads: string[];
+  in_boxes: number;
+};
+export const commanderCandidates = () => invoke<Candidate[]>("commander_candidates");
+export const buildSuggestions = (commanders: string[]) => invoke<Suggestions>("build_suggestions", { commanders });
+export const ownedInIdentity = (identity: string) => invoke<Suggestion[]>("owned_in_identity", { identity });
+export const createPlannedDeck = (name: string, commanders: string[], cards: string[], basics: [string, number][]) =>
+  invoke<number>("create_planned_deck", { name, commanders, cards, basics });
