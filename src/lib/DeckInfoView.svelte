@@ -1,7 +1,7 @@
 <script lang="ts">
   // Info sub-tab: bracket estimate (a minimum, like ManaBox's), the bracket aimed for, and value.
   // Notes and the test hand come in phase 9.
-  import { deckStats, setTargetBracket, type DeckStats } from "$lib/api";
+  import { deckStats, deckTxt, setTargetBracket, type DeckStats } from "$lib/api";
 
   let { deckId, version }: { deckId: number; version: number } = $props();
 
@@ -26,6 +26,23 @@
   async function target(b: number | null) {
     await setTargetBracket(deckId, b);
     await load();
+  }
+
+  let exported = $state("");
+  async function exportTxt() {
+    try {
+      const saved = await deckTxt(deckId);
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(saved.text);
+        copied = true;
+      } catch {
+        /* no clipboard: the file is enough */
+      }
+      exported = `Saved to ${saved.path}` + (copied ? " and copied." : ".");
+    } catch (e) {
+      exported = String(e);
+    }
   }
 
   const NAMES = ["", "Exhibition", "Core", "Upgraded", "Optimized", "cEDH"];
@@ -76,6 +93,12 @@
   <section>
     <h3>Value</h3>
     <p><strong>{s.value.total_eur.toFixed(2)} €</strong> <small class="sub">(details in Stats)</small></p>
+  </section>
+
+  <section>
+    <h3>Decklist</h3>
+    <button class="plain" onclick={exportTxt}>Export as TXT</button>
+    {#if exported}<p class="sub">{exported}</p>{/if}
   </section>
 
   <p class="hint">Notes and the test hand come in phase 9.</p>
@@ -145,6 +168,15 @@
   }
   .warn {
     color: #e0a526;
+  }
+  .plain {
+    background: #2a2a2f;
+    color: inherit;
+    border: 1px solid #3a3a40;
+    border-radius: 5px;
+    padding: 0.45rem 0.9rem;
+    font: inherit;
+    cursor: pointer;
   }
   .hint {
     color: #8b8a88;

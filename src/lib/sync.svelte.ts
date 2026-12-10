@@ -1,0 +1,50 @@
+// Sync state shared by the header and the Settings tab (sync builds only).
+// Syncs at start, when the app comes back to the foreground, and with the Sync button.
+import { syncNow, type FirstSync, type SyncOutcome } from "$lib/api";
+
+class Sync {
+  enabled = $state(false);
+  running = $state(false);
+  /** Short status for the header: "Synced 14:02", "Sync failed", ... */
+  label = $state("");
+  error = $state("");
+  /** First sync while both sides hold data: Settings asks what to do. */
+  needsChoice = $state<number | null>(null);
+  conflicts = $state(0);
+  /** Bumped whenever received data changed this device, so open screens reload. */
+  dataVersion = $state(0);
+  last: SyncOutcome | null = $state(null);
+  private lastAuto = 0;
+
+  async run(first: FirstSync | null = null, auto = false) {
+    if (!this.enabled || this.running) return;
+    // Automatic syncs at most every 30 s (switching apps back and forth).
+    if (auto && Date.now() - this.lastAuto < 30_000) return;
+    this.lastAuto = Date.now();
+    this.running = true;
+    this.label = "Syncing…";
+    try {
+      const out = await syncNow(first);
+      this.last = out;
+      this.error = "";
+      if (out.result === "needs_choice") {
+        this.needsChoice = out.server_records;
+        this.label = "Sync: choose in Settings";
+      } else if (out.result === "done") {
+        this.needsChoice = null;
+        this.conflicts += out.conflicts;
+        if (out.received > 0) this.dataVersion++;
+        const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        this.label = `Synced ${t}`;
+      }
+    } catch (e) {
+      this.error = String(e);
+      // Not configured yet: stay quiet in the header.
+      this.label = this.error.includes("Sync settings first") ? "" : "Sync failed";
+    } finally {
+      this.running = false;
+    }
+  }
+}
+
+export const sync = new Sync();

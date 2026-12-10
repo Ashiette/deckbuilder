@@ -1,14 +1,17 @@
 <script lang="ts">
-  // Placeholder shell: two main tabs and a footer showing what this build contains.
+  // Placeholder shell: the main tabs and a footer showing what this build contains.
   // The real screens and the visual style come in later phases.
   import { onMount } from "svelte";
   import { appInfo, type AppInfo } from "$lib/api";
   import ImportView from "$lib/ImportView.svelte";
   import CollectionView from "$lib/CollectionView.svelte";
   import DecksView from "$lib/DecksView.svelte";
+  import SettingsView from "$lib/SettingsView.svelte";
+  import { syncSettings } from "$lib/api";
+  import { sync } from "$lib/sync.svelte";
   import "mana-font/css/mana.min.css";
 
-  let tab = $state<"collection" | "decks" | "import">("collection");
+  let tab = $state<"collection" | "decks" | "import" | "settings">("collection");
   let info = $state<AppInfo | null>(null);
   let error = $state("");
 
@@ -17,28 +20,55 @@
       info = await appInfo();
     } catch (e) {
       error = String(e);
+      return;
     }
+    if (info.sync_enabled) {
+      sync.enabled = true;
+      sync.conflicts = (await syncSettings()).conflicts;
+      sync.run(null, true);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") sync.run(null, true);
+      });
+    }
+  });
+
+  // First sync needs a choice: show where it is asked.
+  $effect(() => {
+    if (sync.needsChoice !== null) tab = "settings";
   });
 </script>
 
 <div class="app">
   <header>
-    <h1>Deckbuilder</h1>
+    <div class="top">
+      <h1>Deckbuilder</h1>
+      {#if sync.enabled}
+        <button class="sync" class:bad={!!sync.error && !!sync.label} onclick={() => (tab = "settings")}>
+          {sync.label}{#if sync.conflicts}<span class="badge">{sync.conflicts}</span>{/if}
+        </button>
+      {/if}
+    </div>
     <nav>
       <button class:active={tab === "collection"} onclick={() => (tab = "collection")}>Collection</button>
       <button class:active={tab === "decks"} onclick={() => (tab = "decks")}>Decks</button>
       <button class:active={tab === "import"} onclick={() => (tab = "import")}>Import</button>
+      <button class:active={tab === "settings"} onclick={() => (tab = "settings")}>Settings</button>
     </nav>
   </header>
 
   <main>
-    {#if tab === "collection"}
-      <CollectionView />
-    {:else if tab === "decks"}
-      <DecksView />
-    {:else}
-      <ImportView />
-    {/if}
+    <!-- Received sync data or a restored backup: the screens start again from fresh data. -->
+    {#key sync.dataVersion}
+      {#if tab === "collection"}
+        <CollectionView />
+      {:else if tab === "decks"}
+        <DecksView />
+      {:else if tab === "import"}
+        <ImportView />
+      {:else}
+        <SettingsView />
+      {/if}
+    {/key}
   </main>
 
   <footer>
@@ -72,9 +102,38 @@
     border-bottom: 1px solid #2c2c31;
   }
 
+  .top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 0.75rem;
+  }
+
   h1 {
-    margin: 0 0 0.75rem;
+    margin: 0;
     font-size: 1.4rem;
+  }
+
+  .sync {
+    background: none;
+    border: none;
+    color: #8b8a88;
+    font: inherit;
+    font-size: 0.8rem;
+    cursor: pointer;
+  }
+
+  .sync.bad {
+    color: #e07a6a;
+  }
+
+  .badge {
+    background: #e0a526;
+    color: #17171a;
+    border-radius: 9px;
+    padding: 0 0.4rem;
+    margin-left: 0.4rem;
   }
 
   nav {

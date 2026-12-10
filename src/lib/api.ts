@@ -310,3 +310,40 @@ export function keep(key: string, value: unknown) {
     /* not kept: fine */
   }
 }
+
+// ---------- Backup, decklists and sync (phase 7) ----------
+
+/** A file written by the app: where it went, and its content (for copying). */
+export type Saved = { path: string; text: string };
+export const exportBackup = () => invoke<Saved>("export_backup");
+export const importBackup = (text: string) => invoke<{ records: number; skipped: string[] }>("import_backup", { text });
+export const deckTxt = (deckId: number) => invoke<Saved>("deck_txt", { deckId });
+
+// The commands below exist only in sync builds (AppInfo.sync_enabled).
+export type SyncState = {
+  device: string;
+  device_name: string;
+  tracking: boolean;
+  last_pull: number;
+  url: string | null;
+  has_token: boolean;
+  last_sync_at: number | null;
+  /** Local changes not sent yet. */
+  pending: number;
+  conflicts: number;
+};
+export type SyncOutcome =
+  | { result: "needs_choice"; server_records: number }
+  | { result: "done"; sent: number; received: number; conflicts: number; skipped: string[] }
+  | { result: "busy" };
+export type FirstSync = "replace" | "merge";
+export type SyncConflict = { id: number; at: number; summary: string; seen: boolean };
+
+export const syncSettings = () => invoke<SyncState>("sync_settings");
+export const setSyncSettings = (url: string, token: string | null, deviceName: string) =>
+  invoke<SyncState>("set_sync_settings", { url, token, deviceName });
+export const checkSyncServer = () =>
+  invoke<{ protocol: number; seq: number; records: number }>("check_sync_server");
+export const syncNow = (first: FirstSync | null = null) => invoke<SyncOutcome>("sync_now", { first });
+export const syncConflicts = () => invoke<SyncConflict[]>("sync_conflicts");
+export const markSyncConflictsSeen = () => invoke<void>("mark_sync_conflicts_seen");
