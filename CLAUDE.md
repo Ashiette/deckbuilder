@@ -112,9 +112,14 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
     - Look: modelled closely on the Behance design "Infinite Skies Game" (its colours, panels, feel),
       transcribed to this app; light and dark themes as a setting; smooth, readable at a glance.
       Warren saves the design's images in `shots/design/` (Behance can't be fetched from here).
+    - Dynamic colours (on/off setting): the theme takes its tint and accent from the commander art on
+      screen (computed once in Rust, stored per deck); a deck setting can override the accent ("Default"
+      reverts). Tabs without a deck use, by setting: last deck viewed, most played deck, or a chosen one.
+      Bracket and win/loss colours stay fixed. The exact rule is in `shots/mockups/OPEN-QUESTIONS.md`.
     - Navigation: icon bar at the bottom on the phone, at the top on the PC.
     - Tabs: Home first (opens on it), then Collection, Decks, Build, Lists; Import/Settings in a menu.
-    - Home: decks overview (most played, recently played), collection breakdown, "Log a game".
+    - Home: collection bar, most played decks (big panels), recently played, quick actions (Log a game,
+      Build a new deck, Cards missing, Wishlist), stats of your games.
     - Game log (new, synced): deck, date (automatic, editable), win/loss/draw, number of players,
       opponents' commanders, a short note; per-deck stats from it. Entered from Home.
     - Card lists: switch between rows and a grid; thumbnails of one card per type and per rarity.
