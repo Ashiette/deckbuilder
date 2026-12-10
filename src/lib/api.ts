@@ -353,12 +353,20 @@ export const selectAllProxies = (selected: boolean) => invoke<void>("select_all_
 export const addMissingToProxies = (deckId: number, lang: string) => invoke<number>("add_missing_to_proxies", { deckId, lang });
 export const isRatadrabikDeck = (deckId: number) => invoke<boolean>("is_ratadrabik_deck", { deckId });
 export const addZombieCopies = (deckId: number) => invoke<number>("add_zombie_copies", { deckId });
-export const printProxies = (path: string) => invoke<Sheet>("print_proxies", { path });
+export const prepareProxies = () => invoke<Sheet>("prepare_proxies");
+export const savePreparedProxies = (path: string) => invoke<void>("save_prepared_proxies", { path });
 export const tokenCardData = (kind: ProxyKind, scryfallId: string) =>
   invoke<import("$lib/tokenCard").TokenCard>("token_card", { kind, scryfallId });
-/** Keeps a drawn copy token for the PDF (raw PNG bytes). */
-export const saveTokenImage = async (kind: ProxyKind, scryfallId: string, png: Blob) =>
-  invoke<void>("save_token_image", new Uint8Array(await png.arrayBuffer()), { headers: { "x-kind": kind, "x-id": scryfallId } });
+/** Keeps a drawn copy token for the PDF (sent as base64 text: works the same on every platform). */
+export async function saveTokenImage(kind: ProxyKind, scryfallId: string, png: Blob) {
+  const pngBase64 = await new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ""));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(png);
+  });
+  return invoke<void>("save_token_image", { kind, scryfallId, pngBase64 });
+}
 /** Languages Scryfall prints cards in. */
 export const PROXY_LANGS = ["en", "fr", "de", "it", "es", "pt", "ja", "ko", "ru", "zhs", "zht"];
 /** The language chosen in the Proxies tab for new cards. */

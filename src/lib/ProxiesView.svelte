@@ -6,7 +6,8 @@
     cardImage,
     chooseSavePath,
     keep,
-    printProxies,
+    prepareProxies,
+    savePreparedProxies,
     proxyList,
     remember,
     removeProxies,
@@ -82,9 +83,7 @@
     message = "";
     printed = null;
     try {
-      const day = new Date().toISOString().slice(0, 10);
-      const path = await chooseSavePath(`proxies-${day}.pdf`, "PDF", "pdf");
-      if (!path) return;
+      // First make the PDF; only then ask where to save it.
       message = "Making the PDF (downloading the high-resolution pictures the first time)…";
       const done = new Set<string>();
       for (const e of ticked.filter(isDrawn)) {
@@ -92,12 +91,21 @@
         done.add(keyOf(e));
         await saveTokenImage(e.kind, e.scryfall_id, await drawing(e));
       }
-      printed = await printProxies(path);
-      message = `Saved: ${printed.cards} card${printed.cards === 1 ? "" : "s"} on ${printed.pages} page${printed.pages === 1 ? "" : "s"}. Print at 100 % (actual size), not "fit to page".`;
-      if (printed.fallback_english.length)
-        message += ` In English (no printing in the chosen language): ${printed.fallback_english.join(", ")}.`;
+      const sheet = await prepareProxies();
+      message = "PDF ready: choose where to save it.";
+      const day = new Date().toISOString().slice(0, 10);
+      const path = await chooseSavePath(`proxies-${day}.pdf`, "PDF", "pdf");
+      if (!path) {
+        message = "Not saved.";
+        return;
+      }
+      await savePreparedProxies(path);
+      printed = sheet;
+      message = `Saved: ${sheet.cards} card${sheet.cards === 1 ? "" : "s"} on ${sheet.pages} page${sheet.pages === 1 ? "" : "s"}. Print at 100 % (actual size), not "fit to page".`;
+      if (sheet.fallback_english.length)
+        message += ` In English (no printing in the chosen language): ${sheet.fallback_english.join(", ")}.`;
     } catch (e) {
-      message = String(e);
+      message = `Could not make the PDF: ${e}`;
     } finally {
       busy = false;
     }

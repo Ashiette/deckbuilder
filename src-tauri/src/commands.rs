@@ -504,18 +504,17 @@ pub fn token_card(state: AppStateRef<'_>, kind: String, scryfall_id: String) -> 
     proxies::token_card(&*lock(&state)?, &scryfall_id, kind == "zombie_copy")
 }
 
-/// Keeps the copy token picture the interface drew (raw PNG bytes; kind and ID in headers).
+/// Keeps the copy token picture the interface drew (PNG, base64).
 #[tauri::command]
-pub fn save_token_image(state: AppStateRef<'_>, request: tauri::ipc::Request<'_>) -> Result<()> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err(Error::Other("expected the picture's bytes".into()));
-    };
-    let header = |k: &str| request.headers().get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let (kind, id) = (header("x-kind"), header("x-id"));
-    if !proxies::valid_token_key(&kind, &id) || !bytes.starts_with(b"\x89PNG") {
+pub fn save_token_image(state: AppStateRef<'_>, kind: String, scryfall_id: String, png_base64: String) -> Result<()> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(png_base64.trim())
+        .map_err(|e| Error::Other(format!("token picture: {e}")))?;
+    if !proxies::valid_token_key(&kind, &scryfall_id) || !bytes.starts_with(b"\x89PNG") {
         return Err(Error::Other("not a token picture".into()));
     }
-    let path = state.images.token_path(&kind, &id);
+    let path = state.images.token_path(&kind, &scryfall_id);
     std::fs::create_dir_all(path.parent().expect("has a folder"))?;
     let tmp = path.with_extension("part");
     std::fs::write(&tmp, bytes)?;
@@ -523,12 +522,27 @@ pub fn save_token_image(state: AppStateRef<'_>, request: tauri::ipc::Request<'_>
     Ok(())
 }
 
-/// Prints the ticked entries to a PDF saved where the person chose.
+/// The PDF made by `prepare_proxies`, waiting for the person to choose where it goes.
+static PENDING_PDF: std::sync::Mutex<Option<Vec<u8>>> = std::sync::Mutex::new(None);
+
+/// Makes the PDF of the ticked entries (kept in memory). Done before asking where to save,
+/// so that a problem shows up as a message rather than an empty file.
 #[tauri::command]
-pub async fn print_proxies(app: tauri::AppHandle, state: AppStateRef<'_>, path: String) -> Result<Sheet> {
+pub async fn prepare_proxies(state: AppStateRef<'_>) -> Result<Sheet> {
     let (bytes, sheet) = proxies::sheet(&state).await?;
-    write_chosen(&app, &path, &bytes)?;
+    *PENDING_PDF.lock().map_err(|_| Error::Other("lock poisoned".into()))? = Some(bytes);
     Ok(sheet)
+}
+
+/// Writes the prepared PDF where the person chose.
+#[tauri::command]
+pub fn save_prepared_proxies(app: tauri::AppHandle, path: String) -> Result<()> {
+    let bytes = PENDING_PDF
+        .lock()
+        .map_err(|_| Error::Other("lock poisoned".into()))?
+        .take()
+        .ok_or_else(|| Error::Other("the PDF is not ready: print again".into()))?;
+    write_chosen(&app, &path, &bytes)
 }
 
 // ---------- Sync with flavros (phase 7, sync builds only) ----------

@@ -93,7 +93,8 @@ macro_rules! all_handlers {
             commands::add_missing_to_proxies,
             commands::is_ratadrabik_deck,
             commands::add_zombie_copies,
-            commands::print_proxies,
+            commands::prepare_proxies,
+            commands::save_prepared_proxies,
             commands::token_card,
             commands::save_token_image,
             $($extra),*
