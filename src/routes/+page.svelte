@@ -9,6 +9,12 @@
   import SettingsView from "$lib/SettingsView.svelte";
   import ListsView from "$lib/ListsView.svelte";
   import BuildView from "$lib/BuildView.svelte";
+  import { swipe } from "$lib/swipe";
+  const TABS = ["collection", "decks", "build", "lists", "import", "settings"] as const;
+  const stepTab = (d: number) => {
+    const i = TABS.indexOf(tab) + d;
+    if (i >= 0 && i < TABS.length) tab = TABS[i];
+  };
   import { syncSettings } from "$lib/api";
   import { sync } from "$lib/sync.svelte";
   import "mana-font/css/mana.min.css";
@@ -60,7 +66,7 @@
     </nav>
   </header>
 
-  <main>
+  <main use:swipe={{ left: () => stepTab(1), right: () => stepTab(-1) }}>
     <!-- Received sync data or a restored backup: the screens start again from fresh data. -->
     {#key sync.dataVersion}
       {#if tab === "collection"}

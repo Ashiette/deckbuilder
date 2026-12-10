@@ -29,6 +29,12 @@
   import DeckInfoView from "$lib/DeckInfoView.svelte";
   import PlaymatView from "$lib/PlaymatView.svelte";
   import DeckBuildView from "$lib/DeckBuildView.svelte";
+  import { swipe } from "$lib/swipe";
+  const SUBS = ["cards", "stats", "info", "play", "build"] as const;
+  const stepSub = (d: number) => {
+    const i = SUBS.indexOf(sub) + d;
+    if (i >= 0 && i < SUBS.length) sub = SUBS[i];
+  };
 
   let { deckId, onback }: { deckId: number; onback: () => void } = $props();
 
@@ -198,6 +204,8 @@
   onMount(load);
 </script>
 
+<div use:swipe={{ left: () => stepSub(1), right: () => stepSub(-1) }}>
+
 <div class="top">
   <button class="back" onclick={onback}>‹ Decks</button>
   {#if deck}
@@ -317,6 +325,7 @@
 {#if detail}
   <CardDetailView oracleId={detail} onclose={() => (detail = null)} onchange={load} />
 {/if}
+</div>
 
 <style>
   .top {

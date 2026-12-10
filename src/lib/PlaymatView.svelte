@@ -83,21 +83,34 @@
     if (e.button !== 0) return;
     held = false;
     startXY = [e.clientX, e.clientY];
+    swiping = false;
     holdTimer = setTimeout(() => {
       held = true;
       menuFor = c.id;
       navigator.vibrate?.(20);
     }, 450);
   }
+  let swiping = false;
   function moved(e: PointerEvent) {
-    if (holdTimer && Math.hypot(e.clientX - startXY[0], e.clientY - startXY[1]) > 10) cancelHold();
+    if (Math.hypot(e.clientX - startXY[0], e.clientY - startXY[1]) > 10) {
+      if (holdTimer) swiping = true;
+      cancelHold();
+    }
   }
   function cancelHold() {
     if (holdTimer) clearTimeout(holdTimer);
     holdTimer = null;
   }
-  function up(c: PCard, zone: Zone) {
-    if (!holdTimer) return; // moved away, or already held
+  function up(e: PointerEvent, c: PCard, zone: Zone) {
+    // Swipe a card of the hand upwards: play it.
+    if (swiping) {
+      swiping = false;
+      const dx = e.clientX - startXY[0];
+      const dy = e.clientY - startXY[1];
+      if (zone === "hand" && dy < -50 && Math.abs(dy) > 1.5 * Math.abs(dx)) act((g) => move(g, c.id, "battlefield"));
+      return;
+    }
+    if (!holdTimer) return; // already held
     cancelHold();
     if (held) return;
     if (zone === "battlefield") act((g) => toggleTap(g, c.id));
@@ -127,6 +140,17 @@
     },
     ondragleave: () => (over = over === zone ? null : over),
     ondrop: (e: DragEvent) => drop(e, zone),
+  });
+
+  // ---------- The hand, fanned out to fit the screen ----------
+  let handWidth = $state(0);
+  const handStyle = $derived.by(() => {
+    const n = g?.zones.hand.length ?? 0;
+    const card = 87; // px, the width of a card in the hand (5.4rem)
+    if (n < 2 || !handWidth || n * (card + 4) <= handWidth) return "";
+    // Overlap so every card fits, keeping at least 26 px of each one visible (beyond that it scrolls).
+    const step = Math.max(26, (handWidth - card - 4) / (n - 1));
+    return `margin-right: ${step - card}px`;
   });
 
   // ---------- What the screen shows ----------
@@ -171,9 +195,9 @@
     ondragstart={() => ((dragging = c.id), cancelHold())}
     onpointerdown={(e) => down(e, c)}
     onpointermove={moved}
-    onpointerup={() => up(c, zone)}
-    onpointerleave={cancelHold}
-    onpointercancel={cancelHold}
+    onpointerup={(e) => up(e, c, zone)}
+    onpointercancel={() => (cancelHold(), (swiping = false))}
+    style={zone === "hand" ? handStyle : ""}
     oncontextmenu={(e) => context(e, c)}
     title={c.name}
   >
@@ -188,7 +212,7 @@
 {:else if !g}
   <p class="hint">Shuffling…</p>
 {:else}
-  <div class="mat">
+  <div class="mat" data-noswipe>
     <div class="top">
       <span class="life">
         <button onclick={() => act((g) => (g.life -= 1))}>−</button>
@@ -249,7 +273,8 @@
 
     <section class="zone hand" {...dropZone("hand")} class:over={over === "hand"}>
       <h4>Hand <span class="count">{g.zones.hand.length}</span></h4>
-      <div class="row scroll">{#each g.zones.hand as c (c.id)}{@render cardView(c, "hand")}{/each}</div>
+      <div class="row scroll fan" bind:clientWidth={handWidth}>{#each g.zones.hand as c (c.id)}{@render cardView(c, "hand")}{/each}</div>
+      <p class="hint small">Swipe a card up to play it; touch it for more.</p>
     </section>
 
     <button class="link" onclick={() => (showLog = !showLog)}>{showLog ? "Hide" : "Show"} what happened</button>
@@ -455,7 +480,11 @@
     z-index: 5;
     background: #17171a;
   }
+  .row.fan {
+    gap: 0;
+  }
   .hand .card {
+    touch-action: pan-x;
     width: 5.4rem;
   }
   .card img {
@@ -593,6 +622,10 @@
   .hint {
     opacity: 0.7;
     font-size: 0.85rem;
+  }
+  .hint.small {
+    margin: 0.2rem 0 0;
+    font-size: 0.75rem;
   }
   .error {
     color: #e07a6a;
