@@ -52,6 +52,8 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src-tauri/src/tags.rs` | Scryfall lists kept offline, refreshed weekly: commanders, mass land denial, extra turns |
 | `src-tauri/src/proxies.rs` | Proxy list, Ratadrabik Zombie copies, copy tokens, language fallback, the print sheet |
 | `src-tauri/src/wishlist.rs` | Wishlist (card or pinned printing, Cardmarket links and text export; never calls Cardmarket) |
+| `src-tauri/src/web.rs` | EDHREC (json.edhrec.com, 7 days) and Commander Spellbook (find-my-combos, 1 day), cached in `web_cache` |
+| `src-tauri/src/advice.rs` | EDHREC suggestions matched against the collection, role tally, deck combos |
 | `src-tauri/src/pdf.rs` | Hand-written A4 PDF: 3×3 cards at 63×88 mm, cut marks, the token frame |
 | `src-tauri/src/sync_db.rs` | Records as sync/backup data (permanent `uid`s), applying received ones, JSON backup, TXT decklists |
 | `src-tauri/src/sync_client.rs` | Talking to flavros (`--features sync` only) |
@@ -59,6 +61,7 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `server/` | `deckbuilder-server` for flavros (axum, systemd unit); set-up in `docs/SYNC.md` |
 | `src/lib/api.ts` | Typed wrappers around the commands |
 | `src/lib/grouping.ts` | Colour group / type / rarity rules of the Collection screen |
+| `src/lib/playmat.ts` | Playmat game rules (zones, mulligan 7, 7, 6, 5…, tokens), separate from `PlaymatView.svelte` |
 | `src/lib/markdown.ts` | Small Markdown renderer for deck notes (escapes everything first) |
 | `.github/workflows/build.yml` | Android APK (Linux AppImage only when asked) |
 | `.github/workflows/checks.yml` | Rust tests, including live Scryfall tests |
@@ -102,7 +105,7 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
 8. Proxy list and token maker (A4 PDF, 63×88 mm 3 mm apart, original images unaltered; Ratadrabik 2/2 black Zombie copies): done
 9. Search/filters, wishlist (Cardmarket links, no API), deck notes, pasted decklists with a crown for the commander,
    planned decks (list only) and "Pull everything from boxes": done
-10. Playmat (replaces the test hand): zones, tap, draw, search; mulligan = 7, 7, 6, 5… with the discarded cards shuffled back
-11. EDHREC (unofficial json.edhrec.com, read-only, cached 7 days) and Commander Spellbook
+10. Playmat (replaces the test hand): zones, tap, draw, search; mulligan = 7, 7, 6, 5… with the discarded cards shuffled back: done
+11. EDHREC (unofficial json.edhrec.com, read-only, cached 7 days) and Commander Spellbook (two-card combos count in the bracket): done
 12. Build tab: start a deck from a commander Warren owns, using what he has
 13. Visual style, decided with Warren (stop before this one)

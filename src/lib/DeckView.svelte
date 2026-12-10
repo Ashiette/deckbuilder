@@ -28,6 +28,7 @@
   import DeckStatsView from "$lib/DeckStatsView.svelte";
   import DeckInfoView from "$lib/DeckInfoView.svelte";
   import PlaymatView from "$lib/PlaymatView.svelte";
+  import DeckBuildView from "$lib/DeckBuildView.svelte";
 
   let { deckId, onback }: { deckId: number; onback: () => void } = $props();
 
@@ -235,7 +236,7 @@
 {:else if sub === "play"}
   <PlaymatView {deckId} />
 {:else if sub === "build"}
-  <p class="hint">EDHREC recommendations and Commander Spellbook combos come in phase 10.</p>
+  <DeckBuildView {deckId} onchange={load} />
 {:else}
   <div class="bar">
     <p class="summary">

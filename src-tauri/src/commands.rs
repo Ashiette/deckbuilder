@@ -633,6 +633,33 @@ pub async fn play_deck(state: AppStateRef<'_>, deck_id: i64) -> Result<decks::Pl
     Ok(deck)
 }
 
+// ---------- Deck-building help: EDHREC and Commander Spellbook (phase 11) ----------
+
+/// EDHREC's suggestions for the deck's commanders, matched against the collection.
+#[tauri::command]
+pub async fn deck_suggestions(state: AppStateRef<'_>, deck_id: i64) -> Result<crate::advice::Suggestions> {
+    let (commanders, _) = crate::advice::combo_lists(&*lock(&state)?, deck_id)?;
+    if commanders.is_empty() {
+        return Err(Error::Other("this deck has no commander: set one to get EDHREC's suggestions".into()));
+    }
+    crate::advice::suggestions(&state, &commanders, Some(deck_id)).await
+}
+
+/// Combos in the deck and combos one card away (Commander Spellbook).
+#[tauri::command]
+pub async fn deck_combos(state: AppStateRef<'_>, deck_id: i64) -> Result<crate::advice::DeckCombos> {
+    crate::advice::deck_combos(&state, deck_id).await
+}
+
+/// Adds a card to a deck's list (board: main or maybe) without moving copies.
+#[tauri::command]
+pub fn add_to_deck_list(state: AppStateRef<'_>, deck_id: i64, oracle_id: String, board: String) -> Result<()> {
+    if !matches!(board.as_str(), "main" | "maybe") {
+        return Err(Error::Other("unknown board".into()));
+    }
+    decks::add_to_list(&*lock(&state)?, deck_id, &oracle_id, &board)
+}
+
 #[tauri::command]
 pub fn deck_notes(state: AppStateRef<'_>, deck_id: i64) -> Result<String> {
     decks::deck_notes(&*lock(&state)?, deck_id)

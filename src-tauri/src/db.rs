@@ -279,6 +279,14 @@ pub(crate) const MIGRATIONS: &[&str] = &[
         INSERT INTO change_log (tbl, uid, at) VALUES ('wish_entry', OLD.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
     END;
     "#,
+    // 8: answers from EDHREC and Commander Spellbook, kept for a while (never synced).
+    r#"
+    CREATE TABLE web_cache (
+        key        TEXT PRIMARY KEY,
+        fetched_at INTEGER NOT NULL,
+        body       TEXT NOT NULL
+    );
+    "#,
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

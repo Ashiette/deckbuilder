@@ -4,6 +4,7 @@
 //! The Svelte interface only calls the commands registered in `run()`,
 //! and shows card images through the `img` URL scheme (see `images.rs`).
 
+pub mod advice;
 pub mod collection;
 mod commands;
 pub mod db;
@@ -21,6 +22,7 @@ pub mod stats;
 pub mod sync_client;
 pub mod sync_db;
 pub mod tags;
+pub mod web;
 pub mod wishlist;
 
 use std::sync::{Arc, Mutex};
@@ -102,6 +104,9 @@ macro_rules! all_handlers {
             commands::pull_from_boxes,
             commands::deck_notes,
             commands::play_deck,
+            commands::deck_suggestions,
+            commands::deck_combos,
+            commands::add_to_deck_list,
             commands::set_deck_notes,
             commands::add_zombie_copies,
             commands::prepare_proxies,

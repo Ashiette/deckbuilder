@@ -12,7 +12,17 @@ pub const SEARCHES: &[(&str, &str)] = &[
     (COMMANDER, "is:commander"),
     (MASS_LAND_DENIAL, "otag:mass-land-denial"),
     (EXTRA_TURN, "otag:extra-turn"),
+    (RAMP, "otag:ramp f:commander"),
+    (DRAW, "otag:draw f:commander"),
+    (REMOVAL, "otag:removal f:commander"),
+    (BOARD_WIPE, "otag:board-wipe f:commander"),
 ];
+/// Roles used by the deck-building help (Scryfall's community tags).
+pub const RAMP: &str = "ramp";
+pub const DRAW: &str = "draw";
+pub const REMOVAL: &str = "removal";
+pub const BOARD_WIPE: &str = "board-wipe";
+pub const ROLES: [&str; 4] = [RAMP, DRAW, REMOVAL, BOARD_WIPE];
 pub const COMMANDER: &str = "commander";
 pub const MASS_LAND_DENIAL: &str = "mass-land-denial";
 pub const EXTRA_TURN: &str = "extra-turn";
@@ -95,12 +105,15 @@ mod tests {
     #[test]
     fn store_and_staleness() {
         let mut conn = db::open_in_memory().unwrap();
-        assert_eq!(stale(&conn, WEEK).unwrap().len(), 3);
+        assert_eq!(stale(&conn, WEEK).unwrap().len(), SEARCHES.len());
         let t = Tags::load(&conn).unwrap();
         assert_eq!(t.has(COMMANDER, "x"), None, "never downloaded");
 
         store(&mut conn, COMMANDER, &["a".into(), "b".into()]).unwrap();
         store(&mut conn, EXTRA_TURN, &[]).unwrap();
+        for role in ROLES {
+            store(&mut conn, role, &[]).unwrap();
+        }
         assert_eq!(stale(&conn, WEEK).unwrap(), vec![MASS_LAND_DENIAL]);
         let t = Tags::load(&conn).unwrap();
         assert_eq!(t.has(COMMANDER, "a"), Some(true));

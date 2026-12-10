@@ -673,6 +673,27 @@ pub fn pull_from_boxes(conn: &mut Connection, deck: i64) -> Result<PullResult> {
     Ok(out)
 }
 
+/// Adds a card to the deck's list (one more copy wanted), without moving any copy: the card then
+/// shows where it is (box, other deck, missing). Used by the deck-building suggestions.
+pub fn add_to_list(conn: &Connection, deck: i64, oracle_id: &str, board: &str) -> Result<()> {
+    conn.execute("INSERT OR IGNORE INTO deck (location_id) VALUES (?1)", [deck])?;
+    let slot: Option<i64> = conn
+        .query_row(
+            "SELECT id FROM deck_slot WHERE deck_id = ?1 AND oracle_id = ?2 AND board = ?3",
+            params![deck, oracle_id, board],
+            |r| r.get(0),
+        )
+        .optional()?;
+    match slot {
+        Some(id) => conn.execute("UPDATE deck_slot SET qty = qty + 1 WHERE id = ?1", [id])?,
+        None => conn.execute(
+            "INSERT INTO deck_slot (deck_id, oracle_id, qty, board) VALUES (?1, ?2, 1, ?3)",
+            params![deck, oracle_id, board],
+        )?,
+    };
+    Ok(())
+}
+
 // ---------- Playmat ----------
 
 #[derive(Debug, Serialize)]

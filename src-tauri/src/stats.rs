@@ -693,9 +693,13 @@ pub struct Bracket {
     pub lists_known: bool,
     /// Bracket Warren aims for, if set.
     pub target: Option<i64>,
+    /// Two-card combos Commander Spellbook found ("A + B").
+    pub two_card_combos: Vec<String>,
+    /// False until the deck's combos have been looked up (Build sub-tab) for its current list.
+    pub combos_known: bool,
 }
 
-fn bracket(cards: &[DeckCard], tags: &Tags, target: Option<i64>) -> Bracket {
+fn bracket(cards: &[DeckCard], tags: &Tags, target: Option<i64>, combos: Option<Vec<String>>) -> Bracket {
     let names = |f: &dyn Fn(&DeckCard) -> bool| -> Vec<String> {
         cards.iter().filter(|c| c.in_deck() && f(c)).map(|c| c.name.clone()).collect()
     };
@@ -727,6 +731,16 @@ fn bracket(cards: &[DeckCard], tags: &Tags, target: Option<i64>) -> Bracket {
         minimum = minimum.max(4);
         reasons.push(format!("Mass land denial ({}): none up to bracket 3", mld.join(", ")));
     }
+    let combos_known = combos.is_some();
+    let two_card_combos = combos.unwrap_or_default();
+    if !two_card_combos.is_empty() {
+        minimum = minimum.max(3);
+        reasons.push(format!(
+            "Two-card combo{} ({}): none in brackets 1 and 2; bracket 3 only late in the game",
+            if two_card_combos.len() > 1 { "s" } else { "" },
+            two_card_combos.join("; ")
+        ));
+    }
     Bracket {
         minimum,
         reasons,
@@ -735,6 +749,8 @@ fn bracket(cards: &[DeckCard], tags: &Tags, target: Option<i64>) -> Bracket {
         extra_turns: turns,
         lists_known: tags.known(tags::MASS_LAND_DENIAL) && tags.known(tags::EXTRA_TURN),
         target,
+        two_card_combos,
+        combos_known,
     }
 }
 
@@ -780,7 +796,7 @@ pub fn deck_stats(conn: &Connection, deck: i64, weight: f64) -> Result<DeckStats
         tokens: tokens(&cards),
         value: value(&cards),
         rules: rule_checks(conn, deck, &cards, &tags)?,
-        bracket: bracket(&cards, &tags, target),
+        bracket: bracket(&cards, &tags, target, crate::advice::two_card_combos(conn, deck)?),
     })
 }
 

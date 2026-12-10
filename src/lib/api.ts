@@ -272,6 +272,8 @@ export type Bracket = {
   mass_land_denial: string[];
   extra_turns: string[];
   lists_known: boolean;
+  two_card_combos: string[];
+  combos_known: boolean;
   target: number | null;
 };
 export type DeckStats = {
@@ -465,3 +467,61 @@ export type PlayDeck = {
   tokens: [string, string, string | null][];
 };
 export const playDeck = (deckId: number) => invoke<PlayDeck>("play_deck", { deckId });
+
+// ---------- Deck-building help: EDHREC and Commander Spellbook (phase 11) ----------
+
+export type Suggestion = {
+  name: string;
+  oracle_id: string | null;
+  scryfall_id: string | null;
+  type_line: string;
+  cmc: number;
+  section: string;
+  inclusion: number;
+  synergy: number;
+  top: boolean;
+  in_deck: boolean;
+  owned: number;
+  in_boxes: number;
+  in_decks: string[];
+  roles: string[];
+};
+export type Tally = { cards: number; lands: number; ramp: number; draw: number; removal: number; board_wipe: number };
+export type Suggestions = {
+  commanders: string[];
+  num_decks: number;
+  url: string;
+  cards: Suggestion[];
+  roles_known: boolean;
+  tally: Tally | null;
+};
+export type Combo = {
+  id: string;
+  cards: string[];
+  missing: string[];
+  produces: string[];
+  prerequisites: string;
+  steps: string;
+  popularity: number;
+  bracket_tag: string | null;
+  url: string;
+};
+export type DeckCombos = {
+  included: Combo[];
+  almost: Combo[];
+  missing: { name: string; owned: number; in_boxes: number }[];
+};
+export const deckSuggestions = (deckId: number) => invoke<Suggestions>("deck_suggestions", { deckId });
+export const deckCombos = (deckId: number) => invoke<DeckCombos>("deck_combos", { deckId });
+export const addToDeckList = (deckId: number, oracleId: string, board: "main" | "maybe" = "main") =>
+  invoke<void>("add_to_deck_list", { deckId, oracleId, board });
+
+/** Usual Commander skeleton the tallies are compared with. */
+export const SKELETON: { key: keyof Tally; label: string; target: string; min: number }[] = [
+  { key: "lands", label: "Lands", target: "≈ 36", min: 35 },
+  { key: "ramp", label: "Ramp", target: "≈ 10", min: 9 },
+  { key: "draw", label: "Card draw", target: "≈ 10", min: 9 },
+  { key: "removal", label: "Removal", target: "8–10", min: 8 },
+  { key: "board_wipe", label: "Board wipes", target: "2–3", min: 2 },
+];
+export const ROLE_NAMES: Record<string, string> = { ramp: "Ramp", draw: "Draw", removal: "Removal", "board-wipe": "Wipe" };

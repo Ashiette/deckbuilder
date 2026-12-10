@@ -129,6 +129,7 @@
     <p class="sub">
       Two-card combos are not counted yet: they come with Commander Spellbook (phase 10).
       {#if !b.lists_known}The mass land denial and extra-turn lists have not been downloaded yet (they need the network once).{/if}
+      {#if !b.combos_known}Two-card combos are not counted yet: open the Build sub-tab to look them up.{/if}
     </p>
 
     <h4>Bracket you aim for</h4>
