@@ -10,12 +10,15 @@
     proxyList,
     remember,
     removeProxies,
+    saveTokenImage,
     selectAllProxies,
+    tokenCardData,
     updateProxy,
     PROXY_LANGS,
     type ProxyEntry,
     type Sheet,
   } from "$lib/api";
+  import { drawTokenCard, footerFor, toPng } from "$lib/tokenCard";
 
   let entries = $state<ProxyEntry[]>([]);
   let error = $state("");
@@ -26,10 +29,32 @@
 
   $effect(() => keep("proxyLang", lang));
 
+  // Copy tokens are drawn here (tokenCard.ts): picture per entry kind + card, as a PNG.
+  const isDrawn = (e: ProxyEntry) => e.kind === "zombie_copy" || e.kind === "copy_token";
+  const keyOf = (e: ProxyEntry) => `${e.kind}/${e.scryfall_id}`;
+  const drawings = new Map<string, Promise<Blob>>();
+  let previews = $state<Record<string, string>>({});
+  let big = $state<string | null>(null);
+
+  function drawing(e: ProxyEntry): Promise<Blob> {
+    const key = keyOf(e);
+    if (!drawings.has(key)) {
+      const p = (async () => {
+        const data = await tokenCardData(e.kind, e.scryfall_id);
+        const canvas = await drawTokenCard(data, cardImage(e.scryfall_id, "art_crop"), footerFor(e.kind === "zombie_copy"));
+        return toPng(canvas);
+      })();
+      drawings.set(key, p);
+      p.then((b) => (previews = { ...previews, [key]: URL.createObjectURL(b) })).catch(() => drawings.delete(key));
+    }
+    return drawings.get(key)!;
+  }
+
   async function load() {
     try {
       entries = await proxyList();
       error = "";
+      for (const e of entries.filter(isDrawn)) drawing(e);
     } catch (e) {
       error = String(e);
     }
@@ -61,6 +86,12 @@
       const path = await chooseSavePath(`proxies-${day}.pdf`, "PDF", "pdf");
       if (!path) return;
       message = "Making the PDF (downloading the high-resolution pictures the first time)…";
+      const done = new Set<string>();
+      for (const e of ticked.filter(isDrawn)) {
+        if (done.has(keyOf(e))) continue;
+        done.add(keyOf(e));
+        await saveTokenImage(e.kind, e.scryfall_id, await drawing(e));
+      }
       printed = await printProxies(path);
       message = `Saved: ${printed.cards} card${printed.cards === 1 ? "" : "s"} on ${printed.pages} page${printed.pages === 1 ? "" : "s"}. Print at 100 % (actual size), not "fit to page".`;
       if (printed.fallback_english.length)
@@ -119,12 +150,17 @@
     {#each entries as e (e.id)}
       <li class:off={!e.selected}>
         <input type="checkbox" checked={e.selected} onchange={() => change(e, { selected: !e.selected })} aria-label="Print this" />
-        <img
-          src={cardImage(e.scryfall_id, e.kind === "zombie_copy" || e.kind === "copy_token" ? "art_crop" : "small")}
-          alt=""
-          loading="lazy"
-          class:art={e.kind === "zombie_copy" || e.kind === "copy_token"}
-        />
+        {#if isDrawn(e)}
+          <button class="thumb" onclick={() => (big = previews[keyOf(e)] ?? null)} aria-label="Show the token">
+            {#if previews[keyOf(e)]}
+              <img src={previews[keyOf(e)]} alt="" />
+            {:else}
+              <img src={cardImage(e.scryfall_id, "art_crop")} alt="" class="art" />
+            {/if}
+          </button>
+        {:else}
+          <img src={cardImage(e.scryfall_id, "small")} alt="" loading="lazy" />
+        {/if}
         <div class="what">
           <span class="name">{e.name}</span>
           <small>
@@ -148,6 +184,13 @@
     {/each}
   </ul>
 </div>
+
+{#if big}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="overlay" onclick={() => (big = null)}>
+    <img src={big} alt="Token preview" />
+  </div>
+{/if}
 
 <style>
   .bar {
@@ -202,6 +245,26 @@
   }
   img.art {
     width: 3.6rem;
+  }
+  .thumb {
+    padding: 0;
+    border: none;
+    background: none;
+  }
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+  }
+  .overlay img {
+    width: auto;
+    max-width: 92vw;
+    max-height: 92vh;
+    border-radius: 0;
   }
   .what {
     flex: 1;

@@ -187,8 +187,49 @@ pub fn copy_type_line(type_line: &str, zombie: bool) -> String {
     out
 }
 
-/// What a copy token shows, read from the card.
+/// What the interface needs to draw a copy token (see `src/lib/tokenCard.ts`).
+#[derive(Debug, Serialize)]
+pub struct TokenCard {
+    pub name: String,
+    pub mana_cost: String,
+    pub type_line: String,
+    pub text: String,
+    pub pt: String,
+    /// The token's colours (WUBRG order), black included for a Zombie copy.
+    pub colors: String,
+    /// The original card's colours.
+    pub base_colors: String,
+    pub zombie: bool,
+    pub artist: Option<String>,
+}
+
+pub fn token_card(conn: &Connection, scryfall_id: &str, zombie: bool) -> Result<TokenCard> {
+    let (f, base) = frame_and_base(conn, scryfall_id, zombie)?;
+    Ok(TokenCard {
+        name: f.name,
+        mana_cost: f.mana_cost,
+        type_line: f.type_line,
+        text: f.text,
+        pt: f.pt,
+        colors: f.colors,
+        base_colors: base,
+        zombie,
+        artist: f.artist,
+    })
+}
+
+/// Only kinds and IDs that make a safe file name.
+pub fn valid_token_key(kind: &str, id: &str) -> bool {
+    matches!(kind, "zombie_copy" | "copy_token") && id.len() == 36 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+}
+
+#[cfg(test)]
 fn frame_for(conn: &Connection, scryfall_id: &str, zombie: bool) -> Result<TokenFrame> {
+    Ok(frame_and_base(conn, scryfall_id, zombie)?.0)
+}
+
+/// What a copy token shows, read from the card, and the card's own colours.
+fn frame_and_base(conn: &Connection, scryfall_id: &str, zombie: bool) -> Result<(TokenFrame, String)> {
     let (name, mana_cost, type_line, text, power, toughness, colors, faces, artist): (
         String,
         Option<String>,
@@ -227,11 +268,14 @@ fn frame_for(conn: &Connection, scryfall_id: &str, zombie: bool) -> Result<Token
             colors,
         ),
     };
+    let order = |c: char| "WUBRG".find(c).unwrap_or(9);
+    let mut base: Vec<char> = colors.chars().collect();
+    base.sort_by_key(|c| order(*c));
+    let base: String = base.into_iter().collect();
     let mut colors = colors;
     if zombie && !colors.contains('B') {
         colors.push('B');
     }
-    let order = |c: char| "WUBRG".find(c).unwrap_or(9);
     let mut cs: Vec<char> = colors.chars().collect();
     cs.sort_by_key(|c| order(*c));
     let pt = if zombie {
@@ -242,7 +286,7 @@ fn frame_for(conn: &Connection, scryfall_id: &str, zombie: bool) -> Result<Token
             _ => String::new(),
         }
     };
-    Ok(TokenFrame {
+    Ok((TokenFrame {
         name,
         mana_cost,
         type_line: copy_type_line(&type_line, zombie),
@@ -251,7 +295,7 @@ fn frame_for(conn: &Connection, scryfall_id: &str, zombie: bool) -> Result<Token
         colors: cs.into_iter().collect(),
         artist,
         art: None,
-    })
+    }, base))
 }
 
 fn lock(state: &AppState) -> Result<std::sync::MutexGuard<'_, Connection>> {
@@ -347,7 +391,15 @@ pub async fn sheet(state: &AppState) -> Result<(Vec<u8>, Sheet)> {
                 }
             }
             _ => {
-                let mut frame = frame_for(&*lock(state)?, &e.scryfall_id, e.kind == "zombie_copy")?;
+                // The picture the interface drew (see tokenCard.ts); the plain PDF frame otherwise.
+                if let Ok(bytes) = std::fs::read(state.images.token_path(&e.kind, &e.scryfall_id)) {
+                    let png = Arc::new(bytes);
+                    for _ in 0..e.qty {
+                        cells.push(Cell::Image { key: format!("{}/{}", e.kind, e.scryfall_id), png: png.clone() });
+                    }
+                    continue;
+                }
+                let mut frame = frame_and_base(&*lock(state)?, &e.scryfall_id, e.kind == "zombie_copy")?.0;
                 if let Ok(art) = images::get(state, &e.scryfall_id, ImageSize::ArtCrop, false).await {
                     frame.art = Some((format!("art/{}", e.scryfall_id), Arc::new(art)));
                 }

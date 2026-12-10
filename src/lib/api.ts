@@ -354,6 +354,11 @@ export const addMissingToProxies = (deckId: number, lang: string) => invoke<numb
 export const isRatadrabikDeck = (deckId: number) => invoke<boolean>("is_ratadrabik_deck", { deckId });
 export const addZombieCopies = (deckId: number) => invoke<number>("add_zombie_copies", { deckId });
 export const printProxies = (path: string) => invoke<Sheet>("print_proxies", { path });
+export const tokenCardData = (kind: ProxyKind, scryfallId: string) =>
+  invoke<import("$lib/tokenCard").TokenCard>("token_card", { kind, scryfallId });
+/** Keeps a drawn copy token for the PDF (raw PNG bytes). */
+export const saveTokenImage = async (kind: ProxyKind, scryfallId: string, png: Blob) =>
+  invoke<void>("save_token_image", new Uint8Array(await png.arrayBuffer()), { headers: { "x-kind": kind, "x-id": scryfallId } });
 /** Languages Scryfall prints cards in. */
 export const PROXY_LANGS = ["en", "fr", "de", "it", "es", "pt", "ja", "ko", "ru", "zhs", "zht"];
 /** The language chosen in the Proxies tab for new cards. */

@@ -31,6 +31,11 @@ impl ImageCache {
         self.root.join(size.name()).join(file)
     }
 
+    /// The picture of a copy token drawn by the interface (see `proxies`): `<kind>-<id>.png`.
+    pub fn token_path(&self, kind: &str, id: &str) -> PathBuf {
+        self.root.join("tokens").join(format!("{kind}-{id}.png"))
+    }
+
     /// Size on disk and number of files.
     pub fn usage(&self) -> (u64, u64) {
         let (mut bytes, mut files) = (0, 0);
