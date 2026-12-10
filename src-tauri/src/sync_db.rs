@@ -108,7 +108,8 @@ pub fn log_everything(conn: &Connection) -> Result<()> {
          INSERT INTO change_log (tbl, uid, at) SELECT 'deck_slot', uid, {at} FROM deck_slot;
          INSERT INTO change_log (tbl, uid, at) SELECT 'copy', uid, {at} FROM copy;
          INSERT INTO change_log (tbl, uid, at) SELECT 'reconciled', oracle_id, {at} FROM reconciled;
-         INSERT INTO change_log (tbl, uid, at) SELECT 'proxy_entry', uid, {at} FROM proxy_entry;"
+         INSERT INTO change_log (tbl, uid, at) SELECT 'proxy_entry', uid, {at} FROM proxy_entry;
+         INSERT INTO change_log (tbl, uid, at) SELECT 'wish_entry', uid, {at} FROM wish_entry;"
     ))?;
     Ok(())
 }
@@ -124,7 +125,7 @@ pub fn wipe_for_first_pull(conn: &mut Connection) -> Result<()> {
     let tx = conn.transaction()?;
     tx.execute("UPDATE sync_state SET applying = 1", [])?;
     tx.execute_batch(
-        "DELETE FROM proxy_entry; DELETE FROM copy; DELETE FROM deck_slot; DELETE FROM deck; DELETE FROM location; DELETE FROM reconciled;
+        "DELETE FROM proxy_entry; DELETE FROM wish_entry; DELETE FROM copy; DELETE FROM deck_slot; DELETE FROM deck; DELETE FROM location; DELETE FROM reconciled;
          UPDATE sync_state SET last_pushed = (SELECT COALESCE(MAX(seq), 0) FROM change_log), last_pull = 0;
          DELETE FROM change_log;",
     )?;
@@ -195,6 +196,22 @@ pub fn record(conn: &Connection, table: &str, uid: &str) -> Result<Option<Value>
                 Ok(json!({ "at": r.get::<_, i64>(0)? }))
             })
             .optional()?,
+        "wish_entry" => conn
+            .query_row(
+                "SELECT e.oracle_id, e.scryfall_id, e.qty, l.uid, e.added_at
+                 FROM wish_entry e LEFT JOIN location l ON l.id = e.deck_id WHERE e.uid = ?1",
+                [uid],
+                |r| {
+                    Ok(json!({
+                        "oracle_id": r.get::<_, String>(0)?,
+                        "scryfall_id": r.get::<_, Option<String>>(1)?,
+                        "qty": r.get::<_, i64>(2)?,
+                        "deck": r.get::<_, Option<String>>(3)?,
+                        "added_at": r.get::<_, i64>(4)?,
+                    }))
+                },
+            )
+            .optional()?,
         "proxy_entry" => conn
             .query_row(
                 "SELECT e.kind, e.scryfall_id, e.qty, e.lang, l.uid, e.selected, e.added_at
@@ -255,6 +272,7 @@ pub fn all_records(conn: &Connection) -> Result<Vec<Change>> {
         ("copy", "SELECT uid FROM copy ORDER BY id"),
         ("reconciled", "SELECT oracle_id FROM reconciled ORDER BY oracle_id"),
         ("proxy_entry", "SELECT uid FROM proxy_entry ORDER BY id"),
+        ("wish_entry", "SELECT uid FROM wish_entry ORDER BY id"),
     ] {
         let uids: Vec<String> = conn
             .prepare(sql)?
@@ -286,6 +304,26 @@ pub fn missing_scryfall(conn: &Connection, changes: &[Change]) -> Result<(Vec<St
                     && !printings.contains(&id)
                 {
                     printings.push(id);
+                }
+            }
+            "wish_entry" => {
+                let oracle = s("oracle_id").unwrap_or_default();
+                match s("scryfall_id") {
+                    Some(p) if !has_printing(&p)? => {
+                        if !printings.contains(&p) {
+                            printings.push(p);
+                        }
+                    }
+                    _ => {
+                        let known: bool = conn.query_row(
+                            "SELECT EXISTS (SELECT 1 FROM card WHERE oracle_id = ?1)",
+                            [&oracle],
+                            |r| r.get(0),
+                        )?;
+                        if !known && !cards.contains(&oracle) {
+                            cards.push(oracle);
+                        }
+                    }
                 }
             }
             "deck_slot" => {
@@ -328,6 +366,7 @@ fn apply_one(tx: &Transaction, c: &Change, report: &mut ApplyReport) -> Result<(
             "deck_slot" => "DELETE FROM deck_slot WHERE uid = ?1",
             "reconciled" => "DELETE FROM reconciled WHERE oracle_id = ?1",
             "proxy_entry" => "DELETE FROM proxy_entry WHERE uid = ?1",
+            "wish_entry" => "DELETE FROM wish_entry WHERE uid = ?1",
             _ => return Ok(()),
         };
         tx.execute(sql, [&c.uid])?;
@@ -434,6 +473,31 @@ fn apply_one(tx: &Transaction, c: &Change, report: &mut ApplyReport) -> Result<(
                 params![c.uid, deck, oracle, i("qty").unwrap_or(1).max(1), s("board").unwrap_or_else(|| "main".into()), preferred],
             )?;
         }
+        "wish_entry" => {
+            let oracle = s("oracle_id").unwrap_or_default();
+            let known: bool = tx.query_row("SELECT EXISTS (SELECT 1 FROM card WHERE oracle_id = ?1)", [&oracle], |r| r.get(0))?;
+            if !known {
+                report.skipped.push(format!("a wishlist entry Scryfall does not know ({oracle})"));
+                return Ok(());
+            }
+            let pinned = match s("scryfall_id") {
+                Some(p) => tx
+                    .query_row("SELECT scryfall_id FROM printing WHERE scryfall_id = ?1", [&p], |r| r.get::<_, String>(0))
+                    .optional()?,
+                None => None,
+            };
+            let deck = match s("deck") {
+                Some(d) => location_id(tx, &d)?,
+                None => None,
+            };
+            tx.execute(
+                "INSERT INTO wish_entry (uid, oracle_id, scryfall_id, qty, deck_id, added_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT(uid) DO UPDATE SET oracle_id = excluded.oracle_id, scryfall_id = excluded.scryfall_id,
+                    qty = excluded.qty, deck_id = excluded.deck_id, added_at = excluded.added_at",
+                params![c.uid, oracle, pinned, i("qty").unwrap_or(1).max(1), deck, i("added_at").unwrap_or_else(now)],
+            )?;
+        }
         "proxy_entry" => {
             let sid = s("scryfall_id").unwrap_or_default();
             let known: bool = tx.query_row("SELECT EXISTS (SELECT 1 FROM printing WHERE scryfall_id = ?1)", [&sid], |r| r.get(0))?;
@@ -507,7 +571,7 @@ fn all_uids(conn: &Connection) -> Result<Vec<(String, String)>> {
     let mut st = conn.prepare(
         "SELECT 'location', uid FROM location UNION ALL SELECT 'deck_slot', uid FROM deck_slot
          UNION ALL SELECT 'copy', uid FROM copy UNION ALL SELECT 'reconciled', oracle_id FROM reconciled
-         UNION ALL SELECT 'proxy_entry', uid FROM proxy_entry",
+         UNION ALL SELECT 'proxy_entry', uid FROM proxy_entry UNION ALL SELECT 'wish_entry', uid FROM wish_entry",
     )?;
     let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(v)
@@ -543,7 +607,7 @@ pub fn restore(conn: &mut Connection, records: &[Change]) -> Result<ApplyReport>
     let tx = conn.transaction()?;
     let before = all_uids(&tx)?;
     tx.execute("UPDATE sync_state SET applying = 1", [])?;
-    tx.execute_batch("DELETE FROM proxy_entry; DELETE FROM copy; DELETE FROM deck_slot; DELETE FROM deck; DELETE FROM location; DELETE FROM reconciled;")?;
+    tx.execute_batch("DELETE FROM proxy_entry; DELETE FROM wish_entry; DELETE FROM copy; DELETE FROM deck_slot; DELETE FROM deck; DELETE FROM location; DELETE FROM reconciled;")?;
     let report = apply_tx(&tx, records)?;
     tx.execute("UPDATE sync_state SET applying = 0", [])?;
     let tracking: bool = tx.query_row("SELECT tracking FROM sync_state", [], |r| r.get(0))?;
@@ -630,6 +694,12 @@ pub fn describe(conn: &Connection, c: &Change) -> String {
             format!("how {name} is shared between decks")
         }
         "proxy_entry" if c.data.is_some() => format!("{} in the proxy list", card_of_printing(&s("scryfall_id"))),
+        "wish_entry" if c.data.is_some() => {
+            let name: String = conn
+                .query_row("SELECT name FROM card WHERE oracle_id = ?1", [s("oracle_id")], |r| r.get(0))
+                .unwrap_or_else(|_| "a card".into());
+            format!("{name} in the wishlist")
+        }
         _ => "a removed card".into(),
     }
 }
@@ -788,6 +858,21 @@ mod tests {
         sync(&mut pc, &mut server, "PC");
         assert_eq!(snapshot(&pc), snapshot(&phone));
         assert!(!has_box(&pc, "Red"));
+
+        // The wishlist and deck notes travel too: a wish for the deck, pinned to a printing.
+        crate::wishlist::add(&phone, "o-sol", 2, Some(rata), Some("p-sol")).unwrap();
+        decks::set_deck_notes(&phone, rata, "## Plan").unwrap();
+        sync(&mut phone, &mut server, "Phone");
+        sync(&mut pc, &mut server, "PC");
+        assert_eq!(snapshot(&pc), snapshot(&phone));
+        let w = crate::wishlist::list(&pc).unwrap();
+        assert_eq!((w.len(), w[0].qty, w[0].pinned, w[0].deck_name.as_deref()), (1, 2, true, Some("Ratadrabik")));
+        let pc_rata: i64 = pc.query_row("SELECT id FROM location WHERE name = 'Ratadrabik'", [], |r| r.get(0)).unwrap();
+        assert_eq!(decks::deck_notes(&pc, pc_rata).unwrap(), "## Plan");
+        crate::wishlist::remove(&pc, &[w[0].id]).unwrap();
+        sync(&mut pc, &mut server, "PC");
+        sync(&mut phone, &mut server, "Phone");
+        assert!(crate::wishlist::list(&phone).unwrap().is_empty());
     }
 
     fn has_box(conn: &Connection, name: &str) -> bool {

@@ -26,6 +26,73 @@
   let search = $state("");
   let open = $state<string | null>(null);
 
+  // ---------- Filters ----------
+  type Filters = {
+    text: boolean; // search the rules text too
+    colors: string[]; // W U B R G C
+    colorMode: "any" | "all" | "within";
+    type: string;
+    cmcMin: number | null;
+    cmcMax: number | null;
+    rarities: string[];
+    set: string;
+    place: string; // "" | "box:<name>" | "deck:<name>"
+    foil: boolean;
+    proxies: boolean;
+  };
+  const NO_FILTERS: Filters = {
+    text: false,
+    colors: [],
+    colorMode: "any",
+    type: "",
+    cmcMin: null,
+    cmcMax: null,
+    rarities: [],
+    set: "",
+    place: "",
+    foil: false,
+    proxies: false,
+  };
+  let f = $state<Filters>({ ...NO_FILTERS, ...remember("filters", {}) });
+  let showFilters = $state(false);
+  $effect(() => keep("filters", $state.snapshot(f)));
+  const activeFilters = $derived(
+    (f.colors.length ? 1 : 0) +
+      (f.type ? 1 : 0) +
+      (f.cmcMin != null || f.cmcMax != null ? 1 : 0) +
+      (f.rarities.length ? 1 : 0) +
+      (f.set ? 1 : 0) +
+      (f.place ? 1 : 0) +
+      (f.foil ? 1 : 0) +
+      (f.proxies ? 1 : 0),
+  );
+  const toggleIn = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const allSets = $derived(
+    [...new Map(entries.flatMap((e) => e.sets)).entries()].sort((a, b) => a[1].localeCompare(b[1])),
+  );
+  const allBoxes = $derived([...new Set(entries.flatMap((e) => e.boxes))].sort());
+  const allDecks = $derived([...new Set(entries.flatMap((e) => e.in_decks.map(([d]) => d)))].sort());
+
+  function passes(e: CollectionEntry): boolean {
+    if (f.colors.length) {
+      const cs = e.colors ? e.colors.split("") : ["C"];
+      const want = f.colors;
+      if (f.colorMode === "any" && !cs.some((c) => want.includes(c))) return false;
+      if (f.colorMode === "all" && !want.every((c) => cs.includes(c))) return false;
+      if (f.colorMode === "within" && !cs.every((c) => c === "C" || want.includes(c))) return false;
+    }
+    if (f.type && !new RegExp(`\\b${f.type}\\b`, "i").test(e.type_line)) return false;
+    if (f.cmcMin != null && e.cmc < f.cmcMin) return false;
+    if (f.cmcMax != null && e.cmc > f.cmcMax) return false;
+    if (f.rarities.length && !f.rarities.includes(rarityGroup(e.rarity))) return false;
+    if (f.set && !e.sets.some(([c]) => c === f.set)) return false;
+    if (f.place.startsWith("box:") && !e.boxes.includes(f.place.slice(4))) return false;
+    if (f.place.startsWith("deck:") && !e.in_decks.some(([d]) => d === f.place.slice(5))) return false;
+    if (f.foil && !e.foil) return false;
+    if (f.proxies && !e.proxies) return false;
+    return true;
+  }
+
   async function load() {
     entries = await collectionEntries(includeDecks);
     loaded = true;
@@ -45,7 +112,8 @@
     const q = fold(search.trim());
     const map = new Map<string, Map<string, Map<string, CollectionEntry[]>>>();
     for (const e of entries) {
-      if (q && !fold(e.name).includes(q)) continue;
+      if (q && !fold(e.name).includes(q) && !(f.text && fold(e.oracle_text).includes(q))) continue;
+      if (!passes(e)) continue;
       for (const g of colorGroups(e.colors, e.type_line, split)) {
         const t = typeGroup(e.type_line);
         const r = rarityGroup(e.rarity);
@@ -72,6 +140,7 @@
   });
 
   const total = $derived(entries.reduce((n, e) => n + e.qty, 0));
+  const shown = $derived(tree.reduce((n, g) => n + g.count, 0));
 
   function toggle(key: string) {
     collapsed[key] = !collapsed[key];
@@ -106,14 +175,86 @@
     <button class:on={view === "grid"} onclick={() => (view = "grid")}>Grid</button>
     <button class:on={view === "list"} onclick={() => (view = "list")}>List</button>
   </div>
+  <button class="filters-btn" class:on={activeFilters > 0} onclick={() => (showFilters = !showFilters)}>
+    Filters{activeFilters ? ` (${activeFilters})` : ""}
+  </button>
   <button class="link" onclick={() => setAll(true)}>Collapse all</button>
   <button class="link" onclick={() => setAll(false)}>Expand all</button>
 </div>
 
+{#if showFilters}
+  <div class="filters">
+    <label><input type="checkbox" bind:checked={f.text} /> Search the rules text too</label>
+    <div class="frow">
+      <span>Colour</span>
+      {#each ["W", "U", "B", "R", "G", "C"] as c}
+        <button class="pip" class:on={f.colors.includes(c)} onclick={() => (f.colors = toggleIn(f.colors, c))} aria-label={c}>
+          <i class="ms ms-{c.toLowerCase()} ms-cost"></i>
+        </button>
+      {/each}
+      <select bind:value={f.colorMode}>
+        <option value="any">any of these</option>
+        <option value="all">all of these</option>
+        <option value="within">only these (fits the deck)</option>
+      </select>
+    </div>
+    <div class="frow">
+      <label>
+        Type
+        <select bind:value={f.type}>
+          <option value="">any</option>
+          {#each [...TYPE_ORDER.filter((t) => t !== "Other"), "Land", "Legendary", "Tribal", "Kindred"] as t}
+            <option value={t}>{t}</option>
+          {/each}
+        </select>
+      </label>
+      <label>
+        Mana value
+        <input type="number" min="0" max="20" class="num" bind:value={f.cmcMin} placeholder="min" />
+        –
+        <input type="number" min="0" max="20" class="num" bind:value={f.cmcMax} placeholder="max" />
+      </label>
+    </div>
+    <div class="frow">
+      <span>Rarity</span>
+      {#each RARITY_ORDER as r}
+        <button class="chip" class:on={f.rarities.includes(r)} onclick={() => (f.rarities = toggleIn(f.rarities, r))}>
+          <span class="rarity {r}">●</span> {capitalise(r)}
+        </button>
+      {/each}
+    </div>
+    <div class="frow">
+      <label>
+        Set
+        <select bind:value={f.set}>
+          <option value="">any</option>
+          {#each allSets as [code, name]}<option value={code}>{name} ({code.toUpperCase()})</option>{/each}
+        </select>
+      </label>
+      <label>
+        Where
+        <select bind:value={f.place}>
+          <option value="">anywhere</option>
+          {#each allBoxes as b}<option value={`box:${b}`}>Box: {b}</option>{/each}
+          {#each allDecks as d}<option value={`deck:${d}`}>Deck: {d}</option>{/each}
+        </select>
+      </label>
+    </div>
+    <div class="frow">
+      <label><input type="checkbox" bind:checked={f.foil} /> Foil only</label>
+      <label><input type="checkbox" bind:checked={f.proxies} /> With proxies</label>
+      <button class="link" onclick={() => (f = { ...NO_FILTERS })}>Clear filters</button>
+    </div>
+    {#if !includeDecks && allDecks.length === 0}<p class="hint">Tick “Include cards in decks” to filter by deck.</p>{/if}
+  </div>
+{/if}
+
 {#if loaded && entries.length === 0}
   <p class="hint">No cards yet: import a binder CSV from the Import tab.</p>
 {:else if loaded}
-  <p class="hint">{total} cards{search ? ` · showing matches for “${search}”` : ""}</p>
+  <p class="hint">
+    {total} cards{search || activeFilters ? ` · ${shown} shown` : ""}{search ? ` · matching “${search}”` : ""}
+  </p>
 {/if}
 
 {#each tree as g (g.key)}
@@ -182,6 +323,54 @@
 {/if}
 
 <style>
+  .filters {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.6rem;
+    margin-bottom: 0.5rem;
+    border: 1px solid #2c2c31;
+    border-radius: 0.4rem;
+    background: #1d1d21;
+  }
+  .frow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.8rem;
+  }
+  .filters select,
+  .filters .num {
+    background: #222226;
+    color: inherit;
+    border: 1px solid #3a3a40;
+    border-radius: 0.3rem;
+    padding: 0.2rem;
+  }
+  .filters .num {
+    width: 3.5rem;
+  }
+  .pip,
+  .chip,
+  .filters-btn {
+    background: none;
+    border: 1px solid #3a3a40;
+    color: inherit;
+    border-radius: 0.3rem;
+    padding: 0.15rem 0.35rem;
+    cursor: pointer;
+    opacity: 0.55;
+  }
+  .filters-btn {
+    opacity: 1;
+  }
+  .pip.on,
+  .chip.on,
+  .filters-btn.on {
+    opacity: 1;
+    border-color: #e0a526;
+    background: #2c2c31;
+  }
   .bar {
     position: sticky;
     top: 0;

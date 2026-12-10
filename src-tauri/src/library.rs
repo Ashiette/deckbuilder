@@ -234,9 +234,18 @@ pub fn replace_box(conn: &mut Connection, name: &str, rows: &[CsvRow]) -> Result
 /// Each line comes with the printing it was matched to; unmatched lines are left out.
 /// Cards of this deck lose their "already sorted out" mark, since the deck changed.
 pub fn replace_deck(conn: &mut Connection, name: &str, lines: &[(DeckLine, String)]) -> Result<i64> {
+    replace_deck_with(conn, name, lines, true)
+}
+
+/// `physical`: the cards are in the deck (a ManaBox list of a real deck), so a copy is recorded
+/// for each line. Otherwise the list is a plan (EDHREC...): only the slots are recorded, the copies
+/// already in the deck stay, and each card shows where it is (box, other deck, missing).
+pub fn replace_deck_with(conn: &mut Connection, name: &str, lines: &[(DeckLine, String)], physical: bool) -> Result<i64> {
     let tx = conn.transaction()?;
     let id = get_or_create_location(&tx, "deck", name)?;
-    tx.execute("DELETE FROM copy WHERE location_id = ?1", [id])?;
+    if physical {
+        tx.execute("DELETE FROM copy WHERE location_id = ?1", [id])?;
+    }
     tx.execute("DELETE FROM deck_slot WHERE deck_id = ?1", [id])?;
     tx.execute("INSERT OR IGNORE INTO deck (location_id) VALUES (?1)", [id])?;
 
@@ -249,10 +258,12 @@ pub fn replace_deck(conn: &mut Connection, name: &str, lines: &[(DeckLine, Strin
             .entry((oracle, l.board.as_str()))
             .and_modify(|s| s.0 += l.qty)
             .or_insert((l.qty, scryfall_id.clone()));
-        tx.execute(
-            "INSERT INTO copy (scryfall_id, location_id, qty, finish) VALUES (?1, ?2, ?3, ?4)",
-            params![scryfall_id, id, l.qty, l.finish],
-        )?;
+        if physical {
+            tx.execute(
+                "INSERT INTO copy (scryfall_id, location_id, qty, finish) VALUES (?1, ?2, ?3, ?4)",
+                params![scryfall_id, id, l.qty, l.finish],
+            )?;
+        }
     }
     for ((oracle, board), (qty, printing)) in &slots {
         tx.execute(

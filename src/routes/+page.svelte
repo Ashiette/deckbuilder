@@ -7,12 +7,12 @@
   import CollectionView from "$lib/CollectionView.svelte";
   import DecksView from "$lib/DecksView.svelte";
   import SettingsView from "$lib/SettingsView.svelte";
-  import ProxiesView from "$lib/ProxiesView.svelte";
+  import ListsView from "$lib/ListsView.svelte";
   import { syncSettings } from "$lib/api";
   import { sync } from "$lib/sync.svelte";
   import "mana-font/css/mana.min.css";
 
-  let tab = $state<"collection" | "decks" | "proxies" | "import" | "settings">("collection");
+  let tab = $state<"collection" | "decks" | "lists" | "import" | "settings">("collection");
   let info = $state<AppInfo | null>(null);
   let error = $state("");
 
@@ -52,7 +52,7 @@
     <nav>
       <button class:active={tab === "collection"} onclick={() => (tab = "collection")}>Collection</button>
       <button class:active={tab === "decks"} onclick={() => (tab = "decks")}>Decks</button>
-      <button class:active={tab === "proxies"} onclick={() => (tab = "proxies")}>Proxies</button>
+      <button class:active={tab === "lists"} onclick={() => (tab = "lists")}>Lists</button>
       <button class:active={tab === "import"} onclick={() => (tab = "import")}>Import</button>
       <button class:active={tab === "settings"} onclick={() => (tab = "settings")}>Settings</button>
     </nav>
@@ -65,8 +65,8 @@
         <CollectionView />
       {:else if tab === "decks"}
         <DecksView />
-      {:else if tab === "proxies"}
-        <ProxiesView />
+      {:else if tab === "lists"}
+        <ListsView />
       {:else if tab === "import"}
         <ImportView />
       {:else}

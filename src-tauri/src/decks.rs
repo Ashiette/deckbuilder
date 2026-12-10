@@ -642,6 +642,48 @@ pub fn places(conn: &Connection) -> Result<Vec<Place>> {
     Ok(list)
 }
 
+// ---------- Whole-deck actions ----------
+
+#[derive(Debug, Default, Serialize)]
+pub struct PullResult {
+    /// Real copies brought from boxes.
+    pub moved: i64,
+    /// Proxies taken out because a real copy replaced them.
+    pub proxies_removed: i64,
+}
+
+/// "Pull everything from boxes": for every card the deck is short of (counting proxies as short,
+/// since a real copy replaces them), brings real copies from storage boxes. Other decks are left alone.
+pub fn pull_from_boxes(conn: &mut Connection, deck: i64) -> Result<PullResult> {
+    let view = deck_view(conn, deck)?;
+    let mut out = PullResult::default();
+    for s in view.slots.iter().filter(|s| s.board != "maybe") {
+        let mut short = s.qty - s.here;
+        for src in s.elsewhere.iter().filter(|src| src.kind == "box") {
+            let mut left = src.qty;
+            while short > 0 && left > 0 {
+                let r = bring_here(conn, deck, &s.oracle_id, src.location_id)?;
+                out.moved += 1;
+                out.proxies_removed += r.proxies_removed;
+                short -= 1;
+                left -= 1;
+            }
+        }
+    }
+    Ok(out)
+}
+
+pub fn deck_notes(conn: &Connection, deck: i64) -> Result<String> {
+    Ok(conn
+        .query_row("SELECT notes FROM deck WHERE location_id = ?1", [deck], |r| r.get(0))
+        .optional()?
+        .unwrap_or_default())
+}
+
+pub fn set_deck_notes(conn: &Connection, deck: i64, notes: &str) -> Result<()> {
+    conn.execute("UPDATE deck SET notes = ?1 WHERE location_id = ?2 AND notes <> ?1", params![notes, deck])?;
+    Ok(())
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -879,5 +921,32 @@ mod tests {
         // Running it again adds nothing.
         conn.execute_batch(crate::db::MIGRATIONS[2]).unwrap();
         assert_eq!(deck_view(&conn, rata).unwrap().slots.len(), 4);
+    }
+
+    #[test]
+    fn pull_everything_from_boxes() {
+        let mut conn = db::open_in_memory().unwrap();
+        add(&conn, "o-sol", "Sol Ring", "Artifact", "", "p-sol");
+        add(&conn, "o-elf", "Llanowar Elves", "Creature — Elf Druid", "G", "p-elf");
+        add(&conn, "o-opt", "Opt", "Instant", "U", "p-opt");
+        library::replace_box(&mut conn, "Box", &[csv("p-sol", 1), csv("p-elf", 3)]).unwrap();
+        // A planned deck (EDHREC list): nothing is in it yet.
+        let deck = library::replace_deck_with(
+            &mut conn,
+            "Deck",
+            &[
+                (line("Sol Ring", 1, Board::Main), "p-sol".into()),
+                (line("Llanowar Elves", 2, Board::Main), "p-elf".into()),
+                (line("Opt", 1, Board::Main), "p-opt".into()),
+            ],
+            false,
+        )
+        .unwrap();
+        let r = pull_from_boxes(&mut conn, deck).unwrap();
+        assert_eq!(r.moved, 3, "1 Sol Ring + 2 Elves; Opt is nowhere");
+        let v = deck_view(&conn, deck).unwrap();
+        let st = |n: &str| v.slots.iter().find(|s| s.name == n).unwrap().status;
+        assert_eq!((st("Sol Ring"), st("Llanowar Elves"), st("Opt")), (Status::Here, Status::Here, Status::Missing));
+        assert_eq!(pull_from_boxes(&mut conn, deck).unwrap().moved, 0, "nothing left to pull");
     }
 }

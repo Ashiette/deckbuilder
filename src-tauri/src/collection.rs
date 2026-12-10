@@ -26,6 +26,12 @@ pub struct CollectionEntry {
     /// Copies in decks, per deck (only filled when decks are included).
     pub in_decks: Vec<(String, i64)>,
     pub price_eur: Option<f64>,
+    /// Rules text (every face), for the search.
+    pub oracle_text: String,
+    /// Sets of the printings owned: (code, name).
+    pub sets: Vec<(String, String)>,
+    /// Storage boxes holding real copies.
+    pub boxes: Vec<String>,
 }
 
 fn rarity_rank(r: &str) -> u8 {
@@ -43,7 +49,8 @@ pub fn collection(conn: &Connection, include_decks: bool) -> Result<Vec<Collecti
     let mut st = conn.prepare(
         "SELECT c.oracle_id, c.name, c.mana_cost, c.cmc, c.type_line, c.colors,
                 p.rarity, p.scryfall_id, cp.qty, cp.finish, cp.is_proxy, l.kind, l.name,
-                CASE WHEN cp.finish = 'normal' THEN p.price_eur ELSE COALESCE(p.price_eur_foil, p.price_eur) END
+                CASE WHEN cp.finish = 'normal' THEN p.price_eur ELSE COALESCE(p.price_eur_foil, p.price_eur) END,
+                COALESCE(c.oracle_text, ''), c.faces, p.set_code, p.set_name
          FROM copy cp
          JOIN printing p ON p.scryfall_id = cp.scryfall_id
          JOIN card c ON c.oracle_id = p.oracle_id
@@ -67,10 +74,15 @@ pub fn collection(conn: &Connection, include_decks: bool) -> Result<Vec<Collecti
             r.get::<_, String>(11)?,
             r.get::<_, String>(12)?,
             r.get::<_, Option<f64>>(13)?,
+            r.get::<_, String>(14)?,
+            r.get::<_, String>(15)?,
+            r.get::<_, String>(16)?,
+            r.get::<_, String>(17)?,
         ))
     })?;
     for row in rows {
-        let (oracle, name, mana_cost, cmc, type_line, colors, rarity, sid, qty, finish, proxy, kind, loc, price) = row?;
+        let (oracle, name, mana_cost, cmc, type_line, colors, rarity, sid, qty, finish, proxy, kind, loc, price, text, faces, set, set_name) =
+            row?;
         let (e, per_printing, decks) = map.entry(oracle.clone()).or_insert_with(|| {
             (
                 CollectionEntry {
@@ -87,6 +99,14 @@ pub fn collection(conn: &Connection, include_decks: bool) -> Result<Vec<Collecti
                     proxies: 0,
                     in_decks: Vec::new(),
                     price_eur: None,
+                    oracle_text: if text.is_empty() {
+                        let f: Vec<crate::scryfall::model::Face> = serde_json::from_str(&faces).unwrap_or_default();
+                        f.iter().filter_map(|f| f.oracle_text.clone()).collect::<Vec<_>>().join("\n")
+                    } else {
+                        text
+                    },
+                    sets: Vec::new(),
+                    boxes: Vec::new(),
                 },
                 BTreeMap::new(),
                 BTreeMap::new(),
@@ -107,8 +127,13 @@ pub fn collection(conn: &Connection, include_decks: bool) -> Result<Vec<Collecti
             e.price_eur = Some(e.price_eur.map_or(p, |old: f64| old.max(p)));
         }
         *per_printing.entry(sid).or_insert(0) += qty;
+        if !e.sets.iter().any(|(c, _)| *c == set) {
+            e.sets.push((set, set_name));
+        }
         if kind == "deck" {
             *decks.entry(loc).or_insert(0) += qty;
+        } else if !e.boxes.contains(&loc) {
+            e.boxes.push(loc);
         }
     }
     Ok(map

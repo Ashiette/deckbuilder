@@ -255,6 +255,30 @@ pub(crate) const MIGRATIONS: &[&str] = &[
         INSERT INTO change_log (tbl, uid, at) VALUES ('proxy_entry', OLD.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
     END;
     "#,
+    // 7: the wishlist (phase 9): cards to buy, any printing unless one is pinned. Synced.
+    r#"
+    CREATE TABLE wish_entry (
+        id          INTEGER PRIMARY KEY,
+        uid         TEXT UNIQUE,
+        oracle_id   TEXT NOT NULL REFERENCES card(oracle_id),
+        scryfall_id TEXT REFERENCES printing(scryfall_id),
+        qty         INTEGER NOT NULL CHECK (qty > 0),
+        deck_id     INTEGER REFERENCES location(id) ON DELETE SET NULL,
+        added_at    INTEGER NOT NULL
+    );
+    CREATE TRIGGER wish_entry_uid AFTER INSERT ON wish_entry WHEN NEW.uid IS NULL BEGIN
+        UPDATE wish_entry SET uid = lower(hex(randomblob(16))) WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER wish_entry_log_ins AFTER INSERT ON wish_entry WHEN NEW.uid IS NOT NULL AND (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('wish_entry', NEW.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER wish_entry_log_upd AFTER UPDATE ON wish_entry WHEN NEW.uid IS NOT NULL AND (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('wish_entry', NEW.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER wish_entry_log_del AFTER DELETE ON wish_entry WHEN OLD.uid IS NOT NULL AND (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('wish_entry', OLD.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    "#,
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

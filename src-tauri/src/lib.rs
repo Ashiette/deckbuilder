@@ -21,6 +21,7 @@ pub mod stats;
 pub mod sync_client;
 pub mod sync_db;
 pub mod tags;
+pub mod wishlist;
 
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
@@ -92,6 +93,15 @@ macro_rules! all_handlers {
             commands::select_all_proxies,
             commands::add_missing_to_proxies,
             commands::is_ratadrabik_deck,
+            commands::wishlist,
+            commands::add_to_wishlist,
+            commands::update_wish,
+            commands::remove_wishes,
+            commands::add_missing_to_wishlist,
+            commands::wishlist_text,
+            commands::pull_from_boxes,
+            commands::deck_notes,
+            commands::set_deck_notes,
             commands::add_zombie_copies,
             commands::prepare_proxies,
             commands::can_pair,

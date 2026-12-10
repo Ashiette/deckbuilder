@@ -4,6 +4,9 @@
   import { onMount } from "svelte";
   import {
     addMissingToProxies,
+    addMissingToWishlist,
+    addToWishlist,
+    pullFromBoxes,
     addProxy,
     addToProxies,
     addZombieCopies,
@@ -159,6 +162,32 @@
       () => addZombieCopies(deckId),
       (n) => ((n as number) ? `${n} Zombie cop${n === 1 ? "y" : "ies"} added to the proxy list.` : "No other legendary creatures in this deck."),
     );
+  const missingToWishlist = () =>
+    toProxies(
+      () => addMissingToWishlist(deckId),
+      (n) => ((n as number) ? `${one(n as number)} added to the wishlist.` : "No missing cards (or already wished for)."),
+    );
+  const slotToWishlist = (s: SlotView) =>
+    toProxies(() => addToWishlist(s.oracle_id, Math.max(1, s.qty - s.here), deckId), () => `${s.name} added to the wishlist.`);
+  // Cards short here with a real copy waiting in a box (proxies count as short: the real card replaces them).
+  const pullable = $derived(
+    deck?.slots.filter((s) => s.board !== "maybe" && s.here < s.qty && s.elsewhere.some((e) => e.kind === "box")).length ?? 0,
+  );
+  async function pullAll() {
+    busy = true;
+    message = "";
+    try {
+      const r = await pullFromBoxes(deckId);
+      message = r.moved
+        ? `${one(r.moved)} pulled from boxes.${r.proxies_removed ? ` ${r.proxies_removed} prox${r.proxies_removed === 1 ? "y" : "ies"} taken out.` : ""}`
+        : "Nothing to pull: no card this deck needs is in a box.";
+      await load();
+    } catch (e) {
+      message = String(e);
+    } finally {
+      busy = false;
+    }
+  }
   const slotToProxies = (s: SlotView) =>
     toProxies(() => addToProxies("card", s.scryfall_id, 1, deckId, proxyLang()), () => `${s.name} added to the proxy list.`);
 
@@ -213,7 +242,9 @@
     <label><input type="checkbox" bind:checked={onlyNotHere} /> Only cards not here</label>
   </div>
   <div class="bar proxies">
+    <button disabled={busy || !pullable} onclick={pullAll}>Pull everything from boxes{pullable ? ` (${pullable})` : ""}</button>
     <button disabled={busy || !counts.missing} onclick={missingToProxies}>Add missing cards to the proxy list</button>
+    <button disabled={busy || !counts.missing} onclick={missingToWishlist}>Add missing cards to the wishlist</button>
     {#if ratadrabik}
       <button disabled={busy} onclick={zombies}>Zombie copies of the legendary creatures</button>
     {/if}
@@ -258,6 +289,7 @@
                 <button disabled={busy} onclick={() => proxy(s)}>Mark as proxy</button>
               {/if}
               <button disabled={busy} onclick={() => slotToProxies(s)}>Add to proxy list</button>
+              <button disabled={busy} onclick={() => slotToWishlist(s)}>Add to wishlist</button>
               <button onclick={() => (detail = s.oracle_id)}>Card detail…</button>
               <RemoveFromDeck
                 deckId={deck.id}

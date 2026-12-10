@@ -3,7 +3,7 @@
   // and the decks whose list asks for it. Opens over the current screen.
   // Each copy row can be turned into a proxy (or back) and moved, one copy at a time.
   import { onMount } from "svelte";
-  import { addToProxies, cardDetail, cardImage, moveCopy, places, proxyLang, setProxy, type CardDetail, type MoveResult, type OwnedCopy, type Place } from "$lib/api";
+  import { addToProxies, addToWishlist, cardDetail, cardImage, moveCopy, places, proxyLang, setProxy, type CardDetail, type MoveResult, type OwnedCopy, type Place } from "$lib/api";
   import ManaCost from "$lib/ManaCost.svelte";
   import RemoveFromDeck from "$lib/RemoveFromDeck.svelte";
 
@@ -89,6 +89,16 @@
     }
   }
 
+  async function toWishlist(pin: boolean) {
+    if (!d) return;
+    try {
+      await addToWishlist(d.oracle_id, 1, null, pin ? shown : null);
+      message = pin ? `${d.name} (this printing) added to the wishlist.` : `${d.name} added to the wishlist.`;
+    } catch (e) {
+      message = String(e);
+    }
+  }
+
   const hasBack = $derived(d?.copies.find((c) => c.scryfall_id === shown)?.has_back ?? false);
 
   // Rules text with mana symbols drawn as icons.
@@ -145,6 +155,8 @@
           {#if /Creature|Artifact|Enchantment|Planeswalker/.test(d.type_line)}
             <button onclick={() => toProxies("copy_token")}>Add a copy token</button>
           {/if}
+          <button onclick={() => toWishlist(false)}>Add to wishlist</button>
+          <button onclick={() => toWishlist(true)}>Wishlist this printing</button>
         </div>
       {/if}
 

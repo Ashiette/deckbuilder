@@ -194,6 +194,9 @@ pub struct PreviewLine {
     board: String,
     /// Allowed to lead a deck (Scryfall's list; true when the list is not downloaded yet).
     can_lead: bool,
+    /// Real copies owned: in storage boxes, and in decks (with the deck's own if it exists).
+    in_boxes: i64,
+    in_decks: i64,
 }
 
 /// The crown choice: the given lines become the commanders, other commander lines go to the deck.
@@ -251,7 +254,17 @@ pub async fn preview_deck_import(
             [id],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )?;
+        let (in_boxes, in_decks): (i64, i64) = conn.query_row(
+            "SELECT COALESCE(SUM(CASE WHEN l.kind = 'box' THEN cp.qty END), 0),
+                    COALESCE(SUM(CASE WHEN l.kind = 'deck' THEN cp.qty END), 0)
+             FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id JOIN location l ON l.id = cp.location_id
+             WHERE p.oracle_id = ?1 AND NOT cp.is_proxy",
+            [&oracle],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
         lines.push(PreviewLine {
+            in_boxes,
+            in_decks,
             line: l.line,
             qty: l.qty,
             name: card_name,
@@ -292,14 +305,16 @@ pub async fn apply_deck_import(
     name: String,
     text: String,
     commanders: Option<Vec<usize>>,
+    physical: Option<bool>,
 ) -> Result<Vec<LocationSummary>> {
     let name = library::clean_name(&name)?;
     let (mut matched, _, _) = read_deck(&state, &text).await?;
     crown(&mut matched, &commanders);
+    let physical = physical.unwrap_or(true);
     let ids: Vec<String> = matched.iter().map(|(_, id)| id.clone()).collect();
     let list = {
         let mut conn = lock(&state)?;
-        library::replace_deck(&mut conn, &name, &matched)?;
+        library::replace_deck_with(&mut conn, &name, &matched, physical)?;
         library::list_locations(&conn)?
     };
     prefetch_later(&state, ids);
@@ -550,6 +565,59 @@ pub fn select_all_proxies(state: AppStateRef<'_>, selected: bool) -> Result<()> 
 #[tauri::command]
 pub fn add_missing_to_proxies(state: AppStateRef<'_>, deck_id: i64, lang: String) -> Result<i64> {
     proxies::add_missing(&*lock(&state)?, deck_id, &lang)
+}
+
+// ---------- Wishlist, notes, whole-deck pull (phase 9) ----------
+
+#[tauri::command]
+pub fn wishlist(state: AppStateRef<'_>) -> Result<Vec<crate::wishlist::WishEntry>> {
+    crate::wishlist::list(&*lock(&state)?)
+}
+
+#[tauri::command]
+pub fn add_to_wishlist(
+    state: AppStateRef<'_>,
+    oracle_id: String,
+    qty: i64,
+    deck_id: Option<i64>,
+    scryfall_id: Option<String>,
+) -> Result<()> {
+    crate::wishlist::add(&*lock(&state)?, &oracle_id, qty, deck_id, scryfall_id.as_deref())
+}
+
+#[tauri::command]
+pub fn update_wish(state: AppStateRef<'_>, id: i64, qty: i64, scryfall_id: Option<String>) -> Result<()> {
+    crate::wishlist::update(&*lock(&state)?, id, qty, scryfall_id.as_deref())
+}
+
+#[tauri::command]
+pub fn remove_wishes(state: AppStateRef<'_>, ids: Vec<i64>) -> Result<()> {
+    crate::wishlist::remove(&*lock(&state)?, &ids)
+}
+
+#[tauri::command]
+pub fn add_missing_to_wishlist(state: AppStateRef<'_>, deck_id: i64) -> Result<i64> {
+    crate::wishlist::add_missing(&*lock(&state)?, deck_id)
+}
+
+#[tauri::command]
+pub fn wishlist_text(state: AppStateRef<'_>, ids: Option<Vec<i64>>) -> Result<String> {
+    crate::wishlist::export_text(&*lock(&state)?, ids.as_deref())
+}
+
+#[tauri::command]
+pub fn pull_from_boxes(state: AppStateRef<'_>, deck_id: i64) -> Result<decks::PullResult> {
+    decks::pull_from_boxes(&mut *lock(&state)?, deck_id)
+}
+
+#[tauri::command]
+pub fn deck_notes(state: AppStateRef<'_>, deck_id: i64) -> Result<String> {
+    decks::deck_notes(&*lock(&state)?, deck_id)
+}
+
+#[tauri::command]
+pub fn set_deck_notes(state: AppStateRef<'_>, deck_id: i64, notes: String) -> Result<()> {
+    decks::set_deck_notes(&*lock(&state)?, deck_id, &notes)
 }
 
 #[tauri::command]

@@ -80,6 +80,8 @@ export type PreviewLine = {
   scryfall_id: string;
   board: "commander" | "main" | "maybe";
   can_lead: boolean;
+  in_boxes: number;
+  in_decks: number;
 };
 
 export type Holding = "real" | "proxy" | "absent";
@@ -101,8 +103,9 @@ export const applyBoxImport = (name: string, text: string) =>
 /** `commanders`: the crowned line numbers (null = as marked in the text). */
 export const previewDeckImport = (name: string, text: string, commanders: number[] | null = null) =>
   invoke<DeckPreview>("preview_deck_import", { name, text, commanders });
-export const applyDeckImport = (name: string, text: string, commanders: number[] | null = null) =>
-  invoke<LocationSummary[]>("apply_deck_import", { name, text, commanders });
+/** `physical`: the cards are in the deck (ManaBox list); false = a plan, only the list is recorded. */
+export const applyDeckImport = (name: string, text: string, commanders: number[] | null = null, physical = true) =>
+  invoke<LocationSummary[]>("apply_deck_import", { name, text, commanders, physical });
 /** True when the two printings' cards can lead a deck together (Partner, Background...). */
 export const canPair = (a: string, b: string) => invoke<boolean>("can_pair", { a, b });
 export const sharedCards = () => invoke<SharedCard[]>("shared_cards");
@@ -132,6 +135,9 @@ export type CollectionEntry = {
   proxies: number;
   in_decks: [string, number][];
   price_eur: number | null;
+  oracle_text: string;
+  sets: [string, string][];
+  boxes: string[];
 };
 
 export type OwnedCopy = {
@@ -412,3 +418,41 @@ export const checkSyncServer = () =>
 export const syncNow = (first: FirstSync | null = null) => invoke<SyncOutcome>("sync_now", { first });
 export const syncConflicts = () => invoke<SyncConflict[]>("sync_conflicts");
 export const markSyncConflictsSeen = () => invoke<void>("mark_sync_conflicts_seen");
+
+// ---------- Wishlist, notes, whole-deck pull (phase 9) ----------
+
+export type WishEntry = {
+  id: number;
+  oracle_id: string;
+  name: string;
+  type_line: string;
+  scryfall_id: string;
+  pinned: boolean;
+  set_code: string;
+  collector_number: string;
+  qty: number;
+  deck_id: number | null;
+  deck_name: string | null;
+  price: number | null;
+  cardmarket_url: string;
+  owned: number;
+};
+export const wishlist = () => invoke<WishEntry[]>("wishlist");
+/** `scryfallId`: pin that printing (null = any printing will do). */
+export const addToWishlist = (oracleId: string, qty = 1, deckId: number | null = null, scryfallId: string | null = null) =>
+  invoke<void>("add_to_wishlist", { oracleId, qty, deckId, scryfallId });
+export const updateWish = (id: number, qty: number, scryfallId: string | null) =>
+  invoke<void>("update_wish", { id, qty, scryfallId });
+export const removeWishes = (ids: number[]) => invoke<void>("remove_wishes", { ids });
+export const addMissingToWishlist = (deckId: number) => invoke<number>("add_missing_to_wishlist", { deckId });
+export const wishlistText = (ids: number[] | null = null) => invoke<string>("wishlist_text", { ids });
+export const pullFromBoxes = (deckId: number) =>
+  invoke<{ moved: number; proxies_removed: number }>("pull_from_boxes", { deckId });
+export const deckNotes = (deckId: number) => invoke<string>("deck_notes", { deckId });
+export const setDeckNotes = (deckId: number, notes: string) => invoke<void>("set_deck_notes", { deckId, notes });
+
+/** Opens a web page in the system browser (Cardmarket, EDHREC...). */
+export async function openUrl(url: string) {
+  const { openUrl: open } = await import("@tauri-apps/plugin-opener");
+  await open(url);
+}

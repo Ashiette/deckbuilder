@@ -1,7 +1,8 @@
 <script lang="ts">
   // Info sub-tab: bracket estimate (a minimum, like ManaBox's), the bracket aimed for, and value.
-  // Notes and the test hand come in phase 9.
-  import { chooseSavePath, deckStats, deckTxt, saveText, setTargetBracket, type DeckStats } from "$lib/api";
+  // Plus the deck's Markdown notes (synced with the deck).
+  import { chooseSavePath, deckNotes, openUrl, deckStats, deckTxt, saveText, setDeckNotes, setTargetBracket, type DeckStats } from "$lib/api";
+  import { markdown } from "$lib/markdown";
 
   let { deckId, version }: { deckId: number; version: number } = $props();
 
@@ -22,6 +23,25 @@
     void deckId;
     load();
   });
+
+  let notes = $state("");
+  let draft = $state("");
+  let editing = $state(false);
+  let notesMsg = $state("");
+  $effect(() => {
+    void deckId;
+    deckNotes(deckId).then((n) => (notes = n)).catch((e) => (notesMsg = String(e)));
+  });
+  async function saveNotes() {
+    try {
+      await setDeckNotes(deckId, draft);
+      notes = draft;
+      editing = false;
+      notesMsg = "";
+    } catch (e) {
+      notesMsg = String(e);
+    }
+  }
 
   async function target(b: number | null) {
     await setTargetBracket(deckId, b);
@@ -53,6 +73,34 @@
 
   const NAMES = ["", "Exhibition", "Core", "Upgraded", "Optimized", "cEDH"];
 </script>
+
+<section class="notes">
+  <h3>
+    Notes
+    {#if !editing}<button class="link" onclick={() => ((draft = notes), (editing = true))}>{notes ? "Edit" : "Write notes"}</button>{/if}
+  </h3>
+  {#if editing}
+    <textarea bind:value={draft} rows="10" placeholder={"## Game plan\n- Ramp early\n- **Win** with {G}{G} tokens"}></textarea>
+    <p class="hint">Markdown: # heading, - list, **bold**, *italics*, [link](https://…), {"{G}"} mana symbols.</p>
+    <button onclick={saveNotes}>Save</button>
+    <button class="link" onclick={() => (editing = false)}>Cancel</button>
+  {:else if notes}
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div
+      class="md"
+      onclick={(e) => {
+        const a = (e.target as HTMLElement).closest("a");
+        if (a) {
+          e.preventDefault();
+          openUrl(a.href).catch((x) => (notesMsg = String(x)));
+        }
+      }}
+    >
+      {@html markdown(notes)}
+    </div>
+  {/if}
+  {#if notesMsg}<p class="error">{notesMsg}</p>{/if}
+</section>
 
 {#if error}
   <p class="error">{error}</p>
@@ -112,6 +160,38 @@
 {/if}
 
 <style>
+  .link {
+    background: none;
+    border: none;
+    color: #8ab4f8;
+    cursor: pointer;
+    padding: 0;
+    font: inherit;
+    font-size: 0.85em;
+  }
+  .notes textarea {
+    width: 100%;
+    box-sizing: border-box;
+    font-family: monospace;
+  }
+  .notes h3 {
+    display: flex;
+    gap: 0.75rem;
+    align-items: baseline;
+  }
+  .md :global(h3),
+  .md :global(h4),
+  .md :global(h5) {
+    margin: 0.6rem 0 0.3rem;
+  }
+  .md :global(p),
+  .md :global(ul),
+  .md :global(ol) {
+    margin: 0.3rem 0;
+  }
+  .md :global(a) {
+    color: #8ab4f8;
+  }
   section {
     margin-bottom: 1.4rem;
   }

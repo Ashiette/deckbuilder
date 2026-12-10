@@ -22,7 +22,7 @@
 
   type Pending<P> = { file: string; name: string; text: string; preview: P | null; error: string };
   /** A deck waiting to be imported; `crowned` = the line numbers chosen as commanders (null = as in the text). */
-  type PendingDeck = Pending<DeckPreview> & { crowned: number[] | null; showAll: boolean };
+  type PendingDeck = Pending<DeckPreview> & { crowned: number[] | null; showAll: boolean; physical: boolean };
 
   let locations = $state<LocationSummary[]>([]);
   let boxes = $state<Pending<BoxPreview>[]>([]);
@@ -83,7 +83,7 @@
   async function pickDecks(e: Event) {
     message = "";
     const files = await readFiles(e.currentTarget as HTMLInputElement, ".txt");
-    decks = files.map((f) => ({ ...f, crowned: null, showAll: false }));
+    decks = files.map((f) => ({ ...f, crowned: null, showAll: false, physical: true }));
     await previewDecks(decks);
   }
 
@@ -98,6 +98,7 @@
       error: "",
       crowned: null,
       showAll: false,
+      physical: false,
     };
     decks.push(d);
     pasteText = "";
@@ -118,6 +119,21 @@
       d.crowned = keep ? [current[0], line] : [line];
     }
     await previewAll([d], deckPreview(d), "deck");
+  }
+
+  /** How much of the list is already owned, counting each card's copies once per line. */
+  function owned(p: DeckPreview) {
+    let boxes = 0,
+      decks = 0,
+      missing = 0;
+    for (const l of p.lines.filter((l) => l.board !== "maybe")) {
+      const inBox = Math.min(l.qty, l.in_boxes);
+      const inDeck = Math.min(l.qty - inBox, l.in_decks);
+      boxes += inBox;
+      decks += inDeck;
+      missing += l.qty - inBox - inDeck;
+    }
+    return { boxes, decks, missing };
   }
 
   /** Lines worth a crown first: the ones that can lead a deck, then (on request) everything else. */
@@ -271,6 +287,19 @@
             {/if}
             {#if p.exists}· <strong>replaces the existing deck</strong>{/if}
           </p>
+          {@const o = owned(p)}
+          <p class="hint">
+            You own: {o.boxes} in boxes · {o.decks} in decks · {o.missing} missing (basic lands included).
+          </p>
+          <label>
+            <input type="checkbox" bind:checked={d.physical} />
+            The cards are already in this deck
+          </label>
+          <p class="hint">
+            {d.physical
+              ? "Each card is recorded as being in the deck (a ManaBox list of a real deck)."
+              : "Only the list is recorded: each card then shows where it is, and “Pull everything from boxes” fills the deck."}
+          </p>
           <ul class="crowns">
             {#each crownLines(d) as l (l.line)}
               <li>
@@ -302,7 +331,7 @@
         class="primary"
         disabled={!!busy || decks.some((d) => !d.preview)}
         onclick={async () =>
-          (decks = await importAll(decks, (d) => applyDeckImport(d.name, d.text, d.crowned), "deck"))}
+          (decks = await importAll(decks, (d) => applyDeckImport(d.name, d.text, d.crowned, d.physical), "deck"))}
       >
         Import {decks.length} deck{decks.length > 1 ? "s" : ""}
       </button>
