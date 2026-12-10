@@ -108,4 +108,15 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
 10. Playmat (replaces the test hand): zones, tap, draw, search; mulligan = 7, 7, 6, 5… with the discarded cards shuffled back: done
 11. EDHREC (unofficial json.edhrec.com, read-only, cached 7 days) and Commander Spellbook (two-card combos count in the bracket): done
 12. Build tab: start a deck from a commander Warren owns, using what he has (created as a planned deck): done
-13. Visual style, decided with Warren (stop before this one)
+13. Visual style, decided with Warren step by step (mock-ups first, nothing applied before he picks):
+    - Look: modelled closely on the Behance design "Infinite Skies Game" (its colours, panels, feel),
+      transcribed to this app; light and dark themes as a setting; smooth, readable at a glance.
+      Warren saves the design's images in `shots/design/` (Behance can't be fetched from here).
+    - Navigation: icon bar at the bottom on the phone, at the top on the PC.
+    - Tabs: Home first (opens on it), then Collection, Decks, Build, Lists; Import/Settings in a menu.
+    - Home: decks overview (most played, recently played), collection breakdown, "Log a game".
+    - Game log (new, synced): deck, date (automatic, editable), win/loss/draw, number of players,
+      opponents' commanders, a short note; per-deck stats from it. Entered from Home.
+    - Card lists: switch between rows and a grid; thumbnails of one card per type and per rarity.
+14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
+    both syncing with flavros like the phone.
