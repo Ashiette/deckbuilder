@@ -118,5 +118,8 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
     - Game log (new, synced): deck, date (automatic, editable), win/loss/draw, number of players,
       opponents' commanders, a short note; per-deck stats from it. Entered from Home.
     - Card lists: switch between rows and a grid; thumbnails of one card per type and per rarity.
+    - Later (after the design is set): a "New Game" screen under "Log a game": life, poison and
+      commander-damage counters for the table, logging the game at the end. Open design questions are
+      kept in `shots/mockups/OPEN-QUESTIONS.md` (not in git).
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
     both syncing with flavros like the phone.
