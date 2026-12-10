@@ -313,11 +313,47 @@ export function keep(key: string, value: unknown) {
 
 // ---------- Backup, decklists and sync (phase 7) ----------
 
-/** A file written by the app: where it went, and its content (for copying). */
-export type Saved = { path: string; text: string };
-export const exportBackup = () => invoke<Saved>("export_backup");
+import { save } from "@tauri-apps/plugin-dialog";
+
+/** Asks where to save (system dialog: any folder, Downloads included on Android). Null = cancelled. */
+export const chooseSavePath = (defaultPath: string, name: string, extension: string) =>
+  save({ defaultPath, filters: [{ name, extensions: [extension] }] });
+export const saveText = (path: string, text: string) => invoke<void>("save_text", { path, text });
+export const backupJson = () => invoke<string>("backup_json");
 export const importBackup = (text: string) => invoke<{ records: number; skipped: string[] }>("import_backup", { text });
-export const deckTxt = (deckId: number) => invoke<Saved>("deck_txt", { deckId });
+export const deckTxt = (deckId: number) => invoke<{ name: string; text: string }>("deck_txt", { deckId });
+
+// ---------- Proxy list (phase 8) ----------
+
+export type ProxyKind = "card" | "token" | "zombie_copy" | "copy_token";
+export type ProxyEntry = {
+  id: number;
+  kind: ProxyKind;
+  scryfall_id: string;
+  name: string;
+  set_code: string;
+  collector_number: string;
+  qty: number;
+  lang: string;
+  deck_id: number | null;
+  deck_name: string | null;
+  selected: boolean;
+  faces: number;
+};
+export type Sheet = { cards: number; pages: number; entry_ids: number[]; fallback_english: string[] };
+export const proxyList = () => invoke<ProxyEntry[]>("proxy_list");
+export const addToProxies = (kind: ProxyKind, scryfallId: string, qty: number, deckId: number | null, lang: string) =>
+  invoke<void>("add_to_proxies", { kind, scryfallId, qty, deckId, lang });
+export const addTokenToProxies = (scryfallId: string, qty: number, deckId: number | null) =>
+  invoke<void>("add_token_to_proxies", { scryfallId, qty, deckId });
+export const updateProxy = (id: number, change: { qty?: number; selected?: boolean; lang?: string }) =>
+  invoke<void>("update_proxy", { id, qty: change.qty ?? null, selected: change.selected ?? null, lang: change.lang ?? null });
+export const removeProxies = (ids: number[]) => invoke<void>("remove_proxies", { ids });
+export const selectAllProxies = (selected: boolean) => invoke<void>("select_all_proxies", { selected });
+export const addMissingToProxies = (deckId: number, lang: string) => invoke<number>("add_missing_to_proxies", { deckId, lang });
+export const isRatadrabikDeck = (deckId: number) => invoke<boolean>("is_ratadrabik_deck", { deckId });
+export const addZombieCopies = (deckId: number) => invoke<number>("add_zombie_copies", { deckId });
+export const printProxies = (path: string) => invoke<Sheet>("print_proxies", { path });
 
 // The commands below exist only in sync builds (AppInfo.sync_enabled).
 export type SyncState = {

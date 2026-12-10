@@ -227,6 +227,34 @@ pub(crate) const MIGRATIONS: &[&str] = &[
         INSERT INTO change_log (tbl, uid, at) VALUES ('reconciled', OLD.oracle_id, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
     END;
     "#,
+    // 6: the proxy list (phase 8): cards and tokens to print, synced like the rest.
+    r#"
+    CREATE TABLE proxy_entry (
+        id          INTEGER PRIMARY KEY,
+        uid         TEXT UNIQUE,
+        -- card: the printing itself; token: an official token; zombie_copy: a Ratadrabik of
+        -- Urborg copy of the card (2/2 black Zombie); copy_token: a plain copy token of the card.
+        kind        TEXT NOT NULL CHECK (kind IN ('card', 'token', 'zombie_copy', 'copy_token')),
+        scryfall_id TEXT NOT NULL REFERENCES printing(scryfall_id),
+        qty         INTEGER NOT NULL CHECK (qty > 0),
+        lang        TEXT NOT NULL DEFAULT 'en',
+        deck_id     INTEGER REFERENCES location(id) ON DELETE SET NULL,
+        selected    INTEGER NOT NULL DEFAULT 1,
+        added_at    INTEGER NOT NULL
+    );
+    CREATE TRIGGER proxy_entry_uid AFTER INSERT ON proxy_entry WHEN NEW.uid IS NULL BEGIN
+        UPDATE proxy_entry SET uid = lower(hex(randomblob(16))) WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER proxy_entry_log_ins AFTER INSERT ON proxy_entry WHEN NEW.uid IS NOT NULL AND (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('proxy_entry', NEW.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER proxy_entry_log_upd AFTER UPDATE ON proxy_entry WHEN NEW.uid IS NOT NULL AND (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('proxy_entry', NEW.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER proxy_entry_log_del AFTER DELETE ON proxy_entry WHEN OLD.uid IS NOT NULL AND (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('proxy_entry', OLD.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    "#,
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

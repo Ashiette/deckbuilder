@@ -107,7 +107,8 @@ pub fn log_everything(conn: &Connection) -> Result<()> {
         "INSERT INTO change_log (tbl, uid, at) SELECT 'location', uid, {at} FROM location;
          INSERT INTO change_log (tbl, uid, at) SELECT 'deck_slot', uid, {at} FROM deck_slot;
          INSERT INTO change_log (tbl, uid, at) SELECT 'copy', uid, {at} FROM copy;
-         INSERT INTO change_log (tbl, uid, at) SELECT 'reconciled', oracle_id, {at} FROM reconciled;"
+         INSERT INTO change_log (tbl, uid, at) SELECT 'reconciled', oracle_id, {at} FROM reconciled;
+         INSERT INTO change_log (tbl, uid, at) SELECT 'proxy_entry', uid, {at} FROM proxy_entry;"
     ))?;
     Ok(())
 }
@@ -123,7 +124,7 @@ pub fn wipe_for_first_pull(conn: &mut Connection) -> Result<()> {
     let tx = conn.transaction()?;
     tx.execute("UPDATE sync_state SET applying = 1", [])?;
     tx.execute_batch(
-        "DELETE FROM copy; DELETE FROM deck_slot; DELETE FROM deck; DELETE FROM location; DELETE FROM reconciled;
+        "DELETE FROM proxy_entry; DELETE FROM copy; DELETE FROM deck_slot; DELETE FROM deck; DELETE FROM location; DELETE FROM reconciled;
          UPDATE sync_state SET last_pushed = (SELECT COALESCE(MAX(seq), 0) FROM change_log), last_pull = 0;
          DELETE FROM change_log;",
     )?;
@@ -194,6 +195,24 @@ pub fn record(conn: &Connection, table: &str, uid: &str) -> Result<Option<Value>
                 Ok(json!({ "at": r.get::<_, i64>(0)? }))
             })
             .optional()?,
+        "proxy_entry" => conn
+            .query_row(
+                "SELECT e.kind, e.scryfall_id, e.qty, e.lang, l.uid, e.selected, e.added_at
+                 FROM proxy_entry e LEFT JOIN location l ON l.id = e.deck_id WHERE e.uid = ?1",
+                [uid],
+                |r| {
+                    Ok(json!({
+                        "kind": r.get::<_, String>(0)?,
+                        "scryfall_id": r.get::<_, String>(1)?,
+                        "qty": r.get::<_, i64>(2)?,
+                        "lang": r.get::<_, String>(3)?,
+                        "deck": r.get::<_, Option<String>>(4)?,
+                        "selected": r.get::<_, bool>(5)?,
+                        "added_at": r.get::<_, i64>(6)?,
+                    }))
+                },
+            )
+            .optional()?,
         other => return Err(Error::Other(format!("unknown table {other}"))),
     };
     Ok(v)
@@ -235,6 +254,7 @@ pub fn all_records(conn: &Connection) -> Result<Vec<Change>> {
         ("deck_slot", "SELECT uid FROM deck_slot ORDER BY id"),
         ("copy", "SELECT uid FROM copy ORDER BY id"),
         ("reconciled", "SELECT oracle_id FROM reconciled ORDER BY oracle_id"),
+        ("proxy_entry", "SELECT uid FROM proxy_entry ORDER BY id"),
     ] {
         let uids: Vec<String> = conn
             .prepare(sql)?
@@ -260,7 +280,7 @@ pub fn missing_scryfall(conn: &Connection, changes: &[Change]) -> Result<(Vec<St
         let Some(d) = &c.data else { continue };
         let s = |k: &str| d.get(k).and_then(Value::as_str).map(String::from);
         match c.table.as_str() {
-            "copy" => {
+            "copy" | "proxy_entry" => {
                 if let Some(id) = s("scryfall_id")
                     && !has_printing(&id)?
                     && !printings.contains(&id)
@@ -307,6 +327,7 @@ fn apply_one(tx: &Transaction, c: &Change, report: &mut ApplyReport) -> Result<(
             "copy" => "DELETE FROM copy WHERE uid = ?1",
             "deck_slot" => "DELETE FROM deck_slot WHERE uid = ?1",
             "reconciled" => "DELETE FROM reconciled WHERE oracle_id = ?1",
+            "proxy_entry" => "DELETE FROM proxy_entry WHERE uid = ?1",
             _ => return Ok(()),
         };
         tx.execute(sql, [&c.uid])?;
@@ -413,6 +434,35 @@ fn apply_one(tx: &Transaction, c: &Change, report: &mut ApplyReport) -> Result<(
                 params![c.uid, deck, oracle, i("qty").unwrap_or(1).max(1), s("board").unwrap_or_else(|| "main".into()), preferred],
             )?;
         }
+        "proxy_entry" => {
+            let sid = s("scryfall_id").unwrap_or_default();
+            let known: bool = tx.query_row("SELECT EXISTS (SELECT 1 FROM printing WHERE scryfall_id = ?1)", [&sid], |r| r.get(0))?;
+            if !known {
+                report.skipped.push(format!("a proxy list entry Scryfall does not know ({sid})"));
+                return Ok(());
+            }
+            let deck = match s("deck") {
+                Some(d) => location_id(tx, &d)?,
+                None => None,
+            };
+            tx.execute(
+                "INSERT INTO proxy_entry (uid, kind, scryfall_id, qty, lang, deck_id, selected, added_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT(uid) DO UPDATE SET kind = excluded.kind, scryfall_id = excluded.scryfall_id,
+                    qty = excluded.qty, lang = excluded.lang, deck_id = excluded.deck_id,
+                    selected = excluded.selected, added_at = excluded.added_at",
+                params![
+                    c.uid,
+                    s("kind").unwrap_or_else(|| "card".into()),
+                    sid,
+                    i("qty").unwrap_or(1).max(1),
+                    s("lang").unwrap_or_else(|| "en".into()),
+                    deck,
+                    d.get("selected").and_then(Value::as_bool).unwrap_or(true),
+                    i("added_at").unwrap_or_else(now),
+                ],
+            )?;
+        }
         "reconciled" => {
             tx.execute(
                 "INSERT INTO reconciled (oracle_id, at) VALUES (?1, ?2) ON CONFLICT(oracle_id) DO UPDATE SET at = excluded.at",
@@ -456,7 +506,8 @@ fn apply_tx(tx: &Transaction, changes: &[Change]) -> Result<ApplyReport> {
 fn all_uids(conn: &Connection) -> Result<Vec<(String, String)>> {
     let mut st = conn.prepare(
         "SELECT 'location', uid FROM location UNION ALL SELECT 'deck_slot', uid FROM deck_slot
-         UNION ALL SELECT 'copy', uid FROM copy UNION ALL SELECT 'reconciled', oracle_id FROM reconciled",
+         UNION ALL SELECT 'copy', uid FROM copy UNION ALL SELECT 'reconciled', oracle_id FROM reconciled
+         UNION ALL SELECT 'proxy_entry', uid FROM proxy_entry",
     )?;
     let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(v)
@@ -492,7 +543,7 @@ pub fn restore(conn: &mut Connection, records: &[Change]) -> Result<ApplyReport>
     let tx = conn.transaction()?;
     let before = all_uids(&tx)?;
     tx.execute("UPDATE sync_state SET applying = 1", [])?;
-    tx.execute_batch("DELETE FROM copy; DELETE FROM deck_slot; DELETE FROM deck; DELETE FROM location; DELETE FROM reconciled;")?;
+    tx.execute_batch("DELETE FROM proxy_entry; DELETE FROM copy; DELETE FROM deck_slot; DELETE FROM deck; DELETE FROM location; DELETE FROM reconciled;")?;
     let report = apply_tx(&tx, records)?;
     tx.execute("UPDATE sync_state SET applying = 0", [])?;
     let tracking: bool = tx.query_row("SELECT tracking FROM sync_state", [], |r| r.get(0))?;
@@ -578,6 +629,7 @@ pub fn describe(conn: &Connection, c: &Change) -> String {
                 conn.query_row("SELECT name FROM card WHERE oracle_id = ?1", [&c.uid], |r| r.get(0)).unwrap_or_else(|_| "a card".into());
             format!("how {name} is shared between decks")
         }
+        "proxy_entry" if c.data.is_some() => format!("{} in the proxy list", card_of_printing(&s("scryfall_id"))),
         _ => "a removed card".into(),
     }
 }

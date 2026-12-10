@@ -12,6 +12,8 @@ pub mod error;
 pub mod images;
 pub mod import;
 pub mod library;
+pub mod pdf;
+pub mod proxies;
 pub mod resolve;
 pub mod scryfall;
 pub mod stats;
@@ -78,9 +80,20 @@ macro_rules! all_handlers {
             commands::deck_stats,
             commands::set_target_bracket,
             commands::refresh_card_lists,
-            commands::export_backup,
+            commands::save_text,
+            commands::backup_json,
             commands::import_backup,
             commands::deck_txt,
+            commands::proxy_list,
+            commands::add_to_proxies,
+            commands::add_token_to_proxies,
+            commands::update_proxy,
+            commands::remove_proxies,
+            commands::select_all_proxies,
+            commands::add_missing_to_proxies,
+            commands::is_ratadrabik_deck,
+            commands::add_zombie_copies,
+            commands::print_proxies,
             $($extra),*
         ]
     };
@@ -90,6 +103,8 @@ macro_rules! all_handlers {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;

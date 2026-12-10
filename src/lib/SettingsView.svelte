@@ -3,7 +3,9 @@
   import { onMount } from "svelte";
   import {
     checkSyncServer,
-    exportBackup,
+    backupJson,
+    chooseSavePath,
+    saveText,
     importBackup,
     markSyncConflictsSeen,
     setSyncSettings,
@@ -77,8 +79,11 @@
   async function doExport() {
     backupMsg = "";
     try {
-      const saved = await exportBackup();
-      backupMsg = `Saved to ${saved.path}`;
+      const day = new Date().toISOString().slice(0, 10);
+      const path = await chooseSavePath(`deckbuilder-backup-${day}.json`, "Backup", "json");
+      if (!path) return;
+      await saveText(path, await backupJson());
+      backupMsg = "Backup saved.";
     } catch (e) {
       backupMsg = String(e);
     }

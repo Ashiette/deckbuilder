@@ -379,45 +379,31 @@ pub async fn refresh_card_lists(state: AppStateRef<'_>, force: bool) -> Result<L
 
 use crate::sync_db;
 
-#[derive(Serialize)]
-pub struct Saved {
-    /// Where the file was written.
-    path: String,
-    /// The file's content, for copying (decklists).
-    text: String,
+/// Writes a file where the person chose in the save dialog: a path on the PC, a content://
+/// address on Android (any folder, Downloads included).
+fn write_chosen(app: &tauri::AppHandle, path: &str, bytes: &[u8]) -> Result<()> {
+    use std::io::Write;
+    use std::str::FromStr;
+    use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
+    let target = FilePath::from_str(path).map_err(|_| Error::Other("bad file path".into()))?;
+    let mut opts = OpenOptions::new();
+    opts.read(false).write(true).create(true).truncate(true);
+    let mut f = app.fs().open(target, opts)?;
+    f.write_all(bytes)?;
+    f.sync_all().ok();
+    Ok(())
 }
 
-/// A folder the person can reach: Downloads on the PC; on Android, the app's own Download folder
-/// (Android/data/fr.madwar.deckbuilder/files/Download, visible over USB).
-fn save(app: &tauri::AppHandle, file_name: &str, text: String) -> Result<Saved> {
-    use tauri::Manager;
-    let dir = app.path().download_dir().map_err(|e| Error::Other(format!("no download folder: {e}")))?;
-    std::fs::create_dir_all(&dir)?;
-    let path = dir.join(file_name);
-    std::fs::write(&path, &text)?;
-    Ok(Saved { path: path.display().to_string(), text })
-}
-
-/// "2026-12-10" for a time in seconds since 1970 (UTC).
-fn day(secs: i64) -> String {
-    let z = secs.div_euclid(86_400) + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{y:04}-{m:02}-{d:02}")
-}
-
-/// Writes every box, deck, copy and slot to one JSON file.
+/// Saves text (a backup or a decklist) where the person chose.
 #[tauri::command]
-pub fn export_backup(app: tauri::AppHandle, state: AppStateRef<'_>) -> Result<Saved> {
-    let b = sync_db::backup(&*lock(&state)?)?;
-    let name = format!("deckbuilder-backup-{}.json", day(b.exported_at));
-    save(&app, &name, serde_json::to_string(&b)?)
+pub fn save_text(app: tauri::AppHandle, path: String, text: String) -> Result<()> {
+    write_chosen(&app, &path, text.as_bytes())
+}
+
+/// Every box, deck, copy, slot and proxy list entry, as one JSON text.
+#[tauri::command]
+pub fn backup_json(state: AppStateRef<'_>) -> Result<String> {
+    Ok(serde_json::to_string(&sync_db::backup(&*lock(&state)?)?)?)
 }
 
 #[derive(Serialize)]
@@ -445,12 +431,79 @@ pub async fn import_backup(state: AppStateRef<'_>, text: String) -> Result<Resto
     Ok(Restored { records: report.applied, skipped: report.skipped })
 }
 
-/// A deck as a TXT decklist (the format the importer reads), saved and returned for copying.
+#[derive(Serialize)]
+pub struct DeckText {
+    name: String,
+    text: String,
+}
+
+/// A deck as a TXT decklist (the format the importer reads).
 #[tauri::command]
-pub fn deck_txt(app: tauri::AppHandle, state: AppStateRef<'_>, deck_id: i64) -> Result<Saved> {
+pub fn deck_txt(state: AppStateRef<'_>, deck_id: i64) -> Result<DeckText> {
     let (name, text) = sync_db::deck_txt(&*lock(&state)?, deck_id)?;
-    let safe: String = name.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' { c } else { '_' }).collect();
-    save(&app, &format!("{}.txt", safe.trim()), text)
+    Ok(DeckText { name, text })
+}
+
+// ---------- Proxy list and token maker (phase 8) ----------
+
+use crate::proxies::{self, Entry, Sheet};
+
+#[tauri::command]
+pub fn proxy_list(state: AppStateRef<'_>) -> Result<Vec<Entry>> {
+    proxies::list(&*lock(&state)?)
+}
+
+/// `kind`: card, zombie_copy or copy_token (tokens: `add_token_to_proxies`).
+#[tauri::command]
+pub fn add_to_proxies(state: AppStateRef<'_>, kind: String, scryfall_id: String, qty: i64, deck_id: Option<i64>, lang: String) -> Result<()> {
+    proxies::add(&*lock(&state)?, &kind, &scryfall_id, qty, deck_id, &lang)
+}
+
+/// An official token: its data is fetched from Scryfall the first time.
+#[tauri::command]
+pub async fn add_token_to_proxies(state: AppStateRef<'_>, scryfall_id: String, qty: i64, deck_id: Option<i64>) -> Result<()> {
+    proxies::ensure_printing(&state, &scryfall_id).await?;
+    proxies::add(&*lock(&state)?, "token", &scryfall_id, qty, deck_id, "en")?;
+    prefetch_later(&state, vec![scryfall_id]);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn update_proxy(state: AppStateRef<'_>, id: i64, qty: Option<i64>, selected: Option<bool>, lang: Option<String>) -> Result<()> {
+    proxies::update(&*lock(&state)?, id, qty, selected, lang.as_deref())
+}
+
+#[tauri::command]
+pub fn remove_proxies(state: AppStateRef<'_>, ids: Vec<i64>) -> Result<()> {
+    proxies::remove(&*lock(&state)?, &ids)
+}
+
+#[tauri::command]
+pub fn select_all_proxies(state: AppStateRef<'_>, selected: bool) -> Result<()> {
+    proxies::select_all(&*lock(&state)?, selected)
+}
+
+#[tauri::command]
+pub fn add_missing_to_proxies(state: AppStateRef<'_>, deck_id: i64, lang: String) -> Result<i64> {
+    proxies::add_missing(&*lock(&state)?, deck_id, &lang)
+}
+
+#[tauri::command]
+pub fn is_ratadrabik_deck(state: AppStateRef<'_>, deck_id: i64) -> Result<bool> {
+    proxies::is_ratadrabik_deck(&*lock(&state)?, deck_id)
+}
+
+#[tauri::command]
+pub fn add_zombie_copies(state: AppStateRef<'_>, deck_id: i64) -> Result<i64> {
+    proxies::add_zombie_copies(&*lock(&state)?, deck_id)
+}
+
+/// Prints the ticked entries to a PDF saved where the person chose.
+#[tauri::command]
+pub async fn print_proxies(app: tauri::AppHandle, state: AppStateRef<'_>, path: String) -> Result<Sheet> {
+    let (bytes, sheet) = proxies::sheet(&state).await?;
+    write_chosen(&app, &path, &bytes)?;
+    Ok(sheet)
 }
 
 // ---------- Sync with flavros (phase 7, sync builds only) ----------

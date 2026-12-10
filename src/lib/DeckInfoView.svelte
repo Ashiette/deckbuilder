@@ -1,7 +1,7 @@
 <script lang="ts">
   // Info sub-tab: bracket estimate (a minimum, like ManaBox's), the bracket aimed for, and value.
   // Notes and the test hand come in phase 9.
-  import { deckStats, deckTxt, setTargetBracket, type DeckStats } from "$lib/api";
+  import { chooseSavePath, deckStats, deckTxt, saveText, setTargetBracket, type DeckStats } from "$lib/api";
 
   let { deckId, version }: { deckId: number; version: number } = $props();
 
@@ -29,17 +29,23 @@
   }
 
   let exported = $state("");
-  async function exportTxt() {
+  async function copyTxt() {
     try {
-      const saved = await deckTxt(deckId);
-      let copied = false;
-      try {
-        await navigator.clipboard.writeText(saved.text);
-        copied = true;
-      } catch {
-        /* no clipboard: the file is enough */
-      }
-      exported = `Saved to ${saved.path}` + (copied ? " and copied." : ".");
+      const { text } = await deckTxt(deckId);
+      await navigator.clipboard.writeText(text);
+      exported = "Decklist copied.";
+    } catch (e) {
+      exported = String(e);
+    }
+  }
+
+  async function saveTxt() {
+    try {
+      const { name, text } = await deckTxt(deckId);
+      const path = await chooseSavePath(`${name}.txt`, "Decklist", "txt");
+      if (!path) return;
+      await saveText(path, text);
+      exported = "Decklist saved.";
     } catch (e) {
       exported = String(e);
     }
@@ -97,7 +103,8 @@
 
   <section>
     <h3>Decklist</h3>
-    <button class="plain" onclick={exportTxt}>Export as TXT</button>
+    <button class="plain" onclick={copyTxt}>Copy decklist</button>
+    <button class="plain" onclick={saveTxt}>Save as TXT…</button>
     {#if exported}<p class="sub">{exported}</p>{/if}
   </section>
 

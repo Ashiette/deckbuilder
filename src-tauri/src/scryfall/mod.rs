@@ -136,6 +136,22 @@ impl Scryfall {
         Ok(out)
     }
 
+    /// The same printing in another language (`/cards/{set}/{number}/{lang}`); None when
+    /// Scryfall has no such printing.
+    pub async fn printing_in_lang(&self, set: &str, number: &str, lang: &str) -> Result<Option<(ScryCard, serde_json::Value)>> {
+        let enc = |s: &str| s.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_string() } else { format!("%{:02X}", c as u32) }).collect::<String>();
+        let url = format!("{API}/cards/{}/{}/{}", enc(&set.to_lowercase()), enc(number), enc(lang));
+        match self.send_with_retry(|| self.http.get(&url)).await {
+            Ok(text) => {
+                let raw: serde_json::Value = serde_json::from_str(&text)?;
+                let card: ScryCard = serde_json::from_value(raw.clone())?;
+                Ok(Some((card, raw)))
+            }
+            Err(Error::Scryfall { status: 404, .. }) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
     /// POSTs to the API (see `send_with_retry`).
     async fn post_with_retry(&self, path: &str, body: &serde_json::Value) -> Result<String> {
         self.send_with_retry(|| self.http.post(format!("{API}{path}")).json(body)).await

@@ -33,7 +33,8 @@ pub fn printing_by_name(conn: &Connection, name: &str) -> Result<Option<String>>
     Ok(conn
         .query_row(
             "SELECT p.scryfall_id FROM card c JOIN printing p ON p.oracle_id = c.oracle_id
-             WHERE lower(c.name) = lower(?1) OR lower(c.name) LIKE lower(?1) || ' // %'
+             WHERE (lower(c.name) = lower(?1) OR lower(c.name) LIKE lower(?1) || ' // %')
+               AND c.layout NOT IN ('token', 'double_faced_token', 'emblem')
              ORDER BY lower(c.name) = lower(?1) DESC, p.lang = 'en' DESC, p.rowid LIMIT 1",
             [name],
             |r| r.get(0),
