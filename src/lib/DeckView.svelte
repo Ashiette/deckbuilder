@@ -29,7 +29,7 @@
   import DeckInfoView from "$lib/DeckInfoView.svelte";
   import PlaymatView from "$lib/PlaymatView.svelte";
   import DeckBuildView from "$lib/DeckBuildView.svelte";
-  import AddCards from "$lib/AddCards.svelte";
+  import DeckImport from "$lib/DeckImport.svelte";
   import { swipe } from "$lib/swipe";
   const SUBS = ["cards", "stats", "info", "play", "build"] as const;
   /** False on the first or last sub-tab, so the swipe moves to the next main tab instead. */
@@ -49,6 +49,7 @@
   let onlyNotHere = $state(remember("onlyNotHere", false));
   let actionsFor = $state<number | null>(null); // slot id whose moves are shown
   let busy = $state(false);
+  let importing = $state(false); // the import panel is open
   let message = $state("");
   let detail = $state<string | null>(null);
   // Bumped after each change to the deck, so Stats and Info reload.
@@ -260,7 +261,17 @@
     </p>
     <label><input type="checkbox" bind:checked={onlyNotHere} /> Only cards not here</label>
   </div>
-  <AddCards deckId={deck.id} onadded={(m) => ((message = m), load())} />
+  {#if importing}
+    <div class="import">
+      <div class="import-head">
+        <strong>Import into {deck.name}</strong>
+        <button class="close" onclick={() => (importing = false)}>Close</button>
+      </div>
+      <DeckImport deckId={deck.id} ondone={(m) => ((message = m), (importing = false), load())} />
+    </div>
+  {:else}
+    <button class="import-open" onclick={() => ((importing = true), (message = ""))}>＋ Import cards into this deck…</button>
+  {/if}
   <div class="bar proxies">
     <button disabled={busy || !pullable} onclick={pullAll}>Pull everything from boxes{pullable ? ` (${pullable})` : ""}</button>
     <button disabled={busy || !counts.missing} onclick={missingToProxies}>Add missing cards to the proxy list</button>
@@ -555,5 +566,20 @@
   }
   .error {
     color: #e07a6a;
+  }
+  .import {
+    border: 1px solid #3a3a40;
+    border-radius: 8px;
+    padding: 0.75rem;
+    margin: 0.5rem 0;
+  }
+  .import-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.6rem;
+  }
+  .import-open {
+    margin: 0.4rem 0;
   }
 </style>

@@ -9,3 +9,6 @@ node_modules
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 *.apk
+
+# Screenshots from the phone, for Claude to look at
+/shots
