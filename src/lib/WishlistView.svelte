@@ -5,6 +5,7 @@
   import { onMount } from "svelte";
   import {
     cardImage,
+    cardPrintings,
     chooseSavePath,
     openUrl,
     removeWishes,
@@ -12,6 +13,7 @@
     updateWish,
     wishlist,
     wishlistText,
+    type PrintingChoice,
     type WishEntry,
   } from "$lib/api";
   import CardDetailView from "$lib/CardDetailView.svelte";
@@ -22,6 +24,27 @@
   let busy = $state(false);
   let detail = $state<string | null>(null);
   let confirmClear = $state(false);
+  // The entry whose printings are shown, to pin one.
+  let choosing = $state<number | null>(null);
+  let printings = $state<PrintingChoice[] | null>(null);
+
+  async function choosePrinting(e: WishEntry) {
+    if (choosing === e.id) return (choosing = null);
+    choosing = e.id;
+    printings = null;
+    message = "";
+    try {
+      printings = await cardPrintings(e.oracle_id);
+    } catch (x) {
+      message = `Could not get the printings: ${x}`;
+      choosing = null;
+    }
+  }
+
+  async function pin(e: WishEntry, p: PrintingChoice) {
+    choosing = null;
+    await act(() => updateWish(e.id, e.qty, p.scryfall_id), `${e.name}: ${p.set_code.toUpperCase()} #${p.collector_number} pinned.`);
+  }
 
   async function load() {
     try {
@@ -123,11 +146,34 @@
             <span class="qty">{e.qty}</span>
             <button disabled={busy} onclick={() => act(() => updateWish(e.id, e.qty + 1, e.pinned ? e.scryfall_id : null))}>+</button>
             <button class="cm" onclick={() => openUrl(e.cardmarket_url).catch((x) => (message = String(x)))}>Cardmarket</button>
+            <button class="link" disabled={busy} onclick={() => choosePrinting(e)}>
+              {e.pinned ? "Other printing…" : "Choose a printing…"}
+            </button>
             {#if e.pinned}
               <button class="link" disabled={busy} onclick={() => act(() => updateWish(e.id, e.qty, null))}>Any printing</button>
             {/if}
             <button class="link" disabled={busy} onclick={() => act(() => removeWishes([e.id]))}>Remove</button>
           </div>
+          {#if choosing === e.id}
+            {#if !printings}
+              <p class="hint">Getting the printings from Scryfall…</p>
+            {:else}
+              <ul class="prints">
+                {#each printings as p (p.scryfall_id)}
+                  <li>
+                    <button class="print" class:on={e.pinned && e.scryfall_id === p.scryfall_id} onclick={() => pin(e, p)}>
+                      <img src={cardImage(p.scryfall_id)} alt="" loading="lazy" />
+                      <span>
+                        <strong>{p.set_code.toUpperCase()} #{p.collector_number}</strong>
+                        <small>{p.set_name}{p.owned ? ` · ${p.owned} owned` : ""}</small>
+                      </span>
+                      <span class="price">{p.price_eur != null ? euro(p.price_eur) : "–"}</span>
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          {/if}
         </div>
       </li>
     {/each}
@@ -220,5 +266,39 @@
   .danger {
     background: #a33;
     color: white;
+  }
+  .prints li {
+    padding: 0;
+    border: none;
+  }
+  .print {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    text-align: left;
+    background: #1f1f23;
+    color: inherit;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 0.3rem;
+    margin: 0.15rem 0;
+    font: inherit;
+    cursor: pointer;
+  }
+  .print.on {
+    border-color: #e0a526;
+  }
+  .print img {
+    width: 2.6rem;
+    border-radius: 3px;
+  }
+  .print span:first-of-type {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+  }
+  .price {
+    white-space: nowrap;
   }
 </style>

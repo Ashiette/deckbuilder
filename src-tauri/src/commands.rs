@@ -585,6 +585,58 @@ pub fn add_to_wishlist(
     crate::wishlist::add(&*lock(&state)?, &oracle_id, qty, deck_id, scryfall_id.as_deref())
 }
 
+#[derive(Serialize)]
+pub struct PrintingChoice {
+    pub scryfall_id: String,
+    pub set_code: String,
+    pub set_name: String,
+    pub collector_number: String,
+    pub price_eur: Option<f64>,
+    pub owned: i64,
+}
+
+/// Every paper printing of a card, to pin one (fetched from Scryfall and stored; the printings
+/// already known are given when Scryfall cannot be reached).
+#[tauri::command]
+pub async fn card_printings(state: AppStateRef<'_>, oracle_id: String) -> Result<Vec<PrintingChoice>> {
+    let fetched = state.scryfall.prints_of(&oracle_id).await;
+    let mut conn = lock(&state)?;
+    let order: Vec<String> = match &fetched {
+        Ok(cards) => {
+            db::store_cards(&mut conn, cards)?;
+            cards.iter().map(|(c, _)| c.id.clone()).collect()
+        }
+        Err(_) => Vec::new(),
+    };
+    let mut st = conn.prepare(
+        "SELECT p.scryfall_id, p.set_code, p.set_name, p.collector_number, p.price_eur,
+                (SELECT COALESCE(SUM(qty), 0) FROM copy WHERE scryfall_id = p.scryfall_id AND NOT is_proxy)
+         FROM printing p WHERE p.oracle_id = ?1
+         ORDER BY json_extract(p.raw, '$.released_at') DESC, p.set_code, p.collector_number",
+    )?;
+    let mut list = st
+        .query_map([&oracle_id], |r| {
+            Ok(PrintingChoice {
+                scryfall_id: r.get(0)?,
+                set_code: r.get(1)?,
+                set_name: r.get(2)?,
+                collector_number: r.get(3)?,
+                price_eur: r.get(4)?,
+                owned: r.get(5)?,
+            })
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    // Scryfall's paper printings only, when it answered (other languages found locally stay out).
+    if !order.is_empty() {
+        list.retain(|p| order.contains(&p.scryfall_id) || p.owned > 0);
+    } else if let Err(e) = fetched {
+        if list.is_empty() {
+            return Err(e);
+        }
+    }
+    Ok(list)
+}
+
 #[tauri::command]
 pub fn update_wish(state: AppStateRef<'_>, id: i64, qty: i64, scryfall_id: Option<String>) -> Result<()> {
     crate::wishlist::update(&*lock(&state)?, id, qty, scryfall_id.as_deref())

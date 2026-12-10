@@ -136,6 +136,35 @@ impl Scryfall {
         Ok(out)
     }
 
+    /// Every paper printing of one card (English and the like: Scryfall's default languages),
+    /// newest first, all pages.
+    pub async fn prints_of(&self, oracle_id: &str) -> Result<Vec<(ScryCard, serde_json::Value)>> {
+        let q = format!("oracleid:{oracle_id} game:paper");
+        let mut url = reqwest::Url::parse_with_params(
+            &format!("{API}/cards/search"),
+            &[("q", q.as_str()), ("unique", "prints"), ("order", "released")],
+        )
+        .map_err(|e| Error::Other(e.to_string()))?;
+        let mut out = Vec::new();
+        loop {
+            let text = match self.send_with_retry(|| self.http.get(url.clone())).await {
+                Ok(t) => t,
+                Err(Error::Scryfall { status: 404, .. }) => break,
+                Err(e) => return Err(e),
+            };
+            let page: serde_json::Value = serde_json::from_str(&text)?;
+            for raw in page["data"].as_array().cloned().unwrap_or_default() {
+                let card: ScryCard = serde_json::from_value(raw.clone())?;
+                out.push((card, raw));
+            }
+            match (page["has_more"].as_bool(), page["next_page"].as_str()) {
+                (Some(true), Some(next)) => url = reqwest::Url::parse(next).map_err(|e| Error::Other(e.to_string()))?,
+                _ => break,
+            }
+        }
+        Ok(out)
+    }
+
     /// The same printing in another language (`/cards/{set}/{number}/{lang}`); None when
     /// Scryfall has no such printing.
     pub async fn printing_in_lang(&self, set: &str, number: &str, lang: &str) -> Result<Option<(ScryCard, serde_json::Value)>> {

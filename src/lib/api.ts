@@ -445,6 +445,16 @@ export const addToWishlist = (oracleId: string, qty = 1, deckId: number | null =
   invoke<void>("add_to_wishlist", { oracleId, qty, deckId, scryfallId });
 export const updateWish = (id: number, qty: number, scryfallId: string | null) =>
   invoke<void>("update_wish", { id, qty, scryfallId });
+export type PrintingChoice = {
+  scryfall_id: string;
+  set_code: string;
+  set_name: string;
+  collector_number: string;
+  price_eur: number | null;
+  owned: number;
+};
+/** Every paper printing of a card (from Scryfall; the known ones when offline), newest first. */
+export const cardPrintings = (oracleId: string) => invoke<PrintingChoice[]>("card_printings", { oracleId });
 export const removeWishes = (ids: number[]) => invoke<void>("remove_wishes", { ids });
 export const addMissingToWishlist = (deckId: number) => invoke<number>("add_missing_to_wishlist", { deckId });
 export const wishlistText = (ids: number[] | null = null) => invoke<string>("wishlist_text", { ids });

@@ -107,6 +107,7 @@ macro_rules! all_handlers {
             commands::deck_suggestions,
             commands::deck_combos,
             commands::add_to_deck_list,
+            commands::card_printings,
             commands::preview_add_to_deck,
             commands::apply_add_to_deck,
             commands::commander_candidates,
