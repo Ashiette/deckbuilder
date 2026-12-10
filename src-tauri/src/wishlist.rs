@@ -36,6 +36,18 @@ fn search_url(name: &str) -> String {
     format!("https://www.cardmarket.com/en/Magic/Products/Search?searchString={q}")
 }
 
+/// Scryfall's Cardmarket link without its tracking part (`referrer`, `utm_…`): only the
+/// product number is kept. Cardmarket's firewall refused the full link opened from the phone.
+fn clean_link(url: &str) -> String {
+    let Some((base, query)) = url.split_once('?') else { return url.to_string() };
+    let kept: Vec<&str> = query.split('&').filter(|p| p.starts_with("idProduct=")).collect();
+    if kept.is_empty() {
+        base.to_string()
+    } else {
+        format!("{base}?{}", kept.join("&"))
+    }
+}
+
 fn url_encode(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
@@ -71,7 +83,7 @@ pub fn list(conn: &Connection) -> Result<Vec<WishEntry>> {
             Ok(WishEntry {
                 id: r.get(0)?,
                 oracle_id: r.get(1)?,
-                cardmarket_url: link.unwrap_or_else(|| search_url(&name)),
+                cardmarket_url: link.map(|l| clean_link(&l)).unwrap_or_else(|| search_url(&name)),
                 name,
                 type_line: r.get(3)?,
                 pinned: pinned.is_some(),
@@ -207,6 +219,11 @@ mod tests {
         let sol = l.iter().find(|e| e.name == "Sol Ring").unwrap();
         assert_eq!((sol.qty, sol.price, sol.pinned), (3, Some(1.0), false));
         assert!(sol.cardmarket_url.contains("Search?searchString=Sol+Ring"));
+        assert_eq!(
+            clean_link("https://www.cardmarket.com/en/Magic/Products?idProduct=918538&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall"),
+            "https://www.cardmarket.com/en/Magic/Products?idProduct=918538"
+        );
+        assert_eq!(clean_link("https://www.cardmarket.com/en/Magic/Products/Singles/X?utm_source=scryfall"), "https://www.cardmarket.com/en/Magic/Products/Singles/X");
         update(&conn, sol.id, 1, Some("p1")).unwrap();
         let sol = list(&conn).unwrap().into_iter().find(|e| e.name == "Sol Ring").unwrap();
         assert_eq!((sol.qty, sol.price, sol.pinned, sol.cardmarket_url.as_str()), (1, Some(2.0), true, "https://cm.example/p1"));
