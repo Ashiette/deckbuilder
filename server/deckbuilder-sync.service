@@ -1,0 +1,24 @@
+# systemd unit for the Deckbuilder sync server on flavros.
+# Install: see docs/SYNC.md. Settings come from /etc/deckbuilder-sync.env.
+[Unit]
+Description=Deckbuilder sync server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+EnvironmentFile=/etc/deckbuilder-sync.env
+Environment=DECKBUILDER_DATA=/var/lib/deckbuilder-sync
+ExecStart=/usr/local/bin/deckbuilder-server
+# Runs as a throwaway user that can only write its own data folder.
+DynamicUser=yes
+StateDirectory=deckbuilder-sync
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+# The WireGuard address may not exist yet at boot: try again until it does.
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

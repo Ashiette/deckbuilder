@@ -26,6 +26,8 @@ pub enum Identifier {
     Id { id: String },
     Name { name: String },
     SetNumber { set: String, collector_number: String },
+    /// Any printing of the card (used when a synced deck lists a card this device has never seen).
+    Oracle { oracle_id: String },
 }
 
 #[derive(Deserialize)]

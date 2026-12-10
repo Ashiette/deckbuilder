@@ -27,7 +27,9 @@ jobs:
 
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri -> target
+          workspaces: |
+            src-tauri -> target
+            server -> target
 
       # Tauri checks at compile time that the interface folder exists.
       - run: mkdir -p build
@@ -35,3 +37,10 @@ jobs:
       - name: Tests (offline and live)
         working-directory: src-tauri
         run: cargo test -- --include-ignored --nocapture
+
+      - name: Sync rules
+        working-directory: sync-core
+        run: cargo test
+
+      - name: Sync, app and server together (sync build)
+        run: scripts/test-sync.sh

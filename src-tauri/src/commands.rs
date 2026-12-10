@@ -374,3 +374,127 @@ pub async fn refresh_card_lists(state: AppStateRef<'_>, force: bool) -> Result<L
     }
     Ok(ListsRefresh { refreshed })
 }
+
+// ---------- Backup and decklists (phase 7, every build) ----------
+
+use crate::sync_db;
+
+#[derive(Serialize)]
+pub struct Saved {
+    /// Where the file was written.
+    path: String,
+    /// The file's content, for copying (decklists).
+    text: String,
+}
+
+/// A folder the person can reach: Downloads on the PC; on Android, the app's own Download folder
+/// (Android/data/fr.madwar.deckbuilder/files/Download, visible over USB).
+fn save(app: &tauri::AppHandle, file_name: &str, text: String) -> Result<Saved> {
+    use tauri::Manager;
+    let dir = app.path().download_dir().map_err(|e| Error::Other(format!("no download folder: {e}")))?;
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join(file_name);
+    std::fs::write(&path, &text)?;
+    Ok(Saved { path: path.display().to_string(), text })
+}
+
+/// "2026-12-10" for a time in seconds since 1970 (UTC).
+fn day(secs: i64) -> String {
+    let z = secs.div_euclid(86_400) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// Writes every box, deck, copy and slot to one JSON file.
+#[tauri::command]
+pub fn export_backup(app: tauri::AppHandle, state: AppStateRef<'_>) -> Result<Saved> {
+    let b = sync_db::backup(&*lock(&state)?)?;
+    let name = format!("deckbuilder-backup-{}.json", day(b.exported_at));
+    save(&app, &name, serde_json::to_string(&b)?)
+}
+
+#[derive(Serialize)]
+pub struct Restored {
+    records: usize,
+    skipped: Vec<String>,
+}
+
+/// Replaces all boxes and decks with a backup's content.
+#[tauri::command]
+pub async fn import_backup(state: AppStateRef<'_>, text: String) -> Result<Restored> {
+    let b = sync_db::read_backup(&text)?;
+    let (printings, cards) = sync_db::missing_scryfall(&*lock(&state)?, &b.records)?;
+    if !printings.is_empty() || !cards.is_empty() {
+        let ids: Vec<Identifier> = printings
+            .iter()
+            .map(|id| Identifier::Id { id: id.clone() })
+            .chain(cards.iter().map(|o| Identifier::Oracle { oracle_id: o.clone() }))
+            .collect();
+        let lookup = state.scryfall.collection(&ids).await?;
+        db::store_cards(&mut *lock(&state)?, &lookup.cards)?;
+        prefetch_later(&state, lookup.cards.iter().map(|(c, _)| c.id.clone()).collect());
+    }
+    let report = sync_db::restore(&mut *lock(&state)?, &b.records)?;
+    Ok(Restored { records: report.applied, skipped: report.skipped })
+}
+
+/// A deck as a TXT decklist (the format the importer reads), saved and returned for copying.
+#[tauri::command]
+pub fn deck_txt(app: tauri::AppHandle, state: AppStateRef<'_>, deck_id: i64) -> Result<Saved> {
+    let (name, text) = sync_db::deck_txt(&*lock(&state)?, deck_id)?;
+    let safe: String = name.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' { c } else { '_' }).collect();
+    save(&app, &format!("{}.txt", safe.trim()), text)
+}
+
+// ---------- Sync with flavros (phase 7, sync builds only) ----------
+
+#[cfg(feature = "sync")]
+mod sync_commands {
+    use super::*;
+    use crate::sync_client::{self, FirstSync, SyncOutcome};
+    use deckbuilder_sync::Status;
+
+    #[tauri::command]
+    pub fn sync_settings(state: AppStateRef<'_>) -> Result<sync_db::SyncState> {
+        sync_db::state(&*lock(&state)?)
+    }
+
+    /// `token`: None (or empty) keeps the saved one.
+    #[tauri::command]
+    pub fn set_sync_settings(state: AppStateRef<'_>, url: String, token: Option<String>, device_name: String) -> Result<sync_db::SyncState> {
+        let conn = lock(&state)?;
+        sync_db::set_settings(&conn, &url, token.as_deref().filter(|t| !t.trim().is_empty()), &device_name)?;
+        sync_db::state(&conn)
+    }
+
+    #[tauri::command]
+    pub async fn check_sync_server(state: AppStateRef<'_>) -> Result<Status> {
+        sync_client::check(&state).await
+    }
+
+    #[tauri::command]
+    pub async fn sync_now(state: AppStateRef<'_>, first: Option<FirstSync>) -> Result<SyncOutcome> {
+        let (outcome, new_printings) = sync_client::sync_now(&state, first).await?;
+        prefetch_later(&state, new_printings);
+        Ok(outcome)
+    }
+
+    #[tauri::command]
+    pub fn sync_conflicts(state: AppStateRef<'_>) -> Result<Vec<sync_db::Conflict>> {
+        sync_db::conflicts(&*lock(&state)?)
+    }
+
+    #[tauri::command]
+    pub fn mark_sync_conflicts_seen(state: AppStateRef<'_>) -> Result<()> {
+        sync_db::mark_conflicts_seen(&*lock(&state)?)
+    }
+}
+#[cfg(feature = "sync")]
+pub use sync_commands::*;

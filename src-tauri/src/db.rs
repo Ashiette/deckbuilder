@@ -128,6 +128,105 @@ pub(crate) const MIGRATIONS: &[&str] = &[
         updated_at INTEGER NOT NULL
     );
     "#,
+    // 5: sync. Permanent IDs shared by every device, a log of local changes, and the sync state.
+    // The triggers only log while `tracking` is on (sync builds) and not while applying changes
+    // received from the server (`applying`), so received changes are not sent back.
+    r#"
+    ALTER TABLE location ADD COLUMN uid TEXT;
+    ALTER TABLE copy ADD COLUMN uid TEXT;
+    ALTER TABLE deck_slot ADD COLUMN uid TEXT;
+    UPDATE location SET uid = lower(hex(randomblob(16)));
+    UPDATE copy SET uid = lower(hex(randomblob(16)));
+    UPDATE deck_slot SET uid = lower(hex(randomblob(16)));
+    CREATE UNIQUE INDEX location_uid ON location(uid);
+    CREATE UNIQUE INDEX copy_uid ON copy(uid);
+    CREATE UNIQUE INDEX deck_slot_uid ON deck_slot(uid);
+
+    CREATE TABLE sync_state (
+        id           INTEGER PRIMARY KEY CHECK (id = 1),
+        device       TEXT NOT NULL,
+        device_name  TEXT,
+        tracking     INTEGER NOT NULL DEFAULT 0,
+        applying     INTEGER NOT NULL DEFAULT 0,
+        last_pushed  INTEGER NOT NULL DEFAULT 0,   -- change_log seq already sent
+        last_pull    INTEGER NOT NULL DEFAULT 0,   -- server seq already received
+        url          TEXT,
+        token        TEXT,
+        last_sync_at INTEGER
+    );
+    INSERT INTO sync_state (id, device) VALUES (1, lower(hex(randomblob(16))));
+
+    -- AUTOINCREMENT: a number is never reused once the sent part of the log is deleted.
+    CREATE TABLE change_log (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        tbl TEXT NOT NULL,
+        uid TEXT NOT NULL,
+        at  INTEGER NOT NULL             -- milliseconds since 1970
+    );
+
+    CREATE TABLE sync_conflict (
+        id      INTEGER PRIMARY KEY,
+        at      INTEGER NOT NULL,
+        summary TEXT NOT NULL,
+        seen    INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TRIGGER location_uid AFTER INSERT ON location WHEN NEW.uid IS NULL BEGIN
+        UPDATE location SET uid = lower(hex(randomblob(16))) WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER location_log_ins AFTER INSERT ON location WHEN NEW.uid IS NOT NULL AND (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('location', NEW.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER location_log_upd AFTER UPDATE ON location WHEN NEW.uid IS NOT NULL AND (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('location', NEW.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER location_log_del AFTER DELETE ON location WHEN OLD.uid IS NOT NULL AND (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('location', OLD.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER copy_uid AFTER INSERT ON copy WHEN NEW.uid IS NULL BEGIN
+        UPDATE copy SET uid = lower(hex(randomblob(16))) WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER copy_log_ins AFTER INSERT ON copy WHEN NEW.uid IS NOT NULL AND (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('copy', NEW.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER copy_log_upd AFTER UPDATE ON copy WHEN NEW.uid IS NOT NULL AND (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('copy', NEW.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER copy_log_del AFTER DELETE ON copy WHEN OLD.uid IS NOT NULL AND (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('copy', OLD.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER deck_slot_uid AFTER INSERT ON deck_slot WHEN NEW.uid IS NULL BEGIN
+        UPDATE deck_slot SET uid = lower(hex(randomblob(16))) WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER deck_slot_log_ins AFTER INSERT ON deck_slot WHEN NEW.uid IS NOT NULL AND (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('deck_slot', NEW.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER deck_slot_log_upd AFTER UPDATE ON deck_slot WHEN NEW.uid IS NOT NULL AND (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('deck_slot', NEW.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER deck_slot_log_del AFTER DELETE ON deck_slot WHEN OLD.uid IS NOT NULL AND (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('deck_slot', OLD.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    -- A deck's notes and target bracket travel with its location record.
+    CREATE TRIGGER deck_log_ins AFTER INSERT ON deck WHEN (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at)
+        SELECT 'location', uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) FROM location WHERE id = NEW.location_id AND uid IS NOT NULL;
+    END;
+    CREATE TRIGGER deck_log_upd AFTER UPDATE ON deck WHEN (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at)
+        SELECT 'location', uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) FROM location WHERE id = NEW.location_id AND uid IS NOT NULL;
+    END;
+    -- A sorted-out shared card is identified by its card (oracle ID).
+    CREATE TRIGGER reconciled_log_ins AFTER INSERT ON reconciled WHEN (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('reconciled', NEW.oracle_id, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER reconciled_log_upd AFTER UPDATE ON reconciled WHEN (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('reconciled', NEW.oracle_id, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER reconciled_log_del AFTER DELETE ON reconciled WHEN (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('reconciled', OLD.oracle_id, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    "#,
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

@@ -48,6 +48,10 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src-tauri/src/decks.rs` | Deck tiles, slot status (Here / Proxy / In a box / In another deck / Missing), moves |
 | `src-tauri/src/stats.rs` | Deck stats, mana-base advice, Commander rule checks, bracket estimate |
 | `src-tauri/src/tags.rs` | Scryfall lists kept offline, refreshed weekly: commanders, mass land denial, extra turns |
+| `src-tauri/src/sync_db.rs` | Records as sync/backup data (permanent `uid`s), applying received ones, JSON backup, TXT decklists |
+| `src-tauri/src/sync_client.rs` | Talking to flavros (`--features sync` only) |
+| `sync-core/` | Sync wire format and conflict rules, shared by the app and the server |
+| `server/` | `deckbuilder-server` for flavros (axum, systemd unit); set-up in `docs/SYNC.md` |
 | `src/lib/api.ts` | Typed wrappers around the commands |
 | `src/lib/grouping.ts` | Colour group / type / rarity rules of the Collection screen |
 | `.github/workflows/build.yml` | Android APK (Linux AppImage only when asked) |
@@ -70,7 +74,13 @@ cd src-tauri && cargo test                 # offline tests
 cd src-tauri && cargo test -- --include-ignored   # + live Scryfall tests
 scripts/android-dev.sh                     # live on the phone, signed with Warren's key (keeps data)
 scripts/android-release.sh                 # signed APK, installed with adb
+scripts/test-sync.sh                       # app sync code against a local server
+scripts/build-server.sh                    # server for flavros (aarch64, static)
 ```
+
+Sync: migration 5 adds `uid` to location/copy/deck_slot, `change_log` (filled by triggers while
+`sync_state.tracking` is on and `applying` is off) and `sync_conflict`. Any new synced column must be
+added to `sync_db::record` and `apply_one`.
 
 The repository uses SHA-256 commit IDs: `actions/checkout` does not support them, so workflows fetch with plain git.
 
@@ -82,8 +92,8 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
 4. Collection tab: done
 5. Decks tab, card detail with location tracking and moves: done
 6. Stats, rule checks, mana-base advice, bracket estimate: done (two-card combos wait for phase 10)
-7. Sync with flavros (Warren's Raspberry Pi, over WireGuard): next
-8. Proxy list and token maker (A4 PDF, 63×88 mm, original images unaltered; Ratadrabik 2/2 black Zombie copies)
+7. Sync with flavros (Warren's Raspberry Pi, over WireGuard), JSON backup, TXT decklists: done (flavros set-up: `docs/SYNC.md`)
+8. Proxy list and token maker (A4 PDF, 63×88 mm, original images unaltered; Ratadrabik 2/2 black Zombie copies): next
 9. Search/filters, wishlist, notes, test hand
 10. EDHREC (unofficial json.edhrec.com, read-only, cached 7 days) and Commander Spellbook
 11. Visual style, decided with Warren

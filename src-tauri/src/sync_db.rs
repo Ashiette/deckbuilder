@@ -1,0 +1,842 @@
+//! The database side of sync (and of full backups): turning local records into the shared wire
+//! format (`deckbuilder_sync::Change`) and applying records received from elsewhere.
+//!
+//! Records refer to each other by permanent ID (`uid`), never by the local row number, since
+//! row numbers differ between devices. Scryfall data (cards, printings) is not synced: each
+//! device fetches what it lacks before applying (`missing_scryfall`).
+
+use crate::db::now;
+use crate::error::{Error, Result};
+use deckbuilder_sync::{Change, TABLES};
+use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use serde::Serialize;
+use serde_json::{json, Value};
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+// ---------- State ----------
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SyncState {
+    pub device: String,
+    pub device_name: String,
+    pub tracking: bool,
+    pub last_pushed: i64,
+    pub last_pull: u64,
+    pub url: Option<String>,
+    /// Never sent to the interface in full (see `has_token`).
+    #[serde(skip)]
+    pub token: Option<String>,
+    pub has_token: bool,
+    pub last_sync_at: Option<i64>,
+    /// Local changes not sent yet.
+    pub pending: i64,
+    pub conflicts: i64,
+}
+
+pub fn state(conn: &Connection) -> Result<SyncState> {
+    let pending: i64 = conn.query_row(
+        "SELECT COUNT(DISTINCT tbl || uid) FROM change_log WHERE seq > (SELECT last_pushed FROM sync_state)",
+        [],
+        |r| r.get(0),
+    )?;
+    let conflicts: i64 = conn.query_row("SELECT COUNT(*) FROM sync_conflict WHERE NOT seen", [], |r| r.get(0))?;
+    Ok(conn.query_row(
+        "SELECT device, device_name, tracking, last_pushed, last_pull, url, token, last_sync_at FROM sync_state",
+        [],
+        |r| {
+            let token: Option<String> = r.get(6)?;
+            Ok(SyncState {
+                device: r.get(0)?,
+                device_name: r.get::<_, Option<String>>(1)?.unwrap_or_else(default_device_name),
+                tracking: r.get(2)?,
+                last_pushed: r.get(3)?,
+                last_pull: r.get::<_, i64>(4)? as u64,
+                url: r.get(5)?,
+                has_token: token.as_deref().is_some_and(|t| !t.is_empty()),
+                token,
+                last_sync_at: r.get(7)?,
+                pending,
+                conflicts,
+            })
+        },
+    )?)
+}
+
+fn default_device_name() -> String {
+    match std::env::consts::OS {
+        "android" => "Phone".into(),
+        "linux" => "PC".into(),
+        other => other.into(),
+    }
+}
+
+/// Saves the server address, the token (None keeps the current one) and the device's name.
+pub fn set_settings(conn: &Connection, url: &str, token: Option<&str>, device_name: &str) -> Result<()> {
+    let url = url.trim().trim_end_matches('/');
+    if !url.is_empty() && !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err(Error::Other("the address starts with http:// (for example http://10.0.0.2:8787)".into()));
+    }
+    conn.execute(
+        "UPDATE sync_state SET url = NULLIF(?1, ''), device_name = NULLIF(?2, ''), token = COALESCE(?3, token)",
+        params![url, device_name.trim(), token.map(str::trim)],
+    )?;
+    Ok(())
+}
+
+/// Turns change tracking on (sync builds, at start). The first time, every existing record is
+/// logged as changed, so that a first sync sends everything.
+pub fn start_tracking(conn: &Connection) -> Result<()> {
+    let tracking: bool = conn.query_row("SELECT tracking FROM sync_state", [], |r| r.get(0))?;
+    if !tracking {
+        log_everything(conn)?;
+        conn.execute("UPDATE sync_state SET tracking = 1", [])?;
+    }
+    Ok(())
+}
+
+/// Marks every record as changed, to be sent again (first sync, or a server that lost its data).
+pub fn log_everything(conn: &Connection) -> Result<()> {
+    let at = now_ms();
+    conn.execute_batch(&format!(
+        "INSERT INTO change_log (tbl, uid, at) SELECT 'location', uid, {at} FROM location;
+         INSERT INTO change_log (tbl, uid, at) SELECT 'deck_slot', uid, {at} FROM deck_slot;
+         INSERT INTO change_log (tbl, uid, at) SELECT 'copy', uid, {at} FROM copy;
+         INSERT INTO change_log (tbl, uid, at) SELECT 'reconciled', oracle_id, {at} FROM reconciled;"
+    ))?;
+    Ok(())
+}
+
+/// True when this device holds boxes or decks of its own.
+pub fn has_local_data(conn: &Connection) -> Result<bool> {
+    Ok(conn.query_row("SELECT EXISTS (SELECT 1 FROM location)", [], |r| r.get(0))?)
+}
+
+/// "Replace this device's data with the server's": empties the synced tables and forgets the
+/// unsent changes, so that the next pull brings everything.
+pub fn wipe_for_first_pull(conn: &mut Connection) -> Result<()> {
+    let tx = conn.transaction()?;
+    tx.execute("UPDATE sync_state SET applying = 1", [])?;
+    tx.execute_batch(
+        "DELETE FROM copy; DELETE FROM deck_slot; DELETE FROM deck; DELETE FROM location; DELETE FROM reconciled;
+         UPDATE sync_state SET last_pushed = (SELECT COALESCE(MAX(seq), 0) FROM change_log), last_pull = 0;
+         DELETE FROM change_log;",
+    )?;
+    tx.execute("UPDATE sync_state SET applying = 0", [])?;
+    tx.commit()?;
+    Ok(())
+}
+
+// ---------- Local records as wire data ----------
+
+/// The current state of one record in the wire format; None when it no longer exists.
+pub fn record(conn: &Connection, table: &str, uid: &str) -> Result<Option<Value>> {
+    let v = match table {
+        "location" => conn
+            .query_row(
+                "SELECT l.name, l.kind, l.created_at, d.notes, d.target_bracket
+                 FROM location l LEFT JOIN deck d ON d.location_id = l.id WHERE l.uid = ?1",
+                [uid],
+                |r| {
+                    Ok(json!({
+                        "name": r.get::<_, String>(0)?,
+                        "kind": r.get::<_, String>(1)?,
+                        "created_at": r.get::<_, i64>(2)?,
+                        "notes": r.get::<_, Option<String>>(3)?,
+                        "target_bracket": r.get::<_, Option<i64>>(4)?,
+                    }))
+                },
+            )
+            .optional()?,
+        "copy" => conn
+            .query_row(
+                "SELECT c.scryfall_id, l.uid, c.qty, c.finish, c.condition, c.lang, c.is_proxy, c.purchase_price, c.added_at
+                 FROM copy c JOIN location l ON l.id = c.location_id WHERE c.uid = ?1",
+                [uid],
+                |r| {
+                    Ok(json!({
+                        "scryfall_id": r.get::<_, String>(0)?,
+                        "location": r.get::<_, String>(1)?,
+                        "qty": r.get::<_, i64>(2)?,
+                        "finish": r.get::<_, String>(3)?,
+                        "condition": r.get::<_, Option<String>>(4)?,
+                        "lang": r.get::<_, Option<String>>(5)?,
+                        "is_proxy": r.get::<_, bool>(6)?,
+                        "purchase_price": r.get::<_, Option<f64>>(7)?,
+                        "added_at": r.get::<_, Option<String>>(8)?,
+                    }))
+                },
+            )
+            .optional()?,
+        "deck_slot" => conn
+            .query_row(
+                "SELECT l.uid, s.oracle_id, s.qty, s.board, s.preferred_printing
+                 FROM deck_slot s JOIN location l ON l.id = s.deck_id WHERE s.uid = ?1",
+                [uid],
+                |r| {
+                    Ok(json!({
+                        "deck": r.get::<_, String>(0)?,
+                        "oracle_id": r.get::<_, String>(1)?,
+                        "qty": r.get::<_, i64>(2)?,
+                        "board": r.get::<_, String>(3)?,
+                        "preferred_printing": r.get::<_, Option<String>>(4)?,
+                    }))
+                },
+            )
+            .optional()?,
+        "reconciled" => conn
+            .query_row("SELECT at FROM reconciled WHERE oracle_id = ?1", [uid], |r| {
+                Ok(json!({ "at": r.get::<_, i64>(0)? }))
+            })
+            .optional()?,
+        other => return Err(Error::Other(format!("unknown table {other}"))),
+    };
+    Ok(v)
+}
+
+/// Local changes not sent yet, one per record (its latest state), and the log position they reach.
+pub fn pending(conn: &Connection) -> Result<(Vec<Change>, i64)> {
+    let (device, last): (String, i64) =
+        conn.query_row("SELECT device, last_pushed FROM sync_state", [], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let mut st = conn.prepare(
+        "SELECT tbl, uid, MAX(at), MAX(seq) FROM change_log WHERE seq > ?1 GROUP BY tbl, uid ORDER BY MAX(seq)",
+    )?;
+    let rows = st
+        .query_map([last], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?)))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let mut out = Vec::new();
+    let mut upto = last;
+    for (table, uid, at, seq) in rows {
+        upto = upto.max(seq);
+        out.push(Change { data: record(conn, &table, &uid)?, table, uid, at, device: device.clone() });
+    }
+    Ok((out, upto))
+}
+
+/// After a successful push: the log up to `upto` is sent, and can go.
+pub fn mark_pushed(conn: &Connection, upto: i64) -> Result<()> {
+    conn.execute("UPDATE sync_state SET last_pushed = MAX(last_pushed, ?1)", [upto])?;
+    conn.execute("DELETE FROM change_log WHERE seq <= ?1", [upto])?;
+    Ok(())
+}
+
+/// Every record of the database, for a full backup or the first push.
+pub fn all_records(conn: &Connection) -> Result<Vec<Change>> {
+    let device: String = conn.query_row("SELECT device FROM sync_state", [], |r| r.get(0))?;
+    let at = now_ms();
+    let mut out = Vec::new();
+    for (table, sql) in [
+        ("location", "SELECT uid FROM location ORDER BY id"),
+        ("deck_slot", "SELECT uid FROM deck_slot ORDER BY id"),
+        ("copy", "SELECT uid FROM copy ORDER BY id"),
+        ("reconciled", "SELECT oracle_id FROM reconciled ORDER BY oracle_id"),
+    ] {
+        let uids: Vec<String> = conn
+            .prepare(sql)?
+            .query_map([], |r| r.get(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        for uid in uids {
+            out.push(Change { data: record(conn, table, &uid)?, table: table.into(), uid, at, device: device.clone() });
+        }
+    }
+    Ok(out)
+}
+
+// ---------- Applying records from elsewhere ----------
+
+/// Printings and cards that received records need and this device does not have yet.
+pub fn missing_scryfall(conn: &Connection, changes: &[Change]) -> Result<(Vec<String>, Vec<String>)> {
+    let mut printings = Vec::new();
+    let mut cards = Vec::new();
+    let has_printing = |id: &str| -> Result<bool> {
+        Ok(conn.query_row("SELECT EXISTS (SELECT 1 FROM printing WHERE scryfall_id = ?1)", [id], |r| r.get(0))?)
+    };
+    for c in changes {
+        let Some(d) = &c.data else { continue };
+        let s = |k: &str| d.get(k).and_then(Value::as_str).map(String::from);
+        match c.table.as_str() {
+            "copy" => {
+                if let Some(id) = s("scryfall_id")
+                    && !has_printing(&id)?
+                    && !printings.contains(&id)
+                {
+                    printings.push(id);
+                }
+            }
+            "deck_slot" => {
+                let oracle = s("oracle_id").unwrap_or_default();
+                let known: bool =
+                    conn.query_row("SELECT EXISTS (SELECT 1 FROM card WHERE oracle_id = ?1)", [&oracle], |r| r.get(0))?;
+                match s("preferred_printing") {
+                    Some(p) if !has_printing(&p)? => {
+                        if !printings.contains(&p) {
+                            printings.push(p);
+                        }
+                    }
+                    None if !known && !cards.contains(&oracle) => cards.push(oracle),
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok((printings, cards))
+}
+
+#[derive(Debug, Default, Clone, Serialize)]
+pub struct ApplyReport {
+    pub applied: usize,
+    /// Records that could not be applied (their card is unknown to Scryfall, or their box or
+    /// deck is gone), described for the person.
+    pub skipped: Vec<String>,
+}
+
+fn location_id(tx: &Transaction, uid: &str) -> Result<Option<i64>> {
+    Ok(tx.query_row("SELECT id FROM location WHERE uid = ?1", [uid], |r| r.get(0)).optional()?)
+}
+
+fn apply_one(tx: &Transaction, c: &Change, report: &mut ApplyReport) -> Result<()> {
+    let Some(d) = &c.data else {
+        let sql = match c.table.as_str() {
+            "location" => "DELETE FROM location WHERE uid = ?1",
+            "copy" => "DELETE FROM copy WHERE uid = ?1",
+            "deck_slot" => "DELETE FROM deck_slot WHERE uid = ?1",
+            "reconciled" => "DELETE FROM reconciled WHERE oracle_id = ?1",
+            _ => return Ok(()),
+        };
+        tx.execute(sql, [&c.uid])?;
+        report.applied += 1;
+        return Ok(());
+    };
+    let s = |k: &str| d.get(k).and_then(Value::as_str).map(String::from);
+    let i = |k: &str| d.get(k).and_then(Value::as_i64);
+    match c.table.as_str() {
+        "location" => {
+            let (name, kind) = (s("name").unwrap_or_default(), s("kind").unwrap_or_else(|| "box".into()));
+            if location_id(tx, &c.uid)?.is_none() {
+                // The same box imported on both devices: adopt the other device's ID instead of a duplicate.
+                let same: Option<i64> = tx
+                    .query_row("SELECT id FROM location WHERE kind = ?1 AND name = ?2", params![kind, name], |r| r.get(0))
+                    .optional()?;
+                match same {
+                    Some(id) => tx.execute("UPDATE location SET uid = ?1 WHERE id = ?2", params![c.uid, id])?,
+                    None => tx.execute(
+                        "INSERT INTO location (uid, name, kind, created_at) VALUES (?1, ?2, ?3, ?4)",
+                        params![c.uid, name, kind, i("created_at").unwrap_or_else(now)],
+                    )?,
+                };
+            }
+            // A rename to a name another local box already has gets a suffix rather than failing.
+            let mut final_name = name.clone();
+            for n in 2.. {
+                let taken: bool = tx.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM location WHERE kind = ?1 AND name = ?2 AND uid != ?3)",
+                    params![kind, final_name, c.uid],
+                    |r| r.get(0),
+                )?;
+                if !taken {
+                    break;
+                }
+                final_name = format!("{name} ({n})");
+            }
+            tx.execute("UPDATE location SET name = ?1, kind = ?2 WHERE uid = ?3", params![final_name, kind, c.uid])?;
+            if kind == "deck" {
+                let id = location_id(tx, &c.uid)?.expect("just written");
+                tx.execute("INSERT OR IGNORE INTO deck (location_id) VALUES (?1)", [id])?;
+                tx.execute(
+                    "UPDATE deck SET notes = ?1, target_bracket = ?2 WHERE location_id = ?3",
+                    params![s("notes").unwrap_or_default(), i("target_bracket"), id],
+                )?;
+            }
+        }
+        "copy" => {
+            let Some(loc) = location_id(tx, &s("location").unwrap_or_default())? else {
+                report.skipped.push(format!("a copy whose box or deck is gone ({})", c.uid));
+                return Ok(());
+            };
+            let sid = s("scryfall_id").unwrap_or_default();
+            let known: bool = tx.query_row("SELECT EXISTS (SELECT 1 FROM printing WHERE scryfall_id = ?1)", [&sid], |r| r.get(0))?;
+            if !known {
+                report.skipped.push(format!("a copy of a printing Scryfall does not know ({sid})"));
+                return Ok(());
+            }
+            tx.execute(
+                "INSERT INTO copy (uid, scryfall_id, location_id, qty, finish, condition, lang, is_proxy, purchase_price, added_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                 ON CONFLICT(uid) DO UPDATE SET scryfall_id = excluded.scryfall_id, location_id = excluded.location_id,
+                    qty = excluded.qty, finish = excluded.finish, condition = excluded.condition, lang = excluded.lang,
+                    is_proxy = excluded.is_proxy, purchase_price = excluded.purchase_price, added_at = excluded.added_at",
+                params![
+                    c.uid,
+                    sid,
+                    loc,
+                    i("qty").unwrap_or(1).max(1),
+                    s("finish").unwrap_or_else(|| "normal".into()),
+                    s("condition"),
+                    s("lang"),
+                    d.get("is_proxy").and_then(Value::as_bool).unwrap_or(false),
+                    d.get("purchase_price").and_then(Value::as_f64),
+                    s("added_at"),
+                ],
+            )?;
+        }
+        "deck_slot" => {
+            let Some(deck) = location_id(tx, &s("deck").unwrap_or_default())? else {
+                report.skipped.push(format!("a deck slot whose deck is gone ({})", c.uid));
+                return Ok(());
+            };
+            tx.execute("INSERT OR IGNORE INTO deck (location_id) VALUES (?1)", [deck])?;
+            let mut oracle = s("oracle_id").unwrap_or_default();
+            let mut preferred = s("preferred_printing");
+            if let Some(p) = &preferred {
+                match tx.query_row("SELECT oracle_id FROM printing WHERE scryfall_id = ?1", [p], |r| r.get::<_, String>(0)).optional()? {
+                    Some(o) if oracle.is_empty() => oracle = o,
+                    Some(_) => {}
+                    None => preferred = None,
+                }
+            }
+            let known: bool = tx.query_row("SELECT EXISTS (SELECT 1 FROM card WHERE oracle_id = ?1)", [&oracle], |r| r.get(0))?;
+            if !known {
+                report.skipped.push(format!("a deck slot for a card Scryfall does not know ({oracle})"));
+                return Ok(());
+            }
+            tx.execute(
+                "INSERT INTO deck_slot (uid, deck_id, oracle_id, qty, board, preferred_printing)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT(uid) DO UPDATE SET deck_id = excluded.deck_id, oracle_id = excluded.oracle_id,
+                    qty = excluded.qty, board = excluded.board, preferred_printing = excluded.preferred_printing",
+                params![c.uid, deck, oracle, i("qty").unwrap_or(1).max(1), s("board").unwrap_or_else(|| "main".into()), preferred],
+            )?;
+        }
+        "reconciled" => {
+            tx.execute(
+                "INSERT INTO reconciled (oracle_id, at) VALUES (?1, ?2) ON CONFLICT(oracle_id) DO UPDATE SET at = excluded.at",
+                params![c.uid, i("at").unwrap_or_else(now)],
+            )?;
+        }
+        _ => return Ok(()),
+    }
+    report.applied += 1;
+    Ok(())
+}
+
+/// Applies records received from the server (or a backup) without logging them as local changes.
+pub fn apply(conn: &mut Connection, changes: &[Change]) -> Result<ApplyReport> {
+    let tx = conn.transaction()?;
+    tx.execute("UPDATE sync_state SET applying = 1", [])?;
+    let report = apply_tx(&tx, changes)?;
+    tx.execute("UPDATE sync_state SET applying = 0", [])?;
+    tx.commit()?;
+    Ok(report)
+}
+
+/// Order: removals of copies and slots, then every record in table order, then removals of boxes.
+fn apply_tx(tx: &Transaction, changes: &[Change]) -> Result<ApplyReport> {
+    let mut report = ApplyReport::default();
+    let is_delete = |c: &&Change| c.data.is_none();
+    for c in changes.iter().filter(is_delete).filter(|c| c.table != "location") {
+        apply_one(tx, c, &mut report)?;
+    }
+    for table in TABLES {
+        for c in changes.iter().filter(|c| c.data.is_some() && c.table == table) {
+            apply_one(tx, c, &mut report)?;
+        }
+    }
+    for c in changes.iter().filter(is_delete).filter(|c| c.table == "location") {
+        apply_one(tx, c, &mut report)?;
+    }
+    Ok(report)
+}
+
+fn all_uids(conn: &Connection) -> Result<Vec<(String, String)>> {
+    let mut st = conn.prepare(
+        "SELECT 'location', uid FROM location UNION ALL SELECT 'deck_slot', uid FROM deck_slot
+         UNION ALL SELECT 'copy', uid FROM copy UNION ALL SELECT 'reconciled', oracle_id FROM reconciled",
+    )?;
+    let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(v)
+}
+
+// ---------- Full backup (every build) ----------
+
+pub const BACKUP_FORMAT: &str = "deckbuilder-backup";
+
+#[derive(Debug, Serialize, serde::Deserialize)]
+pub struct Backup {
+    pub format: String,
+    pub version: u32,
+    pub exported_at: i64,
+    pub records: Vec<Change>,
+}
+
+pub fn backup(conn: &Connection) -> Result<Backup> {
+    Ok(Backup { format: BACKUP_FORMAT.into(), version: 1, exported_at: now(), records: all_records(conn)? })
+}
+
+pub fn read_backup(text: &str) -> Result<Backup> {
+    let b: Backup = serde_json::from_str(text).map_err(|e| Error::Other(format!("not a Deckbuilder backup: {e}")))?;
+    if b.format != BACKUP_FORMAT || b.version != 1 {
+        return Err(Error::Other("not a Deckbuilder backup (or one from a newer version)".into()));
+    }
+    Ok(b)
+}
+
+/// Replaces all boxes, decks, copies and slots with the backup's. With sync on, the result is
+/// sent at the next sync like any change (records not in the backup are removed everywhere).
+pub fn restore(conn: &mut Connection, records: &[Change]) -> Result<ApplyReport> {
+    let tx = conn.transaction()?;
+    let before = all_uids(&tx)?;
+    tx.execute("UPDATE sync_state SET applying = 1", [])?;
+    tx.execute_batch("DELETE FROM copy; DELETE FROM deck_slot; DELETE FROM deck; DELETE FROM location; DELETE FROM reconciled;")?;
+    let report = apply_tx(&tx, records)?;
+    tx.execute("UPDATE sync_state SET applying = 0", [])?;
+    let tracking: bool = tx.query_row("SELECT tracking FROM sync_state", [], |r| r.get(0))?;
+    if tracking {
+        let at = now_ms();
+        for (table, uid) in before.into_iter().chain(all_uids(&tx)?) {
+            tx.execute("INSERT INTO change_log (tbl, uid, at) VALUES (?1, ?2, ?3)", params![table, uid, at])?;
+        }
+    }
+    tx.commit()?;
+    Ok(report)
+}
+
+/// A deck as a TXT decklist the importer reads back: commander first, then the deck, then
+/// `// MAYBEBOARD`. Each line names the preferred printing when there is one.
+pub fn deck_txt(conn: &Connection, deck_id: i64) -> Result<(String, String)> {
+    let name: String = conn.query_row("SELECT name FROM location WHERE id = ?1 AND kind = 'deck'", [deck_id], |r| r.get(0))?;
+    let mut st = conn.prepare(
+        "SELECT s.board, s.qty, c.name, p.set_code, p.collector_number
+         FROM deck_slot s JOIN card c ON c.oracle_id = s.oracle_id
+         LEFT JOIN printing p ON p.scryfall_id = s.preferred_printing
+         WHERE s.deck_id = ?1 ORDER BY c.name",
+    )?;
+    let rows = st
+        .query_map([deck_id], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?, r.get::<_, Option<String>>(3)?, r.get::<_, Option<String>>(4)?))
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let line = |(_, qty, name, set, num): &(String, i64, String, Option<String>, Option<String>)| match (set, num) {
+        (Some(set), Some(num)) => format!("{qty} {name} ({}) {num}\n", set.to_uppercase()),
+        _ => format!("{qty} {name}\n"),
+    };
+    let mut out = String::new();
+    for (board, title) in [("commander", "// COMMANDER"), ("main", "// MAINBOARD"), ("maybe", "// MAYBEBOARD")] {
+        let part: String = rows.iter().filter(|r| r.0 == board).map(line).collect();
+        if !part.is_empty() {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            out.push_str(title);
+            out.push('\n');
+            out.push_str(&part);
+        }
+    }
+    Ok((name, out))
+}
+
+pub fn set_last_pull(conn: &Connection, seq: u64) -> Result<()> {
+    conn.execute("UPDATE sync_state SET last_pull = ?1, last_sync_at = ?2", params![seq as i64, now()])?;
+    Ok(())
+}
+
+// ---------- Conflicts ----------
+
+/// "the copy of Sol Ring in box Red", "deck Ratadrabik", … for conflict messages.
+pub fn describe(conn: &Connection, c: &Change) -> String {
+    let d = c.data.clone().unwrap_or(Value::Null);
+    let s = |k: &str| d.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    let card_of_printing = |id: &str| -> String {
+        conn.query_row(
+            "SELECT c.name FROM printing p JOIN card c ON c.oracle_id = p.oracle_id WHERE p.scryfall_id = ?1",
+            [id],
+            |r| r.get(0),
+        )
+        .unwrap_or_else(|_| "a card".into())
+    };
+    let loc_name = |uid: &str| -> String {
+        conn.query_row("SELECT kind || ' ' || name FROM location WHERE uid = ?1", [uid], |r| r.get(0))
+            .unwrap_or_else(|_| "another place".into())
+    };
+    match c.table.as_str() {
+        "location" if c.data.is_some() => format!("{} {}", s("kind"), s("name")),
+        "location" => "a box or deck".into(),
+        "copy" if c.data.is_some() => format!("a copy of {} in {}", card_of_printing(&s("scryfall_id")), loc_name(&s("location"))),
+        "deck_slot" if c.data.is_some() => {
+            let name: String = conn
+                .query_row("SELECT name FROM card WHERE oracle_id = ?1", [s("oracle_id")], |r| r.get(0))
+                .unwrap_or_else(|_| "a card".into());
+            format!("{name} in the list of {}", loc_name(&s("deck")))
+        }
+        "reconciled" => {
+            let name: String =
+                conn.query_row("SELECT name FROM card WHERE oracle_id = ?1", [&c.uid], |r| r.get(0)).unwrap_or_else(|_| "a card".into());
+            format!("how {name} is shared between decks")
+        }
+        _ => "a removed card".into(),
+    }
+}
+
+pub fn add_conflict(conn: &Connection, summary: &str) -> Result<()> {
+    conn.execute("INSERT INTO sync_conflict (at, summary) VALUES (?1, ?2)", params![now(), summary])?;
+    Ok(())
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Conflict {
+    pub id: i64,
+    pub at: i64,
+    pub summary: String,
+    pub seen: bool,
+}
+
+pub fn conflicts(conn: &Connection) -> Result<Vec<Conflict>> {
+    let mut st = conn.prepare("SELECT id, at, summary, seen FROM sync_conflict ORDER BY id DESC LIMIT 100")?;
+    let list = st
+        .query_map([], |r| Ok(Conflict { id: r.get(0)?, at: r.get(1)?, summary: r.get(2)?, seen: r.get(3)? }))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(list)
+}
+
+pub fn mark_conflicts_seen(conn: &Connection) -> Result<()> {
+    conn.execute("UPDATE sync_conflict SET seen = 1", [])?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db;
+    use crate::decks;
+    use crate::import::{Board, CsvRow, DeckLine};
+    use crate::library;
+    use deckbuilder_sync::{Outcome, PushRequest, Store, PROTOCOL};
+
+    /// A device: its own database with the same Scryfall data (which never syncs).
+    fn device() -> Connection {
+        let conn = db::open_in_memory().unwrap();
+        for (oracle, name, printing) in [("o-sol", "Sol Ring", "p-sol"), ("o-sheo", "Sheoldred, Whispering One", "p-sheo")] {
+            conn.execute(
+                "INSERT INTO card (oracle_id, name, layout, cmc, type_line, colors, color_identity, produced_mana,
+                    keywords, game_changer, faces, tokens, updated_at)
+                 VALUES (?1, ?2, 'normal', 1, 'Artifact', '', '', '', '[]', 0, '[]', '[]', 0)",
+                params![oracle, name],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO printing (scryfall_id, oracle_id, set_code, set_name, collector_number, rarity, lang, raw, updated_at)
+                 VALUES (?1, ?2, 'S', 'S', '1', 'rare', 'en', '{}', 0)",
+                params![printing, oracle],
+            )
+            .unwrap();
+        }
+        conn
+    }
+
+    fn csv(id: &str, qty: i64) -> CsvRow {
+        CsvRow {
+            line: 0,
+            name: String::new(),
+            scryfall_id: id.into(),
+            qty,
+            finish: "normal".into(),
+            condition: None,
+            lang: None,
+            is_proxy: false,
+            purchase_price: None,
+            added_at: None,
+        }
+    }
+
+    /// One sync of a device against the server, as the app does it: push, then pull.
+    fn sync(conn: &mut Connection, server: &mut Store, name: &str) -> Vec<Outcome> {
+        let st = state(conn).unwrap();
+        let (changes, upto) = pending(conn).unwrap();
+        let resp = server.push(&PushRequest {
+            protocol: PROTOCOL,
+            device: st.device.clone(),
+            device_name: name.into(),
+            last_pull: st.last_pull,
+            changes,
+        });
+        mark_pushed(conn, upto).unwrap();
+        let winners: Vec<Change> = resp
+            .results
+            .iter()
+            .filter_map(|r| match &r.outcome {
+                Outcome::Rejected { winner, .. } => Some(winner.clone()),
+                _ => None,
+            })
+            .collect();
+        apply(conn, &winners).unwrap();
+        let pulled = server.pull(st.last_pull, &st.device);
+        let recs: Vec<Change> = pulled.records.into_iter().map(|s| s.change).collect();
+        let report = apply(conn, &recs).unwrap();
+        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+        set_last_pull(conn, pulled.seq).unwrap();
+        resp.results.into_iter().map(|r| r.outcome).collect()
+    }
+
+    /// Everything a device holds, comparable between devices.
+    fn snapshot(conn: &Connection) -> Vec<(String, String, Option<Value>)> {
+        let mut v: Vec<_> = all_records(conn).unwrap().into_iter().map(|c| (c.table, c.uid, c.data)).collect();
+        v.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
+        v
+    }
+
+    #[test]
+    fn two_devices_end_up_the_same() {
+        let mut server = Store::new();
+        let mut phone = device();
+        let mut pc = device();
+
+        // The phone has the imports; sync is switched on afterwards (first start of a sync build).
+        let (red, _) = library::replace_box(&mut phone, "Red", &[csv("p-sol", 2)]).unwrap();
+        let line = DeckLine {
+            line: 1,
+            qty: 1,
+            name: "Sheoldred".into(),
+            set: None,
+            collector_number: None,
+            finish: "normal".into(),
+            board: Board::Commander,
+        };
+        let rata = library::replace_deck(&mut phone, "Ratadrabik", &[(line, "p-sheo".into())]).unwrap();
+        start_tracking(&phone).unwrap();
+        start_tracking(&pc).unwrap();
+        assert_eq!(state(&phone).unwrap().pending, 5, "box Red, deck Ratadrabik, its slot, two copy rows");
+
+        sync(&mut phone, &mut server, "Phone");
+        assert_eq!(state(&phone).unwrap().pending, 0);
+        sync(&mut pc, &mut server, "PC");
+        assert_eq!(snapshot(&pc), snapshot(&phone));
+
+        // The PC moves a Sol Ring into the deck; the phone sorts out Sheoldred. Both sync.
+        let copy: i64 = pc.query_row("SELECT id FROM copy WHERE scryfall_id = 'p-sol'", [], |r| r.get(0)).unwrap();
+        let pc_rata: i64 = pc.query_row("SELECT id FROM location WHERE name = 'Ratadrabik'", [], |r| r.get(0)).unwrap();
+        decks::move_copy(&mut pc, copy, pc_rata).unwrap();
+        phone.execute("INSERT INTO reconciled (oracle_id, at) VALUES ('o-sheo', 1)", []).unwrap();
+        sync(&mut pc, &mut server, "PC");
+        sync(&mut phone, &mut server, "Phone");
+        sync(&mut pc, &mut server, "PC");
+        assert_eq!(snapshot(&pc), snapshot(&phone));
+        let in_deck: i64 = phone
+            .query_row("SELECT SUM(qty) FROM copy WHERE location_id = ?1 AND scryfall_id = 'p-sol'", [rata], |r| r.get(0))
+            .unwrap();
+        assert_eq!(in_deck, 1, "the move made on the PC reached the phone");
+
+        // Deleting a box on one device removes it (and its copies) on the other.
+        library::delete_location(&phone, red).unwrap();
+        sync(&mut phone, &mut server, "Phone");
+        sync(&mut pc, &mut server, "PC");
+        assert_eq!(snapshot(&pc), snapshot(&phone));
+        assert!(!has_box(&pc, "Red"));
+    }
+
+    fn has_box(conn: &Connection, name: &str) -> bool {
+        conn.query_row("SELECT EXISTS (SELECT 1 FROM location WHERE name = ?1)", [name], |r| r.get(0)).unwrap()
+    }
+
+    #[test]
+    fn same_record_changed_on_both_devices() {
+        let mut server = Store::new();
+        let mut phone = device();
+        let mut pc = device();
+        library::replace_box(&mut phone, "Red", &[csv("p-sol", 2)]).unwrap();
+        start_tracking(&phone).unwrap();
+        start_tracking(&pc).unwrap();
+        sync(&mut phone, &mut server, "Phone");
+        sync(&mut pc, &mut server, "PC");
+
+        // Both change the quantity of the same row, offline; the PC syncs first, the phone later.
+        pc.execute("UPDATE copy SET qty = 5", []).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        phone.execute("UPDATE copy SET qty = 9", []).unwrap();
+        assert_eq!(sync(&mut pc, &mut server, "PC"), vec![Outcome::Accepted]);
+        let out = sync(&mut phone, &mut server, "Phone");
+        assert!(matches!(&out[0], Outcome::Replaced { by_device, .. } if by_device == "PC"), "{out:?}");
+        sync(&mut pc, &mut server, "PC");
+        let qty = |c: &Connection| -> i64 { c.query_row("SELECT qty FROM copy", [], |r| r.get(0)).unwrap() };
+        assert_eq!((qty(&pc), qty(&phone)), (9, 9), "the later change wins on both");
+    }
+
+    #[test]
+    fn same_box_imported_on_both_devices_is_merged() {
+        let mut server = Store::new();
+        let mut phone = device();
+        let mut pc = device();
+        library::replace_box(&mut phone, "Red", &[csv("p-sol", 1)]).unwrap();
+        library::replace_box(&mut pc, "Red", &[]).unwrap();
+        start_tracking(&phone).unwrap();
+        sync(&mut phone, &mut server, "Phone");
+        // The PC pulls without pushing first (as after "replace with the server's data" or no data).
+        let st = state(&pc).unwrap();
+        let recs: Vec<Change> = server.pull(0, &st.device).records.into_iter().map(|s| s.change).collect();
+        apply(&mut pc, &recs).unwrap();
+        let boxes: i64 = pc.query_row("SELECT COUNT(*) FROM location", [], |r| r.get(0)).unwrap();
+        assert_eq!(boxes, 1, "one box Red, not two");
+        let qty: i64 = pc.query_row("SELECT SUM(qty) FROM copy", [], |r| r.get(0)).unwrap();
+        assert_eq!(qty, 1);
+        assert!(pending(&pc).unwrap().0.is_empty(), "applied records are not sent back");
+    }
+
+    #[test]
+    fn wipe_and_settings() {
+        let mut pc = device();
+        library::replace_box(&mut pc, "Old", &[csv("p-sol", 1)]).unwrap();
+        start_tracking(&pc).unwrap();
+        assert!(has_local_data(&pc).unwrap());
+        wipe_for_first_pull(&mut pc).unwrap();
+        assert!(!has_local_data(&pc).unwrap());
+        assert_eq!(state(&pc).unwrap().pending, 0, "nothing of the old data will be sent");
+
+        set_settings(&pc, "http://10.0.0.2:8787/", Some("secret"), "PC").unwrap();
+        let st = state(&pc).unwrap();
+        assert_eq!((st.url.as_deref(), st.has_token), (Some("http://10.0.0.2:8787"), true));
+        set_settings(&pc, "http://10.0.0.2:8787", None, "PC").unwrap();
+        assert!(state(&pc).unwrap().has_token, "None keeps the token");
+        assert!(set_settings(&pc, "10.0.0.2", None, "PC").is_err());
+        let json = serde_json::to_string(&st).unwrap();
+        assert!(!json.contains("secret"), "the token never goes to the interface");
+    }
+
+    #[test]
+    fn backup_restore_and_decklist() {
+        let mut phone = device();
+        library::replace_box(&mut phone, "Red", &[csv("p-sol", 2)]).unwrap();
+        let line = DeckLine {
+            line: 1,
+            qty: 1,
+            name: "Sheoldred".into(),
+            set: None,
+            collector_number: None,
+            finish: "normal".into(),
+            board: Board::Commander,
+        };
+        let deck = library::replace_deck(&mut phone, "Rata", &[(line, "p-sheo".into())]).unwrap();
+        let text = serde_json::to_string(&backup(&phone).unwrap()).unwrap();
+        let (_, txt) = deck_txt(&phone, deck).unwrap();
+        assert_eq!(txt, "// COMMANDER\n1 Sheoldred, Whispering One (S) 1\n");
+        let parsed = crate::import::parse_deck(&txt);
+        assert_eq!((parsed.lines.len(), parsed.lines[0].board), (1, Board::Commander));
+
+        // Restoring on a device with other data, sync on: same content, and the old records
+        // will be removed elsewhere too.
+        let mut pc = device();
+        library::replace_box(&mut pc, "Old", &[csv("p-sheo", 1)]).unwrap();
+        start_tracking(&pc).unwrap();
+        let (_, upto) = pending(&pc).unwrap();
+        mark_pushed(&pc, upto).unwrap();
+        let report = restore(&mut pc, &read_backup(&text).unwrap().records).unwrap();
+        assert!(report.skipped.is_empty());
+        assert_eq!(snapshot(&pc), snapshot(&phone));
+        let (changes, _) = pending(&pc).unwrap();
+        assert_eq!(changes.iter().filter(|c| c.data.is_none()).count(), 2, "box Old and its copy go");
+        assert!(read_backup("{}").is_err());
+    }
+}

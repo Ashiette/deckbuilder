@@ -15,6 +15,9 @@ pub mod library;
 pub mod resolve;
 pub mod scryfall;
 pub mod stats;
+#[cfg(feature = "sync")]
+pub mod sync_client;
+pub mod sync_db;
 pub mod tags;
 
 use std::sync::{Arc, Mutex};
@@ -27,29 +30,29 @@ pub struct AppState {
     pub images: images::ImageCache,
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
-pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
-        .setup(|app| {
-            let data_dir = app.path().app_data_dir()?;
-            std::fs::create_dir_all(&data_dir)?;
-            let state = AppState {
-                db: Mutex::new(db::open(&data_dir.join("deckbuilder.sqlite"))?),
-                scryfall: scryfall::Scryfall::new()?,
-                images: images::ImageCache::new(data_dir.join("images")),
-            };
-            app.manage(Arc::new(state));
-            Ok(())
-        })
-        .register_asynchronous_uri_scheme_protocol("img", |ctx, request, responder| {
-            let state = ctx.app_handle().state::<Arc<AppState>>().inner().clone();
-            let path = request.uri().path().to_string();
-            tauri::async_runtime::spawn(async move {
-                responder.respond(images::handle_request(&state, &path).await);
-            });
-        })
-        .invoke_handler(tauri::generate_handler![
+/// Every command the interface can call; sync builds add the sync commands.
+#[cfg(not(feature = "sync"))]
+macro_rules! handlers {
+    () => {
+        all_handlers!()
+    };
+}
+#[cfg(feature = "sync")]
+macro_rules! handlers {
+    () => {
+        all_handlers!(
+            commands::sync_settings,
+            commands::set_sync_settings,
+            commands::check_sync_server,
+            commands::sync_now,
+            commands::sync_conflicts,
+            commands::mark_sync_conflicts_seen
+        )
+    };
+}
+macro_rules! all_handlers {
+    ($($extra:path),*) => {
+        tauri::generate_handler![
             commands::app_info,
             commands::lookup_cards,
             commands::library_stats,
@@ -75,7 +78,41 @@ pub fn run() {
             commands::deck_stats,
             commands::set_target_bracket,
             commands::refresh_card_lists,
-        ])
+            commands::export_backup,
+            commands::import_backup,
+            commands::deck_txt,
+            $($extra),*
+        ]
+    };
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let data_dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&data_dir)?;
+            let conn = db::open(&data_dir.join("deckbuilder.sqlite"))?;
+            // Sync builds log every change from now on (the first time, everything is logged).
+            #[cfg(feature = "sync")]
+            sync_db::start_tracking(&conn)?;
+            let state = AppState {
+                db: Mutex::new(conn),
+                scryfall: scryfall::Scryfall::new()?,
+                images: images::ImageCache::new(data_dir.join("images")),
+            };
+            app.manage(Arc::new(state));
+            Ok(())
+        })
+        .register_asynchronous_uri_scheme_protocol("img", |ctx, request, responder| {
+            let state = ctx.app_handle().state::<Arc<AppState>>().inner().clone();
+            let path = request.uri().path().to_string();
+            tauri::async_runtime::spawn(async move {
+                responder.respond(images::handle_request(&state, &path).await);
+            });
+        })
+        .invoke_handler(handlers!())
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
