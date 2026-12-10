@@ -460,6 +460,45 @@ fn pairings(text: &str) -> Vec<Pairing> {
     out
 }
 
+/// True when the two printings' cards can lead a deck together (Partner, Friends forever,
+/// Choose a Background, Doctor's companion...).
+pub fn can_pair(conn: &Connection, a: &str, b: &str) -> Result<bool> {
+    let load = |id: &str| -> Result<DeckCard> {
+        Ok(conn.query_row(
+            "SELECT c.oracle_id, c.name, c.layout, c.type_line, COALESCE(c.oracle_text, ''), c.faces
+             FROM printing p JOIN card c ON c.oracle_id = p.oracle_id WHERE p.scryfall_id = ?1",
+            [id],
+            |r| {
+                let faces: String = r.get(5)?;
+                let mut text: String = r.get(4)?;
+                if text.is_empty() {
+                    let f: Vec<crate::scryfall::model::Face> = serde_json::from_str(&faces).unwrap_or_default();
+                    text = f.iter().filter_map(|f| f.oracle_text.clone()).collect::<Vec<_>>().join("\n");
+                }
+                Ok(DeckCard {
+                    oracle_id: r.get(0)?,
+                    name: r.get(1)?,
+                    qty: 1,
+                    board: "commander".into(),
+                    layout: r.get(2)?,
+                    mana_cost: None,
+                    cmc: 0.0,
+                    type_line: r.get(3)?,
+                    oracle_text: text,
+                    colors: String::new(),
+                    color_identity: String::new(),
+                    produced_mana: String::new(),
+                    game_changer: false,
+                    commander_legality: None,
+                    tokens: Vec::new(),
+                    price: None,
+                })
+            },
+        )?)
+    };
+    Ok(valid_pair(&load(a)?, &load(b)?))
+}
+
 fn valid_pair(a: &DeckCard, b: &DeckCard) -> bool {
     let (pa, pb) = (pairings(&a.oracle_text), pairings(&b.oracle_text));
     let has = |p: &[Pairing], x: &Pairing| p.contains(x);

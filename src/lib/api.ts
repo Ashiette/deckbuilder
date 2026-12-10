@@ -69,8 +69,17 @@ export type DeckPreview = {
   exists: boolean;
   total_cards: number;
   commanders: string[];
+  lines: PreviewLine[];
   unmatched: string[];
   errors: string[];
+};
+export type PreviewLine = {
+  line: number;
+  qty: number;
+  name: string;
+  scryfall_id: string;
+  board: "commander" | "main" | "maybe";
+  can_lead: boolean;
 };
 
 export type Holding = "real" | "proxy" | "absent";
@@ -89,10 +98,13 @@ export const previewBoxImport = (name: string, text: string) =>
   invoke<BoxPreview>("preview_box_import", { name, text });
 export const applyBoxImport = (name: string, text: string) =>
   invoke<LocationSummary[]>("apply_box_import", { name, text });
-export const previewDeckImport = (name: string, text: string) =>
-  invoke<DeckPreview>("preview_deck_import", { name, text });
-export const applyDeckImport = (name: string, text: string) =>
-  invoke<LocationSummary[]>("apply_deck_import", { name, text });
+/** `commanders`: the crowned line numbers (null = as marked in the text). */
+export const previewDeckImport = (name: string, text: string, commanders: number[] | null = null) =>
+  invoke<DeckPreview>("preview_deck_import", { name, text, commanders });
+export const applyDeckImport = (name: string, text: string, commanders: number[] | null = null) =>
+  invoke<LocationSummary[]>("apply_deck_import", { name, text, commanders });
+/** True when the two printings' cards can lead a deck together (Partner, Background...). */
+export const canPair = (a: string, b: string) => invoke<boolean>("can_pair", { a, b });
 export const sharedCards = () => invoke<SharedCard[]>("shared_cards");
 export const resolveSharedCard = (oracleId: string, decisions: { deck_id: number; holding: Holding }[]) =>
   invoke<void>("resolve_shared_card", { oracleId, decisions });

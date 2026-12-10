@@ -94,6 +94,7 @@ macro_rules! all_handlers {
             commands::is_ratadrabik_deck,
             commands::add_zombie_copies,
             commands::prepare_proxies,
+            commands::can_pair,
             commands::save_prepared_proxies,
             commands::token_card,
             commands::save_token_image,

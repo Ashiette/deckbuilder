@@ -177,9 +177,36 @@ pub struct DeckPreview {
     exists: bool,
     total_cards: i64,
     commanders: Vec<String>,
+    /// Every matched line, for the crown (commander) choice.
+    lines: Vec<PreviewLine>,
     /// Lines no card could be matched to (they will be left out).
     unmatched: Vec<String>,
     errors: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub struct PreviewLine {
+    /// Line number in the text: what `commanders` refers to.
+    line: usize,
+    qty: i64,
+    name: String,
+    scryfall_id: String,
+    board: String,
+    /// Allowed to lead a deck (Scryfall's list; true when the list is not downloaded yet).
+    can_lead: bool,
+}
+
+/// The crown choice: the given lines become the commanders, other commander lines go to the deck.
+fn crown(matched: &mut [(DeckLine, String)], commanders: &Option<Vec<usize>>) {
+    if let Some(list) = commanders {
+        for (l, _) in matched.iter_mut() {
+            if list.contains(&l.line) {
+                l.board = import::Board::Commander;
+            } else if l.board == import::Board::Commander {
+                l.board = import::Board::Main;
+            }
+        }
+    }
 }
 
 async fn read_deck(state: &AppState, text: &str) -> Result<(Vec<(DeckLine, String)>, Vec<String>, Vec<String>)> {
@@ -205,10 +232,34 @@ async fn read_deck(state: &AppState, text: &str) -> Result<(Vec<(DeckLine, Strin
 }
 
 #[tauri::command]
-pub async fn preview_deck_import(state: AppStateRef<'_>, name: String, text: String) -> Result<DeckPreview> {
+pub async fn preview_deck_import(
+    state: AppStateRef<'_>,
+    name: String,
+    text: String,
+    commanders: Option<Vec<usize>>,
+) -> Result<DeckPreview> {
     let name = library::clean_name(&name)?;
-    let (matched, unmatched, errors) = read_deck(&state, &text).await?;
+    let (mut matched, unmatched, errors) = read_deck(&state, &text).await?;
+    crown(&mut matched, &commanders);
     let conn = lock(&state)?;
+    let tags = tags::Tags::load(&conn)?;
+    let mut lines = Vec::new();
+    for (l, id) in &matched {
+        let (oracle, card_name, type_line): (String, String, String) = conn.query_row(
+            "SELECT c.oracle_id, c.name, c.type_line FROM printing p JOIN card c ON c.oracle_id = p.oracle_id
+             WHERE p.scryfall_id = ?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?;
+        lines.push(PreviewLine {
+            line: l.line,
+            qty: l.qty,
+            name: card_name,
+            scryfall_id: id.clone(),
+            board: l.board.as_str().to_string(),
+            can_lead: tags.has(tags::COMMANDER, &oracle).unwrap_or(true) || type_line.contains("Background"),
+        });
+    }
     let mut commanders = Vec::new();
     for (_, id) in matched.iter().filter(|(l, _)| l.board == import::Board::Commander) {
         let n: String = conn.query_row(
@@ -222,16 +273,29 @@ pub async fn preview_deck_import(state: AppStateRef<'_>, name: String, text: Str
         exists: library::location_id(&conn, "deck", &name)?.is_some(),
         total_cards: matched.iter().map(|(l, _)| l.qty).sum(),
         commanders,
+        lines,
         unmatched,
         errors,
         name,
     })
 }
 
+/// True when the two printings' cards can lead a deck together.
 #[tauri::command]
-pub async fn apply_deck_import(state: AppStateRef<'_>, name: String, text: String) -> Result<Vec<LocationSummary>> {
+pub fn can_pair(state: AppStateRef<'_>, a: String, b: String) -> Result<bool> {
+    crate::stats::can_pair(&*lock(&state)?, &a, &b)
+}
+
+#[tauri::command]
+pub async fn apply_deck_import(
+    state: AppStateRef<'_>,
+    name: String,
+    text: String,
+    commanders: Option<Vec<usize>>,
+) -> Result<Vec<LocationSummary>> {
     let name = library::clean_name(&name)?;
-    let (matched, _, _) = read_deck(&state, &text).await?;
+    let (mut matched, _, _) = read_deck(&state, &text).await?;
+    crown(&mut matched, &commanders);
     let ids: Vec<String> = matched.iter().map(|(_, id)| id.clone()).collect();
     let list = {
         let mut conn = lock(&state)?;

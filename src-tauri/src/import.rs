@@ -144,7 +144,11 @@ pub fn parse_deck(text: &str) -> DeckFile {
             }
             continue;
         }
-        if let Some(section) = l.strip_prefix("//") {
+        if l.starts_with('#') {
+            continue;
+        }
+        let heading = l.strip_prefix("//").map(str::to_string).or_else(|| plain_heading(l));
+        if let Some(section) = heading {
             let s = section.trim().to_lowercase();
             board = if s.starts_with("commander") {
                 Board::Commander
@@ -169,6 +173,27 @@ pub fn parse_deck(text: &str) -> DeckFile {
         }
     }
     out
+}
+
+/// A heading without "//", as in plain-text exports (EDHREC, Moxfield, Archidekt):
+/// "Commander", "Creatures (25)", "Sideboard:", "Lands - 36".
+fn plain_heading(l: &str) -> Option<String> {
+    if l.starts_with(|c: char| c.is_ascii_digit()) {
+        return None;
+    }
+    let word: String = l.chars().take_while(|c| c.is_alphabetic() || *c == ' ').collect();
+    let rest = l[word.len()..].trim();
+    let word = word.trim().to_lowercase();
+    const HEADINGS: &[&str] = &[
+        "commander", "commanders", "deck", "main", "mainboard", "main deck", "sideboard", "maybe", "maybeboard",
+        "considering", "tokens", "creature", "creatures", "instant", "instants", "sorcery", "sorceries",
+        "artifact", "artifacts", "enchantment", "enchantments", "planeswalker", "planeswalkers", "land", "lands",
+        "battle", "battles", "other", "companion",
+    ];
+    let tail_ok = rest.is_empty()
+        || rest == ":"
+        || rest.trim_start_matches(['(', '-', ':', ' ']).trim_end_matches(')').chars().all(|c| c.is_ascii_digit());
+    (HEADINGS.contains(&word.as_str()) && tail_ok).then_some(word)
 }
 
 type ParsedLine = (i64, String, Option<String>, Option<String>, String);
@@ -228,6 +253,26 @@ pub fn name_from_file(file: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn plain_text_headings() {
+        let d = super::parse_deck(
+            "Commander\n1 Atraxa, Praetors' Voice\n\nCreatures (2)\n1 Llanowar Elves\n1x Birds of Paradise\nLands - 1\n1 Forest\n# comment\nSideboard:\n1 Opt\n",
+        );
+        assert!(d.errors.is_empty(), "{:?}", d.errors);
+        let boards: Vec<_> = d.lines.iter().map(|l| (l.name.as_str(), l.board)).collect();
+        use super::Board::*;
+        assert_eq!(
+            boards,
+            [
+                ("Atraxa, Praetors' Voice", Commander),
+                ("Llanowar Elves", Main),
+                ("Birds of Paradise", Main),
+                ("Forest", Main),
+                ("Opt", Maybe)
+            ]
+        );
+    }
+
     use super::*;
 
     #[test]

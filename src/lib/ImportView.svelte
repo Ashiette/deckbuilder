@@ -5,6 +5,7 @@
   import {
     applyBoxImport,
     applyDeckImport,
+    canPair,
     deleteLocation,
     libraryStats,
     listLocations,
@@ -20,10 +21,14 @@
   import SharedCards from "$lib/SharedCards.svelte";
 
   type Pending<P> = { file: string; name: string; text: string; preview: P | null; error: string };
+  /** A deck waiting to be imported; `crowned` = the line numbers chosen as commanders (null = as in the text). */
+  type PendingDeck = Pending<DeckPreview> & { crowned: number[] | null; showAll: boolean };
 
   let locations = $state<LocationSummary[]>([]);
   let boxes = $state<Pending<BoxPreview>[]>([]);
-  let decks = $state<Pending<DeckPreview>[]>([]);
+  let decks = $state<PendingDeck[]>([]);
+  let pasteName = $state("");
+  let pasteText = $state("");
   let busy = $state("");
   let message = $state("");
   let stats = $state<LibraryStats | null>(null);
@@ -69,22 +74,68 @@
     await previewAll(boxes, previewBoxImport, "box");
   }
 
-  async function pickDecks(e: Event) {
-    message = "";
-    decks = await readFiles(e.currentTarget as HTMLInputElement, ".txt");
-    await previewAll(decks, previewDeckImport, "deck");
+  const deckPreview = (d: PendingDeck) => (name: string, text: string) => previewDeckImport(name, text, d.crowned);
+
+  async function previewDecks(list: PendingDeck[]) {
+    for (const d of list) await previewAll([d], deckPreview(d), "deck");
   }
 
-  async function importAll<P>(
-    list: Pending<P>[],
-    fn: (name: string, text: string) => Promise<LocationSummary[]>,
+  async function pickDecks(e: Event) {
+    message = "";
+    const files = await readFiles(e.currentTarget as HTMLInputElement, ".txt");
+    decks = files.map((f) => ({ ...f, crowned: null, showAll: false }));
+    await previewDecks(decks);
+  }
+
+  /** A decklist pasted as text (EDHREC: Export > Plain text). */
+  async function addPasted() {
+    message = "";
+    const d: PendingDeck = {
+      file: `pasted-${Date.now()}`,
+      name: pasteName.trim() || "New deck",
+      text: pasteText,
+      preview: null,
+      error: "",
+      crowned: null,
+      showAll: false,
+    };
+    decks.push(d);
+    pasteText = "";
+    pasteName = "";
+    await previewDecks([decks[decks.length - 1]]);
+  }
+
+  /** Crown a card: it becomes the commander. The previous one is demoted, unless the two can lead together. */
+  async function crown(d: PendingDeck, line: number) {
+    const p = d.preview;
+    if (!p) return;
+    const current = d.crowned ?? p.lines.filter((l) => l.board === "commander").map((l) => l.line);
+    if (current.includes(line)) {
+      d.crowned = current.filter((l) => l !== line);
+    } else {
+      const idOf = (n: number) => p.lines.find((l) => l.line === n)?.scryfall_id ?? "";
+      const keep = current.length === 1 && (await canPair(idOf(current[0]), idOf(line)).catch(() => false));
+      d.crowned = keep ? [current[0], line] : [line];
+    }
+    await previewAll([d], deckPreview(d), "deck");
+  }
+
+  /** Lines worth a crown first: the ones that can lead a deck, then (on request) everything else. */
+  function crownLines(d: PendingDeck) {
+    const lines = d.preview?.lines.filter((l) => l.board !== "maybe") ?? [];
+    return d.showAll ? lines : lines.filter((l) => l.can_lead || l.board === "commander");
+  }
+
+  async function importAll<P, T extends Pending<P>>(
+    list: T[],
+    fn: (item: T) => Promise<LocationSummary[]>,
     label: string,
-  ): Promise<Pending<P>[]> {
-    const failed: Pending<P>[] = [];
+  ): Promise<T[]> {
+    const failed: T[] = [];
     for (let i = 0; i < list.length; i++) {
       busy = `Importing ${label} ${i + 1} of ${list.length}: ${list[i].name}…`;
       try {
-        locations = await fn(list[i].name, list[i].text);
+        locations = await fn(list[i]);
       } catch (e) {
         list[i].error = String(e);
         failed.push(list[i]);
@@ -167,7 +218,7 @@
       <button
         class="primary"
         disabled={!!busy || boxes.some((b) => !b.preview)}
-        onclick={async () => (boxes = await importAll(boxes, applyBoxImport, "box"))}
+        onclick={async () => (boxes = await importAll(boxes, (b) => applyBoxImport(b.name, b.text), "box"))}
       >
         Import {boxes.length} box{boxes.length > 1 ? "es" : ""}
       </button>
@@ -192,15 +243,22 @@
 
   <!-- ---------- Decks ---------- -->
   <section>
-    <h2>Decks <small>ManaBox TXT decklists</small></h2>
+    <h2>Decks <small>TXT decklists (ManaBox, EDHREC…)</small></h2>
     <label class="pick">
       Choose TXT files…
       <input type="file" multiple onchange={pickDecks} disabled={!!busy} />
     </label>
+    <details class="paste">
+      <summary>Paste a decklist…</summary>
+      <p class="hint">For example from EDHREC: Export › Plain text, then paste here.</p>
+      <label>Deck name <input bind:value={pasteName} placeholder="New deck" /></label>
+      <textarea bind:value={pasteText} rows="8" placeholder={"1 Sol Ring\n1 Arcane Signet\n…"}></textarea>
+      <button disabled={!!busy || !pasteText.trim()} onclick={addPasted}>Check this list</button>
+    </details>
 
     {#each decks as d, i (d.file)}
       <div class="pending">
-        <label>Deck name <input bind:value={d.name} onchange={() => previewAll([d], previewDeckImport, "deck")} /></label>
+        <label>Deck name <input bind:value={d.name} onchange={() => previewAll([d], deckPreview(d), "deck")} /></label>
         {#if d.error}<p class="error">{d.error}</p>{/if}
         {#if d.preview}
           {@const p = d.preview}
@@ -209,10 +267,30 @@
             {#if p.commanders.length}
               Commander: {p.commanders.join(" + ")}
             {:else}
-              <span class="warn">no commander marked (no “// COMMANDER” section)</span>
+              <span class="warn">no commander yet: tap a crown below</span>
             {/if}
             {#if p.exists}· <strong>replaces the existing deck</strong>{/if}
           </p>
+          <ul class="crowns">
+            {#each crownLines(d) as l (l.line)}
+              <li>
+                <button
+                  class="crown"
+                  class:on={l.board === "commander"}
+                  title={l.board === "commander" ? "Commander (tap to demote)" : "Make this the commander"}
+                  aria-pressed={l.board === "commander"}
+                  disabled={!!busy}
+                  onclick={() => crown(d, l.line)}>♛</button
+                >
+                {l.qty > 1 ? `${l.qty} ` : ""}{l.name}
+              </li>
+            {:else}
+              <li class="hint">No card here can lead a deck.</li>
+            {/each}
+          </ul>
+          <button class="link" onclick={() => (d.showAll = !d.showAll)}>
+            {d.showAll ? "Only possible commanders" : `Show all ${p.lines.length} cards`}
+          </button>
           {#if p.unmatched.length}<p class="error">No card found for: {p.unmatched.join("; ")}</p>{/if}
           {#if p.errors.length}<p class="error">Unreadable lines: {p.errors.join("; ")}</p>{/if}
         {/if}
@@ -223,7 +301,8 @@
       <button
         class="primary"
         disabled={!!busy || decks.some((d) => !d.preview)}
-        onclick={async () => (decks = await importAll(decks, applyDeckImport, "deck"))}
+        onclick={async () =>
+          (decks = await importAll(decks, (d) => applyDeckImport(d.name, d.text, d.crowned), "deck"))}
       >
         Import {decks.length} deck{decks.length > 1 ? "s" : ""}
       </button>
@@ -267,6 +346,47 @@
 </div>
 
 <style>
+  .paste {
+    margin-top: 0.5rem;
+  }
+  .paste textarea {
+    width: 100%;
+    box-sizing: border-box;
+    font-family: monospace;
+    margin: 0.4rem 0;
+  }
+  .hint {
+    opacity: 0.7;
+    font-size: 0.9em;
+  }
+  .crowns {
+    list-style: none;
+    padding: 0;
+    margin: 0.4rem 0;
+    max-height: 18rem;
+    overflow-y: auto;
+  }
+  .crowns li {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.1rem 0;
+  }
+  .crown {
+    font-size: 1.2rem;
+    line-height: 1;
+    padding: 0.2rem 0.4rem;
+    background: none;
+    border: 1px solid transparent;
+    opacity: 0.35;
+    cursor: pointer;
+  }
+  .crown.on {
+    opacity: 1;
+    color: #d4a017;
+    border-color: #d4a017;
+    border-radius: 0.3rem;
+  }
   .view {
     display: flex;
     flex-direction: column;
