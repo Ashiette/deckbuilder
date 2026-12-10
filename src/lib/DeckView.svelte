@@ -29,18 +29,23 @@
   import DeckInfoView from "$lib/DeckInfoView.svelte";
   import PlaymatView from "$lib/PlaymatView.svelte";
   import DeckBuildView from "$lib/DeckBuildView.svelte";
+  import AddCards from "$lib/AddCards.svelte";
   import { swipe } from "$lib/swipe";
   const SUBS = ["cards", "stats", "info", "play", "build"] as const;
+  /** False on the first or last sub-tab, so the swipe moves to the next main tab instead. */
   const stepSub = (d: number) => {
     const i = SUBS.indexOf(sub) + d;
-    if (i >= 0 && i < SUBS.length) sub = SUBS[i];
+    if (i < 0 || i >= SUBS.length) return false;
+    sub = SUBS[i];
+    return true;
   };
 
   let { deckId, onback }: { deckId: number; onback: () => void } = $props();
 
   let deck = $state<DeckView | null>(null);
   let error = $state("");
-  let sub = $state<"cards" | "stats" | "info" | "play" | "build">("cards");
+  // Remembered, so the deck reopens on the same sub-tab (also after the app reloads).
+  let sub = $state<"cards" | "stats" | "info" | "play" | "build">(remember("deckSub", "cards"));
   let onlyNotHere = $state(remember("onlyNotHere", false));
   let actionsFor = $state<number | null>(null); // slot id whose moves are shown
   let busy = $state(false);
@@ -60,6 +65,7 @@
   }
 
   $effect(() => keep("onlyNotHere", onlyNotHere));
+  $effect(() => keep("deckSub", sub));
 
   // Type sections, in deck order: commander first, lands after spells, maybeboard last.
   const SECTIONS = ["Commander", ...TYPE_ORDER.filter((t) => t !== "Other"), "Land", "Other", "Maybe"];
@@ -254,6 +260,7 @@
     </p>
     <label><input type="checkbox" bind:checked={onlyNotHere} /> Only cards not here</label>
   </div>
+  <AddCards deckId={deck.id} onadded={(m) => ((message = m), load())} />
   <div class="bar proxies">
     <button disabled={busy || !pullable} onclick={pullAll}>Pull everything from boxes{pullable ? ` (${pullable})` : ""}</button>
     <button disabled={busy || !counts.missing} onclick={missingToProxies}>Add missing cards to the proxy list</button>

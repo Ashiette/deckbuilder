@@ -694,6 +694,45 @@ pub fn add_to_list(conn: &Connection, deck: i64, oracle_id: &str, board: &str) -
     Ok(())
 }
 
+/// Brings a list into a deck's list without moving copies: each card ends up wanted at least as
+/// many times as the list says (a card already in the deck is not doubled). Cards for the
+/// maybeboard are skipped when the deck already has them anywhere. Returns the cards added.
+pub fn merge_into_list(conn: &mut Connection, deck: i64, items: &[(String, i64, String)]) -> Result<i64> {
+    let tx = conn.transaction()?;
+    tx.execute("INSERT OR IGNORE INTO deck (location_id) VALUES (?1)", [deck])?;
+    let mut added = 0;
+    for (oracle, qty, board) in items {
+        let board = if board == "maybe" { "maybe" } else { "main" };
+        let boards = if board == "maybe" { "'commander','main','maybe'" } else { "'commander','main'" };
+        let have: i64 = tx.query_row(
+            &format!("SELECT COALESCE(SUM(qty), 0) FROM deck_slot WHERE deck_id = ?1 AND oracle_id = ?2 AND board IN ({boards})"),
+            params![deck, oracle],
+            |r| r.get(0),
+        )?;
+        let more = qty - have;
+        if more <= 0 {
+            continue;
+        }
+        let slot: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM deck_slot WHERE deck_id = ?1 AND oracle_id = ?2 AND board = ?3",
+                params![deck, oracle, board],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match slot {
+            Some(id) => tx.execute("UPDATE deck_slot SET qty = qty + ?2 WHERE id = ?1", params![id, more])?,
+            None => tx.execute(
+                "INSERT INTO deck_slot (deck_id, oracle_id, qty, board) VALUES (?1, ?2, ?3, ?4)",
+                params![deck, oracle, more, board],
+            )?,
+        };
+        added += more;
+    }
+    tx.commit()?;
+    Ok(added)
+}
+
 // ---------- Playmat ----------
 
 #[derive(Debug, Serialize)]
@@ -1011,5 +1050,23 @@ mod tests {
         let st = |n: &str| v.slots.iter().find(|s| s.name == n).unwrap().status;
         assert_eq!((st("Sol Ring"), st("Llanowar Elves"), st("Opt")), (Status::Here, Status::Here, Status::Missing));
         assert_eq!(pull_from_boxes(&mut conn, deck).unwrap().moved, 0, "nothing left to pull");
+    }
+
+    #[test]
+    fn merge_a_list_into_a_deck() {
+        let mut conn = db::open_in_memory().unwrap();
+        add(&conn, "o-sol", "Sol Ring", "Artifact", "", "p-sol");
+        add(&conn, "o-elf", "Llanowar Elves", "Creature — Elf Druid", "G", "p-elf");
+        add(&conn, "o-opt", "Opt", "Instant", "U", "p-opt");
+        let deck = library::replace_deck_with(&mut conn, "Deck", &[(line("Sol Ring", 1, Board::Main), "p-sol".into())], false)
+            .unwrap();
+        let items = |v: &[(&str, i64, &str)]| v.iter().map(|(o, q, b)| (o.to_string(), *q, b.to_string())).collect::<Vec<_>>();
+        let n = merge_into_list(&mut conn, deck, &items(&[("o-sol", 1, "main"), ("o-elf", 2, "main"), ("o-opt", 1, "maybe")])).unwrap();
+        assert_eq!(n, 3, "Sol Ring already there; 2 Elves; Opt to the maybeboard");
+        assert_eq!(merge_into_list(&mut conn, deck, &items(&[("o-elf", 3, "main"), ("o-sol", 1, "maybe")])).unwrap(), 1);
+        let v = deck_view(&conn, deck).unwrap();
+        let qty = |n: &str| v.slots.iter().filter(|s| s.name == n).map(|s| s.qty).sum::<i64>();
+        assert_eq!((qty("Sol Ring"), qty("Llanowar Elves"), qty("Opt")), (1, 3, 1));
+        assert!(v.slots.iter().all(|s| s.status == Status::Missing || s.name != "Llanowar Elves"), "nothing moved");
     }
 }

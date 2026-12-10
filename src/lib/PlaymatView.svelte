@@ -2,7 +2,7 @@
   // Playmat: a solo table to try a deck. Touch a card on the battlefield to tap or untap it;
   // hold a card (or right-click it) for its actions. On a computer, cards can also be dragged
   // between zones.
-  import { cardImage, playDeck, type PlayDeck } from "$lib/api";
+  import { cardImage, keep, playDeck, remember, type PlayDeck } from "$lib/api";
   import {
     ZONE_NAMES,
     copyOf,
@@ -47,11 +47,21 @@
   async function load() {
     try {
       deck = await playDeck(deckId);
-      start();
+      // The game in progress survives the app reloading, as long as the decklist is unchanged.
+      const saved = remember<{ list: string; game: Game } | null>(`game.${deckId}`, null);
+      if (saved && saved.list === listKey()) {
+        history = [];
+        g = saved.game;
+      } else start();
     } catch (e) {
       error = String(e);
     }
   }
+
+  const listKey = () => (deck ? deck.cards.map((c) => `${c.scryfall_id}:${c.qty}`).join(",") : "");
+  $effect(() => {
+    if (g && deck) keep(`game.${deckId}`, { list: listKey(), game: $state.snapshot(g) });
+  });
 
   function start() {
     if (!deck) return;

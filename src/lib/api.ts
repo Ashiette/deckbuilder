@@ -516,6 +516,27 @@ export const deckCombos = (deckId: number) => invoke<DeckCombos>("deck_combos", 
 export const addToDeckList = (deckId: number, oracleId: string, board: "main" | "maybe" = "main") =>
   invoke<void>("add_to_deck_list", { deckId, oracleId, board });
 
+/** A pasted list or a file (TXT decklist or ManaBox CSV) checked against one deck. */
+export type AddPreview = {
+  lines: {
+    name: string;
+    scryfall_id: string;
+    oracle_id: string;
+    qty: number;
+    board: "main" | "maybe";
+    in_deck: number;
+    in_boxes: number;
+    in_other_decks: number;
+  }[];
+  new_cards: number;
+  unmatched: string[];
+  errors: string[];
+};
+export const previewAddToDeck = (deckId: number, text: string) =>
+  invoke<AddPreview>("preview_add_to_deck", { deckId, text });
+/** Adds the list to the deck's list; returns the number of cards added (nothing moves). */
+export const applyAddToDeck = (deckId: number, text: string) => invoke<number>("apply_add_to_deck", { deckId, text });
+
 /** Usual Commander skeleton the tallies are compared with. */
 export const SKELETON: { key: keyof Tally; label: string; target: string; min: number }[] = [
   { key: "lands", label: "Lands", target: "≈ 36", min: 35 },

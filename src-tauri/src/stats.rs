@@ -622,7 +622,7 @@ fn rule_checks(conn: &Connection, deck: i64, cards: &[DeckCard], tags: &Tags) ->
     } else {
         let not_cmd: Vec<String> = cmds
             .iter()
-            .filter(|c| tags.has(tags::COMMANDER, &c.oracle_id) == Some(false))
+            .filter(|c| !tags.can_lead(&c.oracle_id, &c.type_line, &c.oracle_text))
             .map(|c| c.name.clone())
             .collect();
         if !not_cmd.is_empty() {

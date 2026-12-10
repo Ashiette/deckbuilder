@@ -95,6 +95,17 @@ impl Tags {
     pub fn known(&self, tag: &str) -> bool {
         self.lists.contains_key(tag)
     }
+
+    /// Can this card lead a deck? Scryfall's list says so, or the card itself does: a legendary
+    /// creature (front face), a Background, or "can be your commander". The card's own text counts
+    /// because the offline list can be a week older than a newly released card.
+    pub fn can_lead(&self, oracle_id: &str, type_line: &str, oracle_text: &str) -> bool {
+        let front = type_line.split(" // ").next().unwrap_or("");
+        self.has(COMMANDER, oracle_id) == Some(true)
+            || (front.contains("Legendary") && front.contains("Creature"))
+            || front.contains("Background")
+            || oracle_text.contains("can be your commander")
+    }
 }
 
 #[cfg(test)]
@@ -121,5 +132,14 @@ mod tests {
         assert_eq!(t.has(EXTRA_TURN, "a"), Some(false), "downloaded but empty");
         store(&mut conn, COMMANDER, &["c".into()]).unwrap();
         assert_eq!(Tags::load(&conn).unwrap().has(COMMANDER, "a"), Some(false), "replaced");
+
+        // A card newer than the list still leads when its type line says so.
+        let t = Tags::load(&conn).unwrap();
+        assert!(t.can_lead("new", "Legendary Creature — Vulcan Human Scientist", ""));
+        assert!(t.can_lead("c", "Instant", ""), "on the list");
+        assert!(t.can_lead("x", "Legendary Planeswalker — Teferi", "Teferi can be your commander."));
+        assert!(t.can_lead("x", "Legendary Enchantment — Background", ""));
+        assert!(!t.can_lead("x", "Legendary Artifact", ""));
+        assert!(!t.can_lead("x", "Creature — Zombie // Legendary Creature — Zombie", ""), "back face only");
     }
 }

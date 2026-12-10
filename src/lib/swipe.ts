@@ -1,9 +1,10 @@
 // Sideways swipes on the phone: `use:swipe={{ left, right }}` calls `left` when the finger moves
 // right-to-left quickly and mostly horizontally. Ignored where a swipe means something else:
 // text fields, rows that scroll sideways, the playmat, open overlays, and the screen edges
-// (Android's back gesture). An inner swipe area handles a swipe before an outer one.
+// (Android's back gesture). An inner swipe area handles a swipe before an outer one, unless its
+// handler returns false (e.g. already on its last sub-tab): then the outer area gets the swipe.
 
-type Handlers = { left?: () => void; right?: () => void };
+type Handlers = { left?: () => boolean | void; right?: () => boolean | void };
 
 const handled = new WeakSet<TouchEvent>();
 const EDGE = 28; // px from the screen edge left to the system
@@ -39,10 +40,7 @@ export function swipe(node: HTMLElement, handlers: Handlers) {
     const dy = t.clientY - s.y;
     if (Date.now() - s.t > MAX_TIME || Math.abs(dx) < MIN || Math.abs(dx) < 2 * Math.abs(dy)) return;
     const f = dx < 0 ? h.left : h.right;
-    if (f) {
-      handled.add(e);
-      f();
-    }
+    if (f && f() !== false) handled.add(e);
   };
   node.addEventListener("touchstart", onStart, { passive: true });
   node.addEventListener("touchend", onEnd, { passive: true });

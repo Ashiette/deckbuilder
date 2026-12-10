@@ -325,13 +325,11 @@ pub struct Candidate {
     pub in_boxes: i64,
 }
 
-/// Cards owned (real copies) that can lead a deck: Scryfall's commander list, or legendary
-/// creatures when that list has not been downloaded yet.
+/// Cards owned (real copies) that can lead a deck (`Tags::can_lead`).
 pub fn commander_candidates(conn: &Connection) -> Result<Vec<Candidate>> {
     let tags = Tags::load(conn)?;
-    let known = tags.known(tags::COMMANDER);
     let mut st = conn.prepare(
-        "SELECT c.oracle_id, c.name, c.color_identity, c.type_line,
+        "SELECT c.oracle_id, c.name, c.color_identity, c.type_line || char(10) || COALESCE(c.oracle_text, '') || ' ' || c.faces,
                 (SELECT cp.scryfall_id FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
                  WHERE p.oracle_id = c.oracle_id AND NOT cp.is_proxy ORDER BY cp.id LIMIT 1)
          FROM card c
@@ -345,14 +343,10 @@ pub fn commander_candidates(conn: &Connection) -> Result<Vec<Candidate>> {
         })?
         .collect::<std::result::Result<Vec<_>, _>>()?;
     let mut out = Vec::new();
-    for (oracle, name, identity, type_line, sid) in rows {
-        let front = type_line.split(" // ").next().unwrap_or("");
-        let can = if known {
-            tags.has(tags::COMMANDER, &oracle) == Some(true) || front.contains("Background")
-        } else {
-            front.contains("Legendary") && front.contains("Creature")
-        };
-        if !can {
+    for (oracle, name, identity, type_and_text, sid) in rows {
+        let (type_line, text) = type_and_text.split_once('\n').unwrap_or((&type_and_text, ""));
+        let type_line = type_line.to_string();
+        if !tags.can_lead(&oracle, &type_line, text) {
             continue;
         }
         let leads: Vec<String> = conn

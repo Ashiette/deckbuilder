@@ -15,11 +15,13 @@
     const i = TABS.indexOf(tab) + d;
     if (i >= 0 && i < TABS.length) tab = TABS[i];
   };
-  import { syncSettings } from "$lib/api";
+  import { keep, remember, syncSettings } from "$lib/api";
   import { sync } from "$lib/sync.svelte";
   import "mana-font/css/mana.min.css";
 
-  let tab = $state<"collection" | "decks" | "build" | "lists" | "import" | "settings">("collection");
+  // Remembered, so the app comes back to the same tab after a restart or a reload.
+  let tab = $state<(typeof TABS)[number]>(remember("tab", "collection"));
+  $effect(() => keep("tab", tab));
   let info = $state<AppInfo | null>(null);
   let error = $state("");
 

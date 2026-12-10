@@ -248,11 +248,11 @@ pub async fn preview_deck_import(
     let tags = tags::Tags::load(&conn)?;
     let mut lines = Vec::new();
     for (l, id) in &matched {
-        let (oracle, card_name, type_line): (String, String, String) = conn.query_row(
-            "SELECT c.oracle_id, c.name, c.type_line FROM printing p JOIN card c ON c.oracle_id = p.oracle_id
-             WHERE p.scryfall_id = ?1",
+        let (oracle, card_name, type_line, text): (String, String, String, String) = conn.query_row(
+            "SELECT c.oracle_id, c.name, c.type_line, COALESCE(c.oracle_text, '') || ' ' || c.faces
+             FROM printing p JOIN card c ON c.oracle_id = p.oracle_id WHERE p.scryfall_id = ?1",
             [id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )?;
         let (in_boxes, in_decks): (i64, i64) = conn.query_row(
             "SELECT COALESCE(SUM(CASE WHEN l.kind = 'box' THEN cp.qty END), 0),
@@ -270,7 +270,7 @@ pub async fn preview_deck_import(
             name: card_name,
             scryfall_id: id.clone(),
             board: l.board.as_str().to_string(),
-            can_lead: tags.has(tags::COMMANDER, &oracle).unwrap_or(true) || type_line.contains("Background"),
+            can_lead: !tags.known(tags::COMMANDER) || tags.can_lead(&oracle, &type_line, &text),
         });
     }
     let mut commanders = Vec::new();
@@ -686,6 +686,117 @@ pub async fn create_planned_deck(
     basics: Vec<(String, i64)>,
 ) -> Result<i64> {
     crate::advice::create_deck(&state, &name, &commanders, &cards, &basics).await
+}
+
+// ---------- Adding a list or a file to an existing deck ----------
+
+#[derive(Serialize)]
+pub struct AddLine {
+    pub name: String,
+    pub scryfall_id: String,
+    pub oracle_id: String,
+    pub qty: i64,
+    /// "main" or "maybe" (commander lines go to the deck: the commander stays as it is).
+    pub board: String,
+    /// Copies of this card the deck's list already wants.
+    pub in_deck: i64,
+    pub in_boxes: i64,
+    pub in_other_decks: i64,
+}
+
+#[derive(Serialize)]
+pub struct AddPreview {
+    pub lines: Vec<AddLine>,
+    /// Cards the deck does not have yet (what "Add" would add).
+    pub new_cards: i64,
+    pub unmatched: Vec<String>,
+    pub errors: Vec<String>,
+}
+
+/// A TXT decklist (ManaBox, EDHREC, Moxfield…) or a ManaBox CSV, as (printing, qty, board).
+async fn read_any_list(state: &AppState, text: &str) -> Result<(Vec<(String, i64, String)>, Vec<String>, Vec<String>)> {
+    let first = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("").to_lowercase();
+    if first.contains("scryfall id") {
+        let (rows, unknown, errors) = read_box(state, text).await?;
+        let known: Vec<(String, i64, String)> = {
+            let conn = lock(state)?;
+            rows.into_iter()
+                .filter(|r| {
+                    conn.query_row("SELECT 1 FROM printing WHERE scryfall_id = ?1", [&r.scryfall_id], |_| Ok(()))
+                        .is_ok()
+                })
+                .map(|r| (r.scryfall_id, r.qty, "main".to_string()))
+                .collect()
+        };
+        Ok((known, unknown, errors))
+    } else {
+        let (matched, unmatched, errors) = read_deck(state, text).await?;
+        let items = matched
+            .into_iter()
+            .map(|(l, id)| (id, l.qty, if l.board == import::Board::Maybe { "maybe" } else { "main" }.to_string()))
+            .collect();
+        Ok((items, unmatched, errors))
+    }
+}
+
+/// The list's cards, one line per card and board, with what the deck and the collection already have.
+fn add_lines(conn: &rusqlite::Connection, deck_id: i64, items: &[(String, i64, String)]) -> Result<Vec<AddLine>> {
+    let mut out: Vec<AddLine> = Vec::new();
+    for (sid, qty, board) in items {
+        let (oracle, name): (String, String) = conn.query_row(
+            "SELECT c.oracle_id, c.name FROM printing p JOIN card c ON c.oracle_id = p.oracle_id WHERE p.scryfall_id = ?1",
+            [sid],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        if let Some(l) = out.iter_mut().find(|l| l.oracle_id == oracle && &l.board == board) {
+            l.qty += qty;
+            continue;
+        }
+        let in_deck: i64 = conn.query_row(
+            "SELECT COALESCE(SUM(qty), 0) FROM deck_slot WHERE deck_id = ?1 AND oracle_id = ?2 AND board != 'maybe'",
+            rusqlite::params![deck_id, oracle],
+            |r| r.get(0),
+        )?;
+        let (in_boxes, in_other_decks): (i64, i64) = conn.query_row(
+            "SELECT COALESCE(SUM(CASE WHEN l.kind = 'box' THEN cp.qty END), 0),
+                    COALESCE(SUM(CASE WHEN l.kind = 'deck' AND l.id != ?2 THEN cp.qty END), 0)
+             FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id JOIN location l ON l.id = cp.location_id
+             WHERE p.oracle_id = ?1 AND NOT cp.is_proxy",
+            rusqlite::params![oracle, deck_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        out.push(AddLine {
+            name,
+            scryfall_id: sid.clone(),
+            oracle_id: oracle,
+            qty: *qty,
+            board: board.clone(),
+            in_deck,
+            in_boxes,
+            in_other_decks,
+        });
+    }
+    Ok(out)
+}
+
+/// What adding this list (pasted, or a TXT/CSV file) to the deck would do.
+#[tauri::command]
+pub async fn preview_add_to_deck(state: AppStateRef<'_>, deck_id: i64, text: String) -> Result<AddPreview> {
+    let (items, unmatched, errors) = read_any_list(&state, &text).await?;
+    let conn = lock(&state)?;
+    let lines = add_lines(&conn, deck_id, &items)?;
+    let new_cards = lines.iter().filter(|l| l.board == "main").map(|l| (l.qty - l.in_deck).max(0)).sum();
+    Ok(AddPreview { lines, new_cards, unmatched, errors })
+}
+
+/// Adds the list to the deck's list (cards already in the deck are not doubled; nothing moves).
+#[tauri::command]
+pub async fn apply_add_to_deck(state: AppStateRef<'_>, deck_id: i64, text: String) -> Result<i64> {
+    let (items, _, _) = read_any_list(&state, &text).await?;
+    let mut conn = lock(&state)?;
+    let lines = add_lines(&conn, deck_id, &items)?;
+    let merged: Vec<(String, i64, String)> = lines.into_iter().map(|l| (l.oracle_id, l.qty, l.board)).collect();
+    decks::merge_into_list(&mut conn, deck_id, &merged)
 }
 
 /// Adds a card to a deck's list (board: main or maybe) without moving copies.
