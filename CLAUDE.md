@@ -97,7 +97,7 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
 5. Decks tab, card detail with location tracking and moves: done
 6. Stats, rule checks, mana-base advice, bracket estimate: done (two-card combos wait for phase 10)
 7. Sync with flavros (Warren's Raspberry Pi, over WireGuard), JSON backup, TXT decklists: done (flavros set-up: `docs/SYNC.md`)
-8. Proxy list and token maker (A4 PDF, 63×88 mm, original images unaltered; Ratadrabik 2/2 black Zombie copies): done
+8. Proxy list and token maker (A4 PDF, 63×88 mm 3 mm apart, original images unaltered; Ratadrabik 2/2 black Zombie copies): done
 9. Search/filters, wishlist, notes, test hand: next
 10. EDHREC (unofficial json.edhrec.com, read-only, cached 7 days) and Commander Spellbook
 11. Visual style, decided with Warren

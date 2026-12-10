@@ -1,5 +1,5 @@
-//! The proxy sheet: an A4 PDF with 9 cards per page (3 × 3) at 63 × 88 mm, and thin cut marks
-//! in the margins. Written by hand (a PDF is a short list of numbered objects), so no PDF library
+//! The proxy sheet: an A4 PDF with 9 cards per page (3 × 3) at 63 × 88 mm, 3 mm apart, and thin
+//! cut marks in the margins along every card edge. Written by hand (a PDF is a short list of numbered objects), so no PDF library
 //! is needed.
 //!
 //! - Card images are Scryfall's PNGs, placed whole and unaltered at card size. Their transparent
@@ -16,6 +16,8 @@ const PAGE_W: f64 = 210.0 * MM;
 const PAGE_H: f64 = 297.0 * MM;
 const CARD_W: f64 = 63.0 * MM;
 const CARD_H: f64 = 88.0 * MM;
+/// Space between cards, so each one can be cut on its own.
+const GAP: f64 = 3.0 * MM;
 pub const PER_PAGE: usize = 9;
 
 /// One card position on the sheet.
@@ -416,20 +418,21 @@ fn draw_frame(s: &mut String, f: &TokenFrame, x0: f64, y0: f64, art: Option<(&st
     let _ = writeln!(s, "Q");
 }
 
-/// Short lines in the margins along every cut (the cards touch each other, so one cut
-/// separates two cards).
+/// Short lines in the margins along every card edge (two per gap between cards).
 fn cut_marks(s: &mut String, x0: f64, y0: f64) {
     let (gap, len) = (1.0 * MM, 5.0 * MM);
+    let grid_w = 3.0 * CARD_W + 2.0 * GAP;
+    let grid_h = 3.0 * CARD_H + 2.0 * GAP;
     let _ = writeln!(s, "q 0.25 w 0 0 0 RG");
-    for i in 0..=3 {
-        let x = x0 + i as f64 * CARD_W;
-        let y_top = y0 + 3.0 * CARD_H;
-        let _ = writeln!(s, "{x:.2} {:.2} m {x:.2} {:.2} l S", y_top + gap, y_top + gap + len);
-        let _ = writeln!(s, "{x:.2} {:.2} m {x:.2} {:.2} l S", y0 - gap, y0 - gap - len);
-        let y = y0 + i as f64 * CARD_H;
-        let x_right = x0 + 3.0 * CARD_W;
-        let _ = writeln!(s, "{:.2} {y:.2} m {:.2} {y:.2} l S", x0 - gap, x0 - gap - len);
-        let _ = writeln!(s, "{:.2} {y:.2} m {:.2} {y:.2} l S", x_right + gap, x_right + gap + len);
+    for i in 0..3 {
+        for x in [x0 + i as f64 * (CARD_W + GAP), x0 + i as f64 * (CARD_W + GAP) + CARD_W] {
+            let _ = writeln!(s, "{x:.2} {:.2} m {x:.2} {:.2} l S", y0 + grid_h + gap, y0 + grid_h + gap + len);
+            let _ = writeln!(s, "{x:.2} {:.2} m {x:.2} {:.2} l S", y0 - gap, y0 - gap - len);
+        }
+        for y in [y0 + i as f64 * (CARD_H + GAP), y0 + i as f64 * (CARD_H + GAP) + CARD_H] {
+            let _ = writeln!(s, "{:.2} {y:.2} m {:.2} {y:.2} l S", x0 - gap, x0 - gap - len);
+            let _ = writeln!(s, "{:.2} {y:.2} m {:.2} {y:.2} l S", x0 + grid_w + gap, x0 + grid_w + gap + len);
+        }
     }
     let _ = writeln!(s, "Q");
 }
@@ -445,16 +448,16 @@ pub fn build(cells: &[Cell]) -> Result<Vec<u8>, String> {
     // Each distinct picture once: key → (object number, width, height).
     let mut images: HashMap<String, (usize, u32, u32)> = HashMap::new();
     let mut kids = Vec::new();
-    let x0 = (PAGE_W - 3.0 * CARD_W) / 2.0;
-    let y0 = (PAGE_H - 3.0 * CARD_H) / 2.0;
+    let x0 = (PAGE_W - 3.0 * CARD_W - 2.0 * GAP) / 2.0;
+    let y0 = (PAGE_H - 3.0 * CARD_H - 2.0 * GAP) / 2.0;
 
     for page in cells.chunks(PER_PAGE) {
         let mut content = String::new();
         let mut used: Vec<usize> = Vec::new();
         for (i, cell) in page.iter().enumerate() {
             let (col, row) = (i % 3, i / 3);
-            let x = x0 + col as f64 * CARD_W;
-            let y = y0 + (2 - row) as f64 * CARD_H;
+            let x = x0 + col as f64 * (CARD_W + GAP);
+            let y = y0 + (2 - row) as f64 * (CARD_H + GAP);
             match cell {
                 Cell::Image { key, png } => {
                     let n = match images.get(key) {
