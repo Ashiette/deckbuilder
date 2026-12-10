@@ -3,8 +3,13 @@
   // Each card shows where it physically is; its status button opens the moves that apply.
   import { onMount } from "svelte";
   import {
+    addMissingToProxies,
     addProxy,
+    addToProxies,
+    addZombieCopies,
     bringHere,
+    isRatadrabikDeck,
+    proxyLang,
     cardImage,
     deckView,
     keep,
@@ -125,6 +130,38 @@
     act(() => bringHere(deckId, s.oracle_id, from), `${s.name}: moved here from ${fromName}.`);
   const proxy = (s: SlotView) => act(() => addProxy(deckId, s.oracle_id), `${s.name}: proxy recorded.`);
 
+  let ratadrabik = $state(false);
+  $effect(() => {
+    void deckId;
+    isRatadrabikDeck(deckId).then((r) => (ratadrabik = r)).catch(() => (ratadrabik = false));
+  });
+
+  async function toProxies(what: () => Promise<unknown>, done: (n: unknown) => string) {
+    busy = true;
+    message = "";
+    try {
+      message = done(await what());
+      actionsFor = null;
+    } catch (e) {
+      message = String(e);
+    } finally {
+      busy = false;
+    }
+  }
+  const one = (n: number) => `${n} card${n === 1 ? "" : "s"}`;
+  const missingToProxies = () =>
+    toProxies(
+      () => addMissingToProxies(deckId, proxyLang()),
+      (n) => ((n as number) ? `${one(n as number)} added to the proxy list.` : "No missing cards."),
+    );
+  const zombies = () =>
+    toProxies(
+      () => addZombieCopies(deckId),
+      (n) => ((n as number) ? `${n} Zombie cop${n === 1 ? "y" : "ies"} added to the proxy list.` : "No other legendary creatures in this deck."),
+    );
+  const slotToProxies = (s: SlotView) =>
+    toProxies(() => addToProxies("card", s.scryfall_id, 1, deckId, proxyLang()), () => `${s.name} added to the proxy list.`);
+
   const pips = (identity: string) => (identity ? identity.toLowerCase().split("") : ["c"]);
 
   onMount(load);
@@ -175,6 +212,12 @@
     </p>
     <label><input type="checkbox" bind:checked={onlyNotHere} /> Only cards not here</label>
   </div>
+  <div class="bar proxies">
+    <button disabled={busy || !counts.missing} onclick={missingToProxies}>Add missing cards to the proxy list</button>
+    {#if ratadrabik}
+      <button disabled={busy} onclick={zombies}>Zombie copies of the legendary creatures</button>
+    {/if}
+  </div>
   {#if message}<p class="message">{message}</p>{/if}
 
   {#if onlyNotHere && sections.length === 0}
@@ -214,6 +257,7 @@
               {#if s.here + s.proxies < s.qty}
                 <button disabled={busy} onclick={() => proxy(s)}>Mark as proxy</button>
               {/if}
+              <button disabled={busy} onclick={() => slotToProxies(s)}>Add to proxy list</button>
               <button onclick={() => (detail = s.oracle_id)}>Card detail…</button>
               <RemoveFromDeck
                 deckId={deck.id}
@@ -313,6 +357,24 @@
     gap: 0.3rem 1rem;
     align-items: center;
     justify-content: space-between;
+  }
+  .bar.proxies {
+    justify-content: flex-start;
+    margin: 0.4rem 0 0.2rem;
+  }
+  .bar.proxies button {
+    background: #2a2a2f;
+    color: inherit;
+    border: 1px solid #3a3a40;
+    border-radius: 5px;
+    padding: 0.35rem 0.7rem;
+    font: inherit;
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+  .bar.proxies button:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
   .summary {
     color: #b9b7b3;

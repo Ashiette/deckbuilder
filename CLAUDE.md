@@ -31,6 +31,8 @@ The full specification (decisions, data model, screens, build order) is the Clau
   in batches of 75, 500 ms between calls, retry on 429. Images come from `*.scryfall.io` (no rate limit)
   and are never cropped or altered.
 - `reqwest` 0.12 with `rustls-tls` (ring): keep it, aws-lc does not cross-compile easily for Android.
+- Files are saved through the system save dialog (`chooseSavePath` in `api.ts`, then a Rust command
+  writes to the chosen path or Android content:// address with `tauri-plugin-fs`).
 - Images are cached in `<app data>/images/<size>/<id>.jpg` and served to the interface through the
   `img` URL scheme: `cardImage(id, size)` in `src/lib/api.ts`.
 - Cargo feature `sync` (off by default): Warren's builds add `--features sync`; colleagues' builds leave it out.
@@ -48,6 +50,8 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src-tauri/src/decks.rs` | Deck tiles, slot status (Here / Proxy / In a box / In another deck / Missing), moves |
 | `src-tauri/src/stats.rs` | Deck stats, mana-base advice, Commander rule checks, bracket estimate |
 | `src-tauri/src/tags.rs` | Scryfall lists kept offline, refreshed weekly: commanders, mass land denial, extra turns |
+| `src-tauri/src/proxies.rs` | Proxy list, Ratadrabik Zombie copies, copy tokens, language fallback, the print sheet |
+| `src-tauri/src/pdf.rs` | Hand-written A4 PDF: 3×3 cards at 63×88 mm, cut marks, the token frame |
 | `src-tauri/src/sync_db.rs` | Records as sync/backup data (permanent `uid`s), applying received ones, JSON backup, TXT decklists |
 | `src-tauri/src/sync_client.rs` | Talking to flavros (`--features sync` only) |
 | `sync-core/` | Sync wire format and conflict rules, shared by the app and the server |
@@ -93,7 +97,7 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
 5. Decks tab, card detail with location tracking and moves: done
 6. Stats, rule checks, mana-base advice, bracket estimate: done (two-card combos wait for phase 10)
 7. Sync with flavros (Warren's Raspberry Pi, over WireGuard), JSON backup, TXT decklists: done (flavros set-up: `docs/SYNC.md`)
-8. Proxy list and token maker (A4 PDF, 63×88 mm, original images unaltered; Ratadrabik 2/2 black Zombie copies): next
-9. Search/filters, wishlist, notes, test hand
+8. Proxy list and token maker (A4 PDF, 63×88 mm, original images unaltered; Ratadrabik 2/2 black Zombie copies): done
+9. Search/filters, wishlist, notes, test hand: next
 10. EDHREC (unofficial json.edhrec.com, read-only, cached 7 days) and Commander Spellbook
 11. Visual style, decided with Warren

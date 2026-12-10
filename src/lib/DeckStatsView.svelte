@@ -1,7 +1,7 @@
 <script lang="ts">
   // Stats sub-tab: rule checks first (what needs fixing), then the curve, the mana base with its
   // basic-land advice, card types, tokens and the deck's value.
-  import { deckStats, keep, remember, MANA_COLOURS, MANA_NAMES, type DeckStats } from "$lib/api";
+  import { addTokenToProxies, deckStats, keep, remember, MANA_COLOURS, MANA_NAMES, type DeckStats } from "$lib/api";
   import ManaCurve from "$lib/ManaCurve.svelte";
 
   let { deckId, version }: { deckId: number; version: number } = $props();
@@ -9,6 +9,16 @@
   let s = $state<DeckStats | null>(null);
   let error = $state("");
   let weight = $state<number>(remember("pipWeight", 0.5));
+  let tokenMsg = $state("");
+  async function tokenToProxies(id: string, name: string) {
+    tokenMsg = "";
+    try {
+      await addTokenToProxies(id, 1, deckId);
+      tokenMsg = `${name} token added to the proxy list.`;
+    } catch (e) {
+      tokenMsg = String(e);
+    }
+  }
 
   $effect(() => {
     // Reloads when the deck, the weighting or the deck's contents (version) change.
@@ -140,13 +150,14 @@
       <ul class="tokens">
         {#each s.tokens as t (t.name + t.type_line)}
           <li>
+            <button class="add" onclick={() => tokenToProxies(t.scryfall_id, t.name)}>+ Proxy list</button>
             <span class="tname">{t.name}</span>
             {#if t.type_line}<small>{t.type_line}</small>{/if}
             <small class="by">Made by {t.made_by.join(", ")}</small>
           </li>
         {/each}
       </ul>
-      <p class="sub">Printing tokens comes with the proxy and token maker (phase 8).</p>
+      {#if tokenMsg}<p class="sub">{tokenMsg}</p>{/if}
     </section>
   {/if}
 
@@ -356,6 +367,17 @@
   .tokens li {
     padding: 0.3rem 0;
     border-bottom: 1px solid #232327;
+  }
+  .tokens .add {
+    float: right;
+    background: #2a2a2f;
+    color: inherit;
+    border: 1px solid #3a3a40;
+    border-radius: 5px;
+    padding: 0.25rem 0.6rem;
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
   }
   .tokens small {
     display: block;

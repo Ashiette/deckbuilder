@@ -354,6 +354,10 @@ export const addMissingToProxies = (deckId: number, lang: string) => invoke<numb
 export const isRatadrabikDeck = (deckId: number) => invoke<boolean>("is_ratadrabik_deck", { deckId });
 export const addZombieCopies = (deckId: number) => invoke<number>("add_zombie_copies", { deckId });
 export const printProxies = (path: string) => invoke<Sheet>("print_proxies", { path });
+/** Languages Scryfall prints cards in. */
+export const PROXY_LANGS = ["en", "fr", "de", "it", "es", "pt", "ja", "ko", "ru", "zhs", "zht"];
+/** The language chosen in the Proxies tab for new cards. */
+export const proxyLang = () => remember("proxyLang", "en");
 
 // The commands below exist only in sync builds (AppInfo.sync_enabled).
 export type SyncState = {

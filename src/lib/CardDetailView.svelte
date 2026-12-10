@@ -3,7 +3,7 @@
   // and the decks whose list asks for it. Opens over the current screen.
   // Each copy row can be turned into a proxy (or back) and moved, one copy at a time.
   import { onMount } from "svelte";
-  import { cardDetail, cardImage, moveCopy, places, setProxy, type CardDetail, type MoveResult, type OwnedCopy, type Place } from "$lib/api";
+  import { addToProxies, cardDetail, cardImage, moveCopy, places, proxyLang, setProxy, type CardDetail, type MoveResult, type OwnedCopy, type Place } from "$lib/api";
   import ManaCost from "$lib/ManaCost.svelte";
   import RemoveFromDeck from "$lib/RemoveFromDeck.svelte";
 
@@ -79,6 +79,16 @@
     return s;
   });
 
+  async function toProxies(kind: "card" | "copy_token") {
+    if (!shown || !d) return;
+    try {
+      await addToProxies(kind, shown, 1, null, proxyLang());
+      message = kind === "card" ? `${d.name} added to the proxy list.` : `A copy token of ${d.name} added to the proxy list.`;
+    } catch (e) {
+      message = String(e);
+    }
+  }
+
   const hasBack = $derived(d?.copies.find((c) => c.scryfall_id === shown)?.has_back ?? false);
 
   // Rules text with mana symbols drawn as icons.
@@ -128,6 +138,15 @@
           </p>
         </div>
       </div>
+
+      {#if shown}
+        <div class="proxybar">
+          <button onclick={() => toProxies("card")}>Add to proxy list</button>
+          {#if /Creature|Artifact|Enchantment|Planeswalker/.test(d.type_line)}
+            <button onclick={() => toProxies("copy_token")}>Add a copy token</button>
+          {/if}
+        </div>
+      {/if}
 
       <h3>Copies</h3>
       <p class="summary">{d.name}: {summary}</p>
@@ -210,6 +229,21 @@
 </div>
 
 <style>
+  .proxybar {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-top: 0.8rem;
+  }
+  .proxybar button {
+    background: #2a2a2f;
+    color: inherit;
+    border: 1px solid #3a3a40;
+    border-radius: 5px;
+    padding: 0.4rem 0.8rem;
+    font: inherit;
+    cursor: pointer;
+  }
   .overlay {
     position: fixed;
     inset: 0;
