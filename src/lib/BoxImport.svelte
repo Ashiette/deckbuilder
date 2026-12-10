@@ -158,6 +158,7 @@
             </ul>
           </details>
         {/if}
+        {#if p.tokens.length}<p class="hint">Tokens left out (the collection keeps no tokens): {p.tokens.join("; ")}</p>{/if}
         {#if p.unknown.length}<p class="error">Unknown to Scryfall, will be skipped: {p.unknown.join("; ")}</p>{/if}
         {#if p.errors.length}<p class="error">Unreadable lines: {p.errors.join("; ")}</p>{/if}
       {/if}

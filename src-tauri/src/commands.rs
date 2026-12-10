@@ -124,10 +124,21 @@ pub struct BoxPreview {
     unknown: Vec<String>,
     /// Lines that could not be read.
     errors: Vec<String>,
+    /// Tokens, emblems and art cards in the file: left out of the box.
+    tokens: Vec<String>,
+}
+
+/// A binder CSV read and matched: the rows to keep, and what is left out.
+struct BoxFile {
+    rows: Vec<import::CsvRow>,
+    unknown: Vec<String>,
+    errors: Vec<String>,
+    tokens: Vec<String>,
 }
 
 /// Reads a binder CSV and fetches the printings the database lacks, without changing the box yet.
-async fn read_box(state: &AppState, text: &str) -> Result<(Vec<import::CsvRow>, Vec<String>, Vec<String>)> {
+/// Tokens (scanned by mistake) are left out: the collection holds no tokens.
+async fn read_box(state: &AppState, text: &str) -> Result<BoxFile> {
     let file = import::parse_csv(text).map_err(Error::Other)?;
     let wants: Vec<Want> = file.rows.iter().map(|r| Want::Id(r.scryfall_id.clone())).collect();
     let found = resolve(state, &wants).await?;
@@ -138,13 +149,23 @@ async fn read_box(state: &AppState, text: &str) -> Result<(Vec<import::CsvRow>, 
         .filter(|(_, f)| f.is_none())
         .map(|(r, _)| format!("line {}: {}", r.line, r.name))
         .collect();
-    Ok((file.rows, unknown, file.errors))
+    let conn = lock(state)?;
+    let mut rows = Vec::new();
+    let mut tokens = Vec::new();
+    for r in file.rows {
+        if library::is_token_printing(&conn, &r.scryfall_id)? {
+            tokens.push(format!("line {}: {}", r.line, r.name));
+        } else {
+            rows.push(r);
+        }
+    }
+    Ok(BoxFile { rows, unknown, errors: file.errors, tokens })
 }
 
 #[tauri::command]
 pub async fn preview_box_import(state: AppStateRef<'_>, name: String, text: String) -> Result<BoxPreview> {
     let name = library::clean_name(&name)?;
-    let (rows, unknown, errors) = read_box(&state, &text).await?;
+    let BoxFile { rows, unknown, errors, tokens } = read_box(&state, &text).await?;
     let conn = lock(&state)?;
     Ok(BoxPreview {
         exists: library::location_id(&conn, "box", &name)?.is_some(),
@@ -154,13 +175,14 @@ pub async fn preview_box_import(state: AppStateRef<'_>, name: String, text: Stri
         name,
         unknown,
         errors,
+        tokens,
     })
 }
 
 #[tauri::command]
 pub async fn apply_box_import(state: AppStateRef<'_>, name: String, text: String) -> Result<Vec<LocationSummary>> {
     let name = library::clean_name(&name)?;
-    let (rows, _, _) = read_box(&state, &text).await?;
+    let rows = read_box(&state, &text).await?.rows;
     let ids: Vec<String> = rows.iter().map(|r| r.scryfall_id.clone()).collect();
     let list = {
         let mut conn = lock(&state)?;
@@ -769,7 +791,7 @@ pub struct AddPreview {
 async fn read_any_list(state: &AppState, text: &str) -> Result<(Vec<(String, i64, String)>, Vec<String>, Vec<String>)> {
     let first = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("").to_lowercase();
     if first.contains("scryfall id") {
-        let (rows, unknown, errors) = read_box(state, text).await?;
+        let BoxFile { rows, unknown, errors, .. } = read_box(state, text).await?;
         let known: Vec<(String, i64, String)> = {
             let conn = lock(state)?;
             rows.into_iter()

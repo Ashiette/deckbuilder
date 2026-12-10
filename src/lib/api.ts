@@ -62,6 +62,8 @@ export type BoxPreview = {
   diff: { added: DiffLine[]; removed: DiffLine[]; changed: DiffLine[] };
   unknown: string[];
   errors: string[];
+  /** Tokens, emblems and art cards in the file: left out, the collection holds no tokens. */
+  tokens: string[];
 };
 
 export type DeckPreview = {

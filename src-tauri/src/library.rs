@@ -16,6 +16,19 @@ pub fn has_printing(conn: &Connection, scryfall_id: &str) -> Result<bool> {
         .is_some())
 }
 
+/// Tokens, emblems and art cards: scanned by mistake now and then, never kept in the collection.
+pub fn is_token_printing(conn: &Connection, scryfall_id: &str) -> Result<bool> {
+    Ok(conn
+        .query_row(
+            "SELECT c.layout IN ('token', 'double_faced_token', 'emblem', 'art_series')
+             FROM printing p JOIN card c ON c.oracle_id = p.oracle_id WHERE p.scryfall_id = ?1",
+            [scryfall_id],
+            |r| r.get::<_, bool>(0),
+        )
+        .optional()?
+        .unwrap_or(false))
+}
+
 pub fn printing_by_set_number(conn: &Connection, set: &str, number: &str) -> Result<Option<String>> {
     Ok(conn
         .query_row(
@@ -436,6 +449,27 @@ mod tests {
             .unwrap();
         }
         conn
+    }
+
+    #[test]
+    fn tokens_are_recognised() {
+        let conn = sample_db();
+        conn.execute(
+            "INSERT INTO card (oracle_id, name, layout, cmc, type_line, colors, color_identity,
+                produced_mana, keywords, game_changer, faces, tokens, updated_at)
+             VALUES ('o-zombie', 'Zombie', 'token', 0, 'Token Creature — Zombie', 'B', 'B', '', '[]', 0, '[]', '[]', 0)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO printing (scryfall_id, oracle_id, set_code, set_name, collector_number, rarity, lang, raw, updated_at)
+             VALUES ('00000000-0000-0000-0000-0000000000aa', 'o-zombie', 'TDMU', 'TDMU', '7', 'common', 'en', '{}', 0)",
+            [],
+        )
+        .unwrap();
+        assert!(is_token_printing(&conn, "00000000-0000-0000-0000-0000000000aa").unwrap());
+        assert!(!is_token_printing(&conn, "00000000-0000-0000-0000-000000000001").unwrap());
+        assert!(!is_token_printing(&conn, "not-stored").unwrap());
     }
 
     fn deck(conn: &mut Connection, name: &str, text: &str) -> i64 {
