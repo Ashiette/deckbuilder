@@ -673,6 +673,48 @@ pub fn pull_from_boxes(conn: &mut Connection, deck: i64) -> Result<PullResult> {
     Ok(out)
 }
 
+// ---------- Playmat ----------
+
+#[derive(Debug, Serialize)]
+pub struct PlayCard {
+    pub scryfall_id: String,
+    pub name: String,
+    pub type_line: String,
+    pub has_back: bool,
+    pub commander: bool,
+    pub qty: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PlayDeck {
+    pub cards: Vec<PlayCard>,
+    /// Tokens the deck's cards make (scryfall_id, name, type line).
+    pub tokens: Vec<(String, String, Option<String>)>,
+}
+
+/// The deck as cards to play with: commanders and main deck (not the maybeboard).
+pub fn play_deck(conn: &Connection, deck: i64) -> Result<PlayDeck> {
+    let view = deck_view(conn, deck)?;
+    let mut back = conn.prepare("SELECT back_normal IS NOT NULL OR back_small IS NOT NULL FROM printing WHERE scryfall_id = ?1")?;
+    let mut cards = Vec::new();
+    for s in view.slots.iter().filter(|s| s.board != "maybe") {
+        cards.push(PlayCard {
+            has_back: back.query_row([&s.scryfall_id], |r| r.get(0)).optional()?.unwrap_or(false),
+            scryfall_id: s.scryfall_id.clone(),
+            name: s.name.clone(),
+            type_line: s.type_line.clone(),
+            commander: s.board == "commander",
+            qty: s.qty,
+        });
+    }
+    let tokens = crate::stats::deck_stats(conn, deck, 0.0)?
+        .tokens
+        .into_iter()
+        .map(|t| (t.scryfall_id, t.name, t.type_line))
+        .collect();
+    Ok(PlayDeck { cards, tokens })
+}
+
 pub fn deck_notes(conn: &Connection, deck: i64) -> Result<String> {
     Ok(conn
         .query_row("SELECT notes FROM deck WHERE location_id = ?1", [deck], |r| r.get(0))

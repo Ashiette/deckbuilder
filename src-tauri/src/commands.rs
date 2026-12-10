@@ -610,6 +610,29 @@ pub fn pull_from_boxes(state: AppStateRef<'_>, deck_id: i64) -> Result<decks::Pu
     decks::pull_from_boxes(&mut *lock(&state)?, deck_id)
 }
 
+/// The deck ready for the playmat. Token data missing from the database is fetched from
+/// Scryfall in one go, so their pictures can be shown.
+#[tauri::command]
+pub async fn play_deck(state: AppStateRef<'_>, deck_id: i64) -> Result<decks::PlayDeck> {
+    let deck = decks::play_deck(&*lock(&state)?, deck_id)?;
+    let missing: Vec<crate::scryfall::Identifier> = {
+        let conn = lock(&state)?;
+        let mut v = Vec::new();
+        for (id, _, _) in &deck.tokens {
+            if !library::has_printing(&conn, id)? {
+                v.push(crate::scryfall::Identifier::Id { id: id.clone() });
+            }
+        }
+        v
+    };
+    if !missing.is_empty()
+        && let Ok(lookup) = state.scryfall.collection(&missing).await
+    {
+        crate::db::store_cards(&mut *lock(&state)?, &lookup.cards)?;
+    }
+    Ok(deck)
+}
+
 #[tauri::command]
 pub fn deck_notes(state: AppStateRef<'_>, deck_id: i64) -> Result<String> {
     decks::deck_notes(&*lock(&state)?, deck_id)

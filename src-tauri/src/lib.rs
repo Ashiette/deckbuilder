@@ -101,6 +101,7 @@ macro_rules! all_handlers {
             commands::wishlist_text,
             commands::pull_from_boxes,
             commands::deck_notes,
+            commands::play_deck,
             commands::set_deck_notes,
             commands::add_zombie_copies,
             commands::prepare_proxies,

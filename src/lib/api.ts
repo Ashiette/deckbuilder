@@ -456,3 +456,12 @@ export async function openUrl(url: string) {
   const { openUrl: open } = await import("@tauri-apps/plugin-opener");
   await open(url);
 }
+
+// ---------- Playmat (phase 10) ----------
+
+export type PlayDeck = {
+  cards: import("$lib/playmat").DeckCard[];
+  /** Tokens the deck makes: [scryfall_id, name, type line]. */
+  tokens: [string, string, string | null][];
+};
+export const playDeck = (deckId: number) => invoke<PlayDeck>("play_deck", { deckId });

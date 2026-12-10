@@ -27,12 +27,13 @@
   import RemoveFromDeck from "$lib/RemoveFromDeck.svelte";
   import DeckStatsView from "$lib/DeckStatsView.svelte";
   import DeckInfoView from "$lib/DeckInfoView.svelte";
+  import PlaymatView from "$lib/PlaymatView.svelte";
 
   let { deckId, onback }: { deckId: number; onback: () => void } = $props();
 
   let deck = $state<DeckView | null>(null);
   let error = $state("");
-  let sub = $state<"cards" | "stats" | "info" | "build">("cards");
+  let sub = $state<"cards" | "stats" | "info" | "play" | "build">("cards");
   let onlyNotHere = $state(remember("onlyNotHere", false));
   let actionsFor = $state<number | null>(null); // slot id whose moves are shown
   let busy = $state(false);
@@ -204,7 +205,7 @@
   {/if}
 </div>
 
-{#if deck && deck.commanders.length}
+{#if deck && deck.commanders.length && sub !== "play"}
   <div class="commanders">
     {#each deck.commanders as c (c.oracle_id)}
       <figure>
@@ -219,6 +220,7 @@
   <button class:on={sub === "cards"} onclick={() => (sub = "cards")}>Cards</button>
   <button class:on={sub === "stats"} onclick={() => (sub = "stats")}>Stats</button>
   <button class:on={sub === "info"} onclick={() => (sub = "info")}>Info</button>
+  <button class:on={sub === "play"} onclick={() => (sub = "play")}>Play</button>
   <button class:on={sub === "build"} onclick={() => (sub = "build")}>Build</button>
 </nav>
 
@@ -230,6 +232,8 @@
   <DeckStatsView {deckId} {version} />
 {:else if sub === "info"}
   <DeckInfoView {deckId} {version} />
+{:else if sub === "play"}
+  <PlaymatView {deckId} />
 {:else if sub === "build"}
   <p class="hint">EDHREC recommendations and Commander Spellbook combos come in phase 10.</p>
 {:else}
