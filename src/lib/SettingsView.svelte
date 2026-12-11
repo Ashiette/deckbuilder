@@ -1,7 +1,9 @@
 <script lang="ts">
   // Settings: import, look (theme and colours), sync with flavros (sync builds only), the full backup.
   import { onMount } from "svelte";
-  import { Download, ChevronLeft, ChevronRight } from "@lucide/svelte";
+  import Download from "@lucide/svelte/icons/download";
+  import ChevronLeft from "@lucide/svelte/icons/chevron-left";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ImportView from "$lib/ImportView.svelte";
   import { theme, type Mode, type NoDeck } from "$lib/theme.svelte";
   import { appInfo, cardImage, deckTiles, type AppInfo } from "$lib/api";

@@ -1,7 +1,12 @@
 <script lang="ts">
   // Home (phase 13). For now a launcher; the full Home (most played decks, recently played, Play a game,
   // quick actions, your games, Pending) arrives with the game log.
-  import { House, LibraryBig, Layers, Hammer, ListChecks, Download } from "@lucide/svelte";
+  import House from "@lucide/svelte/icons/house";
+  import LibraryBig from "@lucide/svelte/icons/library-big";
+  import Layers from "@lucide/svelte/icons/layers";
+  import Hammer from "@lucide/svelte/icons/hammer";
+  import ListChecks from "@lucide/svelte/icons/list-checks";
+  import Download from "@lucide/svelte/icons/download";
 
   let { go }: { go: (tab: "collection" | "decks" | "build" | "lists" | "import") => void } = $props();
   const ITEMS = [

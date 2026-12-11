@@ -2,7 +2,12 @@
   // App shell (phase 13): Home, Collection, Decks, Build, Lists, with Settings (and Import) behind the gear.
   // Icon bar at the bottom on the phone, at the top on the PC. Tab changes slide (lib/transition.ts).
   import { onMount } from "svelte";
-  import { House, LibraryBig, Layers, Hammer, ListChecks, Settings } from "@lucide/svelte";
+  import House from "@lucide/svelte/icons/house";
+  import LibraryBig from "@lucide/svelte/icons/library-big";
+  import Layers from "@lucide/svelte/icons/layers";
+  import Hammer from "@lucide/svelte/icons/hammer";
+  import ListChecks from "@lucide/svelte/icons/list-checks";
+  import Settings from "@lucide/svelte/icons/settings";
   import "@fontsource-variable/mulish";
   import "mana-font/css/mana.min.css";
   import "../app.css";
