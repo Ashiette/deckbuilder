@@ -288,7 +288,7 @@
               <button class="add" onclick={() => openPicker("commander", i)}>+ {s.commanders.length ? "Partner" : "Cmdr"}</button>
             {/if}
             <button class="crown" class:on={s.winner} onclick={() => crown(i)} aria-label="{s.name} won">
-              <Crown size={16} />{#if s.winner}<span>Won</span>{/if}
+              <Crown size={16} />
             </button>
           </div>
 
@@ -589,20 +589,27 @@
     flex: none;
   }
   .who {
-    flex: 1;
+    flex: 1 1 0;
+    width: 0;
     min-width: 0;
-    display: flex;
-    flex-direction: column;
+    overflow: hidden;
+    display: block;
     background: none;
     border: none;
-    padding: 0;
+    padding: 0 0 0 2px;
     text-align: left;
   }
+  .who strong,
   .who small {
-    font-size: 12px;
+    display: block;
+    min-width: 0;
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .who small {
+    font-size: 12px;
   }
   .cmd {
     width: 44px;
@@ -619,17 +626,20 @@
   }
   .add {
     flex: none;
+    white-space: nowrap;
     padding: 5px 10px;
     border-radius: 999px;
     font-size: 13px;
   }
+  /* Always the same round size at the right edge: the name gets shorter, never the buttons. */
   .crown {
     flex: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 5px 8px;
-    border-radius: 999px;
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border-radius: 50%;
     color: var(--muted);
     font-size: 13px;
   }
