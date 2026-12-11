@@ -150,5 +150,9 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
       Lists, Build (redesign with Warren), Settings to do; 4. PC layouts.
     - Since: prices (Scryfall's euros = Cardmarket's), deck "To buy", Lists › Shopping, wishlist price
       drops on Home (migration 11 price_history, synced by migration 12; uid = "oracle|pinned|day"), Undo, "Ready to play?", rulings, swaps.
+    - Responsiveness (round 37, OPEN-QUESTIONS item 21): 1. tabs stay open, 2. swipes follow the finger
+      (`lib/pager.ts`), 3. gestures (card details swipe, pull to refresh `lib/pull.ts`, long press,
+      pinch `lib/pinch.ts`, rows swiped away `lib/swipeaway.ts`), 4. feel (pressed buttons, pictures
+      fade in): done. 5. middle (600–900) and PC layouts, phone fixes at 360: to do.
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
     both syncing with flavros like the phone.
