@@ -2,6 +2,7 @@
   // Home (round 6 final, round 20 for the PC, Play a game from round 35): collection bar, most played
   // decks (the front one colours the app and is the backdrop), recently played, quick actions,
   // your games, Pending.
+  import { onDataChanged } from "$lib/undo.svelte";
   import { onMount } from "svelte";
   import Swords from "@lucide/svelte/icons/swords";
   import Hammer from "@lucide/svelte/icons/hammer";
@@ -136,6 +137,8 @@
       refreshMostPlayed();
     }
   }
+  // Undo changed the data: show it again.
+  onMount(() => onDataChanged(load));
 </script>
 
 {#if history}

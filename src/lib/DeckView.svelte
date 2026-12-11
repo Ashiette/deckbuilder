@@ -2,6 +2,7 @@
   // One deck (rounds 11, 13-15): a header (back, name, colours, bracket, ⋯), the commander's big art with
   // the deck's pills (cards, missing, record › its game history), pinned sub-tabs, then the sub-tab.
   // Scrolled (or on another sub-tab), the header turns into a slim bar with a thumbnail.
+  import { onDataChanged } from "$lib/undo.svelte";
   import { onMount } from "svelte";
   import { backable } from "$lib/back";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
@@ -186,6 +187,8 @@
   }
 
   onMount(load);
+  // Undo changed the data: show it again.
+  onMount(() => onDataChanged(load));
 </script>
 
 {#if history}

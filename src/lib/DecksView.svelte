@@ -3,6 +3,7 @@
   // colours, record · last played, warning pills, the bracket hexagon at the end. Top row: New deck, sort,
   // colour and bracket filters. Planned decks (a list only) come last, dashed, greyed art.
   // PC: the same rows, several across, planned decks in a side column.
+  import { onDataChanged } from "$lib/undo.svelte";
   import { onMount, tick } from "svelte";
   import Plus from "@lucide/svelte/icons/plus";
   import ArrowUpDown from "@lucide/svelte/icons/arrow-up-down";
@@ -103,6 +104,8 @@
     return out;
   }
   const artists = (d: HomeDeck) => (d.commanders.length ? `Art: ${d.commanders.map((c) => c.artist ?? "unknown").join(" · ")}` : undefined);
+  // Undo changed the data: show it again.
+  onMount(() => onDataChanged(load));
 </script>
 
 {#snippet art(d: HomeDeck)}

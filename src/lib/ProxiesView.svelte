@@ -1,6 +1,7 @@
 <script lang="ts">
   // Proxies tab: the proxy list. Tick the entries to print now; Print makes an A4 PDF
   // (9 cards a page, 63 × 88 mm, cut marks). The others wait in the list.
+  import { onDataChanged } from "$lib/undo.svelte";
   import { onMount } from "svelte";
   import {
     cardImage,
@@ -123,6 +124,8 @@
     await selectAllProxies(on);
     await load();
   }
+  // Undo changed the data: show it again.
+  onMount(() => onDataChanged(load));
 </script>
 
 <div class="view">

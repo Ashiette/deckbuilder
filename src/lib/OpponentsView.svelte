@@ -1,6 +1,7 @@
 <script lang="ts">
   // Lists › Opponents (round 36): each profile with games together, your record against them and a
   // Nemesis badge; New profile; rename or delete. Your own profile is in Settings.
+  import { onDataChanged } from "$lib/undo.svelte";
   import { onMount } from "svelte";
   import UserPlus from "@lucide/svelte/icons/user-plus";
   import { deleteProfile, profiles, saveProfile, type Profile } from "$lib/api";
@@ -50,6 +51,8 @@
     await load();
   }
   const faceHue = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+  // Undo changed the data: show it again.
+  onMount(() => onDataChanged(load));
 </script>
 
 <div class="opponents">

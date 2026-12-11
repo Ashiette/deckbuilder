@@ -2,6 +2,7 @@
   // Wishlist: cards to buy. Prices are Scryfall's euro prices (Cardmarket trend).
   // Nothing is sent to Cardmarket: "Cardmarket" opens the card's page in the browser, and
   // "Copy as text" gives a list to paste into a Cardmarket wants list by hand.
+  import { onDataChanged } from "$lib/undo.svelte";
   import { onMount } from "svelte";
   import {
     cardImage,
@@ -96,6 +97,8 @@
   }
 
   onMount(load);
+  // Undo changed the data: show it again.
+  onMount(() => onDataChanged(load));
 </script>
 
 {#if error}

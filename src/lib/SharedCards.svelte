@@ -1,6 +1,7 @@
 <script lang="ts">
   // Cards that two or more decks list: Warren says, deck by deck, whether the real card,
   // a proxy or nothing is there. Once saved, a card leaves the list.
+  import { onDataChanged } from "$lib/undo.svelte";
   import { onMount } from "svelte";
   import { cardImage, resolveSharedCard, sharedCards, type Holding, type SharedCard } from "$lib/api";
 
@@ -38,6 +39,8 @@
   ];
 
   onMount(load);
+  // Undo changed the data: show it again.
+  onMount(() => onDataChanged(load));
 </script>
 
 <section>

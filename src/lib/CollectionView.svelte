@@ -1,6 +1,7 @@
 <script lang="ts">
   // Collection tab: every card in the storage boxes (and in decks, with the toggle),
   // in collapsible sections: colour group > card type > rarity.
+  import { onDataChanged } from "$lib/undo.svelte";
   import { onMount } from "svelte";
   import { cardImage, collectionEntries, keep, remember, type CollectionEntry } from "$lib/api";
   import {
@@ -162,6 +163,8 @@
     g === "lands" ? ["land"] : g === "colorless" ? ["c"] : g.toLowerCase().split("");
 
   onMount(load);
+  // Undo changed the data: show it again.
+  onMount(() => onDataChanged(load));
 </script>
 
 <div class="bar">

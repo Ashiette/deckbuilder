@@ -1,6 +1,7 @@
 <script lang="ts">
   // Game history (rounds 26-29). Phone: filters, totals, nemesis, games by month; a game opens its page
   // (version A: short art strip, white name) with Edit and Delete. PC: list · the game · stats.
+  import { onDataChanged } from "$lib/undo.svelte";
   import { onMount } from "svelte";
   import { backable } from "$lib/back";
   import Plus from "@lucide/svelte/icons/plus";
@@ -92,6 +93,8 @@
     turns: g.turns,
     note: g.note,
   });
+  // Undo changed the data: show it again.
+  onMount(() => onDataChanged(load));
 </script>
 
 {#snippet faces(g: Game)}

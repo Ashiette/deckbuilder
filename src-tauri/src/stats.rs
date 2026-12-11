@@ -980,6 +980,27 @@ mod tests {
     }
 
     #[test]
+    fn undo_brings_a_deleted_deck_back() {
+        // Deleting a deck takes its slots and copies with it (cascade); Undo puts all of it back.
+        let (mut conn, deck) = sample();
+        let rows = |c: &Connection| -> (i64, i64, i64) {
+            c.query_row(
+                "SELECT (SELECT COUNT(*) FROM location), (SELECT COUNT(*) FROM deck_slot), (SELECT COUNT(*) FROM copy)",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap()
+        };
+        let before = rows(&conn);
+        crate::undo::step(&mut conn, "Deck deleted", |c| crate::library::delete_location(c, deck)).unwrap();
+        assert_eq!(rows(&conn), (before.0 - 1, 0, 0));
+        let id = crate::undo::offer(&conn).unwrap().unwrap().id;
+        crate::undo::undo(&mut conn, id).unwrap();
+        assert_eq!(rows(&conn), before);
+        assert_eq!(deck_stats(&conn, deck, 0.0).unwrap().value.top[0].name, "Demonic Tutor");
+    }
+
+    #[test]
     fn whole_deck() {
         let (conn, deck) = sample();
         let s = deck_stats(&conn, deck, 0.0).unwrap();

@@ -386,8 +386,9 @@ pub fn list_locations(state: AppStateRef<'_>) -> Result<Vec<LocationSummary>> {
 
 #[tauri::command]
 pub fn delete_location(state: AppStateRef<'_>, id: i64) -> Result<Vec<LocationSummary>> {
-    let conn = lock(&state)?;
-    library::delete_location(&conn, id)?;
+    let mut conn = lock(&state)?;
+    let label = format!("{} deleted", place_name(&conn, id));
+    crate::undo::step(&mut conn, &label, |c| library::delete_location(c, id))?;
     library::list_locations(&conn)
 }
 
@@ -398,7 +399,7 @@ pub fn shared_cards(state: AppStateRef<'_>) -> Result<Vec<SharedCard>> {
 
 #[tauri::command]
 pub fn resolve_shared_card(state: AppStateRef<'_>, oracle_id: String, decisions: Vec<DeckDecision>) -> Result<()> {
-    library::resolve_shared(&mut *lock(&state)?, &oracle_id, &decisions)
+    undoable(&state, "Shared card sorted out".into(), |c| library::resolve_shared(c, &oracle_id, &decisions))
 }
 
 // ---------- Collection (phase 4) ----------
@@ -448,31 +449,35 @@ pub async fn card_rulings(state: AppStateRef<'_>, oracle_id: String) -> Result<V
 
 #[tauri::command]
 pub fn move_copy(state: AppStateRef<'_>, copy_id: i64, to: i64) -> Result<MoveResult> {
-    decks::move_copy(&mut *lock(&state)?, copy_id, to)
+    let label = format!("Moved to {}", place_name(&*lock(&state)?, to));
+    undoable(&state, label, |c| decks::move_copy(c, copy_id, to))
 }
 
 /// "Move here" / "Pull from box": one real copy of a card from a location into a deck.
 #[tauri::command]
 pub fn bring_here(state: AppStateRef<'_>, deck_id: i64, oracle_id: String, from: i64) -> Result<MoveResult> {
-    decks::bring_here(&mut *lock(&state)?, deck_id, &oracle_id, from)
+    let label = format!("Moved to {}", place_name(&*lock(&state)?, deck_id));
+    undoable(&state, label, |c| decks::bring_here(c, deck_id, &oracle_id, from))
 }
 
 /// "Mark as proxy": one proxy of the card, recorded in the deck.
 #[tauri::command]
 pub fn add_proxy(state: AppStateRef<'_>, deck_id: i64, oracle_id: String) -> Result<()> {
-    decks::add_proxy(&mut *lock(&state)?, deck_id, &oracle_id)
+    undoable(&state, "Proxy added".into(), |c| decks::add_proxy(c, deck_id, &oracle_id))
 }
 
 /// Turns one copy of a row into a proxy, or back into a real card.
 #[tauri::command]
 pub fn set_proxy(state: AppStateRef<'_>, copy_id: i64, is_proxy: bool) -> Result<()> {
-    decks::set_proxy(&mut *lock(&state)?, copy_id, is_proxy)
+    let label = if is_proxy { "Marked as proxy" } else { "Marked as real" };
+    undoable(&state, label.into(), |c| decks::set_proxy(c, copy_id, is_proxy))
 }
 
 /// "Remove from deck": the list stops asking for the card; real copies still there go to `to_box`.
 #[tauri::command]
 pub fn remove_from_deck(state: AppStateRef<'_>, deck_id: i64, oracle_id: String, to_box: Option<i64>) -> Result<RemoveResult> {
-    decks::remove_from_deck(&mut *lock(&state)?, deck_id, &oracle_id, to_box)
+    let label = format!("Removed from {}", place_name(&*lock(&state)?, deck_id));
+    undoable(&state, label, |c| decks::remove_from_deck(c, deck_id, &oracle_id, to_box))
 }
 
 // ---------- Stats and checks (phase 6) ----------
@@ -622,7 +627,7 @@ pub fn update_proxy(state: AppStateRef<'_>, id: i64, qty: Option<i64>, selected:
 
 #[tauri::command]
 pub fn remove_proxies(state: AppStateRef<'_>, ids: Vec<i64>) -> Result<()> {
-    proxies::remove(&*lock(&state)?, &ids)
+    undoable(&state, "Removed from the proxy list".into(), |c| proxies::remove(c, &ids))
 }
 
 #[tauri::command]
@@ -632,7 +637,7 @@ pub fn select_all_proxies(state: AppStateRef<'_>, selected: bool) -> Result<()> 
 
 #[tauri::command]
 pub fn add_missing_to_proxies(state: AppStateRef<'_>, deck_id: i64, lang: String) -> Result<i64> {
-    proxies::add_missing(&*lock(&state)?, deck_id, &lang)
+    undoable(&state, "Added to the proxy list".into(), |c| proxies::add_missing(c, deck_id, &lang))
 }
 
 // ---------- Wishlist, notes, whole-deck pull (phase 9) ----------
@@ -712,12 +717,12 @@ pub fn update_wish(state: AppStateRef<'_>, id: i64, qty: i64, scryfall_id: Optio
 
 #[tauri::command]
 pub fn remove_wishes(state: AppStateRef<'_>, ids: Vec<i64>) -> Result<()> {
-    crate::wishlist::remove(&*lock(&state)?, &ids)
+    undoable(&state, "Removed from the wishlist".into(), |c| crate::wishlist::remove(c, &ids))
 }
 
 #[tauri::command]
 pub fn add_missing_to_wishlist(state: AppStateRef<'_>, deck_id: i64) -> Result<i64> {
-    crate::wishlist::add_missing(&*lock(&state)?, deck_id)
+    undoable(&state, "Added to the wishlist".into(), |c| crate::wishlist::add_missing(c, deck_id))
 }
 
 #[tauri::command]
@@ -732,7 +737,8 @@ pub fn wishlist_text(state: AppStateRef<'_>, ids: Option<Vec<i64>>) -> Result<St
 
 #[tauri::command]
 pub fn pull_from_boxes(state: AppStateRef<'_>, deck_id: i64) -> Result<decks::PullResult> {
-    decks::pull_from_boxes(&mut *lock(&state)?, deck_id)
+    let label = format!("Pulled into {}", place_name(&*lock(&state)?, deck_id));
+    undoable(&state, label, |c| decks::pull_from_boxes(c, deck_id))
 }
 
 /// The deck ready for the playmat. Token data missing from the database is fetched from
@@ -927,7 +933,8 @@ pub async fn apply_add_to_deck(state: AppStateRef<'_>, deck_id: i64, text: Strin
     let mut conn = lock(&state)?;
     let lines = add_lines(&conn, deck_id, &items)?;
     let merged: Vec<(String, i64, String)> = lines.into_iter().map(|l| (l.oracle_id, l.qty, l.board)).collect();
-    decks::merge_into_list(&mut conn, deck_id, &merged)
+    let label = format!("Added to {}", place_name(&conn, deck_id));
+    crate::undo::step(&mut conn, &label, |c| decks::merge_into_list(c, deck_id, &merged))
 }
 
 /// Adds a card to a deck's list (board: main or maybe) without moving copies.
@@ -962,7 +969,7 @@ pub fn add_zombie_copies(state: AppStateRef<'_>, deck_id: i64) -> Result<i64> {
     if !cfg!(feature = "ratadrabik") {
         return Err(Error::Other("Zombie copies are not part of this build".into()));
     }
-    proxies::add_zombie_copies(&*lock(&state)?, deck_id)
+    undoable(&state, "Zombie copies added".into(), |c| proxies::add_zombie_copies(c, deck_id))
 }
 
 /// The data the interface draws a copy token from.
@@ -1074,7 +1081,7 @@ pub fn save_profile(state: AppStateRef<'_>, id: Option<i64>, name: String, is_me
 
 #[tauri::command]
 pub fn delete_profile(state: AppStateRef<'_>, id: i64) -> Result<()> {
-    games::delete_profile(&*lock(&state)?, id)
+    undoable(&state, "Profile deleted".into(), |c| games::delete_profile(c, id))
 }
 
 #[tauri::command]
@@ -1089,7 +1096,7 @@ pub fn save_game(state: AppStateRef<'_>, game: games::GameInput) -> Result<i64> 
 
 #[tauri::command]
 pub fn delete_game(state: AppStateRef<'_>, id: i64) -> Result<()> {
-    games::delete_game(&*lock(&state)?, id)
+    undoable(&state, "Game deleted".into(), |c| games::delete_game(c, id))
 }
 
 #[tauri::command]
@@ -1131,12 +1138,17 @@ pub fn find_commanders(state: AppStateRef<'_>, query: String) -> Result<Vec<game
 
 #[tauri::command]
 pub fn set_slot_board(state: AppStateRef<'_>, deck_id: i64, slot_id: i64, board: String, partner: bool) -> Result<()> {
-    decks::set_slot_board(&*lock(&state)?, deck_id, slot_id, &board, partner)
+    let label = match board.as_str() {
+        "commander" => "Commander changed",
+        "maybe" => "Moved to the maybeboard",
+        _ => "Moved to the main deck",
+    };
+    undoable(&state, label.into(), |c| decks::set_slot_board(c, deck_id, slot_id, &board, partner))
 }
 
 #[tauri::command]
 pub fn set_slot_printing(state: AppStateRef<'_>, deck_id: i64, slot_id: i64, scryfall_id: Option<String>) -> Result<()> {
-    decks::set_slot_printing(&*lock(&state)?, deck_id, slot_id, scryfall_id.as_deref())
+    undoable(&state, "Printing changed".into(), |c| decks::set_slot_printing(c, deck_id, slot_id, scryfall_id.as_deref()))
 }
 
 #[tauri::command]
@@ -1147,4 +1159,27 @@ pub fn set_deck_accent(state: AppStateRef<'_>, deck_id: i64, hue: Option<i64>) -
 #[tauri::command]
 pub fn home(state: AppStateRef<'_>) -> Result<crate::home::Home> {
     crate::home::home(&*lock(&state)?)
+}
+
+// ---------- Undo ----------
+
+/// Runs an action as one undoable step (see undo.rs).
+fn undoable<T>(state: &AppStateRef<'_>, label: String, f: impl FnOnce(&mut rusqlite::Connection) -> Result<T>) -> Result<T> {
+    crate::undo::step(&mut *lock(state)?, &label, f)
+}
+
+/// A box's or deck's name, for an undo label.
+fn place_name(conn: &rusqlite::Connection, id: i64) -> String {
+    conn.query_row("SELECT name FROM location WHERE id = ?1", [id], |r| r.get(0)).unwrap_or_else(|_| "?".into())
+}
+
+/// The last action, if it can still be undone (shown as "… · Undo").
+#[tauri::command]
+pub fn undo_offer(state: AppStateRef<'_>) -> Result<Option<crate::undo::Offer>> {
+    crate::undo::offer(&*lock(&state)?)
+}
+
+#[tauri::command]
+pub fn undo(state: AppStateRef<'_>, id: i64) -> Result<String> {
+    crate::undo::undo(&mut *lock(&state)?, id)
 }

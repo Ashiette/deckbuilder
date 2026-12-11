@@ -2,6 +2,7 @@
   // Full view of one card, in a sheet (phone; a dialog on the PC): its art with name and cost, the whole
   // card on demand, rules text, flavour, the copies owned and where they are, and the decks whose list asks
   // for it. A copy row shows that printing; once chosen it can be made a proxy (or real) or moved.
+  import { onDataChanged } from "$lib/undo.svelte";
   import { onMount } from "svelte";
   import Printer from "@lucide/svelte/icons/printer";
   import Copy from "@lucide/svelte/icons/copy";
@@ -157,6 +158,8 @@
         : [{ name: d.name, mana_cost: d.mana_cost, type_line: d.type_line, oracle_text: d.oracle_text, power: d.power, toughness: d.toughness, loyalty: d.loyalty }]
       : [],
   );
+  // Undo changed the data: show it again.
+  onMount(() => onDataChanged(load));
 </script>
 
 <Sheet label={d?.name ?? "Card"} {onclose} width={620}>

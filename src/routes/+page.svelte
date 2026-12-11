@@ -1,6 +1,7 @@
 <script lang="ts">
   // App shell (phase 13): Home, Collection, Decks, Build, Lists, with Settings (and Import) behind the gear.
   // Icon bar at the bottom on the phone, at the top on the PC. Tab changes slide (lib/transition.ts).
+  import UndoToast from "$lib/UndoToast.svelte";
   import { backable } from "$lib/back";
   import { onMount } from "svelte";
   import House from "@lucide/svelte/icons/house";
@@ -239,6 +240,8 @@
   />
 {/if}
 {#if logFrom}<LogGame initial={logFrom} onclose={gameLogged} />{/if}
+
+<UndoToast />
 
 <style>
   .app {
