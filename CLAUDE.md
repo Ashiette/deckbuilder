@@ -108,23 +108,28 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
 10. Playmat (replaces the test hand): zones, tap, draw, search; mulligan = 7, 7, 6, 5… with the discarded cards shuffled back: done
 11. EDHREC (unofficial json.edhrec.com, read-only, cached 7 days) and Commander Spellbook (two-card combos count in the bracket): done
 12. Build tab: start a deck from a commander Warren owns, using what he has (created as a planned deck): done
-13. Visual style, decided with Warren step by step (mock-ups first, nothing applied before he picks):
-    - Look: modelled closely on the Behance design "Infinite Skies Game" (its colours, panels, feel),
-      transcribed to this app; light and dark themes as a setting; smooth, readable at a glance.
-      Warren saves the design's images in `shots/design/` (Behance can't be fetched from here).
-    - Dynamic colours (on/off setting): the theme takes its tint and accent from the commander art on
-      screen (computed once in Rust, stored per deck); a deck setting can override the accent ("Default"
-      reverts). Tabs without a deck use, by setting: last deck viewed, most played deck, or a chosen one.
-      Bracket and win/loss colours stay fixed. The exact rule is in `shots/mockups/OPEN-QUESTIONS.md`.
-    - Navigation: icon bar at the bottom on the phone, at the top on the PC.
-    - Tabs: Home first (opens on it), then Collection, Decks, Build, Lists; Import/Settings in a menu.
-    - Home: collection bar, most played decks (big panels), recently played, quick actions (Log a game,
-      Build a new deck, Cards missing, Wishlist), stats of your games.
-    - Game log (new, synced): deck, date (automatic, editable), win/loss/draw, number of players,
-      opponents' commanders, a short note; per-deck stats from it. Entered from Home.
-    - Card lists: switch between rows and a grid; thumbnails of one card per type and per rarity.
-    - Later (after the design is set): a "New Game" screen under "Log a game": life, poison and
-      commander-damage counters for the table, logging the game at the end. Open design questions are
-      kept in `shots/mockups/OPEN-QUESTIONS.md` (not in git).
+13. Visual style and new screens: design finished (mock-ups in `shots/mockups/round4`…`round36`, every
+    decision in `shots/mockups/OPEN-QUESTIONS.md`, which is the reference while building). In short:
+    - Look: glass panels after the Behance "Infinite Skies Game" design; Dark / Light / Auto; Mulish and
+      Lucide icons bundled. Dynamic colours: tint and accent computed from the commander art (rule in
+      OPEN-QUESTIONS), per-deck accent override, tabs without a deck use last viewed / most played / a
+      chosen commander; text on light accents turns dark; bracket, win/loss and mana colours fixed.
+      Phone: selected chips tinted, only the main button filled.
+    - Navigation: Home, Collection, Decks, Build, Lists (bottom bar on the phone, top bar on the PC);
+      Import in Settings; Search everywhere (Ctrl K on the PC). Transitions: tabs slide, a deck's art grows
+      into the deck screen (View Transitions API, ~250 ms, none if reduced motion). No finger swipe.
+    - PC: three columns (deck: commander art baked into the left with icon sub-tabs at the bottom, list in
+      the middle with "‹ All decks", card details under blended art on the right).
+    - New data (all synced): game log (deck, result, players, opponents = profile + commander, winner,
+      date, note), opponent profiles, per-deck accent, wishlist priority ("Buy first"), flavour text and
+      battle defence, offline list of every possible commander (name, colours, art). The game in progress
+      is saved after every change and offered back on startup.
+    - New screens: Home (most played, recently played, Play a game, quick actions, your games, Pending),
+      Log a game, Game history, Lists › Opponents, Play a game (life, commander damage per commander with
+      partners, counters, tax, monarch, dice, coin, turns; table always dark), Build with EDHREC themes,
+      brackets, budget and "+ Decklist".
+    - Build order: 1. foundation (themes, dynamic colours, tab bar, transitions, Import into Settings);
+      2. data; 3. screens (Home, Collection, Decks, Lists, Build, Settings, Search, Play a game);
+      4. PC layouts. Build option to leave out the Ratadrabik copies in colleagues' builds.
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
     both syncing with flavros like the phone.
