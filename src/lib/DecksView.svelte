@@ -205,7 +205,7 @@
                     <span class="pills">{#each pills(d) as p (p.text)}<span class="warn {p.kind}" title={p.title}>{p.text}</span>{/each}</span>
                   {/if}
                 </span>
-                <span class="hex"><Hex n={d.bracket} size={wide ? 52 : 48} /></span>
+                <span class="hex"><Hex n={d.bracket} size={wide ? 52 : 48} name={named === d.id ? "deck-hex" : undefined} /></span>
               </button>
             {:else}
               {#if loaded && decks.some((d) => !d.planned)}<p class="muted empty">No deck matches these filters.</p>{/if}

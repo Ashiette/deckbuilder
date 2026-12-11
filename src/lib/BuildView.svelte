@@ -24,6 +24,7 @@
   } from "$lib/api";
   import SuggestionList from "$lib/SuggestionList.svelte";
   import CardDetailView from "$lib/CardDetailView.svelte";
+  import Sheet from "$lib/Sheet.svelte";
 
   type Draft = { commanders: Candidate[]; picked: Suggestion[]; name: string; basics: Record<string, number> };
   const EMPTY: Draft = { commanders: [], picked: [], name: "", basics: {} };
@@ -170,6 +171,7 @@
       message = `Deck “${draft.name}” created with ${total} cards. Open it in the Decks tab: each card shows where it is, and “Pull everything from boxes” fills it.`;
       const keepMsg = message;
       startOver();
+      showPicked = false;
       message = keepMsg;
     } catch (e) {
       message = String(e);
@@ -240,13 +242,18 @@
         </div>
       {/each}
     </div>
-    <button class="link" onclick={() => (showPicked = !showPicked)}>
-      {showPicked ? "Hide" : "Show"} the {draft.picked.length} picked card{draft.picked.length === 1 ? "" : "s"} and finish…
-    </button>
   </section>
 
+  <!-- Always in reach: the picks so far and saving the deck. -->
+  <div class="savebar glass">
+    <span><strong>{total} cards</strong><small class="muted">{draft.picked.length} picked</small></span>
+    <button class="primary" onclick={() => (showPicked = true)}>Save the deck ›</button>
+  </div>
+
   {#if showPicked}
+    <Sheet label="Save the deck" onclose={() => (showPicked = false)} width={600}>
     <section class="finish">
+      <h3>Save the deck</h3>
       <ul class="picked">
         {#each draft.picked as p (p.oracle_id)}
           <li>
@@ -270,6 +277,7 @@
       <button class="primary" disabled={busy || !draft.name.trim()} onclick={create}>Create the deck ({total} cards)</button>
       <p class="hint">Only the list is recorded: no card moves until you pull it from its box.</p>
     </section>
+    </Sheet>
   {/if}
 
   <nav class="sub">
@@ -282,15 +290,16 @@
         From {sug.num_decks.toLocaleString()} decks. <button class="link" onclick={() => openUrl(sug!.url)}>Open on EDHREC</button>
         {#if !sug.roles_known}<br />Roles (ramp, draw…) appear once the weekly Scryfall lists are downloaded (Stats or Build sub-tab of a deck).{/if}
       </p>
-      <SuggestionList cards={sug.cards} actionLabel="Pick" doneText="picked" onaction={togglePick} picked={isPicked} pickedLabel="Picked" onopen={(s) => (detail = s.oracle_id)} />
+      <SuggestionList cards={sug.cards} actionLabel="Pick" doneText="picked" onaction={togglePick} picked={isPicked} pickedLabel="Picked" unpick onopen={(s) => (detail = s.oracle_id)} />
     {:else if !error}
       <p class="hint">Asking EDHREC…</p>
     {/if}
   {:else if owned}
-    <SuggestionList cards={owned} actionLabel="Pick" doneText="picked" onaction={togglePick} picked={isPicked} pickedLabel="Picked" onopen={(s) => (detail = s.oracle_id)} />
+    <SuggestionList cards={owned} actionLabel="Pick" doneText="picked" onaction={togglePick} picked={isPicked} pickedLabel="Picked" unpick onopen={(s) => (detail = s.oracle_id)} />
   {:else}
     <p class="hint">Loading your cards…</p>
   {/if}
+  <div class="under-savebar"></div>
 {/if}
 
 {#if detail}
@@ -298,6 +307,43 @@
 {/if}
 
 <style>
+  .savebar {
+    position: fixed;
+    z-index: 19;
+    left: 14px;
+    right: 14px;
+    bottom: calc(92px + env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 8px 8px 18px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--bg2) 92%, var(--bg));
+  }
+  :global(.wide) .savebar {
+    left: auto;
+    right: 24px;
+    bottom: 24px;
+    width: 360px;
+  }
+  .savebar span {
+    display: flex;
+    flex-direction: column;
+  }
+  .savebar small {
+    font-size: 12px;
+  }
+  .savebar .primary {
+    border-radius: 999px;
+    padding: 10px 18px;
+  }
+  .under-savebar {
+    height: 70px;
+  }
+  .finish h3 {
+    margin: 0 0 10px;
+  }
   h2 {
     font-size: 1.1rem;
   }
@@ -371,7 +417,8 @@
   }
   .sticky {
     position: sticky;
-    top: 0;
+    /* Under the phone's app bar (the PC's bar does not stick). */
+    top: calc(62px + env(safe-area-inset-top));
     z-index: 5;
     background: var(--bg);
     padding: 0.4rem 0;

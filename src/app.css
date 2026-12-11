@@ -133,7 +133,8 @@ html[data-dir="back"]::view-transition-new(main) {
   animation: 250ms ease both slide-from-left;
 }
 /* Opening a deck: its art grows into the deck screen's art (and back). */
-::view-transition-group(deck-art) {
+::view-transition-group(deck-art),
+::view-transition-group(deck-hex) {
   animation-duration: 280ms;
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }

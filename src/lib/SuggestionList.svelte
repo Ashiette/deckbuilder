@@ -11,6 +11,7 @@
     picked = (s: Suggestion) => s.in_deck,
     pickedLabel = "In the deck",
     onopen,
+    unpick = false,
   }: {
     cards: Suggestion[];
     actionLabel: string;
@@ -19,16 +20,18 @@
     picked?: (s: Suggestion) => boolean;
     pickedLabel?: string;
     onopen?: (s: Suggestion) => void;
+    /** Picked cards keep a button that undoes the pick (calls onaction again). */
+    unpick?: boolean;
   } = $props();
 
   let show = $state<"all" | "owned" | "free">(remember("sugShow", "owned"));
-  let hidePicked = $state(remember("sugHidePicked", true));
+  let hidePicked = $state(remember("sugHidePicked2", false));
   let role = $state("");
   let sort = $state<"inclusion" | "synergy">(remember("sugSort", "inclusion"));
   let message = $state("");
   let busy = $state(false);
   $effect(() => keep("sugShow", show));
-  $effect(() => keep("sugHidePicked", hidePicked));
+  $effect(() => keep("sugHidePicked2", hidePicked));
   $effect(() => keep("sugSort", sort));
 
   const shown = $derived(
@@ -50,9 +53,10 @@
       ? "not owned"
       : [s.in_boxes ? `${s.in_boxes} in boxes` : "", s.in_decks.length ? `in ${s.in_decks.join(", ")}` : ""].filter(Boolean).join(" · ");
 
+  // The confirmation is a toast at the bottom: a line appearing above the list would push it down.
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
   async function run(f: () => Promise<unknown> | unknown, done: string) {
     busy = true;
-    message = "";
     try {
       await f();
       message = done;
@@ -60,6 +64,8 @@
       message = String(e);
     } finally {
       busy = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => (message = ""), 2500);
     }
   }
 </script>
@@ -80,7 +86,7 @@
   </select>
   <label><input type="checkbox" bind:checked={hidePicked} /> Hide “{pickedLabel}”</label>
 </div>
-{#if message}<p class="message">{message}</p>{/if}
+{#if message}<button class="toast glass" onclick={() => (message = "")}>{message}</button>{/if}
 <p class="hint">{shown.length} card{shown.length === 1 ? "" : "s"} shown.</p>
 
 {#each sections as [section, list] (section)}
@@ -102,7 +108,9 @@
           {/if}
         </div>
         <div class="acts">
-          {#if picked(s)}
+          {#if picked(s) && unpick}
+            <button class="on" disabled={busy} onclick={() => run(() => onaction(s), `${s.name}: removed from the picks.`)}>{pickedLabel} ✓</button>
+          {:else if picked(s)}
             <span class="done">{pickedLabel}</span>
           {:else}
             <button disabled={busy} onclick={() => run(() => onaction(s), `${s.name}: ${doneText}.`)}>{actionLabel}</button>
@@ -223,7 +231,20 @@
     opacity: 0.7;
     font-size: 0.85rem;
   }
-  .message {
-    color: var(--win);
+  .toast {
+    position: fixed;
+    z-index: 30;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(160px + env(safe-area-inset-bottom));
+    max-width: min(92vw, 520px);
+    border-radius: 999px;
+    padding: 10px 18px;
+    background: var(--bg2);
+  }
+  .acts button.on {
+    border-color: var(--a1);
+    color: var(--a1);
+    background: color-mix(in srgb, var(--a1) 15%, transparent);
   }
 </style>

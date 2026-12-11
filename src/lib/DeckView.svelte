@@ -192,7 +192,7 @@
             <Pips identity={deck.color_identity} size={15} />
           {/if}
         </span>
-        {#if bracket !== null}<Hex n={bracket} size={36} />{/if}
+        {#if bracket !== null}<Hex n={bracket} size={36} name="deck-hex" />{/if}
       {/if}
       <button class="round" onclick={() => (more = true)} aria-label="More"><Ellipsis size={20} /></button>
     </header>
