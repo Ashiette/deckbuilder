@@ -396,6 +396,10 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE profile ADD COLUMN commanders TEXT NOT NULL DEFAULT '[]';
     "#,
+    // 14: an opponent's commanders hidden by hand (played in logged games but not wanted on the list).
+    r#"
+    ALTER TABLE profile ADD COLUMN hidden_commanders TEXT NOT NULL DEFAULT '[]';
+    "#,
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

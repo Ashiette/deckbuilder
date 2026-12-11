@@ -26,6 +26,13 @@ export async function offerUndo() {
   timer = setTimeout(() => (undoState.offer = null), 8000);
 }
 
+/** Puts the toast away (swiped aside). */
+export function dismissUndo() {
+  clearTimeout(timer);
+  undoState.offer = null;
+  undoState.done = "";
+}
+
 export async function runUndo() {
   const offer = undoState.offer;
   if (!offer) return;

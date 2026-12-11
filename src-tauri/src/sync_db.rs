@@ -217,12 +217,13 @@ pub fn record(conn: &Connection, table: &str, uid: &str) -> Result<Option<Value>
             )
             .optional()?,
         "profile" => conn
-            .query_row("SELECT name, is_me, created_at, commanders FROM profile WHERE uid = ?1", [uid], |r| {
+            .query_row("SELECT name, is_me, created_at, commanders, hidden_commanders FROM profile WHERE uid = ?1", [uid], |r| {
                 Ok(json!({
                     "name": r.get::<_, String>(0)?,
                     "is_me": r.get::<_, bool>(1)?,
                     "created_at": r.get::<_, i64>(2)?,
                     "commanders": serde_json::from_str::<Value>(&r.get::<_, String>(3)?).unwrap_or_else(|_| json!([])),
+                    "hidden_commanders": serde_json::from_str::<Value>(&r.get::<_, String>(4)?).unwrap_or_else(|_| json!([])),
                 }))
             })
             .optional()?,
@@ -600,6 +601,9 @@ fn apply_one(tx: &Transaction, c: &Change, report: &mut ApplyReport) -> Result<(
             // Sent by apps that know it (an older app's record leaves the saved commanders alone).
             if let Some(cmd) = d.get("commanders").filter(|v| v.is_array()) {
                 tx.execute("UPDATE profile SET commanders = ?1 WHERE uid = ?2", params![cmd.to_string(), c.uid])?;
+            }
+            if let Some(h) = d.get("hidden_commanders").filter(|v| v.is_array()) {
+                tx.execute("UPDATE profile SET hidden_commanders = ?1 WHERE uid = ?2", params![h.to_string(), c.uid])?;
             }
         }
         "game" => {

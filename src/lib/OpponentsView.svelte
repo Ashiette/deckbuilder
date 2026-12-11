@@ -13,9 +13,9 @@
   let adding = $state<number | null>(null);
   let pending = $state<CommanderRef | null>(null);
   const savedIds = (p: Profile) => p.commanders.filter((c) => c.saved).map((c) => c.commanders.map((x) => x.oracle_id));
-  async function saveList(p: Profile, list: string[][]) {
+  async function saveList(p: Profile, list: string[][], hidden = p.hidden_commanders) {
     try {
-      await setProfileCommanders(p.id, list);
+      await setProfileCommanders(p.id, list, hidden);
       await load();
     } catch (e) {
       error = String(e);
@@ -35,8 +35,14 @@
   }
   // A commander played in games but not saved: saving it keeps it listed first.
   const keepIt = (p: Profile, ids: string[]) => saveList(p, [...savedIds(p), ids]);
-  const forget = (p: Profile, ids: string[]) =>
-    saveList(p, savedIds(p).filter((s) => s.join() !== ids.join()));
+  // × on a saved one forgets it; × on one from logged games hides it (the games stay as they are).
+  const sorted2 = (ids: string[]) => [...ids].sort();
+  const forget = (p: Profile, ids: string[], played: boolean) =>
+    saveList(
+      p,
+      savedIds(p).filter((s) => sorted2(s).join() !== sorted2(ids).join()),
+      played ? [...p.hidden_commanders, sorted2(ids)] : p.hidden_commanders,
+    );
 
   let list = $state<Profile[]>([]);
   let error = $state("");
@@ -133,15 +139,19 @@
               {#each c.commanders as x (x.oracle_id)}{#if x.scryfall_id}<img src={cardImage(x.scryfall_id, "art_crop")} alt="" />{/if}{/each}
               <span class="cmd-name">{c.commanders.map((x) => x.name.split(",")[0]).join(" + ")}</span>
               {#if c.games}<small class="muted">{c.games}×</small>{/if}
-              {#if c.saved}
-                <button class="x" onclick={() => forget(p, ids)} aria-label="Forget {c.commanders.map((x) => x.name).join(' + ')}">×</button>
-              {:else}
+              {#if !c.saved}
                 <button class="x" onclick={() => keepIt(p, ids)} title="Keep it on the list" aria-label="Keep">+</button>
               {/if}
+              <button class="x" onclick={() => forget(p, ids, c.games > 0)} aria-label="Remove {c.commanders.map((x) => x.name).join(' + ')}">×</button>
             </span>
           {/each}
           {#if adding !== p.id}
             <button class="cmd add" onclick={() => ((adding = p.id), (pending = null))}>+ Commander</button>
+          {/if}
+          {#if p.hidden_commanders.length}
+            <button class="linkish unhide" onclick={() => saveList(p, savedIds(p), [])}>
+              {p.hidden_commanders.length} hidden · show again
+            </button>
           {/if}
         </div>
         {#if adding === p.id}
@@ -208,6 +218,9 @@
     background: none;
     color: var(--a1);
     cursor: pointer;
+  }
+  .unhide {
+    font-size: 13px;
   }
   .adder {
     flex-basis: 100%;

@@ -23,6 +23,8 @@ pub struct Profile {
     pub their_wins: i64,
     /// Their commanders: saved by hand first, then those they played in logged games (most played first).
     pub commanders: Vec<ProfileCommanders>,
+    /// Commanders from logged games hidden by hand (oracle ids, sorted).
+    pub hidden_commanders: Vec<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -40,27 +42,45 @@ fn saved_commanders(json: &str) -> Vec<Vec<String>> {
     serde_json::from_str(json).unwrap_or_default()
 }
 
-/// Saves an opponent's usual commanders.
-pub fn set_profile_commanders(conn: &Connection, id: i64, commanders: &[Vec<String>]) -> Result<()> {
-    let clean: Vec<Vec<String>> = commanders.iter().filter(|c| !c.is_empty()).map(|c| c.iter().take(2).cloned().collect()).collect();
-    conn.execute("UPDATE profile SET commanders = ?1 WHERE id = ?2", params![serde_json::to_string(&clean)?, id])?;
+fn clean_sets(sets: &[Vec<String>]) -> Vec<Vec<String>> {
+    sets.iter()
+        .filter(|c| !c.is_empty())
+        .map(|c| {
+            let mut c: Vec<String> = c.iter().take(2).cloned().collect();
+            c.sort();
+            c
+        })
+        .collect()
+}
+
+/// Saves an opponent's usual commanders, and those hidden from their list (played in logged games, not wanted).
+pub fn set_profile_commanders(conn: &Connection, id: i64, commanders: &[Vec<String>], hidden: &[Vec<String>]) -> Result<()> {
+    conn.execute(
+        "UPDATE profile SET commanders = ?1, hidden_commanders = ?2 WHERE id = ?3",
+        params![serde_json::to_string(&clean_sets(commanders))?, serde_json::to_string(&clean_sets(hidden))?, id],
+    )?;
     Ok(())
 }
 
 pub fn profiles(conn: &Connection) -> Result<Vec<Profile>> {
-    let mut st = conn.prepare("SELECT id, uid, name, is_me, commanders FROM profile ORDER BY is_me DESC, name COLLATE NOCASE")?;
+    let mut st = conn.prepare("SELECT id, uid, name, is_me, commanders, hidden_commanders FROM profile ORDER BY is_me DESC, name COLLATE NOCASE")?;
     let rows = st
         .query_map([], |r| {
             Ok((
-                Profile { id: r.get(0)?, uid: r.get(1)?, name: r.get(2)?, is_me: r.get(3)?, games: 0, wins: 0, losses: 0, their_wins: 0, commanders: Vec::new() },
+                Profile { id: r.get(0)?, uid: r.get(1)?, name: r.get(2)?, is_me: r.get(3)?, games: 0, wins: 0, losses: 0, their_wins: 0, commanders: Vec::new(), hidden_commanders: Vec::new() },
                 r.get::<_, String>(4)?,
+                r.get::<_, String>(5)?,
             ))
         })?
         .collect::<std::result::Result<Vec<_>, _>>()?;
     // Per profile: commander sets (sorted oracle ids) → (saved, games).
     let mut sets: Vec<Vec<(Vec<String>, bool, i64)>> = Vec::new();
     let mut list = Vec::new();
-    for (p, json) in rows {
+    let mut hidden: Vec<Vec<Vec<String>>> = Vec::new();
+    for (p, json, hid) in rows {
+        let mut h = saved_commanders(&hid);
+        h.iter_mut().for_each(|c| c.sort());
+        hidden.push(h);
         let mut saved = saved_commanders(&json);
         saved.iter_mut().for_each(|c| c.sort());
         sets.push(saved.into_iter().map(|c| (c, true, 0)).collect());
@@ -89,7 +109,9 @@ pub fn profiles(conn: &Connection) -> Result<Vec<Profile>> {
             }
         }
     }
-    for (p, mut s) in list.iter_mut().zip(sets) {
+    for ((p, mut s), h) in list.iter_mut().zip(sets).zip(hidden) {
+        s.retain(|(c, saved, _)| *saved || !h.contains(c));
+        p.hidden_commanders = h;
         s.sort_by(|a, b| b.1.cmp(&a.1).then(b.2.cmp(&a.2)));
         for (ids, saved, games) in s {
             let commanders = ids.iter().map(|o| commander_ref(conn, o)).collect::<Result<Vec<_>>>()?;
@@ -509,7 +531,7 @@ mod tests {
         save_game(&conn, &game(None, "win", 2, vec![with(&["krenko"])], 2)).unwrap();
         save_game(&conn, &game(None, "win", 2, vec![with(&["tymna", "thrasios"])], 3)).unwrap();
         // Saved by hand: Atraxa, and Thrasios + Tymna (the same pair, not twice).
-        set_profile_commanders(&conn, tom, &[vec!["atraxa".into()], vec!["thrasios".into(), "tymna".into()], vec![]]).unwrap();
+        set_profile_commanders(&conn, tom, &[vec!["atraxa".into()], vec!["tymna".into(), "thrasios".into()], vec![]], &[]).unwrap();
         let p = profiles(&conn).unwrap().into_iter().find(|p| p.id == tom).unwrap();
         let got: Vec<(Vec<String>, bool, i64)> =
             p.commanders.iter().map(|c| (c.commanders.iter().map(|r| r.oracle_id.clone()).collect(), c.saved, c.games)).collect();
@@ -521,6 +543,11 @@ mod tests {
                 (vec!["krenko".to_string()], false, 2),
             ]
         );
+        // Krenko came from logged games: hiding it takes it off the list.
+        set_profile_commanders(&conn, tom, &[vec!["atraxa".into()]], &[vec!["krenko".into()]]).unwrap();
+        let p = profiles(&conn).unwrap().into_iter().find(|p| p.id == tom).unwrap();
+        let ids: Vec<String> = p.commanders.iter().map(|c| c.commanders.iter().map(|r| r.oracle_id.clone()).collect::<Vec<_>>().join("+")).collect();
+        assert_eq!(ids, vec!["atraxa", "thrasios+tymna"], "the played pair stays, Krenko is hidden");
     }
 
     #[test]

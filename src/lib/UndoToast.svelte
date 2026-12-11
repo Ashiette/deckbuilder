@@ -2,11 +2,62 @@
   // "<what happened> · Undo", above everything (sheets included), for a few seconds after an action.
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import { portal } from "$lib/portal";
-  import { runUndo, undoState } from "$lib/undo.svelte";
+  import { dismissUndo, runUndo, undoState } from "$lib/undo.svelte";
+
+  // A sideways swipe puts the toast away: it follows the finger, and goes if moved far or flicked.
+  let dx = $state(0);
+  let dragging = $state(false);
+  let start: { x: number; y: number; t: number } | null = null;
+  let sideways: boolean | null = null;
+  function down(e: TouchEvent) {
+    const t = e.touches[0];
+    start = { x: t.clientX, y: t.clientY, t: performance.now() };
+    sideways = null;
+  }
+  function move(e: TouchEvent) {
+    if (!start) return;
+    const t = e.touches[0];
+    const x = t.clientX - start.x;
+    const y = t.clientY - start.y;
+    if (sideways === null && Math.abs(x) + Math.abs(y) > 8) sideways = Math.abs(x) > Math.abs(y);
+    if (sideways) {
+      e.preventDefault();
+      dragging = true;
+      dx = x;
+    }
+  }
+  function up() {
+    if (!start) return;
+    const speed = Math.abs(dx) / Math.max(1, performance.now() - start.t);
+    start = null;
+    dragging = false;
+    if (Math.abs(dx) > 90 || (Math.abs(dx) > 30 && speed > 0.5)) {
+      dx = Math.sign(dx) * window.innerWidth;
+      setTimeout(() => {
+        dismissUndo();
+        dx = 0;
+      }, 160);
+    } else dx = 0;
+  }
+  function nonPassive(node: HTMLElement) {
+    node.addEventListener("touchmove", move, { passive: false });
+    return { destroy: () => node.removeEventListener("touchmove", move) };
+  }
 </script>
 
 {#if undoState.offer || undoState.done}
-  <div class="toast" use:portal role="status">
+  <div
+    class="toast"
+    class:dragging
+    use:portal
+    use:nonPassive
+    role="status"
+    ontouchstart={down}
+    ontouchend={up}
+    ontouchcancel={up}
+    style:translate="{dx}px 0"
+    style:opacity={1 - Math.min(0.8, Math.abs(dx) / 300)}
+  >
     {#if undoState.offer}
       <span>{undoState.offer.label}</span>
       <button onclick={runUndo}><Undo2 size={16} /> Undo</button>
@@ -33,6 +84,13 @@
     color: var(--bg);
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
     animation: up 180ms ease;
+    transition:
+      translate 160ms ease,
+      opacity 160ms ease;
+    touch-action: pan-y;
+  }
+  .toast.dragging {
+    transition: none;
   }
   .toast:not(:has(button)) {
     padding: 10px 18px;
