@@ -18,6 +18,8 @@
   import LogGame from "$lib/LogGame.svelte";
   import GameHistory from "$lib/GameHistory.svelte";
   import { RESULT_LABEL, relativeDay } from "$lib/when";
+  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
+  import { pullRefresh, THRESHOLD } from "$lib/pull";
 
   type Tab = "collection" | "decks" | "build" | "lists" | "import" | "settings";
   let { go, onplay, wide = false, live = false }: { go: (tab: Tab) => void; onplay: () => void; wide?: boolean; live?: boolean } = $props();
@@ -38,6 +40,23 @@
     }
   }
   onMount(load);
+  // Pull down at the top: sync with flavros (sync builds), the wishlist's prices again, Home again.
+  let pulled = $state(0);
+  let refreshing = $state(false);
+  let pullNote = $state("");
+  async function refresh() {
+    refreshing = true;
+    pullNote = "";
+    try {
+      await sync.run();
+      const n = await refreshWishPrices(true).catch(() => 0);
+      await load();
+      pullNote = sync.error && sync.enabled ? "Sync failed" : n ? "Prices updated" : "Up to date";
+    } finally {
+      refreshing = false;
+      setTimeout(() => (pullNote = ""), 1800);
+    }
+  }
   // Once a day: the wishlist's prices, quietly (no network, no notice: nothing happens).
   onMount(() => {
     refreshWishPrices()
@@ -160,7 +179,11 @@
   </div>
 {/if}
 
-<div class="home" class:wide>
+<div class="pull" class:spin={refreshing} class:back={pulled === 0} style:--d="{pulled}px" style:--k={Math.min(1, pulled / THRESHOLD)} aria-hidden={!refreshing}>
+  <span class="pull-dot"><RefreshCw size={20} /></span>
+</div>
+{#if pullNote}<p class="pull-note" role="status">{pullNote}</p>{/if}
+<div class="home" class:wide class:pulling={pulled > 0} class:back={pulled === 0} style:--d="{pulled}px" use:pullRefresh={{ onpull: (d) => (pulled = d), onrefresh: refresh }}>
   {#if error}<p class="error">{error}</p>{/if}
   {#if data}
     <div class="main-col">
@@ -328,6 +351,67 @@
 {#if logging}<LogGame onclose={logged} />{/if}
 
 <style>
+  /* Pull to refresh: a round button coming down from under the bar, turning with the pull, then spinning. */
+  .pull {
+    position: fixed;
+    z-index: 5;
+    left: 50%;
+    top: calc(env(safe-area-inset-top) + 58px);
+    transform: translate(-50%, calc(var(--d) - 48px));
+    opacity: var(--k);
+    pointer-events: none;
+  }
+  .pull.back {
+    transition:
+      transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      opacity 200ms;
+  }
+  .pull-dot {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--bg2);
+    border: 1px solid var(--edge);
+    color: var(--a1);
+    box-shadow: var(--shadow);
+    transform: rotate(calc(var(--k) * 270deg));
+  }
+  .pull.spin .pull-dot {
+    animation: turn 800ms linear infinite;
+  }
+  @keyframes turn {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .pull-note {
+    position: fixed;
+    z-index: 5;
+    left: 50%;
+    top: calc(env(safe-area-inset-top) + 66px);
+    transform: translateX(-50%);
+    margin: 0;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: var(--bg2);
+    border: 1px solid var(--edge);
+    font-size: 13px;
+    animation: rise-note 200ms ease;
+  }
+  @keyframes rise-note {
+    from {
+      opacity: 0;
+      transform: translate(-50%, -8px);
+    }
+  }
+  .home.pulling {
+    transform: translateY(calc(var(--d) * 0.6));
+  }
+  .home.back {
+    transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
   .drops {
     display: grid;
     gap: 8px;
