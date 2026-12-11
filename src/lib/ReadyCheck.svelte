@@ -1,0 +1,227 @@
+<script lang="ts">
+  // "Ready to play?": before a game, the deck's cards that are not physically in it, and where each
+  // one is: another deck, a box, nowhere (missing). Proxies count as in the deck. One tap brings a
+  // card in; boxes can be emptied in one go.
+  import { onMount } from "svelte";
+  import CircleCheck from "@lucide/svelte/icons/circle-check";
+  import Sheet from "$lib/Sheet.svelte";
+  import {
+    addMissingToProxies,
+    addMissingToWishlist,
+    bringHere,
+    cardImage,
+    deckView,
+    proxyLang,
+    pullFromBoxes,
+    type DeckView,
+    type SlotView,
+  } from "$lib/api";
+
+  let { deckId, onclose, onchange }: { deckId: number; onclose: () => void; onchange?: () => void } = $props();
+
+  let deck = $state<DeckView | null>(null);
+  let busy = $state(false);
+  let message = $state("");
+  let error = $state("");
+
+  async function load() {
+    try {
+      deck = await deckView(deckId);
+    } catch (e) {
+      error = String(e);
+    }
+  }
+  onMount(load);
+
+  const inPlay = $derived((deck?.slots ?? []).filter((s) => s.board !== "maybe"));
+  const lacking = (s: SlotView) => Math.max(0, s.qty - s.here - s.proxies);
+  const otherDeck = $derived(inPlay.filter((s) => s.status === "other_deck"));
+  const inBox = $derived(inPlay.filter((s) => s.status === "in_box"));
+  const missing = $derived(inPlay.filter((s) => s.status === "missing"));
+  const total = $derived(inPlay.reduce((n, s) => n + s.qty, 0));
+  const ready = $derived(inPlay.reduce((n, s) => n + Math.min(s.qty, s.here + s.proxies), 0));
+  const n = (list: SlotView[]) => list.reduce((k, s) => k + lacking(s), 0);
+
+  async function run(what: () => Promise<string>) {
+    busy = true;
+    message = "";
+    try {
+      message = await what();
+      await load();
+      onchange?.();
+    } catch (e) {
+      message = String(e);
+    } finally {
+      busy = false;
+    }
+  }
+  const bring = (s: SlotView, from: { location_id: number; name: string }) =>
+    run(async () => {
+      await bringHere(deckId, s.oracle_id, from.location_id);
+      return `${s.name}: moved from ${from.name}.`;
+    });
+  const pullAll = () =>
+    run(async () => {
+      const r = await pullFromBoxes(deckId);
+      return `${r.moved} card${r.moved === 1 ? "" : "s"} pulled from boxes.`;
+    });
+  const toProxies = () =>
+    run(async () => `${await addMissingToProxies(deckId, proxyLang())} added to the proxy list.`);
+  const toWishlist = () => run(async () => `${await addMissingToWishlist(deckId)} added to the wishlist.`);
+</script>
+
+<Sheet label="Ready to play?" {onclose} width={560}>
+  <h3 class="title">Ready to play?</h3>
+  {#if error}
+    <p class="error">{error}</p>
+  {:else if !deck}
+    <p class="muted">Loading…</p>
+  {:else}
+    <div class="score glass" class:ok={ready === total}>
+      {#if ready === total}
+        <CircleCheck size={26} />
+        <span><strong>Everything is in {deck.name}.</strong><small class="muted">{total} cards, proxies included.</small></span>
+      {:else}
+        <span class="big">{ready}<small>/{total}</small></span>
+        <span><strong>{total - ready} card{total - ready === 1 ? "" : "s"} not in the deck</strong><small class="muted">Proxies count as in the deck.</small></span>
+      {/if}
+    </div>
+    {#if message}<p class="message">{message}</p>{/if}
+
+    {#if otherDeck.length}
+      <h4>In another deck <span class="count">{n(otherDeck)}</span></h4>
+      {#each otherDeck as s (s.slot_id)}
+        {@const from = s.elsewhere.find((e) => e.kind === "deck")}
+        <div class="row">
+          <img src={cardImage(s.scryfall_id, "art_crop")} alt="" loading="lazy" />
+          <span class="name"><span>{s.name}{lacking(s) > 1 ? ` ×${lacking(s)}` : ""}</span><small class="where deck">in {s.elsewhere.filter((e) => e.kind === "deck").map((e) => e.name).join(", ")}</small></span>
+          {#if from}<button class="pill" disabled={busy} onclick={() => bring(s, from)}>Take it</button>{/if}
+        </div>
+      {/each}
+    {/if}
+
+    {#if inBox.length}
+      <h4>
+        In a box <span class="count">{n(inBox)}</span>
+        <button class="pill right" disabled={busy} onclick={pullAll}>Pull all</button>
+      </h4>
+      {#each inBox as s (s.slot_id)}
+        {@const from = s.elsewhere.find((e) => e.kind === "box")}
+        <div class="row">
+          <img src={cardImage(s.scryfall_id, "art_crop")} alt="" loading="lazy" />
+          <span class="name"><span>{s.name}{lacking(s) > 1 ? ` ×${lacking(s)}` : ""}</span><small class="where">in {s.elsewhere.filter((e) => e.kind === "box").map((e) => e.name).join(", ")}</small></span>
+          {#if from}<button class="pill" disabled={busy} onclick={() => bring(s, from)}>Pull</button>{/if}
+        </div>
+      {/each}
+    {/if}
+
+    {#if missing.length}
+      <h4>Not owned <span class="count">{n(missing)}</span></h4>
+      {#each missing as s (s.slot_id)}
+        <div class="row">
+          <img src={cardImage(s.scryfall_id, "art_crop")} alt="" loading="lazy" />
+          <span class="name"><span>{s.name}{lacking(s) > 1 ? ` ×${lacking(s)}` : ""}</span><small class="where bad">nowhere in the collection</small></span>
+        </div>
+      {/each}
+      <div class="acts">
+        <button class="pill" disabled={busy} onclick={toProxies}>All → proxy list</button>
+        <button class="pill" disabled={busy} onclick={toWishlist}>All → wishlist</button>
+      </div>
+    {/if}
+  {/if}
+</Sheet>
+
+<style>
+  .title {
+    margin: 4px 0 12px;
+    font-size: 20px;
+  }
+  .score {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 16px;
+    border-radius: 16px;
+  }
+  .score.ok {
+    color: var(--good, #4cc38a);
+  }
+  .score span:last-child {
+    display: flex;
+    flex-direction: column;
+    color: var(--text);
+  }
+  .big {
+    font-size: 30px;
+    font-weight: 700;
+  }
+  .big small {
+    font-size: 16px;
+    color: var(--muted);
+  }
+  .message {
+    margin: 10px 0 0;
+    color: var(--a1);
+  }
+  h4 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 18px 0 6px;
+    font-size: 16px;
+  }
+  .count {
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .right {
+    margin-left: auto;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--edge);
+  }
+  .row img {
+    width: 54px;
+    height: 40px;
+    object-fit: cover;
+    border-radius: 8px;
+    flex: none;
+  }
+  .name {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .name > span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .where {
+    font-size: 12px;
+    color: #6fb2ff;
+  }
+  .where.deck {
+    color: #e0b04f;
+  }
+  .where.bad {
+    color: var(--danger);
+  }
+  .pill {
+    cursor: pointer;
+    flex: none;
+  }
+  .acts {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .error {
+    color: var(--danger);
+  }
+</style>

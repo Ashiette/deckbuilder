@@ -27,6 +27,7 @@
   import Hex from "$lib/Hex.svelte";
   import Pips from "$lib/Pips.svelte";
   import Sheet from "$lib/Sheet.svelte";
+  import ReadyCheck from "$lib/ReadyCheck.svelte";
   import DeckCards from "$lib/DeckCards.svelte";
   import DeckStatsView from "$lib/DeckStatsView.svelte";
   import DeckInfoView from "$lib/DeckInfoView.svelte";
@@ -70,6 +71,7 @@
   let busy = $state(false);
   let importing = $state(false);
   let more = $state(false);
+  let readyCheck = $state(false);
   let history = $state(false);
   let colours = $state(false);
   let message = $state("");
@@ -255,6 +257,10 @@
       {:else if sub === "info"}
         <DeckInfoView {deckId} {version} onchange={load} oncolours={() => (colours = true)} />
       {:else if sub === "play"}
+        {@const away = counts.in_box + counts.other_deck + counts.missing}
+        <button class="ready glass" class:ok={!away} onclick={() => (readyCheck = true)}>
+          {#if away}<strong>{away} card{away === 1 ? "" : "s"} not in the deck</strong> · check before playing ›{:else}Everything is in the deck ✓{/if}
+        </button>
         <PlaymatView {deckId} />
       {:else if sub === "build"}
         <DeckBuildView {deckId} onchange={load} slots={deck.slots} />
@@ -275,6 +281,7 @@
 {#if more && deck}
   <Sheet label="Deck actions" onclose={() => (more = false)}>
     <div class="menu">
+      <button onclick={() => ((readyCheck = true), (more = false))}>Ready to play? (where every card is)</button>
       <button onclick={() => ((importing = true), (more = false))}>Import cards into this deck…</button>
       <button disabled={busy || !pullable} onclick={pullAll}>Pull everything from boxes{pullable ? ` (${pullable})` : ""}</button>
       <button disabled={busy || !counts.missing} onclick={missingToWishlist}>Add missing cards to the wishlist</button>
@@ -284,6 +291,10 @@
       <button onclick={() => ((history = true), (more = false))}>This deck's games</button>
     </div>
   </Sheet>
+{/if}
+
+{#if readyCheck}
+  <ReadyCheck {deckId} onclose={() => (readyCheck = false)} onchange={load} />
 {/if}
 
 {#if colours && deck}
@@ -481,6 +492,21 @@
     text-align: left;
     border-radius: 14px;
     margin-bottom: 12px;
+  }
+  .ready {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border-radius: 14px;
+    margin: 0 0 12px;
+    padding: 10px 14px;
+    color: var(--text);
+  }
+  .ready strong {
+    color: #e0b04f;
+  }
+  .ready.ok {
+    color: var(--muted);
   }
   .menu {
     display: grid;

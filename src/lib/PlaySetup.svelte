@@ -2,6 +2,7 @@
   // Play a game, set-up (rounds 35-36): players 2-6, starting life, seats in table order (you with your
   // deck; others "Player N" until a profile is loaded; commanders optional, two for partners), the
   // table preview (tap two seats to swap them), who starts.
+  import ReadyCheck from "$lib/ReadyCheck.svelte";
   import { onMount } from "svelte";
   import { backable } from "$lib/back";
   import User from "@lucide/svelte/icons/user";
@@ -31,6 +32,8 @@
   let nextKey = 0;
 
   const deckOf = (id: number | null) => decks.find((d) => d.id === id) ?? null;
+  const myDeck = $derived(deckOf(seats.find((s) => s.me)?.deckId ?? null));
+  let readyFor = $state<number | null>(null);
   const deckCommanders = (d: HomeDeck | null) => (d?.commanders ?? []).map((c) => ({ oracle_id: c.oracle_id, name: c.name, scryfall_id: c.scryfall_id }));
   const guest = (i: number): SetupSeat => ({ key: nextKey++, profile: null, name: `Player ${i + 1}`, me: false, deckId: null, commanders: [] });
 
@@ -257,6 +260,9 @@
       </li>
     {/each}
   </ul>
+  {#if myDeck}
+    <button class="ready" onclick={() => (readyFor = myDeck.id)}>Is every card of {myDeck.name} in the deck? Check ›</button>
+  {/if}
 
   <h3>At the table</h3>
   <div class="table-row">
@@ -309,7 +315,20 @@
   </footer>
 </div>
 
+{#if readyFor !== null}
+  <ReadyCheck deckId={readyFor} onclose={() => (readyFor = null)} />
+{/if}
+
 <style>
+  .ready {
+    display: block;
+    margin: 4px auto 12px;
+    background: none;
+    border: none;
+    color: var(--a1);
+    font-size: 14px;
+    cursor: pointer;
+  }
   .setup {
     max-width: 640px;
     margin: 0 auto;
