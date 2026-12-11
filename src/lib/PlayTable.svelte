@@ -152,7 +152,7 @@
   {@const s = t.seats[i]}
   {@const p = t.players[i]}
   {@const out = T.lostBecause(t, i)}
-  {@const worst = T.worstDamage(t, i)}
+  {@const taken = T.damageTaken(t, i)}
   {@const h = hues[i] ?? { tint: SEAT_HUES[i], accent: SEAT_HUES[i] }}
   <div class="panel" class:top class:active={t.active === i && !out} class:out={!!out} style:--a="hsl({h.accent}, 75%, 60%)" style:--tint={h.tint}>
     {#if s.commanders[0]?.scryfall_id}<img class="art" src={cardImage(s.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
@@ -169,7 +169,15 @@
       <span class="lost">Out · {out}</span>
     {/if}
     <div class="chips">
-      {#if worst}<button class="chip" class:danger={worst.n >= 15} onclick={() => (sheet = { seat: i, focus: "damage" })}><Swords size={13} /> {worst.n}</button>{/if}
+      {#each taken as d (d.seat + d.oracle)}
+        <button
+          class="chip from"
+          class:danger={d.n >= 15}
+          style:--from="hsl({hues[d.seat]?.accent ?? SEAT_HUES[d.seat]}, 70%, 58%)"
+          title="{d.n} from {d.name}"
+          onclick={() => (sheet = { seat: i, focus: "damage" })}><Swords size={13} /> {d.n}</button
+        >
+      {/each}
       {#if p.counters.poison}<button class="chip" class:danger={p.counters.poison >= 7} onclick={() => (sheet = { seat: i, focus: "counters" })}><Biohazard size={13} /> {p.counters.poison}</button>{/if}
       {#if p.counters.energy}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}><Zap size={13} /> {p.counters.energy}</button>{/if}
       {#if p.counters.experience}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}><Star size={13} /> {p.counters.experience}</button>{/if}
@@ -229,18 +237,16 @@
         {#each T.opposingCommanders(t, i) as { seat: from, commander: c } (from + c.oracle_id)}
           {@const n = p.damage[T.damageKey(from, c.oracle_id)] ?? 0}
           <div class="line">
-            {#if c.scryfall_id}<img src={cardImage(c.scryfall_id, "art_crop")} alt="" />{:else}<span class="noart"></span>{/if}
+            {#if c.scryfall_id}<img src={cardImage(c.scryfall_id, "art_crop")} alt="" />{:else}<span class="noart" style:background="hsl({hues[from]?.accent ?? SEAT_HUES[from]}, 45%, 30%)">{from + 1}</span>{/if}
             <span class="what">
               <span>{c.name}</span>
               <small>{t.seats[from].name}{t.seats[from].commanders.length > 1 ? " · partner" : ""}</small>
-              <span class="meter"><span style:width="{Math.min(100, (100 * n) / T.LETHAL_DAMAGE)}%" class:hot={n >= 15}></span></span>
+              <span class="meter"><span style:width="{Math.min(100, (100 * n) / T.LETHAL_DAMAGE)}%" style:background={n >= 15 ? undefined : `hsl(${hues[from]?.accent ?? SEAT_HUES[from]}, 70%, 58%)`} class:hot={n >= 15}></span></span>
             </span>
             <button class="round small" onclick={() => apply(T.addDamage(t, i, from, c.oracle_id, -1))} aria-label="−1"><Minus size={16} /></button>
             <b class:hot={n >= 15}>{n}</b>
             <button class="round small" onclick={() => apply(T.addDamage(t, i, from, c.oracle_id, 1))} aria-label="+1"><Plus size={16} /></button>
           </div>
-        {:else}
-          <p class="muted">No opposing commander was named at set-up.</p>
         {/each}
 
         <h3 id="counters">Counters</h3>
@@ -480,6 +486,11 @@
     color: #fff;
     font-size: 13px;
   }
+  /* Commander damage: the colour of the player whose commander dealt it. */
+  .chip.from {
+    border-color: var(--from);
+    background: color-mix(in srgb, var(--from) 30%, rgba(0, 0, 0, 0.55));
+  }
   .chip.danger {
     border-color: #ff6b74;
     color: #ff8a90;
@@ -660,6 +671,12 @@
     gap: 10px;
     padding: 8px 0;
     border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
+  .noart {
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    color: #fff;
   }
   .line img,
   .noart {

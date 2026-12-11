@@ -87,8 +87,7 @@ export function lostBecause(t: Table, seat: number): string | null {
   for (const [key, n] of Object.entries(p.damage)) {
     if (n >= LETHAL_DAMAGE) {
       const [from, oracle] = splitKey(key);
-      const c = t.seats[from]?.commanders.find((c) => c.oracle_id === oracle);
-      return `${LETHAL_DAMAGE} damage from ${c?.name ?? "one commander"}`;
+      return `${LETHAL_DAMAGE} damage from ${commanderName(t, from, oracle)}`;
     }
   }
   if (p.counters.poison >= LETHAL_POISON) return `${LETHAL_POISON} poison counters`;
@@ -108,15 +107,39 @@ export function worstDamage(t: Table, seat: number): { n: number; from: string }
   for (const [key, n] of Object.entries(t.players[seat].damage)) {
     if (n > 0 && (!best || n > best.n)) {
       const [from, oracle] = splitKey(key);
-      best = { n, from: t.seats[from]?.commanders.find((c) => c.oracle_id === oracle)?.name ?? "" };
+      best = { n, from: commanderName(t, from, oracle) };
     }
   }
   return best;
 }
 
+/** Stands for a commander nobody named at set-up (a quick game), so its damage can still be counted. */
+export const UNNAMED = "unnamed";
+
+/** A seat's commanders, or one unnamed commander when none was set. */
+export function commandersOf(t: Table, seat: number): SeatCommander[] {
+  const s = t.seats[seat];
+  return s.commanders.length ? s.commanders : [{ oracle_id: UNNAMED, name: `${s.name}'s commander`, scryfall_id: null }];
+}
+
 /** Every opposing commander that can hurt this player (partners separately). */
 export function opposingCommanders(t: Table, seat: number): { seat: number; commander: SeatCommander }[] {
-  return t.seats.flatMap((s, i) => (i === seat ? [] : s.commanders.map((c) => ({ seat: i, commander: c }))));
+  return t.seats.flatMap((_, i) => (i === seat ? [] : commandersOf(t, i).map((c) => ({ seat: i, commander: c }))));
+}
+
+/** Commander damage this player took, one entry per commander that dealt some, most first. */
+export function damageTaken(t: Table, seat: number): { seat: number; oracle: string; name: string; n: number }[] {
+  return Object.entries(t.players[seat].damage)
+    .filter(([, n]) => n > 0)
+    .map(([key, n]) => {
+      const [from, oracle] = splitKey(key);
+      return { seat: from, oracle, name: commanderName(t, from, oracle), n };
+    })
+    .sort((a, b) => b.n - a.n || a.seat - b.seat);
+}
+
+function commanderName(t: Table, seat: number, oracle: string): string {
+  return commandersOf(t, seat).find((c) => c.oracle_id === oracle)?.name ?? "one commander";
 }
 
 // ---------- Changes. Each returns a new table with the old state kept for Undo. ----------
@@ -153,7 +176,7 @@ export function addDamage(t: Table, seat: number, fromSeat: number, oracle: stri
   const before = t.players[seat].damage[key] ?? 0;
   const real = Math.max(-before, n); // never below 0 taken
   if (real === 0) return t;
-  const name = t.seats[fromSeat].commanders.find((c) => c.oracle_id === oracle)?.name ?? "a commander";
+  const name = commanderName(t, fromSeat, oracle);
   return change(t, `${t.seats[seat].name}: ${sign(-real)} life (${name})`, (x) => {
     x.players[seat].damage[key] = before + real;
     x.players[seat].life -= real;

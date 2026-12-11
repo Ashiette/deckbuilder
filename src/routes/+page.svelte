@@ -248,7 +248,8 @@
     align-items: center;
     gap: 12px;
     padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
-    background: linear-gradient(180deg, var(--bg) 40%, transparent);
+    /* Solid behind the title, fading only in its last few pixels. */
+    background: linear-gradient(180deg, var(--bg) 82%, transparent);
   }
   .wide .top {
     margin: 14px 20px 0;
@@ -347,7 +348,10 @@
     justify-content: space-around;
     align-items: center;
     border-radius: 24px;
-    background: var(--glass-strong);
+    /* Almost opaque: content scrolling underneath must not show through the labels. */
+    background: color-mix(in srgb, var(--bg2) 72%, var(--bg));
+    opacity: 0.97;
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.35);
     padding: 0 6px;
   }
   .tab {

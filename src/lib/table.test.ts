@@ -18,6 +18,9 @@ import {
   tax,
   undo,
   worstDamage,
+  damageTaken,
+  opposingCommanders,
+  UNNAMED,
   type Seat,
 } from "./table.ts";
 
@@ -126,4 +129,17 @@ test("seats around the phone, clockwise", () => {
   assert.deepEqual(facingRows(4), { top: [1, 2], bottom: [0, 3] });
   assert.deepEqual(facingRows(5), { top: [1, 2], bottom: [0, 4, 3] });
   assert.deepEqual(facingRows(6), { top: [1, 2, 3], bottom: [0, 5, 4] });
+});
+
+test("a quick game without commanders still counts commander damage, per player", () => {
+  let t = newTable([seat("Warren", [], true), seat("Player 2"), seat("Player 3")], 40, 0, 0);
+  assert.deepEqual(
+    opposingCommanders(t, 0).map((o) => [o.seat, o.commander.name]),
+    [[1, "Player 2's commander"], [2, "Player 3's commander"]],
+  );
+  t = addDamage(t, 0, 1, UNNAMED, 6);
+  t = addDamage(t, 0, 2, UNNAMED, 9);
+  assert.deepEqual(damageTaken(t, 0).map((d) => [d.seat, d.n]), [[2, 9], [1, 6]]);
+  t = addDamage(t, 0, 1, UNNAMED, 15);
+  assert.equal(lostBecause(t, 0), "21 damage from Player 2's commander");
 });
