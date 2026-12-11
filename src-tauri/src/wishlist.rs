@@ -292,6 +292,85 @@ pub fn shopping_to_wishlist(conn: &Connection, decks: &[i64], one_each: bool) ->
     Ok(n)
 }
 
+// ---------- Price drops ----------
+
+/// A drop is noticed when today's price is this share of the 30-day average or less (30 % cheaper).
+pub const DROP: f64 = 0.7;
+/// Days of history needed before comparing (the average of a day or two says little).
+pub const MIN_DAYS: i64 = 5;
+
+pub fn today() -> i64 {
+    now() / 86_400
+}
+
+/// Printings whose prices the wishlist uses: pinned ones, and every known printing of the others
+/// (the cheapest is taken).
+pub fn wished_printings(conn: &Connection) -> Result<Vec<String>> {
+    let mut st = conn.prepare(
+        "SELECT scryfall_id FROM wish_entry WHERE scryfall_id IS NOT NULL
+         UNION
+         SELECT p.scryfall_id FROM wish_entry e JOIN printing p ON p.oracle_id = e.oracle_id WHERE e.scryfall_id IS NULL",
+    )?;
+    let ids = st.query_map([], |r| r.get(0))?.collect::<std::result::Result<_, _>>()?;
+    Ok(ids)
+}
+
+/// Records each wished card's price for `day` (once a day; later the same day replaces it).
+pub fn record_prices(conn: &Connection, day: i64) -> Result<()> {
+    for e in list(conn)? {
+        if let Some(p) = e.price {
+            let pinned = if e.pinned { e.scryfall_id.as_str() } else { "" };
+            conn.execute(
+                "INSERT OR REPLACE INTO price_history (oracle_id, pinned, day, eur) VALUES (?1, ?2, ?3, ?4)",
+                params![e.oracle_id, pinned, day, p],
+            )?;
+        }
+    }
+    conn.execute("DELETE FROM price_history WHERE day < ?1", [day - 90])?;
+    Ok(())
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PriceDrop {
+    pub oracle_id: String,
+    pub name: String,
+    pub scryfall_id: String,
+    pub price: f64,
+    /// Average over the 30 days before today.
+    pub average: f64,
+    /// How much cheaper, in percent (30 or more).
+    pub percent: i64,
+    pub cardmarket_url: String,
+}
+
+/// Wished cards (not bought since) now at least 30 % below their 30-day average.
+pub fn price_drops(conn: &Connection, day: i64) -> Result<Vec<PriceDrop>> {
+    let mut out: Vec<PriceDrop> = Vec::new();
+    for e in list(conn)?.into_iter().filter(|e| e.owned == 0) {
+        let Some(price) = e.price else { continue };
+        let pinned = if e.pinned { e.scryfall_id.as_str() } else { "" };
+        let (avg, days): (Option<f64>, i64) = conn.query_row(
+            "SELECT AVG(eur), COUNT(*) FROM price_history WHERE oracle_id = ?1 AND pinned = ?2 AND day BETWEEN ?3 AND ?4",
+            params![e.oracle_id, pinned, day - 30, day - 1],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        let Some(avg) = avg.filter(|a| *a > 0.0 && days >= MIN_DAYS) else { continue };
+        if price <= avg * DROP && !out.iter().any(|d| d.oracle_id == e.oracle_id) {
+            out.push(PriceDrop {
+                oracle_id: e.oracle_id,
+                name: e.name,
+                scryfall_id: e.scryfall_id,
+                price,
+                average: (avg * 100.0).round() / 100.0,
+                percent: ((1.0 - price / avg) * 100.0).round() as i64,
+                cardmarket_url: e.cardmarket_url,
+            });
+        }
+    }
+    out.sort_by(|a, b| b.percent.cmp(&a.percent));
+    Ok(out)
+}
+
 fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
@@ -342,6 +421,35 @@ mod tests {
         assert_eq!(export_text(&conn, None).unwrap(), "1 Fire\n1 Sol Ring\n");
         remove(&conn, &[sol.id]).unwrap();
         assert_eq!(list(&conn).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn price_drop_after_a_week() {
+        let conn = db::open_in_memory().unwrap();
+        card(&conn, "o1", "Sol Ring", "p1", 6.5);
+        add(&conn, "o1", 1, None, None).unwrap();
+        let day = 20_000;
+        let history = |days: i64, eur: f64| {
+            for d in 1..=days {
+                conn.execute("INSERT OR REPLACE INTO price_history (oracle_id, pinned, day, eur) VALUES ('o1', '', ?1, ?2)", params![day - d, eur]).unwrap();
+            }
+        };
+        // Too little history: nothing yet.
+        history(3, 10.0);
+        assert!(price_drops(&conn, day).unwrap().is_empty());
+        // Ten days at 10 €, now 6.50 €: 35 % cheaper.
+        history(10, 10.0);
+        let d = price_drops(&conn, day).unwrap();
+        assert_eq!((d.len(), d[0].percent, d[0].average), (1, 35, 10.0));
+        // At 7.50 € (25 % cheaper) it is not a drop.
+        conn.execute("UPDATE printing SET price_eur = 7.5", []).unwrap();
+        assert!(price_drops(&conn, day).unwrap().is_empty());
+        // Today's price is recorded, once a day.
+        record_prices(&conn, day).unwrap();
+        record_prices(&conn, day).unwrap();
+        let n: i64 = conn.query_row("SELECT COUNT(*) FROM price_history WHERE day = ?1", [day], |r| r.get(0)).unwrap();
+        assert_eq!(n, 1);
+        assert_eq!(wished_printings(&conn).unwrap(), vec!["p1".to_string()]);
     }
 
     #[test]

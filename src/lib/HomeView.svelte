@@ -8,7 +8,9 @@
   import Hammer from "@lucide/svelte/icons/hammer";
   import Play from "@lucide/svelte/icons/play";
   import Trophy from "@lucide/svelte/icons/trophy";
-  import { cardImage, home, keep, remember, type HomeData, type HomeDeck } from "$lib/api";
+  import { cardImage, home, keep, openUrl, refreshWishPrices, remember, type HomeData, type HomeDeck } from "$lib/api";
+  import TrendingDown from "@lucide/svelte/icons/trending-down";
+  import { euros as euros2 } from "$lib/euros";
   import { showCommander, refreshMostPlayed } from "$lib/theme.svelte";
   import { sync } from "$lib/sync.svelte";
   import Hex from "$lib/Hex.svelte";
@@ -36,6 +38,14 @@
     }
   }
   onMount(load);
+  // Once a day: the wishlist's prices, quietly (no network, no notice: nothing happens).
+  onMount(() => {
+    refreshWishPrices()
+      .then((n) => {
+        if (n) load();
+      })
+      .catch(() => {});
+  });
 
   const byId = (id: number) => data?.decks.find((d) => d.id === id);
   // Most played decks; with no game logged yet, your decks (the real ones) stand in.
@@ -278,6 +288,27 @@
         </div>
       </section>
 
+      {#if data.price_drops.length}
+        <section class="pending-sec">
+          <h2 class="sec-title">Price drops <small class="muted">wishlist</small></h2>
+          <div class="drops">
+            {#each data.price_drops.slice(0, 4) as d (d.oracle_id)}
+              <button class="drop glass" onclick={() => openUrl(d.cardmarket_url).catch((e) => (error = String(e)))}>
+                <img src={cardImage(d.scryfall_id, "art_crop")} alt="" loading="lazy" />
+                <span class="drop-txt">
+                  <strong>{d.name}</strong>
+                  <small class="muted">{euros2(d.price)} · usually {euros2(d.average)}</small>
+                </span>
+                <span class="drop-pct"><TrendingDown size={15} /> {d.percent} %</span>
+              </button>
+            {/each}
+            {#if data.price_drops.length > 4}
+              <button class="more" onclick={() => (keep("listsTab", "wishlist"), go("lists"))}>{data.price_drops.length - 4} more on the wishlist ›</button>
+            {/if}
+          </div>
+        </section>
+      {/if}
+
       {#if pending.length}
         <section class="pending-sec">
           <h2 class="sec-title">Pending</h2>
@@ -297,6 +328,58 @@
 {#if logging}<LogGame onclose={logged} />{/if}
 
 <style>
+  .drops {
+    display: grid;
+    gap: 8px;
+  }
+  .drop {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 12px 6px 6px;
+    border-radius: 14px;
+    text-align: left;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .drop img {
+    width: 56px;
+    height: 40px;
+    border-radius: 10px;
+    object-fit: cover;
+    flex: none;
+  }
+  .drop-txt {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .drop-txt strong {
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .drop-txt small {
+    font-size: 12px;
+  }
+  .drop-pct {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: #4cc38a;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .more {
+    background: none;
+    border: none;
+    color: var(--a1);
+    text-align: left;
+    padding: 2px 0;
+    cursor: pointer;
+  }
   .backdrop {
     position: fixed;
     inset: 0;

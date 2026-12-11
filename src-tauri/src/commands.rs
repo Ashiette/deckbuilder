@@ -1184,6 +1184,34 @@ pub fn shopping_to_wishlist(state: AppStateRef<'_>, decks: Vec<i64>, one_each: b
     undoable(&state, "Added to the wishlist".into(), |c| crate::wishlist::shopping_to_wishlist(c, &decks, one_each))
 }
 
+/// Refreshes the wishlist's prices from Scryfall and records today's (once a day unless `force`).
+/// Returns the printings refreshed (0 when already done today).
+#[tauri::command]
+pub async fn refresh_wish_prices(state: AppStateRef<'_>, force: bool) -> Result<usize> {
+    let today = crate::wishlist::today();
+    let ids = {
+        let conn = lock(&state)?;
+        let last: Option<i64> = conn
+            .query_row("SELECT updated_at FROM cache_meta WHERE key = 'wish_prices'", [], |r| r.get(0))
+            .ok();
+        if !force && last.is_some_and(|t| t / 86_400 == today) {
+            return Ok(0);
+        }
+        crate::wishlist::wished_printings(&conn)?
+    };
+    let wanted: Vec<Identifier> = ids.iter().map(|id| Identifier::Id { id: id.clone() }).collect();
+    let lookup = state.scryfall.collection(&wanted).await?;
+    let mut conn = lock(&state)?;
+    db::store_cards(&mut conn, &lookup.cards)?;
+    crate::wishlist::record_prices(&conn, today)?;
+    conn.execute(
+        "INSERT INTO cache_meta (key, updated_at) VALUES ('wish_prices', ?1)
+         ON CONFLICT(key) DO UPDATE SET updated_at = excluded.updated_at",
+        [db::now()],
+    )?;
+    Ok(ids.len())
+}
+
 /// A swap: `out` leaves the deck (its real copy goes to the box `in` comes from) and one real copy
 /// of `in` comes in from a box. One undoable step.
 #[tauri::command]

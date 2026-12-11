@@ -735,6 +735,9 @@ export type DeckRecord = {
   last_result: GameResult | null;
 };
 export type HomeDeck = DeckTile & { record: DeckRecord };
+export type PriceDrop = { oracle_id: string; name: string; scryfall_id: string; price: number; average: number; percent: number; cardmarket_url: string };
+/** Refreshes the wishlist's prices (once a day unless forced) and records them; returns the printings checked. */
+export const refreshWishPrices = (force = false) => invoke<number>("refresh_wish_prices", { force });
 export type HomeData = {
   collection: { cards: number; value: number; colors: [string, number][] };
   decks: HomeDeck[];
@@ -751,5 +754,7 @@ export type HomeData = {
   proxies_to_print: number;
   shared_to_sort: number;
   nemesis: { name: string; their_wins: number; games: number } | null;
+  /** Wished cards now 30 % or more below their 30-day average. */
+  price_drops: PriceDrop[];
 };
 export const home = () => invoke<HomeData>("home");

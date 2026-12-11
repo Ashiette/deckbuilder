@@ -367,6 +367,17 @@ pub(crate) const MIGRATIONS: &[&str] = &[
         updated_at INTEGER NOT NULL
     );
     "#,
+    // 11: the wishlist's prices, one a day per wished card (or pinned printing), to notice price drops.
+    // Each device records its own; never synced.
+    r#"
+    CREATE TABLE price_history (
+        oracle_id TEXT NOT NULL,
+        pinned    TEXT NOT NULL DEFAULT '',                 -- the pinned printing, '' = cheapest printing
+        day       INTEGER NOT NULL,                         -- days since 1970-01-01 (UTC)
+        eur       REAL NOT NULL,
+        PRIMARY KEY (oracle_id, pinned, day)
+    );
+    "#,
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

@@ -83,6 +83,8 @@ pub struct Home {
     pub proxies_to_print: i64,
     pub shared_to_sort: i64,
     pub nemesis: Option<Nemesis>,
+    /// Wished cards now 30 % or more below their 30-day average.
+    pub price_drops: Vec<crate::wishlist::PriceDrop>,
 }
 
 fn collection(conn: &Connection) -> Result<Collection> {
@@ -250,6 +252,7 @@ pub fn home(conn: &Connection) -> Result<Home> {
         proxies_to_print,
         shared_to_sort,
         nemesis,
+        price_drops: crate::wishlist::price_drops(conn, crate::wishlist::today())?,
     })
 }
 
