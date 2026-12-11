@@ -263,6 +263,16 @@ pub fn record(conn: &Connection, table: &str, uid: &str) -> Result<Option<Value>
                 },
             )
             .optional()?,
+        "price_history" => {
+            let mut k = uid.splitn(3, '|');
+            let (oracle, pinned, day) = (k.next().unwrap_or(""), k.next().unwrap_or(""), k.next().unwrap_or("0"));
+            conn.query_row(
+                "SELECT eur FROM price_history WHERE oracle_id = ?1 AND pinned = ?2 AND day = ?3",
+                params![oracle, pinned, day.parse::<i64>().unwrap_or(0)],
+                |r| Ok(json!({ "eur": r.get::<_, f64>(0)? })),
+            )
+            .optional()?
+        }
         other => return Err(Error::Other(format!("unknown table {other}"))),
     };
     Ok(v)
@@ -308,6 +318,7 @@ pub fn all_records(conn: &Connection) -> Result<Vec<Change>> {
         ("wish_entry", "SELECT uid FROM wish_entry ORDER BY id"),
         ("profile", "SELECT uid FROM profile ORDER BY id"),
         ("game", "SELECT uid FROM game ORDER BY id"),
+        ("price_history", "SELECT oracle_id || '|' || pinned || '|' || day FROM price_history ORDER BY day, oracle_id"),
     ] {
         let uids: Vec<String> = conn
             .prepare(sql)?
@@ -404,6 +415,7 @@ fn apply_one(tx: &Transaction, c: &Change, report: &mut ApplyReport) -> Result<(
             "wish_entry" => "DELETE FROM wish_entry WHERE uid = ?1",
             "profile" => "DELETE FROM profile WHERE uid = ?1",
             "game" => "DELETE FROM game WHERE uid = ?1",
+            "price_history" => "DELETE FROM price_history WHERE oracle_id || '|' || pinned || '|' || day = ?1",
             _ => return Ok(()),
         };
         tx.execute(sql, [&c.uid])?;
@@ -621,6 +633,16 @@ fn apply_one(tx: &Transaction, c: &Change, report: &mut ApplyReport) -> Result<(
                 params![c.uid, i("at").unwrap_or_else(now)],
             )?;
         }
+        "price_history" => {
+            let mut k = c.uid.splitn(3, '|');
+            let (oracle, pinned) = (k.next().unwrap_or(""), k.next().unwrap_or(""));
+            let Some(day) = k.next().and_then(|d| d.parse::<i64>().ok()) else { return Ok(()) };
+            let Some(eur) = d.get("eur").and_then(Value::as_f64) else { return Ok(()) };
+            tx.execute(
+                "INSERT OR REPLACE INTO price_history (oracle_id, pinned, day, eur) VALUES (?1, ?2, ?3, ?4)",
+                params![oracle, pinned, day, eur],
+            )?;
+        }
         _ => return Ok(()),
     }
     report.applied += 1;
@@ -660,7 +682,8 @@ fn all_uids(conn: &Connection) -> Result<Vec<(String, String)>> {
         "SELECT 'location', uid FROM location UNION ALL SELECT 'deck_slot', uid FROM deck_slot
          UNION ALL SELECT 'copy', uid FROM copy UNION ALL SELECT 'reconciled', oracle_id FROM reconciled
          UNION ALL SELECT 'proxy_entry', uid FROM proxy_entry UNION ALL SELECT 'wish_entry', uid FROM wish_entry
-         UNION ALL SELECT 'profile', uid FROM profile UNION ALL SELECT 'game', uid FROM game",
+         UNION ALL SELECT 'profile', uid FROM profile UNION ALL SELECT 'game', uid FROM game
+         UNION ALL SELECT 'price_history', oracle_id || '|' || pinned || '|' || day FROM price_history",
     )?;
     let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(v)
@@ -902,6 +925,35 @@ mod tests {
         let mut v: Vec<_> = all_records(conn).unwrap().into_iter().map(|c| (c.table, c.uid, c.data)).collect();
         v.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
         v
+    }
+
+    #[test]
+    fn price_history_travels() {
+        let mut server = Store::new();
+        let mut phone = device();
+        let mut pc = device();
+        start_tracking(&phone).unwrap();
+        start_tracking(&pc).unwrap();
+        phone
+            .execute("INSERT INTO price_history (oracle_id, pinned, day, eur) VALUES ('o-sol', '', 20000, 1.5), ('o-sol', 'p-sol', 20000, 2.0)", [])
+            .unwrap();
+        sync(&mut phone, &mut server, "Phone");
+        sync(&mut pc, &mut server, "PC");
+        let rows = |c: &Connection| -> Vec<(String, String, i64, f64)> {
+            c.prepare("SELECT oracle_id, pinned, day, eur FROM price_history ORDER BY pinned")
+                .unwrap()
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+                .unwrap()
+                .collect::<std::result::Result<_, _>>()
+                .unwrap()
+        };
+        assert_eq!(rows(&pc), rows(&phone));
+        assert_eq!(rows(&pc).len(), 2);
+        // A day forgotten (older than 90 days) goes on the other device too.
+        pc.execute("DELETE FROM price_history WHERE pinned = 'p-sol'", []).unwrap();
+        sync(&mut pc, &mut server, "PC");
+        sync(&mut phone, &mut server, "Phone");
+        assert_eq!(rows(&phone).len(), 1);
     }
 
     #[test]

@@ -149,6 +149,6 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
       Search done (no Scryfall in it; the Build tab searches Scryfall); the deck's Playmat, Collection,
       Lists, Build (redesign with Warren), Settings to do; 4. PC layouts.
     - Since: prices (Scryfall's euros = Cardmarket's), deck "To buy", Lists › Shopping, wishlist price
-      drops on Home (migration 11 price_history, local only), Undo, "Ready to play?", rulings, swaps.
+      drops on Home (migration 11 price_history, synced by migration 12; uid = "oracle|pinned|day"), Undo, "Ready to play?", rulings, swaps.
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
     both syncing with flavros like the phone.

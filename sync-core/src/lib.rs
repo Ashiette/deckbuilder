@@ -21,8 +21,9 @@ pub const PROTOCOL: u32 = 1;
 
 /// Tables that sync, in the order records must be applied (a copy needs its box first).
 /// (profile before game: a game names its opponents' profiles.)
-pub const TABLES: [&str; 8] =
-    ["location", "deck_slot", "copy", "reconciled", "proxy_entry", "wish_entry", "profile", "game"];
+/// `price_history`: the wishlist's daily prices; its uid is "oracle_id|pinned printing|day".
+pub const TABLES: [&str; 9] =
+    ["location", "deck_slot", "copy", "reconciled", "proxy_entry", "wish_entry", "profile", "game", "price_history"];
 
 /// The latest state of one record, as one device saw it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

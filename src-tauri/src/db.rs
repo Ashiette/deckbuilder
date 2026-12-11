@@ -378,6 +378,19 @@ pub(crate) const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (oracle_id, pinned, day)
     );
     "#,
+    // 12: the wishlist's price history syncs after all (Warren's choice): logged like `reconciled`,
+    // its uid made of the key ("oracle_id|pinned|day").
+    r#"
+    CREATE TRIGGER price_history_log_ins AFTER INSERT ON price_history WHEN (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('price_history', NEW.oracle_id || '|' || NEW.pinned || '|' || NEW.day, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER price_history_log_upd AFTER UPDATE ON price_history WHEN (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('price_history', NEW.oracle_id || '|' || NEW.pinned || '|' || NEW.day, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER price_history_log_del AFTER DELETE ON price_history WHEN (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('price_history', OLD.oracle_id || '|' || OLD.pinned || '|' || OLD.day, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    "#,
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
