@@ -202,7 +202,10 @@
               <button class="row glass" onclick={() => openDeck(d.id)} title={artists(d)}>
                 {@render art(d)}
                 <span class="text">
-                  <span class="name"><strong>{d.name}</strong><Pips identity={d.color_identity} /></span>
+                  <span class="name">
+                    <strong style:view-transition-name={named === d.id ? "deck-name" : undefined}>{d.name}</strong>
+                    <span class="pips-wrap" style:view-transition-name={named === d.id ? "deck-pips" : undefined}><Pips identity={d.color_identity} /></span>
+                  </span>
                   <small class="muted">{recordLine(d)}</small>
                   {#if pills(d).length}
                     <span class="pills">{#each pills(d) as p (p.text)}<span class="warn {p.kind}" title={p.title}>{p.text}</span>{/each}</span>
@@ -223,6 +226,10 @@
 {/if}
 
 <style>
+  .pips-wrap {
+    display: inline-flex;
+    width: fit-content;
+  }
   .decks {
     max-width: 760px;
     margin: 0 auto;

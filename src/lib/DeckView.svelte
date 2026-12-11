@@ -202,11 +202,11 @@
       {#if deck}
         {#if slim && deck.commanders[0]}<img class="thumb" src={cardImage(deck.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
         <span class="title">
-          <strong>{deck.name}</strong>
+          <strong style:view-transition-name="deck-name">{deck.name}</strong>
           {#if slim}
             <small class="muted">{counts.cards} cards{record.games ? ` · ${record.wins}–${record.losses}` : ""}</small>
           {:else}
-            <Pips identity={deck.color_identity} size={15} />
+            <span class="pips-wrap" style:view-transition-name="deck-pips"><Pips identity={deck.color_identity} size={15} /></span>
           {/if}
         </span>
         {#if bracket !== null}<Hex n={bracket} size={36} name="deck-hex" />{/if}
@@ -313,6 +313,10 @@
 {/if}
 
 <style>
+  .pips-wrap {
+    display: inline-flex;
+    width: fit-content;
+  }
   .deck {
     max-width: 760px;
     margin: 0 auto;
@@ -350,6 +354,8 @@
     flex-direction: column;
   }
   .title strong {
+    width: fit-content; /* the name's own width: it grows from the list row's name when the deck opens */
+    max-width: 100%;
     font-size: 21px;
     font-weight: 600;
     overflow: hidden;
