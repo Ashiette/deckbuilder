@@ -282,6 +282,9 @@ export const setSlotPrinting = (deckId: number, slotId: number, scryfallId: stri
 export const deckList = () => invoke<HomeDeck[]>("deck_list");
 export const deckView = (deckId: number) => invoke<DeckView>("deck_view", { deckId });
 export const places = () => invoke<Place[]>("places");
+export type Ruling = { source: string; published_at: string; comment: string };
+/** Scryfall's rulings for a card (kept 30 days). */
+export const cardRulings = (oracleId: string) => invoke<Ruling[]>("card_rulings", { oracleId });
 export const moveCopy = (copyId: number, to: number) => invoke<MoveResult>("move_copy", { copyId, to });
 export const bringHere = (deckId: number, oracleId: string, from: number) =>
   invoke<MoveResult>("bring_here", { deckId, oracleId, from });

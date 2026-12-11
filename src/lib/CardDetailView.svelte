@@ -12,7 +12,7 @@
   import X from "@lucide/svelte/icons/x";
   import Sheet from "$lib/Sheet.svelte";
   import RulesText from "$lib/RulesText.svelte";
-  import { addToProxies, addToWishlist, cardDetail, cardImage, moveCopy, openUrl, places, proxyLang, setProxy, type CardDetail, type MoveResult, type OwnedCopy, type Place } from "$lib/api";
+  import { addToProxies, addToWishlist, cardDetail, cardImage, bringHere, cardRulings, moveCopy, openUrl, type Ruling, places, proxyLang, setProxy, type CardDetail, type MoveResult, type OwnedCopy, type Place } from "$lib/api";
   import ManaCost from "$lib/ManaCost.svelte";
   import RemoveFromDeck from "$lib/RemoveFromDeck.svelte";
 
@@ -41,6 +41,25 @@
   const price = $derived(d?.prices.find((p) => p.scryfall_id === shown) ?? null);
   const cheapest = $derived(d?.prices.find((p) => p.eur != null) ?? null);
   let allPrintings = $state(false);
+  // Rulings: asked for on demand (then kept offline 30 days).
+  let rulings = $state<Ruling[] | null>(null);
+  let rulingsOpen = $state(false);
+  let rulingsError = $state("");
+  async function toggleRulings() {
+    rulingsOpen = !rulingsOpen;
+    if (rulingsOpen && !rulings) {
+      try {
+        rulings = await cardRulings(oracleId);
+      } catch (e) {
+        rulingsError = String(e);
+      }
+    }
+  }
+  /** Where a real copy could come from for a deck that lacks one: a box first, else another deck. */
+  function spareFor(deckId: number): OwnedCopy | null {
+    const real = d?.copies.filter((c) => !c.is_proxy && c.location_id !== deckId) ?? [];
+    return real.find((c) => c.location_kind === "box") ?? real[0] ?? null;
+  }
 
   async function load() {
     d = await cardDetail(oracleId);
@@ -273,8 +292,23 @@
       <div class="lists">
         {#each d.wanted_by as w (w.deck_id)}
           {@const here = d.copies.filter((c) => c.location_id === w.deck_id)}
+          {@const held = here.filter((c) => !c.is_proxy).reduce((n, c) => n + c.qty, 0)}
+          {@const spare = held < w.qty ? spareFor(w.deck_id) : null}
           <div class="list-row">
-            <span>{w.name}{w.qty > 1 ? ` (${w.qty})` : ""}</span>
+            <span class="list-name">
+              {w.name}{w.qty > 1 ? ` (${w.qty})` : ""}
+              <small class="muted">{held >= w.qty ? "Here" : here.some((c) => c.is_proxy) ? "Proxy" : "Not in the deck"}</small>
+            </span>
+            {#if spare}
+              <button
+                class="pill bring"
+                disabled={busy}
+                onclick={() => act(() => bringHere(w.deck_id, d!.oracle_id, spare.location_id), `One copy moved from ${spare.location_name} to ${w.name}.`)}
+                title="Move one real copy into this deck"
+              >
+                Bring one · from {spare.location_name}
+              </button>
+            {/if}
             <RemoveFromDeck
               deckId={w.deck_id}
               deckName={w.name}
@@ -294,7 +328,27 @@
       </div>
     {/if}
 
-    <p class="credit muted">Card data and images: Scryfall.</p>
+    <button class="rulings-head" onclick={toggleRulings} aria-expanded={rulingsOpen}>
+      <h3>Rulings</h3><span class="muted">{rulingsOpen ? "‹" : "›"}</span>
+    </button>
+    {#if rulingsOpen}
+      {#if rulingsError}
+        <p class="error small">{rulingsError}</p>
+      {:else if !rulings}
+        <p class="muted small">Asking Scryfall…</p>
+      {:else if !rulings.length}
+        <p class="muted small">No rulings for this card.</p>
+      {:else}
+        {#each rulings as r, i (i)}
+          <div class="ruling">
+            <small class="muted">{r.published_at}{r.source === "wotc" ? " · Wizards of the Coast" : ""}</small>
+            <RulesText text={r.comment} />
+          </div>
+        {/each}
+      {/if}
+    {/if}
+
+    <p class="credit muted">Card data, rulings and images: Scryfall.</p>
   {:else}
     <p class="muted">Loading…</p>
   {/if}
@@ -576,6 +630,42 @@
     border: none;
     color: var(--danger);
     padding: 0;
+  }
+  .list-name {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .list-name small {
+    font-size: 12px;
+  }
+  .bring {
+    margin-left: auto;
+    cursor: pointer;
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 55%;
+  }
+  .rulings-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--text);
+    text-align: left;
+  }
+  .ruling {
+    border-bottom: 1px solid var(--edge);
+    padding: 6px 0;
+  }
+  .ruling :global(p) {
+    margin: 4px 0;
+    font-size: 14px;
   }
   .credit {
     font-size: 12px;

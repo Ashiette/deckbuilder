@@ -440,6 +440,12 @@ pub fn places(state: AppStateRef<'_>) -> Result<Vec<Place>> {
 }
 
 /// Moves one copy of a copy row to another deck or box.
+/// Scryfall's rulings for a card (kept 30 days).
+#[tauri::command]
+pub async fn card_rulings(state: AppStateRef<'_>, oracle_id: String) -> Result<Vec<crate::web::Ruling>> {
+    crate::web::rulings(&state, &oracle_id).await
+}
+
 #[tauri::command]
 pub fn move_copy(state: AppStateRef<'_>, copy_id: i64, to: i64) -> Result<MoveResult> {
     decks::move_copy(&mut *lock(&state)?, copy_id, to)

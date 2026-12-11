@@ -365,3 +365,38 @@ mod tests {
         assert_eq!(c.almost[0].missing, ["Heliod, Sun-Crowned"]);
     }
 }
+
+// ---------- Rulings (Scryfall) ----------
+
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
+pub struct Ruling {
+    pub source: String,
+    pub published_at: String,
+    pub comment: String,
+}
+
+/// A card's rulings, newest last; kept 30 days.
+pub async fn rulings(state: &AppState, oracle_id: &str) -> Result<Vec<Ruling>> {
+    #[derive(serde::Deserialize)]
+    struct Page {
+        data: Vec<Ruling>,
+    }
+    let key = format!("rulings:{oracle_id}");
+    let (body, id) = {
+        let conn = lock(state)?;
+        let id: Option<String> = conn
+            .query_row("SELECT scryfall_id FROM printing WHERE oracle_id = ?1 LIMIT 1", [oracle_id], |r| r.get(0))
+            .optional()?;
+        (cached(&conn, &key, 30 * 86_400)?, id)
+    };
+    let body = match body {
+        Some(b) => b,
+        None => {
+            let id = id.ok_or_else(|| Error::Other("no printing of this card is known".into()))?;
+            let b = state.scryfall.rulings(&id).await?;
+            keep(&*lock(state)?, &key, &b)?;
+            b
+        }
+    };
+    Ok(serde_json::from_str::<Page>(&body)?.data)
+}

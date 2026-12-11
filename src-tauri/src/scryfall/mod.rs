@@ -89,6 +89,12 @@ impl Scryfall {
         Ok(out)
     }
 
+    /// Scryfall's rulings for a card (any of its printings), as Scryfall sends them.
+    pub async fn rulings(&self, scryfall_id: &str) -> Result<String> {
+        let url = format!("{API}/cards/{scryfall_id}/rulings");
+        self.send_with_retry(|| self.http.get(&url)).await
+    }
+
     /// The first page of a Scryfall search (175 cards at most), one printing per card, most played on
     /// EDHREC first. A search that matches nothing gives no cards.
     pub async fn search(&self, query: &str) -> Result<Lookup> {
