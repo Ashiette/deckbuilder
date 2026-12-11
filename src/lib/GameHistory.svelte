@@ -1,0 +1,804 @@
+<script lang="ts">
+  // Game history (rounds 26-29). Phone: filters, totals, nemesis, games by month; a game opens its page
+  // (version A: short art strip, white name) with Edit and Delete. PC: list · the game · stats.
+  import { onMount } from "svelte";
+  import Plus from "@lucide/svelte/icons/plus";
+  import Pencil from "@lucide/svelte/icons/pencil";
+  import Trash2 from "@lucide/svelte/icons/trash-2";
+  import Crown from "@lucide/svelte/icons/crown";
+  import ChevronLeft from "@lucide/svelte/icons/chevron-left";
+  import { cardImage, deleteGame, games as loadGames, type Game } from "$lib/api";
+  import Hex from "$lib/Hex.svelte";
+  import Pips from "$lib/Pips.svelte";
+  import LogGame from "$lib/LogGame.svelte";
+  import { markdown } from "$lib/markdown";
+  import { RESULT_LABEL } from "$lib/when";
+  import * as H from "$lib/history";
+
+  let { wide = false, onback, deck = null }: { wide?: boolean; onback: () => void; deck?: number | null } = $props();
+
+  let all = $state<Game[]>([]);
+  let error = $state("");
+  // svelte-ignore state_referenced_locally
+  let f = $state<H.Filters>({ ...H.NO_FILTERS, deck });
+  let openId = $state<number | null>(null);
+  let editing = $state<Game | null>(null);
+  let adding = $state(false);
+  let askDelete = $state(false);
+
+  async function load() {
+    try {
+      all = await loadGames();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+  onMount(load);
+
+  const shown = $derived(H.filterGames(all, f));
+  const tot = $derived(H.totals(shown));
+  const nem = $derived(H.nemesis(all));
+  const months = $derived(H.byMonth(shown));
+  const decks = $derived(H.byDeck(all));
+  const persons = $derived(H.people(all));
+  // On the PC the middle column always shows a game: the one opened, else the latest shown.
+  const current = $derived(all.find((g) => g.id === openId) ?? (wide ? shown[0] : undefined) ?? null);
+
+  function when(t: number, long = false) {
+    const d = new Date(t * 1000);
+    const today = new Date();
+    const time = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+    if (d.toDateString() === today.toDateString()) return `Today ${time}`;
+    const date = d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", ...(long ? { year: "numeric" } : {}) });
+    return long ? `${date} · ${time}` : date;
+  }
+  const firstLine = (s: string) => s.split("\n").find((l) => l.trim())?.replace(/[*_#>`-]/g, "").trim() ?? "";
+
+  async function remove(g: Game) {
+    try {
+      await deleteGame(g.id);
+      askDelete = false;
+      openId = null;
+      await load();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+  async function edited(saved: boolean) {
+    editing = null;
+    adding = false;
+    if (saved) await load();
+  }
+  const toInitial = (g: Game) => ({
+    id: g.id,
+    deck_id: g.deck_id,
+    result: g.result,
+    players: g.players,
+    opponents: g.opponents.map((o) => ({ ...o, commanders: [...o.commanders] })),
+    played_at: g.played_at,
+    turns: g.turns,
+    note: g.note,
+  });
+</script>
+
+{#snippet faces(g: Game)}
+  <span class="faces">
+    {#each g.opponents as o, i (i)}
+      <span class="face" class:winner={o.winner} title="{o.name}{o.commanders.length ? ` · ${o.commanders.map((c) => c.name).join(' + ')}` : ''}{o.winner ? ' · won' : ''}">
+        {#if o.commanders[0]?.scryfall_id}<img src={cardImage(o.commanders[0].scryfall_id, "art_crop")} alt="" loading="lazy" />{:else}<span>{o.name.charAt(0)}</span>{/if}
+        {#if o.winner}<i class="crown"><Crown size={12} /></i>{/if}
+      </span>
+    {/each}
+  </span>
+{/snippet}
+
+{#snippet filters()}
+  <div class="filters">
+    <label class="pill sel" class:set={f.deck !== null}>
+      <select bind:value={f.deck} aria-label="Deck">
+        <option value={null}>All decks</option>
+        {#each decks as d (d.key)}{#if !d.key.startsWith("n:")}<option value={Number(d.key)}>{d.label}</option>{/if}{/each}
+      </select>
+    </label>
+    <label class="pill sel" class:set={f.result !== null}>
+      <select bind:value={f.result} aria-label="Result">
+        <option value={null}>Any result</option>
+        <option value="win">Wins</option>
+        <option value="loss">Losses</option>
+        <option value="draw">Draws</option>
+      </select>
+    </label>
+    <label class="pill sel" class:set={f.players !== null}>
+      <select bind:value={f.players} aria-label="Players">
+        <option value={null}>Players</option>
+        {#each [2, 3, 4, 5, 6] as n (n)}<option value={n}>{n} players</option>{/each}
+      </select>
+    </label>
+    {#if persons.length}
+      <label class="pill sel" class:set={f.opponent !== null}>
+        <select bind:value={f.opponent} aria-label="Opponent">
+          <option value={null}>Opponent</option>
+          {#each persons as p (p.key)}<option value={p.key}>{p.name}</option>{/each}
+        </select>
+      </label>
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet totalsBox()}
+  <div class="totals glass">
+    <span><small>Games</small><b>{tot.games}</b></span>
+    <span><small>Wins</small><b class="win">{tot.wins}</b></span>
+    <span><small>Losses</small><b class="loss">{tot.losses}</b></span>
+    <span><small>Draws</small><b>{tot.draws}</b></span>
+    <span><small>Win rate</small><b>{tot.rate === null ? "–" : `${tot.rate}%`}</b></span>
+  </div>
+{/snippet}
+
+{#snippet nemesisBox()}
+  {#if nem}
+    <div class="nemesis glass">
+      <span class="nface">{#if nem.commander?.scryfall_id}<img src={cardImage(nem.commander.scryfall_id, "art_crop")} alt="" />{:else}{nem.name.charAt(0)}{/if}</span>
+      <span>
+        <small>NEMESIS</small>
+        <strong>{nem.name}</strong>
+        <small class="muted">Beat you {nem.theirWins} times in {nem.games} games together{nem.commander ? ` · usually ${nem.commander.name}` : ""}</small>
+      </span>
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet list()}
+  {#each months as m (m.key)}
+    <div class="month"><h3>{m.label}</h3><small>{m.games.length} game{m.games.length === 1 ? "" : "s"} · {m.wins} win{m.wins === 1 ? "" : "s"}</small></div>
+    {#each m.games as g (g.id)}
+      <button class="game glass" class:on={wide && current?.id === g.id} onclick={() => (openId = g.id)}>
+        {#if g.commanders[0]?.scryfall_id}<img class="gart" src={cardImage(g.commanders[0].scryfall_id, "art_crop")} alt="" loading="lazy" />{:else}<span class="gart"></span>{/if}
+        <span class="gtext">
+          <strong>{g.deck_name || "No deck"} · <span class={g.result}>{RESULT_LABEL[g.result]}</span></strong>
+          <small>{when(g.played_at)} · {g.players} players</small>
+          {#if g.note}<em>{firstLine(g.note)}</em>{/if}
+        </span>
+        {@render faces(g)}
+      </button>
+    {/each}
+  {:else}
+    <p class="muted empty">{all.length ? "No game matches these filters." : "No game logged yet."}</p>
+  {/each}
+{/snippet}
+
+{#snippet page(g: Game)}
+  <article class="page">
+    <div class="strip">
+      {#if g.commanders[0]?.scryfall_id}<img src={cardImage(g.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
+      <div class="strip-top">
+        <button class="round" onclick={() => (openId = null)} aria-label="Back to the games"><ChevronLeft size={20} /></button>
+        {#if wide}<span class="crumb">Games</span>{/if}
+        <span class="sp"></span>
+        <button class="pill act" onclick={() => (editing = g)}><Pencil size={14} /> Edit</button>
+        <button class="pill act del" onclick={() => (askDelete = true)}><Trash2 size={14} /> Delete</button>
+      </div>
+      <div class="strip-name">
+        <span class="title"><strong>{g.deck_name || "No deck"}</strong>{#if g.commanders.length}<Pips identity={[...new Set(g.commanders.flatMap((c) => c.color_identity.split("")))].join("")} />{/if}</span>
+        <span class="res {g.result}">{RESULT_LABEL[g.result]}</span>
+      </div>
+    </div>
+    {#if askDelete}
+      <p class="ask glass">Delete this game for good? <button class="danger" onclick={() => remove(g)}>Delete</button> <button onclick={() => (askDelete = false)}>Keep it</button></p>
+    {/if}
+    <div class="cols" class:wide>
+      <div>
+        <div class="facts glass">
+          <span><small>When</small><b>{when(g.played_at, true)}</b></span>
+          <span><small>Players</small><b>{g.players}</b></span>
+          {#if g.turns}<span><small>Turns</small><b>{g.turns}</b></span>{/if}
+        </div>
+        <div class="opps glass">
+          <h4>Opponents</h4>
+          {#each g.opponents as o, i (i)}
+            <div class="opp">
+              {#if o.commanders[0]?.scryfall_id}<img src={cardImage(o.commanders[0].scryfall_id, "art_crop")} alt="" loading="lazy" />{:else}<span class="oface">{o.name.charAt(0)}</span>{/if}
+              <span class="otext">
+                <strong>{o.name}</strong>
+                {#if o.commanders.length}<small>{o.commanders.map((c) => c.name).join(" + ")}</small>{/if}
+              </span>
+              {#if o.winner}<span class="won"><Crown size={13} /> Won</span>{/if}
+            </div>
+          {:else}
+            <p class="muted">No opponent noted.</p>
+          {/each}
+        </div>
+      </div>
+      <div class="note glass">
+        <h4>Note <button class="link" onclick={() => (editing = g)}><Pencil size={13} /> Edit</button></h4>
+        {#if g.note}
+          <div class="md">{@html markdown(g.note)}</div>
+        {:else}
+          <p class="muted">No note. Edit the game to write one (Markdown works: **bold**, lists…).</p>
+        {/if}
+      </div>
+    </div>
+  </article>
+{/snippet}
+
+{#snippet stats()}
+  {@render totalsBox()}
+  {@render nemesisBox()}
+  {#if all.length}
+    <div class="box glass">
+      <h4>Win rate by table size</h4>
+      {#each H.byTableSize(all) as r (r.key)}
+        <div class="bar-row"><span>{r.label}</span><span class="track"><span style:width="{r.rate}%"></span></span><b>{r.rate}%</b><small>{r.games} game{r.games === 1 ? "" : "s"}</small></div>
+      {/each}
+    </div>
+    <div class="box glass">
+      <h4>By deck</h4>
+      {#each decks as d (d.key)}
+        <button class="deck-row" onclick={() => !d.key.startsWith("n:") && (f = { ...f, deck: Number(d.key) })}>
+          {#if d.art}<img src={cardImage(d.art, "art_crop")} alt="" loading="lazy" />{:else}<span class="noimg"></span>{/if}
+          <span class="dname">{d.label}</span><small>{d.wins}–{d.losses}</small><b>{d.rate}%</b>
+        </button>
+      {/each}
+    </div>
+    <div class="box glass">
+      <h4>Last 10 games <small>oldest → latest</small></h4>
+      <div class="last">{#each H.lastResults(all) as r, i (i)}<span class={r}>{r === "win" ? "W" : r === "loss" ? "L" : "D"}</span>{/each}</div>
+    </div>
+    {#if persons.length}
+      <div class="box glass">
+        <h4>Opponents you face most <small>your record</small></h4>
+        {#each persons.slice(0, 5) as p (p.key)}
+          <button class="deck-row" onclick={() => (f = { ...f, opponent: p.key })}>
+            {#if p.commander?.scryfall_id}<img class="circle" src={cardImage(p.commander.scryfall_id, "art_crop")} alt="" loading="lazy" />{:else}<span class="noimg circle">{p.name.charAt(0)}</span>{/if}
+            <span class="dname">{p.name} <small>· {p.games} games</small></span>
+            <b class={p.wins >= p.losses ? "win" : "loss"}>{p.wins}–{p.losses}</b>
+          </button>
+        {/each}
+      </div>
+    {/if}
+  {/if}
+{/snippet}
+
+<div class="history" class:wide>
+  {#if error}<p class="error">{error}</p>{/if}
+  {#if wide}
+    <section class="col list-col glass">
+      <div class="top"><button class="back" onclick={onback}><ChevronLeft size={18} /> Home</button><button class="round add" onclick={() => (adding = true)} aria-label="Log a game"><Plus size={20} /></button></div>
+      {@render filters()}
+      {@render list()}
+    </section>
+    <section class="col game-col glass">
+      {#if current}{@render page(current)}{:else}<p class="muted empty">Choose a game.</p>{/if}
+    </section>
+    <section class="col stats-col">{@render stats()}</section>
+  {:else if current}
+    {@render page(current)}
+  {:else}
+    <div class="top"><button class="back" onclick={onback}><ChevronLeft size={18} /> Home</button><h2>Your games</h2><button class="round add" onclick={() => (adding = true)} aria-label="Log a game"><Plus size={20} /></button></div>
+    {@render filters()}
+    {@render totalsBox()}
+    {@render nemesisBox()}
+    {@render list()}
+  {/if}
+</div>
+
+{#if editing}<LogGame initial={toInitial(editing)} onclose={edited} />{/if}
+{#if adding}<LogGame onclose={edited} />{/if}
+
+<style>
+  .history {
+    max-width: 760px;
+    margin: 0 auto;
+  }
+  .history.wide {
+    max-width: 1500px;
+    display: grid;
+    grid-template-columns: minmax(300px, 1fr) minmax(0, 1.5fr) minmax(300px, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .col {
+    border-radius: 22px;
+    padding: 14px;
+    max-height: calc(100vh - 140px);
+    overflow-y: auto;
+  }
+  .stats-col {
+    padding: 0;
+    display: grid;
+    gap: 12px;
+  }
+  .game-col {
+    padding: 0;
+    overflow: hidden auto;
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .top h2 {
+    flex: 1;
+    margin: 0;
+    font-size: 22px;
+  }
+  .wide .top {
+    justify-content: space-between;
+  }
+  .back {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    background: none;
+    border: none;
+    padding: 4px 0;
+    color: var(--muted);
+  }
+  .add {
+    background: linear-gradient(135deg, var(--a1), var(--a2));
+    color: var(--on-accent);
+    border: none;
+  }
+  .filters {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .sel {
+    padding: 0 4px 0 10px;
+  }
+  .sel.set {
+    background: color-mix(in srgb, var(--a1) 20%, transparent);
+    border-color: color-mix(in srgb, var(--a1) 55%, transparent);
+  }
+  .sel select {
+    background: none !important;
+    border: none !important;
+    padding: 6px 4px !important;
+    font-size: 14px;
+    color: var(--text);
+  }
+  .totals {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    padding: 10px 8px;
+    border-radius: 18px;
+    margin-bottom: 12px;
+    text-align: center;
+  }
+  .totals span {
+    display: flex;
+    flex-direction: column;
+  }
+  .totals small {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .totals b {
+    font-size: 22px;
+    font-weight: 600;
+  }
+  .win {
+    color: var(--win);
+  }
+  .loss {
+    color: var(--danger);
+  }
+  .draw {
+    color: var(--muted);
+  }
+  .nemesis {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 14px;
+    border-radius: 18px;
+    margin-bottom: 12px;
+  }
+  .nemesis > span:last-child {
+    display: flex;
+    flex-direction: column;
+  }
+  .nemesis small:first-child {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+  .nface {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 2px solid var(--danger);
+    display: grid;
+    place-items: center;
+    flex: none;
+    font-weight: 700;
+  }
+  .nface img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .month {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin: 16px 2px 8px;
+  }
+  .month h3 {
+    margin: 0;
+    font-size: 18px;
+  }
+  .month small {
+    color: var(--muted);
+  }
+  .game {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 10px 0 0;
+    margin-bottom: 8px;
+    min-height: 72px;
+    overflow: hidden;
+    border-radius: 16px;
+    text-align: left;
+  }
+  .game.on {
+    border-color: var(--a1);
+    box-shadow: 0 0 12px var(--glow);
+  }
+  .gart {
+    width: 82px;
+    align-self: stretch;
+    object-fit: cover;
+    flex: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 70%, transparent);
+    mask-image: linear-gradient(90deg, #000 70%, transparent);
+  }
+  .gtext {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 8px 0;
+  }
+  .gtext strong {
+    font-weight: 600;
+  }
+  .gtext small,
+  .gtext em {
+    font-size: 13px;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .faces {
+    display: flex;
+    flex: none;
+  }
+  .face {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 2px solid var(--bg);
+    margin-left: -8px;
+    background: var(--surface-2);
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .face img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+  .face.winner {
+    border-color: var(--a1);
+    z-index: 1;
+  }
+  .crown {
+    position: absolute;
+    top: -11px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: var(--a1);
+    display: flex;
+  }
+  .empty {
+    padding: 20px 4px;
+  }
+  .page {
+    position: relative;
+  }
+  .strip {
+    position: relative;
+    height: 230px;
+    margin: 0 -14px;
+    overflow: hidden;
+  }
+  .wide .strip,
+  .game-col .strip {
+    margin: 0;
+    height: 260px;
+  }
+  .strip img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .strip::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(5, 8, 20, 0.2) 30%, rgba(5, 8, 20, 0.85));
+  }
+  .strip-top {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 14px;
+  }
+  .crumb {
+    color: #fff;
+  }
+  .sp {
+    flex: 1;
+  }
+  .act {
+    background: rgba(0, 0, 0, 0.45);
+    color: #fff;
+    border-color: rgba(255, 255, 255, 0.25);
+    cursor: pointer;
+  }
+  .act.del {
+    color: #ff8a90;
+    border-color: #ff6b74;
+  }
+  .strip-name {
+    position: absolute;
+    z-index: 1;
+    left: 16px;
+    right: 16px;
+    bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .title {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .title strong {
+    font-size: 28px;
+    font-weight: 600;
+    color: #fff;
+  }
+  .res {
+    padding: 5px 14px;
+    border-radius: 999px;
+    font-weight: 600;
+    color: #fff;
+  }
+  .res.win {
+    background: #1f9e6c;
+  }
+  .res.loss {
+    background: #e0525c;
+  }
+  .res.draw {
+    background: #6d7080;
+  }
+  .ask {
+    padding: 12px;
+    border-radius: 14px;
+    margin: 12px 0 0;
+  }
+  .danger {
+    color: var(--danger);
+    border-color: var(--danger);
+  }
+  .cols {
+    display: grid;
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .game-col .cols {
+    padding: 0 14px 14px;
+  }
+  .cols.wide {
+    grid-template-columns: 1fr 1fr;
+  }
+  .facts,
+  .opps,
+  .note,
+  .box {
+    border-radius: 18px;
+    padding: 12px 14px;
+  }
+  .facts {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .facts span {
+    display: flex;
+    justify-content: space-between;
+  }
+  .facts small {
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .facts b {
+    font-weight: 500;
+  }
+  h4 {
+    margin: 0 0 8px;
+    font-size: 16px;
+    font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  h4 small {
+    font-weight: 400;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .opp {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--edge);
+  }
+  .opp:last-child {
+    border-bottom: none;
+  }
+  .opp img,
+  .oface {
+    width: 56px;
+    height: 38px;
+    border-radius: 6px;
+    object-fit: cover;
+    flex: none;
+    display: grid;
+    place-items: center;
+    background: var(--surface-2);
+    font-weight: 700;
+  }
+  .otext {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .otext small {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .won {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, var(--a1), var(--a2));
+    color: var(--on-accent);
+    font-size: 13px;
+  }
+  .link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--a1);
+    font-size: 14px;
+    font-weight: 400;
+  }
+  .md :global(p),
+  .md :global(ul) {
+    margin: 0 0 8px;
+  }
+  .bar-row {
+    display: grid;
+    grid-template-columns: 80px 1fr 40px 64px;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 0;
+    font-size: 14px;
+  }
+  .bar-row small {
+    color: var(--muted);
+  }
+  .track {
+    height: 7px;
+    border-radius: 4px;
+    background: var(--surface-2);
+    overflow: hidden;
+  }
+  .track span {
+    display: block;
+    height: 100%;
+    background: var(--a1);
+  }
+  .deck-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 0;
+    background: none;
+    border: none;
+    border-radius: 0;
+    text-align: left;
+  }
+  .deck-row img,
+  .noimg {
+    width: 40px;
+    height: 28px;
+    border-radius: 5px;
+    object-fit: cover;
+    background: var(--surface-2);
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    flex: none;
+  }
+  .circle {
+    width: 30px !important;
+    height: 30px !important;
+    border-radius: 50% !important;
+  }
+  .dname {
+    flex: 1;
+  }
+  .dname small,
+  .deck-row > small {
+    color: var(--muted);
+  }
+  .last {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .last span {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 700;
+    color: #0b0b12;
+  }
+  .last .win {
+    background: #3ddc97;
+  }
+  .last .loss {
+    background: #ff6b74;
+  }
+  .last .draw {
+    background: #9a9cab;
+  }
+  .error {
+    color: var(--danger);
+  }
+</style>

@@ -68,6 +68,7 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src/lib/transition.ts` | Tab slide and deck-art transitions (View Transitions API) |
 | `src/lib/grouping.ts` | Colour group / type / rarity rules of the Collection screen |
 | `src/lib/table.ts` | Play a game rules (life, commander damage, counters, turns, undo, losses), tested by `npm test` |
+| `src/lib/history.ts` | Game history filters and stats (nemesis, by table size, by deck…), tested by `npm test` |
 | `src/lib/playmat.ts` | Playmat game rules (zones, mulligan 7, 7, 6, 5…, tokens), separate from `PlaymatView.svelte` |
 | `src/lib/markdown.ts` | Small Markdown renderer for deck notes (escapes everything first) |
 | `.github/workflows/build.yml` | Android APK (Linux AppImage only when asked) |

@@ -7,12 +7,13 @@
   import Hammer from "@lucide/svelte/icons/hammer";
   import Play from "@lucide/svelte/icons/play";
   import Trophy from "@lucide/svelte/icons/trophy";
-  import { cardImage, home, keep, type HomeData, type HomeDeck } from "$lib/api";
+  import { cardImage, home, keep, remember, type HomeData, type HomeDeck } from "$lib/api";
   import { showCommander, refreshMostPlayed } from "$lib/theme.svelte";
   import { sync } from "$lib/sync.svelte";
   import Hex from "$lib/Hex.svelte";
   import Pips from "$lib/Pips.svelte";
   import LogGame from "$lib/LogGame.svelte";
+  import GameHistory from "$lib/GameHistory.svelte";
   import { RESULT_LABEL, relativeDay } from "$lib/when";
 
   type Tab = "collection" | "decks" | "build" | "lists" | "import" | "settings";
@@ -22,6 +23,9 @@
   let error = $state("");
   let logging = $state(false);
   let front = $state(0);
+  // Game history opens inside Home (remembered, like the open deck).
+  let history = $state<boolean>(remember("homeHistory", false));
+  $effect(() => keep("homeHistory", history));
 
   async function load() {
     try {
@@ -134,6 +138,9 @@
   }
 </script>
 
+{#if history}
+  <GameHistory {wide} onback={() => ((history = false), load())} />
+{:else}
 {#if frontDeck?.commanders[0]}
   <div class="backdrop" aria-hidden="true">
     <img src={cardImage(frontDeck.commanders[0].scryfall_id, "art_crop")} alt="" />
@@ -188,7 +195,7 @@
         <section>
           <div class="sec">
             <h2>Recently played</h2>
-            <button class="link muted" onclick={() => go("decks")}>All decks ›</button>
+            <button class="link muted" onclick={() => (history = true)}>All games ›</button>
           </div>
           <div class="rows">
             {#each recent as d (d.id)}
@@ -213,7 +220,7 @@
       <section class="games glass">
         <div class="sec in">
           <h2>Your games</h2>
-          <span class="pill"><Trophy size={14} /> {data.games.games} game{data.games.games === 1 ? "" : "s"}</span>
+          <button class="pill" onclick={() => (history = true)}><Trophy size={14} /> {data.games.games} game{data.games.games === 1 ? "" : "s"} ›</button>
         </div>
         {#if data.games.games}
           <div class="figures">
@@ -281,6 +288,8 @@
     </div>
   {/if}
 </div>
+
+{/if}
 
 {#if logging}<LogGame onclose={logged} />{/if}
 
