@@ -5,7 +5,7 @@
   //    watching the tally against a usual skeleton.
   // 3. Create the deck: only the list is recorded; the deck then shows where each card is,
   //    and "Pull everything from boxes" fills it.
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import {
     buildSuggestions,
     canPair,
@@ -27,6 +27,7 @@
   import CardDetailView from "$lib/CardDetailView.svelte";
   import Sheet from "$lib/Sheet.svelte";
   import { euros } from "$lib/euros";
+  import { landCount } from "$lib/lands";
   import SearchIcon from "@lucide/svelte/icons/search";
 
   type Draft = { commanders: Candidate[]; picked: Suggestion[]; name: string; basics: Record<string, number> };
@@ -174,8 +175,22 @@
   const toBuy = $derived(draft.picked.filter((p) => p.owned === 0));
   const toBuyEur = $derived(toBuy.reduce((n, p) => n + (p.price_eur ?? 0), 0));
 
-  /** Basic lands split evenly between the deck's colours: none, enough to reach 36 lands,
-   *  or enough to fill the deck to 100 cards. */
+  // Lands the curve asks for (Frank Karsten's rule, lands.ts), from the spells picked so far.
+  const landAdvice = $derived(
+    landCount(
+      draft.picked
+        .filter((p) => !/\bLand\b/.test(front(p.type_line)))
+        .map((p) => ({ cmc: p.cmc, ramp: p.roles.includes("ramp"), draw: p.roles.includes("draw") })),
+    ),
+  );
+
+  // Saving with no basic land chosen yet: start from the count the curve asks for.
+  $effect(() => {
+    if (showPicked && untrack(() => basicCount) === 0) untrack(() => resetBasics("lands"));
+  });
+
+  /** Basic lands split evenly between the deck's colours: none, enough to reach the land count the
+   *  curve asks for, or enough to fill the deck to 100 cards. */
   function resetBasics(fill: "none" | "lands" | "deck" = "none") {
     const names = identity ? identity.split("").map((c) => BASIC[c]) : ["Wastes"];
     const pickedLands = draft.picked.filter((p) => /\bLand\b/.test(front(p.type_line))).length;
@@ -183,7 +198,7 @@
       fill === "deck"
         ? Math.max(0, 100 - draft.commanders.length - draft.picked.length)
         : fill === "lands"
-          ? Math.max(0, 36 - pickedLands)
+          ? Math.max(0, landAdvice.lands - pickedLands)
           : 0;
     const b: Record<string, number> = {};
     names.forEach((n, i) => (b[n] = Math.floor(room / names.length) + (i < room % names.length ? 1 : 0)));
@@ -330,9 +345,16 @@
         {#each basicNames as b}
           <label>{b} <input type="number" min="0" max="99" bind:value={draft.basics[b]} /></label>
         {/each}
-        <button onclick={() => resetBasics("lands")}>Lands to 36</button>
+        <button onclick={() => resetBasics("lands")}>Lands to {landAdvice.lands}</button>
         <button onclick={() => resetBasics("deck")}>Fill to 100</button>
       </div>
+      <p class="hint">
+        {#if landAdvice.fromCurve}
+          {landAdvice.lands} lands for an average mana value of {landAdvice.avg}{landAdvice.cheap ? ` and ${landAdvice.cheap} cheap ramp or draw spells` : ""} (Frank Karsten's rule for Commander).
+        {:else}
+          36 lands until at least 15 spells are picked; then the count follows their mana values.
+        {/if}
+      </p>
       <label class="name">Deck name <input bind:value={draft.name} /></label>
       <button class="primary" disabled={busy || !draft.name.trim()} onclick={create}>Create the deck ({total} cards)</button>
       <p class="hint">Only the list is recorded: no card moves until you pull it from its box.</p>
