@@ -236,11 +236,11 @@
       {#if sub === "stats"}
         <DeckStatsView {deckId} {version} />
       {:else if sub === "info"}
-        <DeckInfoView {deckId} {version} />
+        <DeckInfoView {deckId} {version} onchange={load} />
       {:else if sub === "play"}
         <PlaymatView {deckId} />
       {:else if sub === "build"}
-        <DeckBuildView {deckId} onchange={load} />
+        <DeckBuildView {deckId} onchange={load} slots={deck.slots} />
       {:else}
         <div class="chips">
           <button class="pill" onclick={() => ((importing = true), (message = ""))}><Plus size={15} /> Import cards</button>

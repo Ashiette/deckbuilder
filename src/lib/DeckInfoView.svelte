@@ -1,10 +1,16 @@
 <script lang="ts">
-  // Info sub-tab: bracket estimate (a minimum, like ManaBox's), the bracket aimed for, and value.
-  // Plus the deck's Markdown notes (synced with the deck).
+  // Info sub-tab (round 14): the bracket estimate (a minimum) with its reasons and the bracket aimed for,
+  // the deck's Markdown notes (synced with the deck), the decklist (copy, save as TXT) and the value.
+  import CircleAlert from "@lucide/svelte/icons/circle-alert";
+  import CircleCheck from "@lucide/svelte/icons/circle-check";
+  import CircleHelp from "@lucide/svelte/icons/circle-help";
+  import Copy from "@lucide/svelte/icons/copy";
+  import Download from "@lucide/svelte/icons/download";
   import { chooseSavePath, deckNotes, openUrl, deckStats, deckTxt, saveText, setDeckNotes, setTargetBracket, type DeckStats } from "$lib/api";
+  import Hex from "$lib/Hex.svelte";
   import { markdown } from "$lib/markdown";
 
-  let { deckId, version }: { deckId: number; version: number } = $props();
+  let { deckId, version, onchange }: { deckId: number; version: number; onchange?: () => void } = $props();
 
   let s = $state<DeckStats | null>(null);
   let error = $state("");
@@ -30,7 +36,9 @@
   let notesMsg = $state("");
   $effect(() => {
     void deckId;
-    deckNotes(deckId).then((n) => (notes = n)).catch((e) => (notesMsg = String(e)));
+    deckNotes(deckId)
+      .then((n) => (notes = n))
+      .catch((e) => (notesMsg = String(e)));
   });
   async function saveNotes() {
     try {
@@ -46,6 +54,7 @@
   async function target(b: number | null) {
     await setTargetBracket(deckId, b);
     await load();
+    onchange?.(); // the header's hexagon shows the bracket aimed for
   }
 
   let exported = $state("");
@@ -72,118 +81,267 @@
   }
 
   const NAMES = ["", "Exhibition", "Core", "Upgraded", "Optimized", "cEDH"];
-</script>
+  const euros = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+  const count = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
-<section class="notes">
-  <h3>
-    Notes
-    {#if !editing}<button class="link" onclick={() => ((draft = notes), (editing = true))}>{notes ? "Edit" : "Write notes"}</button>{/if}
-  </h3>
-  {#if editing}
-    <textarea bind:value={draft} rows="10" placeholder={"## Game plan\n- Ramp early\n- **Win** with {G}{G} tokens"}></textarea>
-    <p class="hint">Markdown: # heading, - list, **bold**, *italics*, [link](https://…), {"{G}"} mana symbols.</p>
-    <button onclick={saveNotes}>Save</button>
-    <button class="link" onclick={() => (editing = false)}>Cancel</button>
-  {:else if notes}
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div
-      class="md"
-      onclick={(e) => {
-        const a = (e.target as HTMLElement).closest("a");
-        if (a) {
-          e.preventDefault();
-          openUrl(a.href).catch((x) => (notesMsg = String(x)));
-        }
-      }}
-    >
-      {@html markdown(notes)}
-    </div>
-  {/if}
-  {#if notesMsg}<p class="error">{notesMsg}</p>{/if}
-</section>
+  type Reason = { kind: "warn" | "ok" | "unknown"; text: string; sub?: string };
+  const reasons = $derived.by((): Reason[] => {
+    if (!s) return [];
+    const b = s.bracket;
+    const out: Reason[] = [];
+    out.push(
+      b.game_changers.length
+        ? { kind: "warn", text: count(b.game_changers.length, "Game Changer"), sub: b.game_changers.join(", ") }
+        : { kind: "ok", text: "No Game Changers" },
+    );
+    if (!b.lists_known) out.push({ kind: "unknown", text: "Mass land denial and extra turns not checked", sub: "Their lists download once the phone is online." });
+    else if (!b.mass_land_denial.length && !b.extra_turns.length) out.push({ kind: "ok", text: "No mass land denial, no extra turns" });
+    else {
+      if (b.mass_land_denial.length) out.push({ kind: "warn", text: `Mass land denial: ${count(b.mass_land_denial.length, "card")}`, sub: b.mass_land_denial.join(", ") });
+      if (b.extra_turns.length) out.push({ kind: "warn", text: `Extra turns: ${count(b.extra_turns.length, "card")}`, sub: b.extra_turns.join(", ") });
+    }
+    if (!b.combos_known) out.push({ kind: "unknown", text: "Two-card combos not looked up yet", sub: "Open the Build sub-tab once online (Commander Spellbook)." });
+    else
+      out.push(
+        b.two_card_combos.length
+          ? { kind: "warn", text: count(b.two_card_combos.length, "two-card combo"), sub: `${b.two_card_combos.join(" · ")} (Commander Spellbook)` }
+          : { kind: "ok", text: "No two-card combo" },
+      );
+    return out;
+  });
+</script>
 
 {#if error}
   <p class="error">{error}</p>
 {:else if !s}
-  <p class="hint">Loading…</p>
+  <p class="muted">Loading…</p>
 {:else}
   {@const b = s.bracket}
-  <section>
+  <section class="card glass">
     <h3>Bracket estimate</h3>
-    <p class="hero">
-      <span class="big">{b.minimum}</span>
+    <div class="hero">
+      <Hex n={b.minimum} size={58} />
       <span>
-        <strong>{NAMES[b.minimum]}</strong> or higher<br />
-        <small>The lowest bracket this list fits. How the deck plays can still put it higher.</small>
+        <strong>{NAMES[b.minimum]}{b.minimum < 5 ? " or higher" : ""}</strong>
+        <small class="muted">The lowest bracket this list fits. How it plays can still put it higher.</small>
       </span>
-    </p>
-    {#if b.reasons.length}
-      <ul class="reasons">
-        {#each b.reasons as r}<li>{r}</li>{/each}
-      </ul>
-    {:else}
-      <p class="sub">No Game Changers, mass land denial or extra-turn cards.</p>
-    {/if}
-    {#if b.game_changers.length}<p class="list"><strong>Game Changers:</strong> {b.game_changers.join(", ")}</p>{/if}
-    {#if b.extra_turns.length}<p class="list"><strong>Extra turns:</strong> {b.extra_turns.join(", ")}</p>{/if}
-    <p class="sub">
-      Two-card combos are not counted yet: they come with Commander Spellbook (phase 10).
-      {#if !b.lists_known}The mass land denial and extra-turn lists have not been downloaded yet (they need the network once).{/if}
-      {#if !b.combos_known}Two-card combos are not counted yet: open the Build sub-tab to look them up.{/if}
-    </p>
+    </div>
+    <ul class="reasons">
+      {#each reasons as r (r.text)}
+        <li class={r.kind}>
+          {#if r.kind === "ok"}<CircleCheck size={19} />{:else if r.kind === "warn"}<CircleAlert size={19} />{:else}<CircleHelp size={19} />{/if}
+          <span>{r.text}{#if r.sub}<small class="muted">{r.sub}</small>{/if}</span>
+        </li>
+      {/each}
+    </ul>
 
     <h4>Bracket you aim for</h4>
-    <div class="seg">
+    <div class="aims">
       {#each [1, 2, 3, 4, 5] as n (n)}
-        <button class:on={b.target === n} onclick={() => target(b.target === n ? null : n)} title={NAMES[n]}>{n}</button>
+        <button class="aim" class:on={b.target === n} onclick={() => target(b.target === n ? null : n)} aria-pressed={b.target === n}>
+          <Hex {n} size={34} />
+          <small>{NAMES[n]}</small>
+        </button>
       {/each}
     </div>
     {#if b.target !== null && b.target < b.minimum}
-      <p class="warn">Above your target: this list fits bracket {b.minimum} at the lowest, you aim for {b.target}.</p>
+      <p class="verdict bad">Above your target: this list fits bracket {b.minimum} at the lowest, you aim for {b.target}.</p>
     {:else if b.target !== null}
-      <p class="sub">Bracket {b.target} ({NAMES[b.target]}): the list fits it.</p>
+      <p class="verdict good">Bracket {b.target} ({NAMES[b.target]}): the list fits it.</p>
+    {:else}
+      <p class="verdict muted">Tap a bracket to aim for it; tap it again to stop.</p>
     {/if}
   </section>
 
-  <section>
-    <h3>Value</h3>
-    <p><strong>{s.value.total_eur.toFixed(2)} €</strong> <small class="sub">(details in Stats)</small></p>
+  <section class="card glass">
+    <h3>
+      Notes
+      {#if !editing}<button class="link" onclick={() => ((draft = notes), (editing = true))}>{notes ? "Edit" : "Write notes"}</button>{/if}
+    </h3>
+    {#if editing}
+      <textarea bind:value={draft} rows="10" placeholder={"## Game plan\n- Ramp early\n- **Win** with {G}{G} tokens"}></textarea>
+      <p class="muted small">Markdown: # heading, - list, **bold**, *italics*, [link](https://…), {"{G}"} mana symbols.</p>
+      <div class="row">
+        <button class="primary" onclick={saveNotes}>Save</button>
+        <button onclick={() => (editing = false)}>Cancel</button>
+      </div>
+    {:else if notes}
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <div
+        class="md"
+        onclick={(e) => {
+          const a = (e.target as HTMLElement).closest("a");
+          if (a) {
+            e.preventDefault();
+            openUrl(a.href).catch((x) => (notesMsg = String(x)));
+          }
+        }}
+      >
+        {@html markdown(notes)}
+      </div>
+    {:else}
+      <p class="muted small">Game plan, combos to look for, mulligan rules… (Markdown).</p>
+    {/if}
+    {#if notesMsg}<p class="error">{notesMsg}</p>{/if}
   </section>
 
-  <section>
+  <section class="card glass">
     <h3>Decklist</h3>
-    <button class="plain" onclick={copyTxt}>Copy decklist</button>
-    <button class="plain" onclick={saveTxt}>Save as TXT…</button>
-    {#if exported}<p class="sub">{exported}</p>{/if}
+    <div class="row">
+      <button class="pill act" onclick={copyTxt}><Copy size={16} /> Copy decklist</button>
+      <button class="pill act" onclick={saveTxt}><Download size={16} /> Save as TXT…</button>
+    </div>
+    {#if exported}<p class="muted small">{exported}</p>{/if}
   </section>
 
-  <p class="hint">Notes and the test hand come in phase 9.</p>
+  <section class="card glass">
+    <h3>Value</h3>
+    <div class="value"><span>Whole deck</span><b>{euros(s.value.total_eur)}</b></div>
+    {#if s.value.unpriced.length}<p class="muted small">No price for {s.value.unpriced.length} card{s.value.unpriced.length === 1 ? "" : "s"}.</p>{/if}
+  </section>
 {/if}
 
 <style>
+  .card {
+    border-radius: 20px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+  }
+  h3 {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 0 0 10px;
+    font-size: 18px;
+    font-weight: 600;
+  }
+  h4 {
+    margin: 16px 0 8px;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .hero {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .hero span {
+    display: flex;
+    flex-direction: column;
+  }
+  .hero strong {
+    font-size: 19px;
+    font-weight: 600;
+  }
+  .hero small {
+    font-size: 13px;
+  }
+  .reasons {
+    list-style: none;
+    margin: 14px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+  }
+  .reasons li {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .reasons li > :global(svg) {
+    flex: none;
+    margin-top: 1px;
+  }
+  .reasons span {
+    display: flex;
+    flex-direction: column;
+  }
+  .reasons small {
+    font-size: 13px;
+  }
+  .warn > :global(svg) {
+    color: #e0b04f;
+  }
+  .ok > :global(svg) {
+    color: var(--win);
+  }
+  .unknown > :global(svg) {
+    color: var(--muted);
+  }
+  .aims {
+    display: flex;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .aim {
+    flex: 1;
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    padding: 8px 2px;
+    border-radius: 14px;
+    background: none;
+    border: 1px solid transparent;
+  }
+  .aim small {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .aim.on {
+    border-color: var(--a1);
+    box-shadow: 0 0 10px var(--glow);
+    background: color-mix(in srgb, var(--a1) 12%, transparent);
+  }
+  .aim.on small {
+    color: var(--text);
+  }
+  .verdict {
+    margin: 10px 0 0;
+    font-size: 14px;
+  }
+  .good {
+    color: var(--win);
+  }
+  .bad {
+    color: var(--danger);
+  }
   .link {
     background: none;
     border: none;
-    color: var(--info);
-    cursor: pointer;
     padding: 0;
-    font: inherit;
-    font-size: 0.85em;
+    color: var(--a1);
+    font-size: 15px;
+    font-weight: 400;
   }
-  .notes textarea {
+  textarea {
     width: 100%;
     box-sizing: border-box;
     font-family: monospace;
   }
-  .notes h3 {
+  .row {
     display: flex;
-    gap: 0.75rem;
-    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
   }
+  .act {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    padding: 7px 14px;
+  }
+  .small {
+    font-size: 13px;
+    margin: 8px 0 0;
+  }
+  .md :global(h1),
+  .md :global(h2),
   .md :global(h3),
   .md :global(h4),
   .md :global(h5) {
     margin: 0.6rem 0 0.3rem;
+    font-size: 16px;
   }
   .md :global(p),
   .md :global(ul),
@@ -191,83 +349,14 @@
     margin: 0.3rem 0;
   }
   .md :global(a) {
-    color: var(--info);
-  }
-  section {
-    margin-bottom: 1.4rem;
-  }
-  h3 {
-    font-size: 1rem;
-    margin: 1rem 0 0.4rem;
-    border-bottom: 1px solid var(--line);
-    padding-bottom: 0.2rem;
-  }
-  h4 {
-    font-size: 0.9rem;
-    margin: 1rem 0 0.4rem;
-  }
-  .hero {
-    display: flex;
-    align-items: center;
-    gap: 0.8rem;
-  }
-  .big {
-    font-size: 2.6rem;
-    font-weight: 700;
-    color: var(--a1);
-    line-height: 1;
-  }
-  .hero small {
-    color: var(--muted);
-  }
-  .reasons {
-    margin: 0.4rem 0;
-    padding-left: 1.2rem;
-  }
-  .list {
-    font-size: 0.85rem;
-    margin: 0.3rem 0;
-  }
-  .sub {
-    color: var(--muted);
-    font-size: 0.8rem;
-  }
-  .seg {
-    display: flex;
-  }
-  .seg button {
-    background: var(--surface-2);
-    color: inherit;
-    border: 1px solid var(--line-strong);
-    padding: 0.35rem 0.8rem;
-    font: inherit;
-    cursor: pointer;
-  }
-  .seg button:first-child {
-    border-radius: 5px 0 0 5px;
-  }
-  .seg button:last-child {
-    border-radius: 0 5px 5px 0;
-  }
-  .seg button.on {
-    background: var(--a1);
-    color: var(--on-accent);
-    border-color: var(--a1);
-  }
-  .warn {
     color: var(--a1);
   }
-  .plain {
-    background: var(--surface-2);
-    color: inherit;
-    border: 1px solid var(--line-strong);
-    border-radius: 5px;
-    padding: 0.45rem 0.9rem;
-    font: inherit;
-    cursor: pointer;
+  .value {
+    display: flex;
+    justify-content: space-between;
   }
-  .hint {
-    color: var(--muted);
+  .value b {
+    font-weight: 600;
   }
   .error {
     color: var(--danger);

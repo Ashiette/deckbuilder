@@ -59,9 +59,9 @@
       <g class:dim={picked !== null && picked !== i}>
         {#each segments(b) as s (s.key)}
           {#if s.top}
-            <path d={topRounded(x, s.y, barW, s.h)} fill={MANA_COLOURS[s.key]} />
+            <path class:white={s.key === "W"} d={topRounded(x, s.y, barW, s.h)} fill={MANA_COLOURS[s.key]} />
           {:else}
-            <rect {x} y={s.y} width={barW} height={s.h} fill={MANA_COLOURS[s.key]} />
+            <rect class:white={s.key === "W"} {x} y={s.y} width={barW} height={s.h} fill={MANA_COLOURS[s.key]} />
           {/if}
         {/each}
         {#if t}<text class="total" x={x + barW / 2} y={H - BOTTOM - t * scale - 5}>{t}</text>{/if}
@@ -129,6 +129,11 @@
 </div>
 
 <style>
+  /* White mana on a light background: a darker outline so it shows (round 15). */
+  :global(html[data-theme="light"]) .white {
+    stroke: #8a7a3a;
+    stroke-width: 1;
+  }
   .chart {
     max-width: 32rem;
   }
