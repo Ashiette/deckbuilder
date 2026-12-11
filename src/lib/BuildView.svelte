@@ -16,6 +16,7 @@
     openUrl,
     ownedInIdentity,
     searchCards,
+    cardMarket,
     remember,
     SKELETON,
     type Candidate,
@@ -172,8 +173,19 @@
   const basicCount = $derived(Object.values(draft.basics).reduce((n, q) => n + (q || 0), 0));
   const total = $derived(draft.commanders.length + draft.picked.length + basicCount);
   // What the picks you don't own would cost (cheapest printings).
-  const toBuy = $derived(draft.picked.filter((p) => p.owned === 0));
-  const toBuyEur = $derived(toBuy.reduce((n, p) => n + (p.price_eur ?? 0), 0));
+  // Every pick's ownership and price as of now (a pick stores what was true when it was picked, and
+  // picks made before prices existed have none).
+  let market = $state<Record<string, { owned: number; price_eur: number | null }>>({});
+  const pickedIds = $derived(draft.picked.map((p) => p.oracle_id).filter((o): o is string => !!o).join(","));
+  $effect(() => {
+    const ids = pickedIds ? pickedIds.split(",") : [];
+    cardMarket(ids)
+      .then((rows) => (market = Object.fromEntries(rows.map((r) => [r.oracle_id, r]))))
+      .catch(() => {});
+  });
+  const now = (p: Suggestion) => (p.oracle_id && market[p.oracle_id]) || { owned: p.owned, price_eur: p.price_eur ?? null };
+  const toBuy = $derived(draft.picked.filter((p) => now(p).owned === 0));
+  const toBuyEur = $derived(toBuy.reduce((n, p) => n + (now(p).price_eur ?? 0), 0));
 
   // Lands the curve asks for (Frank Karsten's rule, lands.ts), from the spells picked so far.
   const landAdvice = $derived(
@@ -320,7 +332,7 @@
   <div class="savebar glass">
     <span>
       <strong>{total} cards</strong>
-      <small class="muted">{draft.picked.length} picked{#if toBuy.length} · {toBuy.length} to buy ≈ {euros(toBuyEur)}{/if}</small>
+      <small class="muted">{draft.picked.length} picked{#if toBuy.length}&nbsp;· {toBuy.length} to buy ≈ {euros(toBuyEur)}{/if}</small>
     </span>
     <button class="primary" onclick={() => (showPicked = true)}>Save the deck ›</button>
   </div>
@@ -333,7 +345,7 @@
         {#each draft.picked as p (p.oracle_id)}
           <li>
             <span>{p.name}</span>
-            <small>{p.owned ? (p.in_boxes ? "in a box" : `in ${p.in_decks.join(", ")}`) : `to buy${p.price_eur != null ? ` · ${euros(p.price_eur)}` : ""}`}</small>
+            <small>{now(p).owned ? (p.in_boxes ? "in a box" : p.in_decks.length ? `in ${p.in_decks.join(", ")}` : "owned") : `to buy${now(p).price_eur != null ? ` · ${euros(now(p).price_eur)}` : ""}`}</small>
             <button class="link" onclick={() => togglePick(p)}>Remove</button>
           </li>
         {:else}
@@ -364,7 +376,7 @@
 
   <form class="search glass" onsubmit={(e) => (e.preventDefault(), runSearch())}>
     <SearchIcon size={18} />
-    <input type="search" bind:value={query} placeholder="Search any card in these colours" enterkeyhint="search" />
+    <input type="search" bind:value={query} placeholder="Search every card in these colours (Scryfall)" enterkeyhint="search" />
     {#if query}<button type="submit" class="pill">Search</button>{/if}
   </form>
   <nav class="sub">

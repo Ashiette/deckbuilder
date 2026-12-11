@@ -745,6 +745,9 @@ export type SearchResults = {
   boxes: { id: number; name: string; commander: null; scryfall_id: null; cards: number }[];
   profiles: { id: number; name: string; is_me: boolean }[];
 };
+/** Owned copies and cheapest price of each card, as of now. */
+export const cardMarket = (oracleIds: string[]) =>
+  invoke<{ oracle_id: string; owned: number; price_eur: number | null }[]>("card_market", { oracleIds });
 export const searchAll = (query: string) => invoke<SearchResults>("search_all", { query });
 export type PriceDrop = { oracle_id: string; name: string; scryfall_id: string; price: number; average: number; percent: number; cardmarket_url: string };
 /** Refreshes the wishlist's prices (once a day unless forced) and records them; returns the printings checked. */

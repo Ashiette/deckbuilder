@@ -144,6 +144,7 @@ macro_rules! all_handlers {
             commands::swap_cards,
             commands::shopping_list,
             commands::search_all,
+            commands::card_market,
             commands::set_profile_commanders,
             commands::refresh_wish_prices,
             commands::shopping_to_wishlist,

@@ -3,6 +3,7 @@
   // Used by a deck's Build sub-tab (add to the deck) and by the Build tab (pick for a new deck).
   import { euros } from "$lib/euros";
   import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
+  import SearchIcon from "@lucide/svelte/icons/search";
   import Sheet from "$lib/Sheet.svelte";
   import { addToWishlist, cardImage, keep, remember, ROLE_NAMES, type Suggestion } from "$lib/api";
 
@@ -41,6 +42,9 @@
   let types = $state<string[]>([]);
   let maxPrice = $state<number | null>(remember("sugMaxPrice", null));
   let filtersOpen = $state(false);
+  // "Find in this list": words of the card's name (or type), only among the cards listed here.
+  let find = $state("");
+  const findWords = $derived(find.toLowerCase().split(/\s+/).filter(Boolean));
   $effect(() => keep("sugMaxPrice", maxPrice));
   const MVS = [0, 1, 2, 3, 4, 5, 6];
   const TYPES = ["Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Planeswalker", "Land", "Battle"];
@@ -71,6 +75,7 @@
     cards
       .filter((s) => s.oracle_id)
       .filter((s) => !(hidePicked && picked(s)))
+      .filter((s) => findWords.every((w) => s.name.toLowerCase().includes(w) || s.type_line.toLowerCase().includes(w)))
       .filter((s) => show === "all" || (show === "owned" ? s.owned > 0 : show === "free" ? s.in_boxes > 0 : s.owned === 0))
       .filter((s) => !roles.length || roles.some((r) => s.roles.includes(r)))
       .filter((s) => !mvs.length || mvs.includes(Math.min(6, Math.floor(s.cmc))))
@@ -111,6 +116,10 @@
   }
 </script>
 
+<label class="find">
+  <SearchIcon size={16} />
+  <input type="search" bind:value={find} placeholder="Find in this list" aria-label="Find in this list" />
+</label>
 <div class="filters">
   <select bind:value={show} aria-label="Which cards">
     <option value="all">All cards</option>
@@ -216,6 +225,28 @@
     flex-wrap: wrap;
     gap: 0.4rem 0.6rem;
     align-items: center;
+  }
+  .find {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    margin: 0 0 8px;
+    border: 1px solid var(--edge);
+    border-radius: 12px;
+    color: var(--muted);
+  }
+  .find input,
+  .find input:focus {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    box-shadow: none;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    padding: 8px 0;
   }
   .filter-btn {
     display: inline-flex;

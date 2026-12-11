@@ -1212,6 +1212,12 @@ pub async fn refresh_wish_prices(state: AppStateRef<'_>, force: bool) -> Result<
     Ok(ids.len())
 }
 
+/// Owned copies and cheapest price of each card (the Build tab's picks).
+#[tauri::command]
+pub fn card_market(state: AppStateRef<'_>, oracle_ids: Vec<String>) -> Result<Vec<crate::advice::Market>> {
+    crate::advice::market(&*lock(&state)?, &oracle_ids)
+}
+
 /// Search everywhere: cards, decks, boxes, opponents.
 #[tauri::command]
 pub fn search_all(state: AppStateRef<'_>, query: String) -> Result<crate::search::SearchResults> {

@@ -47,6 +47,26 @@ fn cheapest(conn: &Connection, oracle: &str) -> Result<Option<f64>> {
     Ok(conn.query_row("SELECT MIN(price_eur) FROM printing WHERE oracle_id = ?1", [oracle], |r| r.get(0))?)
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct Market {
+    pub oracle_id: String,
+    /// Real copies owned anywhere.
+    pub owned: i64,
+    /// Cheapest known printing, in euros.
+    pub price_eur: Option<f64>,
+}
+
+/// For a list of cards (the Build tab's picks): what is owned and what buying one costs, as of now.
+pub fn market(conn: &Connection, oracles: &[String]) -> Result<Vec<Market>> {
+    oracles
+        .iter()
+        .map(|o| {
+            let (_, owned, _) = holdings(conn, o)?;
+            Ok(Market { oracle_id: o.clone(), owned, price_eur: cheapest(conn, o)? })
+        })
+        .collect()
+}
+
 /// A card shaped as a suggestion without EDHREC numbers, filed under its front face's type.
 fn plain_suggestion(conn: &Connection, tags: &Tags, oracle: String, name: String, type_line: String, cmc: f64, sid: String) -> Result<Suggestion> {
     let (in_boxes, owned, in_decks) = holdings(conn, &oracle)?;
