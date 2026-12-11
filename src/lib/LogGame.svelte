@@ -112,8 +112,14 @@
   function setResult(r: GameResult) {
     touched = true;
     result = r;
-    // You won: nobody else wears the crown.
-    if (r === "win") seats = seats.map((s) => ({ ...s, winner: false }));
+    // You won, or nobody did: nobody else wears the crown.
+    if (r !== "loss") seats = seats.map((s) => ({ ...s, winner: false }));
+  }
+
+  /** "Who won": you (a win) or one opponent (a loss, with the crown). */
+  function setWinner(i: number | "me") {
+    if (i === "me") setResult("win");
+    else if (!seats[i].winner) crown(i);
   }
 
   function crown(i: number) {
@@ -303,6 +309,16 @@
         </li>
       {/each}
     </ul>
+
+    <h3>Who won</h3>
+    <div class="winners">
+      <button class:soft={result === "win"} onclick={() => setWinner("me")}><Trophy size={15} /> You</button>
+      {#each seats as s, i (i)}
+        <button class:soft={s.winner} onclick={() => setWinner(i)}><Crown size={15} /> {s.name}</button>
+      {/each}
+      <button class:soft={result === "draw"} onclick={() => setResult("draw")}><Handshake size={15} /> Nobody (draw)</button>
+    </div>
+    {#if result === "loss" && !seats.some((s) => s.winner)}<p class="hint-line">A loss: tap who won, if you know.</p>{/if}
 
     <h3>When</h3>
     {#if editingWhen}
@@ -643,6 +659,24 @@
   }
   .new input {
     flex: 1;
+  }
+  .winners {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .winners button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 14px;
+  }
+  .hint-line {
+    margin: 6px 2px 0;
+    font-size: 13px;
+    color: var(--muted);
   }
   .when {
     width: 100%;
