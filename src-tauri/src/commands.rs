@@ -1109,6 +1109,16 @@ pub fn find_commanders(state: AppStateRef<'_>, query: String) -> Result<Vec<game
 }
 
 #[tauri::command]
+pub fn set_slot_board(state: AppStateRef<'_>, deck_id: i64, slot_id: i64, board: String, partner: bool) -> Result<()> {
+    decks::set_slot_board(&*lock(&state)?, deck_id, slot_id, &board, partner)
+}
+
+#[tauri::command]
+pub fn set_slot_printing(state: AppStateRef<'_>, deck_id: i64, slot_id: i64, scryfall_id: Option<String>) -> Result<()> {
+    decks::set_slot_printing(&*lock(&state)?, deck_id, slot_id, scryfall_id.as_deref())
+}
+
+#[tauri::command]
 pub fn set_deck_accent(state: AppStateRef<'_>, deck_id: i64, hue: Option<i64>) -> Result<()> {
     decks::set_accent(&*lock(&state)?, deck_id, hue)
 }

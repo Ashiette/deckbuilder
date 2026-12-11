@@ -93,6 +93,8 @@ macro_rules! all_handlers {
             commands::card_detail,
             commands::deck_tiles,
             commands::deck_list,
+            commands::set_slot_board,
+            commands::set_slot_printing,
             commands::deck_view,
             commands::places,
             commands::move_copy,

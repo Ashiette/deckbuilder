@@ -142,6 +142,7 @@
 {#if open !== null}
   <DeckView
     deckId={open}
+    {wide}
     onback={() => {
       named = open;
       transition(() => (open = null), "none", "deck-art");

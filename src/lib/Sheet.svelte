@@ -1,0 +1,67 @@
+<script lang="ts">
+  // A bottom sheet on the phone, a centred dialog on the PC, above the bars (portal). Tap outside closes.
+  import type { Snippet } from "svelte";
+  import { portal } from "$lib/portal";
+
+  let { onclose, label, children, width = 480 }: { onclose: () => void; label: string; children: Snippet; width?: number } = $props();
+</script>
+
+<svelte:window onkeydown={(e) => e.key === "Escape" && onclose()} />
+
+<div use:portal>
+  <button class="shade" onclick={onclose} aria-label="Close"></button>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label={label} style:--w="{width}px">
+    <div class="grab"></div>
+    {@render children()}
+  </div>
+</div>
+
+<style>
+  .shade {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: rgba(0, 0, 0, 0.45);
+    border: none;
+    border-radius: 0;
+    padding: 0;
+  }
+  .sheet {
+    position: fixed;
+    z-index: 51;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-height: 88vh;
+    overflow-y: auto;
+    border-radius: 24px 24px 0 0;
+    background: linear-gradient(180deg, var(--bg2), var(--bg) 70%);
+    border-top: 1px solid var(--edge);
+    padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+    color: var(--text);
+  }
+  .grab {
+    width: 40px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--muted);
+    opacity: 0.5;
+    margin: 10px auto 12px;
+  }
+  @media (min-width: 900px) {
+    .sheet {
+      left: 50%;
+      right: auto;
+      bottom: auto;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: var(--w);
+      border-radius: 22px;
+      border: 1px solid var(--edge);
+      padding-top: 16px;
+    }
+    .grab {
+      display: none;
+    }
+  }
+</style>

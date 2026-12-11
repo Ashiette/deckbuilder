@@ -236,6 +236,9 @@ export type SlotView = {
   board: "commander" | "main" | "maybe";
   qty: number;
   scryfall_id: string;
+  set_code: string;
+  collector_number: string;
+  artist: string | null;
   here: number;
   proxies: number;
   status: SlotStatus;
@@ -249,12 +252,20 @@ export type DeckView = {
   color_identity: string;
   slots: SlotView[];
   accent: number | null;
+  /** The hexagon's number: the bracket aimed for, else the estimate. */
+  bracket: number;
 };
 
 export type Place = { id: number; name: string; kind: "box" | "deck" };
 export type MoveResult = { proxies_removed: number; added_to_list: boolean };
 
 export const deckTiles = () => invoke<DeckTile[]>("deck_tiles");
+/** Moves a card to another board; as commander it replaces the commander unless `partner`. */
+export const setSlotBoard = (deckId: number, slotId: number, board: "main" | "maybe" | "commander", partner = false) =>
+  invoke<void>("set_slot_board", { deckId, slotId, board, partner });
+/** The printing the deck shows (and proxies) for a card; null = automatic. */
+export const setSlotPrinting = (deckId: number, slotId: number, scryfallId: string | null) =>
+  invoke<void>("set_slot_printing", { deckId, slotId, scryfallId });
 /** The Decks tab: every deck with its game record. */
 export const deckList = () => invoke<HomeDeck[]>("deck_list");
 export const deckView = (deckId: number) => invoke<DeckView>("deck_view", { deckId });

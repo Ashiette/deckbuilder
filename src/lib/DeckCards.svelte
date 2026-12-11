@@ -1,0 +1,574 @@
+<script lang="ts">
+  // A deck's card list (round 13): rows with the art, the name (may wrap), the mana cost and the status pill in
+  // fixed columns. Tap opens the card in place (bigger art, type line, power/toughness, rules text with reminder
+  // text in italics, flavour, where the copies are, set and artist); tap again closes. Long press (right click on
+  // the PC) opens the card's menu. PC: double click = choose the printing.
+  import Info from "@lucide/svelte/icons/info";
+  import Heart from "@lucide/svelte/icons/heart";
+  import Printer from "@lucide/svelte/icons/printer";
+  import ArrowLeftRight from "@lucide/svelte/icons/arrow-left-right";
+  import ImagePlus from "@lucide/svelte/icons/image-plus";
+  import Crown from "@lucide/svelte/icons/crown";
+  import Copy from "@lucide/svelte/icons/copy";
+  import ArrowDownToLine from "@lucide/svelte/icons/arrow-down-to-line";
+  import Package from "@lucide/svelte/icons/package";
+  import {
+    addProxy,
+    addToProxies,
+    addToWishlist,
+    bringHere,
+    cardDetail,
+    cardImage,
+    cardPrintings,
+    proxyLang,
+    setSlotBoard,
+    setSlotPrinting,
+    type CardDetail,
+    type DeckView,
+    type MoveResult,
+    type PrintingChoice,
+    type SlotView,
+  } from "$lib/api";
+  import { TYPE_ORDER, plural, typeGroup } from "$lib/grouping";
+  import ManaCost from "$lib/ManaCost.svelte";
+  import CardDetailView from "$lib/CardDetailView.svelte";
+  import RemoveFromDeck from "$lib/RemoveFromDeck.svelte";
+  import Sheet from "$lib/Sheet.svelte";
+  import { press } from "$lib/press";
+
+  let {
+    deck,
+    onlyNotHere = false,
+    onchange,
+    notify,
+  }: { deck: DeckView; onlyNotHere?: boolean; onchange: () => Promise<void>; notify: (message: string) => void } = $props();
+
+  let open = $state<number | null>(null); // slot shown in place
+  let details = $state<Record<string, CardDetail>>({});
+  let menu = $state<SlotView | null>(null);
+  let printingsFor = $state<SlotView | null>(null);
+  let printings = $state<PrintingChoice[] | null>(null);
+  let fullDetail = $state<string | null>(null);
+  let busy = $state(false);
+
+  // Type sections, in deck order: commander first, lands after spells, maybeboard last.
+  const SECTIONS = ["Commander", ...TYPE_ORDER.filter((t) => t !== "Other"), "Land", "Other", "Maybe"];
+  const sectionOf = (s: SlotView) =>
+    s.board === "commander"
+      ? "Commander"
+      : s.board === "maybe"
+        ? "Maybe"
+        : /\bLand\b/.test(s.type_line.split(" // ")[0])
+          ? "Land"
+          : typeGroup(s.type_line);
+  const sectionLabel = (k: string) => (k === "Commander" ? "Commander" : k === "Maybe" ? "Maybeboard" : k === "Land" ? "Lands" : plural(k));
+
+  const sections = $derived.by(() => {
+    const map = new Map<string, SlotView[]>();
+    for (const s of deck.slots) {
+      if (onlyNotHere && (s.status === "here" || s.board === "maybe")) continue;
+      const k = sectionOf(s);
+      map.set(k, [...(map.get(k) ?? []), s]);
+    }
+    return SECTIONS.filter((k) => map.has(k)).map((k) => {
+      const cards = map.get(k)!;
+      return { key: k, cards, count: cards.reduce((n, c) => n + c.qty, 0) };
+    });
+  });
+
+  function pill(s: SlotView): string {
+    switch (s.status) {
+      case "here":
+        return "Here";
+      case "proxy":
+        return "Proxy";
+      case "in_box":
+        return "In a box";
+      case "other_deck":
+        return `In ${s.elsewhere.find((e) => e.kind === "deck")?.name ?? "a deck"}`;
+      case "missing":
+        return "Missing";
+    }
+  }
+
+  function where(s: SlotView): string {
+    const boxes = s.elsewhere.filter((e) => e.kind === "box");
+    const decks = s.elsewhere.filter((e) => e.kind === "deck");
+    const names = (l: typeof s.elsewhere) => l.map((e) => `${e.name}${e.qty > 1 ? ` (${e.qty})` : ""}`).join(", ");
+    switch (s.status) {
+      case "here":
+        return s.qty > 1 ? `All ${s.qty} copies are in this deck` : "Your copy is in this deck";
+      case "proxy":
+        return `A proxy stands in here${boxes.length || decks.length ? ` · real copy in ${names([...boxes, ...decks])}` : ""}`;
+      case "in_box":
+        return `In box ${names(boxes)}${decks.length ? ` · also in ${names(decks)}` : ""}`;
+      case "other_deck":
+        return decks.length === 1 && decks[0].qty === 1 ? `Your only copy is in the ${decks[0].name} deck` : `In ${names(decks)}`;
+      case "missing":
+        return "Not in your collection";
+    }
+  }
+
+  async function toggle(s: SlotView) {
+    open = open === s.slot_id ? null : s.slot_id;
+    if (open !== null && !details[s.oracle_id]) {
+      try {
+        details[s.oracle_id] = await cardDetail(s.oracle_id);
+      } catch {
+        /* the row still opens with what it knows */
+      }
+    }
+  }
+
+  // Rules text: mana symbols as icons, reminder text (in parentheses) in italics.
+  function pieces(text: string): { t?: string; s?: string; i?: boolean }[] {
+    const out: { t?: string; s?: string; i?: boolean }[] = [];
+    let depth = 0;
+    for (const p of text.split(/(\{[^}]+\}|\(|\))/)) {
+      if (!p) continue;
+      if (p === "(") depth++;
+      if (/^\{[^}]+\}$/.test(p)) out.push({ s: p.slice(1, -1).toLowerCase().replace("/", ""), i: depth > 0 });
+      else out.push({ t: p, i: depth > 0 });
+      if (p === ")") depth = Math.max(0, depth - 1);
+    }
+    return out;
+  }
+  const stats = (d: CardDetail | undefined) => {
+    if (!d) return null;
+    const f = d.faces[0] ?? d;
+    if (d.power !== null || f.power) return `${d.power ?? f.power} / ${d.toughness ?? f.toughness}`;
+    if (d.loyalty ?? f.loyalty) return `Loyalty ${d.loyalty ?? f.loyalty}`;
+    if (d.defense) return `Defence ${d.defense}`;
+    return null;
+  };
+
+  async function act(what: () => Promise<unknown>, done: string) {
+    busy = true;
+    try {
+      const r = (await what()) as Partial<MoveResult> | undefined;
+      let m = done;
+      if (r?.proxies_removed) m += ` ${r.proxies_removed} proxy taken out of the deck.`;
+      if (r?.added_to_list) m += " Added to the deck's list.";
+      menu = null;
+      notify(m);
+      await onchange();
+    } catch (e) {
+      notify(String(e));
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function choosePrinting(s: SlotView) {
+    menu = null;
+    printingsFor = s;
+    printings = null;
+    try {
+      printings = await cardPrintings(s.oracle_id);
+    } catch (e) {
+      notify(String(e));
+      printingsFor = null;
+    }
+  }
+  async function pickPrinting(p: PrintingChoice) {
+    const s = printingsFor!;
+    printingsFor = null;
+    await act(() => setSlotPrinting(deck.id, s.slot_id, p.scryfall_id), `${s.name}: ${p.set_name} printing shown.`);
+  }
+</script>
+
+{#snippet row(s: SlotView)}
+  <li class:open={open === s.slot_id}>
+    <button class="row" use:press={() => (menu = s)} onclick={() => toggle(s)} ondblclick={() => choosePrinting(s)}>
+      <img src={cardImage(s.scryfall_id, "art_crop")} alt="" loading="lazy" />
+      <span class="name">{#if s.qty > 1}<b class="qty">{s.qty}</b>{/if}{s.name}</span>
+      <span class="cost"><ManaCost cost={s.mana_cost} /></span>
+      <span class="status {s.status}">{pill(s)}</span>
+    </button>
+    {#if open === s.slot_id}
+      {@const d = details[s.oracle_id]}
+      <div class="detail">
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <div class="big" onclick={() => (open = null)}>
+          <img src={cardImage(s.scryfall_id, "art_crop")} alt={s.name} />
+          <span class="big-name"><strong>{s.name}</strong><ManaCost cost={s.mana_cost} /></span>
+        </div>
+        <div class="text">
+          <div class="type">
+            <span>{s.type_line}</span>
+            {#if stats(d)}<span class="pt">{stats(d)}</span>{/if}
+          </div>
+          {#if d}
+            {#each d.faces.length ? d.faces : [d] as f, fi (fi)}
+              {#if d.faces.length > 1}<p class="face">{f.name}{#if f.type_line} · {f.type_line}{/if}</p>{/if}
+              {#each (f.oracle_text ?? "").split("\n").filter(Boolean) as para, pi (pi)}
+                <p>{#each pieces(para) as p, k (k)}{#if p.s}<i class="ms ms-{p.s} ms-cost"></i>{:else if p.i}<em>{p.t}</em>{:else}{p.t}{/if}{/each}</p>
+              {/each}
+            {/each}
+            {#if d.flavor_text}<p class="flavour">{d.flavor_text}</p>{/if}
+          {/if}
+          <div class="where"><span class="status {s.status}">{pill(s)}</span><small>{where(s)}</small></div>
+          <small class="credit">{s.set_code} #{s.collector_number}{#if s.artist} · Art: {s.artist}{/if}</small>
+        </div>
+      </div>
+    {/if}
+  </li>
+{/snippet}
+
+<div class="list glass">
+  {#if onlyNotHere && sections.length === 0}
+    <p class="muted empty">Every card of this deck is here.</p>
+  {/if}
+  {#each sections as sec (sec.key)}
+    <h3>{sectionLabel(sec.key)} <span class="muted">{sec.count}</span></h3>
+    <ul>
+      {#each sec.cards as s (s.slot_id)}{@render row(s)}{/each}
+    </ul>
+  {/each}
+</div>
+
+{#if menu}
+  {@const s = menu}
+  <Sheet label={s.name} onclose={() => (menu = null)}>
+    <div class="menu-head">
+      <img src={cardImage(s.scryfall_id, "art_crop")} alt="" />
+      <span><strong>{s.name}</strong><small class="muted">{pill(s)} · {where(s).toLowerCase()}</small></span>
+    </div>
+    <div class="menu">
+      <button onclick={() => ((fullDetail = s.oracle_id), (menu = null))}><Info size={19} /> Card details</button>
+      <button disabled={busy} onclick={() => act(() => addToWishlist(s.oracle_id, Math.max(1, s.qty - s.here), deck.id), `${s.name} added to the wishlist.`)}
+        ><Heart size={19} /> Add to wishlist</button
+      >
+      <button disabled={busy} onclick={() => act(() => addToProxies("card", s.scryfall_id, 1, deck.id, proxyLang()), `${s.name} added to the proxy list.`)}
+        ><Printer size={19} /> Add to proxy list</button
+      >
+      {#if s.here + s.proxies < s.qty}
+        <button disabled={busy} onclick={() => act(() => addProxy(deck.id, s.oracle_id), `${s.name}: proxy recorded.`)}><Copy size={19} /> Mark as proxy</button>
+      {/if}
+      {#if s.here < s.qty}
+        {#each s.elsewhere as e (e.location_id)}
+          <button disabled={busy} onclick={() => act(() => bringHere(deck.id, s.oracle_id, e.location_id), `${s.name}: moved here from ${e.name}.`)}>
+            {#if e.kind === "box"}<Package size={19} /> Pull it from box {e.name}{:else}<ArrowLeftRight size={19} /> Take it from {e.name}{/if}
+            {#if e.qty > 1}<small class="muted">({e.qty} there)</small>{/if}
+          </button>
+        {/each}
+      {/if}
+      <button onclick={() => choosePrinting(s)}><ImagePlus size={19} /> Choose the printing…</button>
+      {#if s.board !== "commander"}
+        <button disabled={busy} onclick={() => act(() => setSlotBoard(deck.id, s.slot_id, "commander"), `${s.name} is the commander.`)}
+          ><Crown size={19} /> Make it the commander</button
+        >
+        {#if deck.commanders.length === 1}
+          <button disabled={busy} onclick={() => act(() => setSlotBoard(deck.id, s.slot_id, "commander", true), `${s.name} is the second commander.`)}
+            ><Crown size={19} /> Add as second commander (partner)</button
+          >
+        {/if}
+      {/if}
+      {#if s.board === "main"}
+        <button disabled={busy} onclick={() => act(() => setSlotBoard(deck.id, s.slot_id, "maybe"), `${s.name} moved to the maybeboard.`)}
+          ><ArrowDownToLine size={19} /> Move to the maybeboard</button
+        >
+      {:else}
+        <button disabled={busy} onclick={() => act(() => setSlotBoard(deck.id, s.slot_id, "main"), `${s.name} moved to the main deck.`)}
+          ><ArrowDownToLine size={19} /> Move to the main deck</button
+        >
+      {/if}
+      <div class="remove">
+        <RemoveFromDeck
+          deckId={deck.id}
+          deckName={deck.name}
+          oracleId={s.oracle_id}
+          cardName={s.name}
+          real={s.here}
+          proxies={s.proxies}
+          basic={/^Basic /.test(s.type_line)}
+          onremoved={(m) => ((menu = null), notify(m), onchange())}
+        />
+      </div>
+    </div>
+  </Sheet>
+{/if}
+
+{#if printingsFor}
+  <Sheet label="Choose the printing" onclose={() => (printingsFor = null)} width={640}>
+    <h3 class="sheet-title">{printingsFor.name}: choose the printing</h3>
+    <p class="muted small">The art this deck shows for the card, and the one printed for a proxy.</p>
+    {#if !printings}
+      <p class="muted">Loading the printings…</p>
+    {:else}
+      <div class="prints">
+        {#each printings as p (p.scryfall_id)}
+          <button class="print" class:on={p.scryfall_id === printingsFor.scryfall_id} onclick={() => pickPrinting(p)}>
+            <img src={cardImage(p.scryfall_id, "normal")} alt="{p.set_name} #{p.collector_number}" loading="lazy" />
+            <small>{p.set_code.toUpperCase()} #{p.collector_number}{p.owned ? ` · ${p.owned} owned` : ""}</small>
+          </button>
+        {/each}
+      </div>
+    {/if}
+  </Sheet>
+{/if}
+
+{#if fullDetail}
+  <CardDetailView oracleId={fullDetail} onclose={() => (fullDetail = null)} onchange={onchange} />
+{/if}
+
+<style>
+  .list {
+    border-radius: 20px;
+    padding: 6px 14px 10px;
+  }
+  h3 {
+    display: flex;
+    justify-content: space-between;
+    margin: 14px 0 4px;
+    font-size: 17px;
+    font-weight: 600;
+  }
+  h3 span {
+    font-weight: 400;
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  li {
+    border-bottom: 1px solid var(--edge);
+  }
+  li:last-child {
+    border-bottom: none;
+  }
+  .row {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 62px minmax(0, 1fr) 78px 76px;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+    background: none;
+    border: none;
+    border-radius: 0;
+    text-align: left;
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+  .row img {
+    width: 62px;
+    height: 44px;
+    object-fit: cover;
+    border-radius: 7px;
+    background: var(--surface-2);
+  }
+  .name {
+    font-size: 15px;
+    line-height: 1.25;
+  }
+  .qty {
+    margin-right: 6px;
+    color: var(--a1);
+  }
+  .cost {
+    justify-self: end;
+    font-size: 13px;
+  }
+  .status {
+    justify-self: stretch;
+    text-align: center;
+    font-size: 12px;
+    padding: 2px 4px;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .status.here {
+    color: #3ccf9a;
+  }
+  .status.proxy {
+    color: var(--a1);
+  }
+  .status.in_box {
+    color: #5aa6cf;
+  }
+  .status.other_deck {
+    color: #c9a95e;
+  }
+  .status.missing {
+    color: var(--danger);
+  }
+  li.open {
+    border: 1px solid var(--a1);
+    border-radius: 16px;
+    box-shadow: 0 0 14px var(--glow);
+    margin: 6px -6px;
+    padding: 0;
+    overflow: hidden;
+  }
+  li.open .row {
+    display: none;
+  }
+  .big {
+    position: relative;
+    cursor: pointer;
+  }
+  .big img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 626 / 457;
+    object-fit: cover;
+  }
+  .big::after {
+    content: "";
+    position: absolute;
+    inset: 55% 0 0;
+    background: linear-gradient(180deg, transparent, rgba(5, 8, 20, 0.85));
+  }
+  .big-name {
+    position: absolute;
+    z-index: 1;
+    left: 12px;
+    right: 12px;
+    bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: #fff;
+  }
+  .big-name strong {
+    font-size: 18px;
+    font-weight: 600;
+  }
+  .text {
+    padding: 10px 14px 12px;
+  }
+  .type {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .pt {
+    flex: none;
+    padding: 2px 10px;
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    color: var(--text);
+    font-weight: 600;
+  }
+  .text p {
+    margin: 8px 0;
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  .face {
+    font-weight: 600;
+  }
+  .flavour {
+    font-style: italic;
+    color: var(--muted);
+    border-top: 1px solid var(--edge);
+    padding-top: 8px;
+  }
+  .where {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 10px 0 4px;
+  }
+  .where .status {
+    flex: none;
+    width: 76px;
+  }
+  .where small,
+  .credit {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .empty {
+    padding: 12px 0;
+  }
+  .menu-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--edge);
+  }
+  .menu-head img {
+    width: 62px;
+    height: 44px;
+    object-fit: cover;
+    border-radius: 7px;
+  }
+  .menu-head span {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .menu {
+    display: grid;
+    padding-top: 4px;
+  }
+  .menu > button {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 4px;
+    background: none;
+    border: none;
+    border-radius: 10px;
+    text-align: left;
+    font-size: 16px;
+  }
+  .menu > button :global(svg) {
+    color: var(--a1);
+    flex: none;
+  }
+  .remove {
+    padding: 8px 4px;
+  }
+  .remove :global(.remove) {
+    background: none;
+    border: none;
+    padding: 4px 0;
+    color: var(--danger);
+    font-size: 16px;
+  }
+  .sheet-title {
+    margin: 0 0 4px;
+  }
+  .small {
+    font-size: 13px;
+    margin: 0 0 10px;
+  }
+  .prints {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 10px;
+  }
+  .print {
+    display: grid;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 10px;
+    background: none;
+  }
+  .print.on {
+    border-color: var(--a1);
+    box-shadow: 0 0 10px var(--glow);
+  }
+  .print img {
+    width: 100%;
+    aspect-ratio: 488 / 680;
+    border-radius: 7px;
+    background: var(--surface-2);
+  }
+  .print small {
+    font-size: 12px;
+    color: var(--muted);
+    text-align: center;
+  }
+</style>

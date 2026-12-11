@@ -251,6 +251,10 @@
     /* Solid behind the title, fading only in its last few pixels. */
     background: linear-gradient(180deg, var(--bg) 82%, transparent);
   }
+  /* A deck's own header takes the app bar's place on the phone (DeckView.svelte). */
+  :global(body.in-deck) .app:not(.wide) .top {
+    display: none;
+  }
   .wide .top {
     margin: 14px 20px 0;
     padding: 10px 14px;

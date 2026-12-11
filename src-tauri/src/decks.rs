@@ -182,7 +182,7 @@ fn wubrg(colors: impl Iterator<Item = char>) -> String {
     "WUBRG".chars().filter(|c| set.contains(c)).collect()
 }
 
-/// The printing to show for a card in a deck: a copy that is there, else the list's printing,
+/// The printing to show for a card in a deck: the one chosen for the list, else a copy that is there,
 /// else any printing of the card.
 fn shown_printing(conn: &Connection, deck: i64, oracle: &str, preferred: Option<&str>) -> Result<String> {
     let here: Option<String> = conn
@@ -193,7 +193,7 @@ fn shown_printing(conn: &Connection, deck: i64, oracle: &str, preferred: Option<
             |r| r.get(0),
         )
         .optional()?;
-    if let Some(id) = here.or_else(|| preferred.map(String::from)) {
+    if let Some(id) = preferred.map(String::from).or(here) {
         return Ok(id);
     }
     Ok(conn.query_row(
@@ -284,8 +284,11 @@ pub struct SlotView {
     pub board: String,
     /// Copies the list asks for.
     pub qty: i64,
-    /// Printing shown as the thumbnail.
+    /// Printing shown as the thumbnail, and its set, number and artist.
     pub scryfall_id: String,
+    pub set_code: String,
+    pub collector_number: String,
+    pub artist: Option<String>,
     /// Real copies here, and proxies here.
     pub here: i64,
     pub proxies: i64,
@@ -303,6 +306,8 @@ pub struct DeckView {
     pub slots: Vec<SlotView>,
     /// Accent hue chosen by hand; None = from the commander's art.
     pub accent: Option<i64>,
+    /// The hexagon's number: the bracket aimed for, else the estimate.
+    pub bracket: i64,
 }
 
 fn accent(conn: &Connection, deck: i64) -> Result<Option<i64>> {
@@ -315,6 +320,59 @@ pub fn set_accent(conn: &Connection, deck: i64, hue: Option<i64>) -> Result<()> 
         return Err(Error::Other("a hue is between 0 and 359".into()));
     }
     conn.execute("UPDATE deck SET accent = ?1 WHERE location_id = ?2 AND accent IS NOT ?1", params![hue, deck])?;
+    Ok(())
+}
+
+/// Moves a card of the list to another board: "main", "maybe" or "commander". As commander it replaces the
+/// commander(s) (they go to the main deck) unless `partner` is set, which adds it as the second one.
+pub fn set_slot_board(conn: &Connection, deck: i64, slot: i64, board: &str, partner: bool) -> Result<()> {
+    if !matches!(board, "main" | "maybe" | "commander") {
+        return Err(Error::Other(format!("unknown board {board}")));
+    }
+    let current: String = conn
+        .query_row("SELECT board FROM deck_slot WHERE id = ?1 AND deck_id = ?2", params![slot, deck], |r| r.get(0))
+        .optional()?
+        .ok_or_else(|| Error::Other("this card is no longer in the deck".into()))?;
+    if current == board {
+        return Ok(());
+    }
+    if board == "commander" {
+        let others: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM deck_slot WHERE deck_id = ?1 AND board = 'commander' AND id <> ?2",
+            params![deck, slot],
+            |r| r.get(0),
+        )?;
+        if partner && others >= 2 {
+            return Err(Error::Other("this deck already has two commanders".into()));
+        }
+        if !partner {
+            conn.execute("UPDATE deck_slot SET board = 'main' WHERE deck_id = ?1 AND board = 'commander' AND id <> ?2", params![deck, slot])?;
+        }
+        // A commander is a single card.
+        conn.execute("UPDATE deck_slot SET board = 'commander', qty = 1 WHERE id = ?1", [slot])?;
+    } else {
+        conn.execute("UPDATE deck_slot SET board = ?1 WHERE id = ?2", params![board, slot])?;
+    }
+    Ok(())
+}
+
+/// The printing a deck shows for a card (its art, and the one used for a proxy); None = automatic.
+pub fn set_slot_printing(conn: &Connection, deck: i64, slot: i64, scryfall_id: Option<&str>) -> Result<()> {
+    if let Some(id) = scryfall_id {
+        let same_card: bool = conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM printing p JOIN deck_slot s ON s.oracle_id = p.oracle_id
+             WHERE p.scryfall_id = ?1 AND s.id = ?2 AND s.deck_id = ?3)",
+            params![id, slot, deck],
+            |r| r.get(0),
+        )?;
+        if !same_card {
+            return Err(Error::Other("that printing is not of this card".into()));
+        }
+    }
+    conn.execute(
+        "UPDATE deck_slot SET preferred_printing = ?1 WHERE id = ?2 AND deck_id = ?3 AND preferred_printing IS NOT ?1",
+        params![scryfall_id, slot, deck],
+    )?;
     Ok(())
 }
 
@@ -337,6 +395,12 @@ pub fn deck_view(conn: &Connection, deck: i64) -> Result<DeckView> {
             card.query_row([&s.oracle_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?;
         let here = copies.here(&s.oracle_id, deck);
         let elsewhere = copies.elsewhere(&s.oracle_id, deck);
+        let shown = shown_printing(conn, deck, &s.oracle_id, s.preferred.as_deref())?;
+        let (set_code, collector_number, artist) = conn.query_row(
+            "SELECT set_code, collector_number, artist FROM printing WHERE scryfall_id = ?1",
+            [&shown],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?)),
+        )?;
         slots.push(SlotView {
             slot_id: s.id,
             oracle_id: s.oracle_id.clone(),
@@ -347,7 +411,10 @@ pub fn deck_view(conn: &Connection, deck: i64) -> Result<DeckView> {
             colors,
             board: s.board.clone(),
             qty: s.qty,
-            scryfall_id: shown_printing(conn, deck, &s.oracle_id, s.preferred.as_deref())?,
+            scryfall_id: shown,
+            set_code: set_code.to_uppercase(),
+            collector_number,
+            artist,
             here: here.real,
             proxies: here.proxies,
             status: status(s.qty, &here, &elsewhere),
@@ -355,7 +422,8 @@ pub fn deck_view(conn: &Connection, deck: i64) -> Result<DeckView> {
         });
     }
     slots.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(DeckView { id: deck, name, commanders: commanders(conn, deck, &refs)?, color_identity, slots, accent: accent(conn, deck)? })
+    let bracket = crate::stats::shown_bracket(conn, deck, &crate::tags::Tags::load(conn)?)?;
+    Ok(DeckView { id: deck, name, commanders: commanders(conn, deck, &refs)?, color_identity, slots, accent: accent(conn, deck)?, bracket })
 }
 
 // ---------- Moving copies ----------
@@ -1096,5 +1164,31 @@ mod tests {
         let qty = |n: &str| v.slots.iter().filter(|s| s.name == n).map(|s| s.qty).sum::<i64>();
         assert_eq!((qty("Sol Ring"), qty("Llanowar Elves"), qty("Opt")), (1, 3, 1));
         assert!(v.slots.iter().all(|s| s.status == Status::Missing || s.name != "Llanowar Elves"), "nothing moved");
+    }
+
+    #[test]
+    fn make_commander_and_choose_printing() {
+        let (conn, rata, _, _) = setup();
+        let v = deck_view(&conn, rata).unwrap();
+        let sheo = slot(&v, "Sheoldred, Whispering One").slot_id;
+        let boards = || {
+            let v = deck_view(&conn, rata).unwrap();
+            let b = |n: &str| slot(&v, n).board.clone();
+            (b("Ratadrabik of Urborg"), b("Sheoldred, Whispering One"))
+        };
+        set_slot_board(&conn, rata, sheo, "commander", true).unwrap();
+        assert_eq!(boards(), ("commander".into(), "commander".into()), "partner: both lead");
+        set_slot_board(&conn, rata, sheo, "main", false).unwrap();
+        set_slot_board(&conn, rata, sheo, "commander", false).unwrap();
+        assert_eq!(boards(), ("main".into(), "commander".into()), "replaces the commander");
+        assert!(set_slot_board(&conn, rata, sheo, "sideboard", false).is_err());
+
+        // A chosen printing wins over the copy here; another card's printing is refused.
+        add(&conn, "o-sheo", "Sheoldred, Whispering One", "Legendary Creature — Phyrexian Praetor", "B", "p-sheo-2");
+        set_slot_printing(&conn, rata, sheo, Some("p-sheo-2")).unwrap();
+        assert_eq!(slot(&deck_view(&conn, rata).unwrap(), "Sheoldred, Whispering One").scryfall_id, "p-sheo-2");
+        assert!(set_slot_printing(&conn, rata, sheo, Some("p-sol")).is_err());
+        set_slot_printing(&conn, rata, sheo, None).unwrap();
+        assert_eq!(slot(&deck_view(&conn, rata).unwrap(), "Sheoldred, Whispering One").scryfall_id, "p-sheo");
     }
 }
