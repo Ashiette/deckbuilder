@@ -91,6 +91,15 @@ pub async fn art_palette(state: AppStateRef<'_>, scryfall_id: String) -> Result<
     Ok(p)
 }
 
+/// The main vivid colours of an art crop (up to three hues), for a deck's colours sheet.
+#[tauri::command]
+pub async fn art_colours(state: AppStateRef<'_>, scryfall_id: String) -> Result<Vec<u16>> {
+    let bytes = images::get(&state, &scryfall_id, ImageSize::ArtCrop, false).await?;
+    tauri::async_runtime::spawn_blocking(move || palette::jpeg_pixels(&bytes).map(palette::vivid_hues).unwrap_or_default())
+        .await
+        .map_err(|e| Error::Other(e.to_string()))
+}
+
 #[tauri::command]
 pub fn library_stats(state: AppStateRef<'_>) -> Result<LibraryStats> {
     let counts = db::counts(&*lock(&state)?)?;

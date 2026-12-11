@@ -115,9 +115,44 @@ pub fn from_pixels(pixels: impl IntoIterator<Item = (u8, u8, u8)>) -> Palette {
     }
 }
 
-/// The palette of a JPEG picture (Scryfall's art crops are JPEG). About 160 pixels across are read,
-/// which is plenty for proportions of colours and keeps it quick on a phone.
+/// The main vivid colours of a picture, most common first: up to three hues at least 40° apart, each
+/// covering at least 1 % of the picture. Offered as accents in a deck's colours sheet (round 33).
+pub fn vivid_hues(pixels: impl IntoIterator<Item = (u8, u8, u8)>) -> Vec<u16> {
+    let mut n = 0usize;
+    let mut vivid = [0usize; 12];
+    let mut sum = [(0f32, 0f32); 12];
+    for (r, g, b) in pixels {
+        n += 1;
+        let (h, c, l) = hcl(r, g, b);
+        if c >= VIVID && l > 0.15 && l < 0.85 {
+            let k = (h / 30.0) as usize % 12;
+            vivid[k] += 1;
+            add(&mut sum[k], h);
+        }
+    }
+    let mut order: Vec<usize> = (0..12).filter(|&k| n > 0 && vivid[k] as f32 >= SHARE * n as f32).collect();
+    order.sort_by(|&a, &b| vivid[b].cmp(&vivid[a]));
+    let mut out: Vec<u16> = Vec::new();
+    for k in order {
+        let hue = circular_mean(sum[k]);
+        if out.iter().all(|&o| distance(o, hue) >= 40) {
+            out.push(hue);
+        }
+        if out.len() == 3 {
+            break;
+        }
+    }
+    out
+}
+
+/// The palette of a JPEG picture (Scryfall's art crops are JPEG).
 pub fn from_jpeg(bytes: &[u8]) -> Option<Palette> {
+    Some(from_pixels(jpeg_pixels(bytes)?))
+}
+
+/// The pixels of a JPEG picture. About 160 pixels across are read, which is plenty for proportions of
+/// colours and keeps it quick on a phone.
+pub fn jpeg_pixels(bytes: &[u8]) -> Option<Vec<(u8, u8, u8)>> {
     let mut decoder = jpeg_decoder::Decoder::new(bytes);
     let data = decoder.decode().ok()?;
     let info = decoder.info()?;
@@ -139,7 +174,7 @@ pub fn from_jpeg(bytes: &[u8]) -> Option<Palette> {
     if !matches!(info.pixel_format, jpeg_decoder::PixelFormat::RGB24 | jpeg_decoder::PixelFormat::L8) {
         return None;
     }
-    Some(from_pixels((0..h).step_by(step).flat_map(|y| (0..w).step_by(step).map(move |x| (x, y))).map(|(x, y)| px(x, y))))
+    Some((0..h).step_by(step).flat_map(|y| (0..w).step_by(step).map(move |x| (x, y))).map(|(x, y)| px(x, y)).collect())
 }
 
 /// The palette kept for an art crop, if it was computed before.
@@ -208,6 +243,21 @@ mod tests {
         let p = Palette { tint: 222, accent: 302, light: false };
         store(&conn, "x", p).unwrap();
         assert_eq!(stored(&conn, "x").unwrap(), Some(p));
+    }
+
+    #[test]
+    fn vivid_hues_most_common_first_and_apart() {
+        // Mostly blue, some red, a little orange (too close to red), a speck of green (too small).
+        let hues = vivid_hues(picture(&[
+            ((30, 80, 200), 500),
+            ((210, 40, 40), 200),
+            ((220, 80, 40), 100),
+            ((40, 160, 60), 5),
+            ((20, 20, 25), 195),
+        ]));
+        assert_eq!(hues.len(), 2, "{hues:?}");
+        assert!(distance(hues[0], 221) <= 6 && distance(hues[1], 0) <= 6, "{hues:?}");
+        assert!(vivid_hues(picture(&[((90, 90, 90), 100)])).is_empty());
     }
 
     #[test]

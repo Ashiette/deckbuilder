@@ -6,11 +6,17 @@
   import CircleHelp from "@lucide/svelte/icons/circle-help";
   import Copy from "@lucide/svelte/icons/copy";
   import Download from "@lucide/svelte/icons/download";
+  import Palette from "@lucide/svelte/icons/palette";
   import { chooseSavePath, deckNotes, openUrl, deckStats, deckTxt, saveText, setDeckNotes, setTargetBracket, type DeckStats } from "$lib/api";
   import Hex from "$lib/Hex.svelte";
   import { markdown } from "$lib/markdown";
 
-  let { deckId, version, onchange }: { deckId: number; version: number; onchange?: () => void } = $props();
+  let {
+    deckId,
+    version,
+    onchange,
+    oncolours,
+  }: { deckId: number; version: number; onchange?: () => void; oncolours?: () => void } = $props();
 
   let s = $state<DeckStats | null>(null);
   let error = $state("");
@@ -194,6 +200,16 @@
     {#if exported}<p class="muted small">{exported}</p>{/if}
   </section>
 
+  {#if oncolours}
+    <section class="card glass">
+      <h3>Colours</h3>
+      <div class="value">
+        <span class="muted small-top">The accent of buttons and highlights while this deck is open.</span>
+        <button class="pill act" onclick={oncolours}><Palette size={16} /> Deck colours…</button>
+      </div>
+    </section>
+  {/if}
+
   <section class="card glass">
     <h3>Value</h3>
     <div class="value"><span>Whole deck</span><b>{euros(s.value.total_eur)}</b></div>
@@ -354,6 +370,11 @@
   .value {
     display: flex;
     justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .small-top {
+    font-size: 14px;
   }
   .value b {
     font-weight: 600;

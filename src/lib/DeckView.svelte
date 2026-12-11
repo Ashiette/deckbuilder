@@ -32,6 +32,7 @@
   import DeckBuildView from "$lib/DeckBuildView.svelte";
   import DeckImport from "$lib/DeckImport.svelte";
   import GameHistory from "$lib/GameHistory.svelte";
+  import DeckColours from "$lib/DeckColours.svelte";
   import { swipe } from "$lib/swipe";
   import { showCommander } from "$lib/theme.svelte";
 
@@ -57,6 +58,7 @@
   let importing = $state(false);
   let more = $state(false);
   let history = $state(false);
+  let colours = $state(false);
   let message = $state("");
   let deckGames = $state<Game[]>([]);
   // Bumped after each change to the deck, so Stats and Info reload.
@@ -236,7 +238,7 @@
       {#if sub === "stats"}
         <DeckStatsView {deckId} {version} />
       {:else if sub === "info"}
-        <DeckInfoView {deckId} {version} onchange={load} />
+        <DeckInfoView {deckId} {version} onchange={load} oncolours={() => (colours = true)} />
       {:else if sub === "play"}
         <PlaymatView {deckId} />
       {:else if sub === "build"}
@@ -263,9 +265,18 @@
       <button disabled={busy || !counts.missing} onclick={missingToWishlist}>Add missing cards to the wishlist</button>
       <button disabled={busy || !counts.missing} onclick={missingToProxies}>Add missing cards to the proxy list</button>
       {#if ratadrabik}<button disabled={busy} onclick={zombies}>Zombie copies of the legendary creatures</button>{/if}
+      <button onclick={() => ((colours = true), (more = false))}>Deck colours…</button>
       <button onclick={() => ((history = true), (more = false))}>This deck's games</button>
     </div>
   </Sheet>
+{/if}
+
+{#if colours && deck}
+  <DeckColours
+    {deck}
+    record={record.games ? `${record.wins}–${record.losses} · ${record.rate}%` : "No game yet"}
+    onclose={(saved) => ((colours = false), saved && load())}
+  />
 {/if}
 
 {#if importing && deck}
