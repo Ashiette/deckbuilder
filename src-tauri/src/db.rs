@@ -287,6 +287,15 @@ pub(crate) const MIGRATIONS: &[&str] = &[
         body       TEXT NOT NULL
     );
     "#,
+    // 9: theme colours computed from an art crop (phase 13, see palette.rs). Never synced.
+    r#"
+    CREATE TABLE art_palette (
+        scryfall_id TEXT PRIMARY KEY,
+        tint        INTEGER NOT NULL,
+        accent      INTEGER NOT NULL,
+        light       INTEGER NOT NULL
+    );
+    "#,
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

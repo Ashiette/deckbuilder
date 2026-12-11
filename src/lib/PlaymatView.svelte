@@ -417,7 +417,7 @@
   }
   .mull {
     padding: 0.4rem;
-    border: 1px solid #e0a526;
+    border: 1px solid var(--a1);
     border-radius: 0.4rem;
   }
   .life {
@@ -427,9 +427,9 @@
     font-size: 1.2rem;
   }
   button {
-    background: #26262b;
+    background: var(--surface-2);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 0.3rem;
     padding: 0.3rem 0.5rem;
     cursor: pointer;
@@ -440,13 +440,13 @@
     opacity: 0.4;
   }
   button.primary {
-    border-color: #e0a526;
+    border-color: var(--a1);
   }
   .over {
-    outline: 2px dashed #e0a526;
+    outline: 2px dashed var(--a1);
   }
   .zone {
-    border: 1px solid #2c2c31;
+    border: 1px solid var(--line);
     border-radius: 0.4rem;
     padding: 0.3rem;
     min-height: 3rem;
@@ -488,7 +488,7 @@
     position: sticky;
     bottom: 0;
     z-index: 5;
-    background: #17171a;
+    background: var(--bg);
   }
   .row.fan {
     gap: 0;
@@ -547,8 +547,8 @@
   }
   .panel {
     position: relative;
-    background: #1d1d21;
-    border: 1px solid #3a3a40;
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
     border-radius: 0.5rem;
     padding: 0.8rem;
     max-width: min(46rem, 96vw);
@@ -608,7 +608,7 @@
   .link {
     background: none;
     border: none;
-    color: #8ab4f8;
+    color: var(--info);
     align-self: flex-start;
     padding: 0;
   }
@@ -616,9 +616,9 @@
     width: 100%;
     box-sizing: border-box;
     padding: 0.4rem;
-    background: #222226;
+    background: var(--surface);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 0.3rem;
   }
   .num {
@@ -638,6 +638,6 @@
     font-size: 0.75rem;
   }
   .error {
-    color: #e07a6a;
+    color: var(--danger);
   }
 </style>

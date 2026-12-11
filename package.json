@@ -14,7 +14,9 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@fontsource-variable/mulish": "^5.3.1",
     "@fontsource/crimson-pro": "^5.3.1",
+    "@lucide/svelte": "^1.90.0",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-fs": "^2.8.0",

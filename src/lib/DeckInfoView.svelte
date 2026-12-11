@@ -164,7 +164,7 @@
   .link {
     background: none;
     border: none;
-    color: #8ab4f8;
+    color: var(--info);
     cursor: pointer;
     padding: 0;
     font: inherit;
@@ -191,7 +191,7 @@
     margin: 0.3rem 0;
   }
   .md :global(a) {
-    color: #8ab4f8;
+    color: var(--info);
   }
   section {
     margin-bottom: 1.4rem;
@@ -199,7 +199,7 @@
   h3 {
     font-size: 1rem;
     margin: 1rem 0 0.4rem;
-    border-bottom: 1px solid #2c2c31;
+    border-bottom: 1px solid var(--line);
     padding-bottom: 0.2rem;
   }
   h4 {
@@ -214,11 +214,11 @@
   .big {
     font-size: 2.6rem;
     font-weight: 700;
-    color: #e0a526;
+    color: var(--a1);
     line-height: 1;
   }
   .hero small {
-    color: #8b8a88;
+    color: var(--muted);
   }
   .reasons {
     margin: 0.4rem 0;
@@ -229,16 +229,16 @@
     margin: 0.3rem 0;
   }
   .sub {
-    color: #8b8a88;
+    color: var(--muted);
     font-size: 0.8rem;
   }
   .seg {
     display: flex;
   }
   .seg button {
-    background: #2a2a2f;
+    background: var(--surface-2);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     padding: 0.35rem 0.8rem;
     font: inherit;
     cursor: pointer;
@@ -250,26 +250,26 @@
     border-radius: 0 5px 5px 0;
   }
   .seg button.on {
-    background: #e0a526;
-    color: #17171a;
-    border-color: #e0a526;
+    background: var(--a1);
+    color: var(--on-accent);
+    border-color: var(--a1);
   }
   .warn {
-    color: #e0a526;
+    color: var(--a1);
   }
   .plain {
-    background: #2a2a2f;
+    background: var(--surface-2);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 5px;
     padding: 0.45rem 0.9rem;
     font: inherit;
     cursor: pointer;
   }
   .hint {
-    color: #8b8a88;
+    color: var(--muted);
   }
   .error {
-    color: #e07a6a;
+    color: var(--danger);
   }
 </style>

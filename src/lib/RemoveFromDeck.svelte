@@ -94,9 +94,9 @@
     align-items: center;
   }
   button {
-    background: #2c2c31;
+    background: var(--line);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 6px;
     padding: 0.35rem 0.7rem;
     font: inherit;
@@ -114,15 +114,15 @@
     border-color: #8a3a3a;
   }
   select {
-    background: #2c2c31;
+    background: var(--line);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 6px;
     padding: 0.2rem 0.3rem;
     font: inherit;
     font-size: 0.85rem;
   }
   .error {
-    color: #e07a6a;
+    color: var(--danger);
   }
 </style>

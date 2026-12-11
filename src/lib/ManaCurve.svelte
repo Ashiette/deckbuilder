@@ -138,16 +138,16 @@
     display: block;
   }
   .base {
-    stroke: #3a3a40;
+    stroke: var(--line-strong);
     stroke-width: 1;
   }
   .total {
-    fill: #e8e6e3;
+    fill: var(--text);
     font-size: 11px;
     text-anchor: middle;
   }
   .mv {
-    fill: #8b8a88;
+    fill: var(--muted);
     font-size: 11px;
     text-anchor: middle;
   }
@@ -166,7 +166,7 @@
     margin: 0.2rem 0;
     min-height: 1.3em;
     font-size: 0.85rem;
-    color: #c9c7c3;
+    color: var(--text-soft);
   }
   .legend {
     display: flex;
@@ -176,7 +176,7 @@
     padding: 0;
     margin: 0.3rem 0;
     font-size: 0.8rem;
-    color: #c9c7c3;
+    color: var(--text-soft);
   }
   .legend li {
     display: flex;
@@ -191,7 +191,7 @@
   .link {
     background: none;
     border: none;
-    color: #8b8a88;
+    color: var(--muted);
     text-decoration: underline;
     cursor: pointer;
     font: inherit;
@@ -209,7 +209,7 @@
   th,
   td {
     padding: 0.2rem 0.5rem;
-    border-bottom: 1px solid #2c2c31;
+    border-bottom: 1px solid var(--line);
     text-align: right;
   }
   th:first-child,

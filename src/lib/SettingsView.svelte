@@ -1,6 +1,10 @@
 <script lang="ts">
-  // Settings tab: sync with flavros (sync builds only) and the full backup (every build).
+  // Settings: import, look (theme and colours), sync with flavros (sync builds only), the full backup.
   import { onMount } from "svelte";
+  import { Download, ChevronLeft, ChevronRight } from "@lucide/svelte";
+  import ImportView from "$lib/ImportView.svelte";
+  import { theme, type Mode, type NoDeck } from "$lib/theme.svelte";
+  import { appInfo, cardImage, deckTiles, type AppInfo } from "$lib/api";
   import {
     checkSyncServer,
     backupJson,
@@ -15,6 +19,30 @@
     type SyncState,
   } from "$lib/api";
   import { sync } from "$lib/sync.svelte";
+
+  let { page = $bindable("main") }: { page?: "main" | "import" } = $props();
+
+  // Look: the commanders of your decks, for "A commander I choose".
+  let commanders = $state<{ name: string; art: string }[]>([]);
+  let info = $state<AppInfo | null>(null);
+  onMount(async () => {
+    info = await appInfo().catch(() => null);
+    const tiles = await deckTiles().catch(() => []);
+    const seen = new Set<string>();
+    commanders = tiles
+      .flatMap((t) => t.commanders.slice(0, 1).map((c) => ({ name: c.name, art: c.scryfall_id })))
+      .filter((c) => !seen.has(c.art) && seen.add(c.art));
+  });
+  const MODES: [Mode, string][] = [
+    ["dark", "Dark"],
+    ["light", "Light"],
+    ["auto", "Auto"],
+  ];
+  const NO_DECK: [NoDeck, string, string][] = [
+    ["last", "Last deck viewed", "Follows what you looked at last"],
+    ["most", "Most played deck", "Comes with the game log: for now, the last deck viewed"],
+    ["chosen", "A commander I choose", "Always the same colours"],
+  ];
 
   let st = $state<SyncState | null>(null);
   let url = $state("");
@@ -114,7 +142,58 @@
   }
 </script>
 
+{#if page === "import"}
+  <div class="view">
+    <button class="back" onclick={() => (page = "main")}><ChevronLeft size={18} /> Settings</button>
+    <ImportView />
+  </div>
+{:else}
 <div class="view">
+  <section>
+    <h2>Import</h2>
+    <button class="glass link-row" onclick={() => (page = "import")}>
+      <Download size={20} />
+      <span><strong>Import a deck or a box</strong><small>Decklists, ManaBox CSV, shared cards</small></span>
+      <ChevronRight size={18} />
+    </button>
+  </section>
+
+  <section>
+    <h2>Look</h2>
+    <h3>Theme</h3>
+    <div class="seg">
+      {#each MODES as [m, label] (m)}
+        <button class:soft={theme.mode === m} onclick={() => (theme.mode = m)}>{label}</button>
+      {/each}
+    </div>
+    <label class="switch">
+      <span><strong>Colours from the commander</strong><small>Each deck takes its colours from its commander's art</small></span>
+      <input type="checkbox" bind:checked={theme.dynamic} />
+    </label>
+    {#if theme.dynamic}
+      <h3>Collection, Lists and Build use</h3>
+      {#each NO_DECK as [k, label, sub] (k)}
+        <label class="radio">
+          <input type="radio" name="nodeck" value={k} bind:group={theme.noDeck} />
+          <span><strong>{label}</strong><small>{sub}</small></span>
+        </label>
+      {/each}
+      {#if theme.noDeck === "chosen"}
+        <div class="commanders">
+          {#each commanders as c (c.art)}
+            <button class="cmd" class:on={theme.chosenArt === c.art} onclick={() => (theme.chosenArt = c.art)}>
+              <img src={cardImage(c.art, "art_crop")} alt="" loading="lazy" />
+              <span>{c.name}</span>
+            </button>
+          {:else}
+            <p class="hint">No deck with a commander yet.</p>
+          {/each}
+        </div>
+      {/if}
+    {/if}
+  </section>
+
+
   {#if sync.enabled}
     <section>
       <h2>Sync with flavros</h2>
@@ -209,9 +288,113 @@
     {/if}
     {#if backupMsg}<p class="hint">{backupMsg}</p>{/if}
   </section>
+  {#if info}<p class="hint version">Deckbuilder {info.version} · {info.platform} · sync {info.sync_enabled ? "on" : "off"}</p>{/if}
 </div>
+{/if}
 
 <style>
+  .back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 12px;
+  }
+  .link-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: 16px;
+    text-align: left;
+    color: var(--text);
+  }
+  .link-row :global(svg:first-child) {
+    color: var(--a1);
+  }
+  .link-row span {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .link-row small,
+  .switch small,
+  .radio small {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .seg {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 999px;
+    border: 1px solid var(--edge);
+    max-width: 22rem;
+  }
+  .seg button {
+    flex: 1;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    background: none;
+    color: var(--muted);
+  }
+  .seg button.soft {
+    color: var(--soft-text, var(--a1));
+    border-color: color-mix(in srgb, var(--a1) 55%, transparent);
+    background: color-mix(in srgb, var(--a1) 20%, transparent);
+  }
+  .switch,
+  .radio {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+  }
+  .switch {
+    justify-content: space-between;
+    margin-top: 10px;
+  }
+  .switch span,
+  .radio span {
+    display: flex;
+    flex-direction: column;
+  }
+  .switch input {
+    width: 22px;
+    height: 22px;
+  }
+  .commanders {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    padding: 6px 0;
+  }
+  .cmd {
+    flex: none;
+    width: 100px;
+    padding: 0;
+    overflow: hidden;
+    border-radius: 14px;
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+  }
+  .cmd.on {
+    border: 2px solid var(--a1);
+  }
+  .cmd img {
+    width: 100%;
+    height: 64px;
+    object-fit: cover;
+  }
+  .cmd span {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+  .version {
+    margin-top: 2rem;
+  }
+
   .view {
     max-width: 40rem;
   }
@@ -224,7 +407,7 @@
   h3 {
     font-size: 1rem;
     margin: 1.4rem 0 0.5rem;
-    border-bottom: 1px solid #2c2c31;
+    border-bottom: 1px solid var(--line);
     padding-bottom: 0.2rem;
   }
   label {
@@ -235,9 +418,9 @@
     font-size: 0.9rem;
   }
   input:not([type="file"]) {
-    background: #222226;
+    background: var(--surface);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 5px;
     padding: 0.5rem;
     font: inherit;
@@ -249,9 +432,9 @@
     gap: 0.6rem;
   }
   button {
-    background: #2a2a2f;
+    background: var(--surface-2);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 5px;
     padding: 0.5rem 0.9rem;
     font: inherit;
@@ -262,16 +445,16 @@
     cursor: default;
   }
   button.primary {
-    background: #e0a526;
-    color: #17171a;
-    border-color: #e0a526;
+    background: var(--a1);
+    color: var(--on-accent);
+    border-color: var(--a1);
   }
   button.danger {
     background: #7a2a22;
     border-color: #a0382d;
   }
   .choice {
-    border: 1px solid #e0a526;
+    border: 1px solid var(--a1);
     border-radius: 6px;
     padding: 0.4rem 0.9rem 0.8rem;
     margin: 0.8rem 0;
@@ -283,8 +466,8 @@
     display: block;
   }
   .badge {
-    background: #e0a526;
-    color: #17171a;
+    background: var(--a1);
+    color: var(--on-accent);
     border-radius: 9px;
     padding: 0 0.45rem;
     font-size: 0.75rem;
@@ -296,23 +479,23 @@
   }
   .conflicts li {
     margin-bottom: 0.4rem;
-    color: #b5b3b0;
+    color: var(--text-soft);
   }
   .conflicts li.new {
     color: inherit;
   }
   .conflicts small {
-    color: #8b8a88;
+    color: var(--muted);
     margin-right: 0.3rem;
   }
   .hint {
-    color: #8b8a88;
+    color: var(--muted);
     font-size: 0.85rem;
   }
   .warn {
-    color: #e0a526;
+    color: var(--a1);
   }
   .error {
-    color: #e07a6a;
+    color: var(--danger);
   }
 </style>

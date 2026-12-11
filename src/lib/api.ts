@@ -23,6 +23,10 @@ export type RefreshResult = { checked: number; updated: number; not_found: numbe
 export const appInfo = () => invoke<AppInfo>("app_info");
 export const lookupCards = (lines: string[]) => invoke<LookupResult>("lookup_cards", { lines });
 export const libraryStats = () => invoke<LibraryStats>("library_stats");
+
+/** Theme colours of an art crop, as HSL hues (phase 13; computed once in Rust, then kept). */
+export type Palette = { tint: number; accent: number; light: boolean };
+export const artPalette = (scryfallId: string) => invoke<Palette>("art_palette", { scryfallId });
 export const refreshCardData = (maxAgeDays: number) =>
   invoke<RefreshResult>("refresh_card_data", { maxAgeDays });
 

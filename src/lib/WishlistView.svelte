@@ -212,7 +212,7 @@
     display: flex;
     gap: 0.75rem;
     padding: 0.5rem 0;
-    border-bottom: 1px solid #2c2c31;
+    border-bottom: 1px solid var(--line);
   }
   .card {
     background: none;
@@ -247,18 +247,18 @@
   .link {
     background: none;
     border: none;
-    color: #8ab4f8;
+    color: var(--info);
     cursor: pointer;
     padding: 0;
   }
   .note {
-    color: #e0a526;
+    color: var(--a1);
   }
   .message {
-    color: #9bd29b;
+    color: var(--win);
   }
   .error {
-    color: #e07a6a;
+    color: var(--danger);
   }
   .hint {
     opacity: 0.7;
@@ -277,7 +277,7 @@
     gap: 0.6rem;
     width: 100%;
     text-align: left;
-    background: #1f1f23;
+    background: var(--surface);
     color: inherit;
     border: 1px solid transparent;
     border-radius: 6px;
@@ -287,7 +287,7 @@
     cursor: pointer;
   }
   .print.on {
-    border-color: #e0a526;
+    border-color: var(--a1);
   }
   .print img {
     width: 2.6rem;

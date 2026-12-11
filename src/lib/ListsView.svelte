@@ -30,14 +30,14 @@
     flex: 1;
     max-width: 10rem;
     background: none;
-    border: 1px solid #2c2c31;
+    border: 1px solid var(--line);
     color: inherit;
     padding: 0.4rem;
     border-radius: 0.3rem;
     cursor: pointer;
   }
   .sub button.on {
-    background: #2c2c31;
+    background: var(--line);
     font-weight: 600;
   }
 </style>

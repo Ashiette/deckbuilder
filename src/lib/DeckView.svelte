@@ -31,6 +31,7 @@
   import DeckBuildView from "$lib/DeckBuildView.svelte";
   import DeckImport from "$lib/DeckImport.svelte";
   import { swipe } from "$lib/swipe";
+  import { showCommander } from "$lib/theme.svelte";
   const SUBS = ["cards", "stats", "info", "play", "build"] as const;
   /** False on the first or last sub-tab, so the swipe moves to the next main tab instead. */
   const stepSub = (d: number) => {
@@ -54,6 +55,12 @@
   let detail = $state<string | null>(null);
   // Bumped after each change to the deck, so Stats and Info reload.
   let version = $state(0);
+
+  // The deck's commander colours the app while the deck is open (phase 13).
+  $effect(() => {
+    showCommander(deck?.commanders[0]?.scryfall_id ?? null);
+    return () => showCommander(null);
+  });
 
   async function load() {
     try {
@@ -223,9 +230,9 @@
 
 {#if deck && deck.commanders.length && sub !== "play"}
   <div class="commanders">
-    {#each deck.commanders as c (c.oracle_id)}
+    {#each deck.commanders as c, i (c.oracle_id)}
       <figure>
-        <img src={cardImage(c.scryfall_id, "art_crop")} alt={c.name} />
+        <img src={cardImage(c.scryfall_id, "art_crop")} alt={c.name} style:view-transition-name={i === 0 ? "deck-art" : undefined} />
         <figcaption>{c.name}<br /><small>Art: {c.artist ?? "unknown"}</small></figcaption>
       </figure>
     {/each}
@@ -355,7 +362,7 @@
   .back {
     background: none;
     border: none;
-    color: #e0a526;
+    color: var(--a1);
     font: inherit;
     cursor: pointer;
     padding: 0.3rem 0;
@@ -384,7 +391,7 @@
     aspect-ratio: 626 / 457;
     object-fit: cover;
     border-radius: 8px;
-    background: #26262b;
+    background: var(--surface-2);
     display: block;
   }
   figcaption {
@@ -392,12 +399,12 @@
     padding-top: 0.2rem;
   }
   figcaption small {
-    color: #8b8a88;
+    color: var(--muted);
   }
   .sub {
     display: flex;
     gap: 0.25rem;
-    border-bottom: 1px solid #2c2c31;
+    border-bottom: 1px solid var(--line);
     margin: 0.5rem 0;
   }
   .sub button {
@@ -412,8 +419,8 @@
     cursor: pointer;
   }
   .sub button.on {
-    border-bottom-color: #e0a526;
-    color: #e0a526;
+    border-bottom-color: var(--a1);
+    color: var(--a1);
   }
   .bar {
     display: flex;
@@ -427,9 +434,9 @@
     margin: 0.4rem 0 0.2rem;
   }
   .bar.proxies button {
-    background: #2a2a2f;
+    background: var(--surface-2);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 5px;
     padding: 0.35rem 0.7rem;
     font: inherit;
@@ -441,7 +448,7 @@
     cursor: default;
   }
   .summary {
-    color: #b9b7b3;
+    color: var(--text-soft);
     margin: 0.3rem 0;
   }
   label {
@@ -457,11 +464,11 @@
   h3 {
     font-size: 1rem;
     margin: 1rem 0 0.2rem;
-    border-bottom: 1px solid #2c2c31;
+    border-bottom: 1px solid var(--line);
     padding-bottom: 0.2rem;
   }
   .count {
-    color: #8b8a88;
+    color: var(--muted);
     font-weight: normal;
     font-size: 0.85em;
   }
@@ -471,7 +478,7 @@
     padding: 0;
   }
   li {
-    border-bottom: 1px solid #232327;
+    border-bottom: 1px solid var(--surface);
   }
   .row {
     display: flex;
@@ -496,12 +503,12 @@
     width: 34px;
     height: 47px;
     border-radius: 3px;
-    background: #222226;
+    background: var(--surface);
     flex: none;
   }
   .qty {
     min-width: 1.2rem;
-    color: #b9b7b3;
+    color: var(--text-soft);
     text-align: right;
   }
   .name {
@@ -549,9 +556,9 @@
     padding: 0.2rem 0 0.6rem 2.6rem;
   }
   .actions button {
-    background: #2c2c31;
+    background: var(--line);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 6px;
     padding: 0.35rem 0.7rem;
     font: inherit;
@@ -562,13 +569,13 @@
     opacity: 0.5;
   }
   .hint {
-    color: #8b8a88;
+    color: var(--muted);
   }
   .error {
-    color: #e07a6a;
+    color: var(--danger);
   }
   .import {
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 8px;
     padding: 0.75rem;
     margin: 0.5rem 0;

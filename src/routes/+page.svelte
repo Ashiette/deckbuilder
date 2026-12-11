@@ -1,77 +1,119 @@
 <script lang="ts">
-  // Placeholder shell: the main tabs and a footer showing what this build contains.
-  // The real screens and the visual style come in later phases.
+  // App shell (phase 13): Home, Collection, Decks, Build, Lists, with Settings (and Import) behind the gear.
+  // Icon bar at the bottom on the phone, at the top on the PC. Tab changes slide (lib/transition.ts).
   import { onMount } from "svelte";
-  import { appInfo, type AppInfo } from "$lib/api";
-  import ImportView from "$lib/ImportView.svelte";
+  import { House, LibraryBig, Layers, Hammer, ListChecks, Settings } from "@lucide/svelte";
+  import "@fontsource-variable/mulish";
+  import "mana-font/css/mana.min.css";
+  import "../app.css";
+  import { appInfo, keep, remember, syncSettings } from "$lib/api";
+  import { sync } from "$lib/sync.svelte";
+  import { startTheme } from "$lib/theme.svelte";
+  import { transition } from "$lib/transition";
+  import { swipe } from "$lib/swipe";
+  import HomeView from "$lib/HomeView.svelte";
   import CollectionView from "$lib/CollectionView.svelte";
   import DecksView from "$lib/DecksView.svelte";
   import SettingsView from "$lib/SettingsView.svelte";
   import ListsView from "$lib/ListsView.svelte";
   import BuildView from "$lib/BuildView.svelte";
-  import { swipe } from "$lib/swipe";
-  const TABS = ["collection", "decks", "build", "lists", "import", "settings"] as const;
-  const stepTab = (d: number) => {
-    const i = TABS.indexOf(tab) + d;
-    if (i >= 0 && i < TABS.length) tab = TABS[i];
-  };
-  import { keep, remember, syncSettings } from "$lib/api";
-  import { sync } from "$lib/sync.svelte";
-  import "mana-font/css/mana.min.css";
 
-  // Remembered, so the app comes back to the same tab after a restart or a reload.
-  let tab = $state<(typeof TABS)[number]>(remember("tab", "collection"));
+  startTheme();
+
+  const TABS = [
+    { id: "home", label: "Home", icon: House },
+    { id: "collection", label: "Collection", icon: LibraryBig },
+    { id: "decks", label: "Decks", icon: Layers },
+    { id: "build", label: "Build", icon: Hammer },
+    { id: "lists", label: "Lists", icon: ListChecks },
+  ] as const;
+  type Tab = (typeof TABS)[number]["id"] | "settings";
+  const order = (t: Tab) => (t === "settings" ? TABS.length : TABS.findIndex((x) => x.id === t));
+
+  // Remembered, so the app comes back to the same tab after a restart. Import now lives in Settings.
+  const saved = remember<string>("tab", "home");
+  let tab = $state<Tab>(saved === "import" ? "settings" : order(saved as Tab) >= 0 ? (saved as Tab) : "home");
+  let settingsPage = $state<"main" | "import">(saved === "import" ? "import" : "main");
   $effect(() => keep("tab", tab));
-  let info = $state<AppInfo | null>(null);
-  let error = $state("");
 
-  onMount(async () => {
-    try {
-      info = await appInfo();
-    } catch (e) {
-      error = String(e);
-      return;
-    }
-    if (info.sync_enabled) {
-      sync.enabled = true;
-      sync.conflicts = (await syncSettings()).conflicts;
-      sync.run(null, true);
-      document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible") sync.run(null, true);
-      });
-    }
+  function go(next: Tab | "import") {
+    if (next === "import") {
+      settingsPage = "import";
+      next = "settings";
+    } else if (next === "settings") settingsPage = "main";
+    if (next === tab) return;
+    const to = next;
+    transition(() => (tab = to), order(to) > order(tab) ? "forward" : "back");
+  }
+  const step = (d: number) => {
+    const i = order(tab) + d;
+    if (tab !== "settings" && i >= 0 && i < TABS.length) go(TABS[i].id);
+  };
+
+  // Phone or PC layout: the bar's place follows the window width.
+  let wide = $state(false);
+  let error = $state("");
+  onMount(() => {
+    const m = window.matchMedia("(min-width: 900px)");
+    wide = m.matches;
+    m.addEventListener("change", (e) => (wide = e.matches));
+    (async () => {
+      try {
+        const info = await appInfo();
+        if (info.sync_enabled) {
+          sync.enabled = true;
+          sync.conflicts = (await syncSettings()).conflicts;
+          sync.run(null, true);
+          document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") sync.run(null, true);
+          });
+        }
+      } catch (e) {
+        error = String(e);
+      }
+    })();
   });
 
   // First sync needs a choice: show where it is asked.
   $effect(() => {
-    if (sync.needsChoice !== null) tab = "settings";
+    if (sync.needsChoice !== null) go("settings");
   });
 </script>
 
-<div class="app">
-  <header>
-    <div class="top">
-      <h1>Deckbuilder</h1>
-      {#if sync.enabled}
-        <button class="sync" class:bad={!!sync.error && !!sync.label} onclick={() => (tab = "settings")}>
-          {sync.label}{#if sync.conflicts}<span class="badge">{sync.conflicts}</span>{/if}
-        </button>
-      {/if}
-    </div>
-    <nav>
-      <button class:active={tab === "collection"} onclick={() => (tab = "collection")}>Collection</button>
-      <button class:active={tab === "decks"} onclick={() => (tab = "decks")}>Decks</button>
-      <button class:active={tab === "build"} onclick={() => (tab = "build")}>Build</button>
-      <button class:active={tab === "lists"} onclick={() => (tab = "lists")}>Lists</button>
-      <button class:active={tab === "import"} onclick={() => (tab = "import")}>Import</button>
-      <button class:active={tab === "settings"} onclick={() => (tab = "settings")}>Settings</button>
-    </nav>
+{#snippet tabs()}
+  {#each TABS as t (t.id)}
+    <button class="tab" class:on={tab === t.id} onclick={() => go(t.id)} aria-label={t.label}>
+      <span class="ic"><t.icon size={20} /></span>
+      <span class="label">{t.label}</span>
+    </button>
+  {/each}
+{/snippet}
+
+<div class="app" class:wide>
+  <header class="top" class:glass={wide}>
+    <button class="brand" onclick={() => go("home")}>
+      <span class="logo"><Layers size={20} /></span>
+      <span class="name">
+        <strong>Deckbuilder</strong>
+        {#if sync.enabled && sync.label}
+          <small class:bad={!!sync.error}>{sync.label}{#if sync.conflicts} · {sync.conflicts} to check{/if}</small>
+        {/if}
+      </span>
+    </button>
+    {#if wide}<nav class="tabs">{@render tabs()}</nav>{/if}
+    <button class="round" class:on={tab === "settings"} onclick={() => go("settings")} aria-label="Settings">
+      <Settings size={20} />
+    </button>
   </header>
 
-  <main use:swipe={{ left: () => stepTab(1), right: () => stepTab(-1) }}>
+  {#if error}<p class="error">Could not reach the Rust side: {error}</p>{/if}
+
+  <main use:swipe={{ left: () => step(1), right: () => step(-1) }}>
     <!-- Received sync data or a restored backup: the screens start again from fresh data. -->
     {#key sync.dataVersion}
-      {#if tab === "collection"}
+      {#if tab === "home"}
+        <HomeView {go} />
+      {:else if tab === "collection"}
         <CollectionView />
       {:else if tab === "decks"}
         <DecksView />
@@ -79,113 +121,169 @@
         <BuildView />
       {:else if tab === "lists"}
         <ListsView />
-      {:else if tab === "import"}
-        <ImportView />
       {:else}
-        <SettingsView />
+        <SettingsView bind:page={settingsPage} />
       {/if}
     {/key}
   </main>
 
-  <footer>
-    {#if info}
-      v{info.version} · {info.platform} · sync {info.sync_enabled ? "on" : "off"}
-    {:else if error}
-      Could not reach the Rust side: {error}
-    {:else}
-      Loading…
-    {/if}
-  </footer>
+  {#if !wide}<nav class="bar glass">{@render tabs()}</nav>{/if}
 </div>
 
 <style>
-  :global(html, body) {
-    margin: 0;
-    height: 100%;
-    background: #17171a;
-    color: #e8e6e3;
-    font-family: system-ui, sans-serif;
-  }
-
   .app {
+    min-height: 100vh;
     display: flex;
     flex-direction: column;
-    min-height: 100vh;
   }
-
-  header {
-    padding: 1rem 1rem 0;
-    border-bottom: 1px solid #2c2c31;
-  }
-
   .top {
+    position: sticky;
+    top: 0;
+    z-index: 20;
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-bottom: 0.75rem;
+    align-items: center;
+    gap: 12px;
+    padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+    background: linear-gradient(180deg, var(--bg) 40%, transparent);
   }
-
-  h1 {
-    margin: 0;
-    font-size: 1.4rem;
+  .wide .top {
+    margin: 14px 20px 0;
+    padding: 10px 14px;
+    border-radius: 20px;
+    top: 14px;
+    background: var(--glass);
   }
-
-  .sync {
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
     background: none;
     border: none;
-    color: #8b8a88;
-    font: inherit;
-    font-size: 0.8rem;
-    cursor: pointer;
+    padding: 0;
+    text-align: left;
+    min-width: 0;
   }
-
-  .sync.bad {
-    color: #e07a6a;
+  .wide .brand {
+    width: 240px;
   }
-
-  .badge {
-    background: #e0a526;
-    color: #17171a;
-    border-radius: 9px;
-    padding: 0 0.4rem;
-    margin-left: 0.4rem;
+  .logo {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: var(--on-accent);
+    background: linear-gradient(135deg, var(--a1), var(--a2));
+    box-shadow: 0 0 14px var(--glow);
+    flex: none;
   }
-
-  nav {
+  .name {
     display: flex;
-    gap: 0.25rem;
-    overflow-x: auto;
-    scrollbar-width: none;
+    flex-direction: column;
+    min-width: 0;
   }
-
-  nav button {
-    flex: 1 0 auto;
-    max-width: 12rem;
-    padding: 0.6rem 0.7rem;
+  .name strong {
+    font-size: 17px;
+  }
+  .name small {
+    font-size: 12px;
+    color: var(--muted);
     white-space: nowrap;
-    border: none;
-    border-bottom: 3px solid transparent;
-    background: none;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-
-  nav button.active {
-    border-bottom-color: #e0a526;
-    color: #e0a526;
+  .name small.bad {
+    color: var(--danger);
   }
-
+  .top > .round {
+    margin-left: auto;
+  }
+  .top > .round.on {
+    color: var(--a1);
+    border-color: var(--a1);
+  }
   main {
     flex: 1;
-    padding: 1rem;
+    padding: 6px 14px calc(100px + env(safe-area-inset-bottom));
+    view-transition-name: main;
+  }
+  .wide main {
+    padding: 18px 20px 24px;
+  }
+  .error {
+    color: var(--danger);
+    padding: 0 16px;
   }
 
-  footer {
-    padding: 0.5rem 1rem;
-    font-size: 0.8rem;
-    color: #8b8a88;
-    border-top: 1px solid #2c2c31;
+  /* Phone: icon bar at the bottom. */
+  .bar {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    z-index: 20;
+    height: 66px;
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    border-radius: 24px;
+    background: var(--glass-strong);
+    padding: 0 6px;
+  }
+  .tab {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    background: none;
+    border: none;
+    padding: 4px 0;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .tab .ic {
+    width: 42px;
+    height: 32px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    transition: background 0.2s;
+  }
+  .tab.on {
+    color: var(--text);
+  }
+  .tab.on .ic {
+    background: linear-gradient(135deg, var(--a1), var(--a2));
+    color: var(--on-accent);
+    box-shadow: 0 0 16px var(--glow);
+  }
+
+  /* PC: the same tabs in the top bar, icon and label side by side. */
+  .tabs {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+  }
+  .wide .tab {
+    flex: none;
+    flex-direction: row;
+    gap: 8px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 15px;
+  }
+  .wide .tab .ic {
+    width: auto;
+    height: auto;
+    background: none !important;
+    box-shadow: none !important;
+    color: inherit;
+  }
+  .wide .tab.on {
+    background: linear-gradient(135deg, var(--a1), var(--a2));
+    color: var(--on-accent);
+    box-shadow: 0 0 14px var(--glow);
   }
 </style>

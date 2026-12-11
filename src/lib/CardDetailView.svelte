@@ -248,9 +248,9 @@
     margin-top: 0.8rem;
   }
   .proxybar button {
-    background: #2a2a2f;
+    background: var(--surface-2);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 5px;
     padding: 0.4rem 0.8rem;
     font: inherit;
@@ -281,7 +281,7 @@
     right: 0.6rem;
     background: none;
     border: none;
-    color: #8b8a88;
+    color: var(--muted);
     font-size: 1.8rem;
     cursor: pointer;
   }
@@ -314,7 +314,7 @@
     align-items: center;
   }
   .type {
-    color: #b9b7b3;
+    color: var(--text-soft);
     margin: 0 0 0.5rem;
   }
   .rules {
@@ -335,14 +335,14 @@
   }
   td {
     padding: 0.4rem 0.3rem;
-    border-bottom: 1px solid #2c2c31;
+    border-bottom: 1px solid var(--line);
     vertical-align: top;
   }
   tr {
     cursor: pointer;
   }
   tr.active {
-    background: #26262b;
+    background: var(--surface-2);
   }
   .price {
     text-align: right;
@@ -350,7 +350,7 @@
   }
   small,
   .credit {
-    color: #8b8a88;
+    color: var(--muted);
   }
   .credit {
     font-size: 0.75rem;
@@ -371,16 +371,16 @@
     background: #6a2020;
   }
   button {
-    background: #2c2c31;
+    background: var(--line);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 6px;
     padding: 0.4rem 0.8rem;
     font: inherit;
     cursor: pointer;
   }
   .error {
-    color: #e07a6a;
+    color: var(--danger);
   }
   .lists {
     list-style: none;
@@ -393,14 +393,14 @@
     align-items: center;
     gap: 0.4rem 0.8rem;
     padding: 0.3rem 0;
-    border-bottom: 1px solid #2c2c31;
+    border-bottom: 1px solid var(--line);
   }
   .deckname {
     flex: 1 1 8rem;
   }
   .summary {
     margin: 0 0 0.5rem;
-    color: #c9c7c3;
+    color: var(--text-soft);
   }
   .message {
     background: #24303a;
@@ -425,9 +425,9 @@
     font-size: 0.8rem;
   }
   select {
-    background: #2c2c31;
+    background: var(--line);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 6px;
     padding: 0.2rem 0.3rem;
     font: inherit;

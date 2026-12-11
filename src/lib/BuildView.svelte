@@ -304,9 +304,9 @@
   .search,
   .name input,
   .basics input {
-    background: #222226;
+    background: var(--surface);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 0.3rem;
     padding: 0.35rem;
   }
@@ -364,7 +364,7 @@
     align-items: flex-start;
   }
   .partners {
-    border: 1px solid #2c2c31;
+    border: 1px solid var(--line);
     border-radius: 0.4rem;
     padding: 0.5rem;
     margin: 0.5rem 0;
@@ -373,7 +373,7 @@
     position: sticky;
     top: 0;
     z-index: 5;
-    background: #17171a;
+    background: var(--bg);
     padding: 0.4rem 0;
   }
   .tally {
@@ -385,7 +385,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    border: 1px solid #2c2c31;
+    border: 1px solid var(--line);
     border-radius: 0.35rem;
     padding: 0.2rem;
     font-size: 0.7rem;
@@ -395,13 +395,13 @@
     font-size: 1.05rem;
   }
   .tally .low strong {
-    color: #e0a526;
+    color: var(--a1);
   }
   .tally small {
     opacity: 0.6;
   }
   .finish {
-    border: 1px solid #2c2c31;
+    border: 1px solid var(--line);
     border-radius: 0.4rem;
     padding: 0.5rem;
     margin-bottom: 0.6rem;
@@ -446,31 +446,31 @@
   .sub button {
     flex: 1;
     background: none;
-    border: 1px solid #2c2c31;
+    border: 1px solid var(--line);
     color: inherit;
     padding: 0.4rem;
     border-radius: 0.3rem;
     cursor: pointer;
   }
   .sub button.on {
-    background: #2c2c31;
+    background: var(--line);
     font-weight: 600;
   }
   button {
-    background: #26262b;
+    background: var(--surface-2);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 0.3rem;
     padding: 0.3rem 0.5rem;
     cursor: pointer;
   }
   button.primary {
-    border-color: #e0a526;
+    border-color: var(--a1);
   }
   .link {
     background: none;
     border: none;
-    color: #8ab4f8;
+    color: var(--info);
     padding: 0;
   }
   .hint {
@@ -478,9 +478,9 @@
     font-size: 0.85rem;
   }
   .message {
-    color: #9bd29b;
+    color: var(--win);
   }
   .error {
-    color: #e07a6a;
+    color: var(--danger);
   }
 </style>

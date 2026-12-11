@@ -25,7 +25,7 @@
   }
   .sep {
     margin: 0 0.2rem;
-    color: #8b8a88;
+    color: var(--muted);
   }
   i {
     font-size: 0.85em;

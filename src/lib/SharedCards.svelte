@@ -86,7 +86,7 @@
   h2 small,
   .hint,
   small {
-    color: #8b8a88;
+    color: var(--muted);
     font-weight: normal;
   }
   .card {
@@ -94,14 +94,14 @@
     gap: 0.75rem;
     padding: 0.75rem;
     margin: 0.75rem 0;
-    background: #1f1f23;
+    background: var(--surface);
     border-radius: 8px;
   }
   .card img {
     width: 90px;
     height: 126px;
     border-radius: 4px;
-    background: #2a2a2f;
+    background: var(--surface-2);
     flex-shrink: 0;
   }
   .body {
@@ -121,9 +121,9 @@
     display: flex;
   }
   .choice button {
-    background: #2a2a2f;
+    background: var(--surface-2);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     padding: 0.3rem 0.55rem;
     font: inherit;
     font-size: 0.85rem;
@@ -136,16 +136,16 @@
     border-radius: 0 5px 5px 0;
   }
   .choice button.on {
-    background: #e0a526;
-    color: #17171a;
-    border-color: #e0a526;
+    background: var(--a1);
+    color: var(--on-accent);
+    border-color: var(--a1);
   }
   .save {
     align-self: flex-start;
     margin-top: 0.3rem;
-    background: #2c2c31;
+    background: var(--line);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 6px;
     padding: 0.4rem 0.9rem;
     font: inherit;

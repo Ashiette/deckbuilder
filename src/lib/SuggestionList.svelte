@@ -128,9 +128,9 @@
     align-items: center;
   }
   select {
-    background: #222226;
+    background: var(--surface);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 0.3rem;
     padding: 0.25rem;
   }
@@ -147,7 +147,7 @@
     gap: 0.6rem;
     align-items: center;
     padding: 0.35rem 0;
-    border-bottom: 1px solid #2c2c31;
+    border-bottom: 1px solid var(--line);
   }
   li:not(.owned) {
     opacity: 0.8;
@@ -174,11 +174,11 @@
     opacity: 0.75;
   }
   .where {
-    color: #9bd29b;
+    color: var(--win);
     opacity: 1;
   }
   li:not(.owned) .where {
-    color: #e0a526;
+    color: var(--a1);
   }
   .roles {
     display: flex;
@@ -187,7 +187,7 @@
   }
   .role {
     font-size: 0.7rem;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 0.6rem;
     padding: 0 0.35rem;
   }
@@ -198,9 +198,9 @@
     align-items: flex-end;
   }
   .acts button {
-    background: #26262b;
+    background: var(--surface-2);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 0.3rem;
     padding: 0.25rem 0.45rem;
     cursor: pointer;
@@ -208,7 +208,7 @@
   .acts .link {
     background: none;
     border: none;
-    color: #8ab4f8;
+    color: var(--info);
     padding: 0;
   }
   .done {
@@ -224,6 +224,6 @@
     font-size: 0.85rem;
   }
   .message {
-    color: #9bd29b;
+    color: var(--win);
   }
 </style>

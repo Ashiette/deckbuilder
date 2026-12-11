@@ -160,15 +160,15 @@
   }
   .choice button small {
     font-weight: normal;
-    color: #8b8a88;
+    color: var(--muted);
     font-size: 0.8rem;
   }
   .choice button.on {
-    border-color: #e0a526;
-    background: #e0a52622;
+    border-color: var(--a1);
+    background: color-mix(in srgb, var(--a1) 14%, transparent);
   }
   .message {
-    color: #8fcf7f;
+    color: var(--win);
   }
   .hint {
     opacity: 0.7;
@@ -186,13 +186,13 @@
   }
   h2 small {
     font-weight: normal;
-    color: #8b8a88;
+    color: var(--muted);
     font-size: 0.8rem;
   }
   button {
-    background: #2c2c31;
+    background: var(--line);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 6px;
     padding: 0.5rem 0.9rem;
     font: inherit;
@@ -209,7 +209,7 @@
     background: none;
     border: none;
     padding: 0.2rem 0;
-    color: #8b8a88;
+    color: var(--muted);
     text-decoration: underline;
   }
   .locations {
@@ -222,16 +222,16 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.45rem 0;
-    border-bottom: 1px solid #2c2c31;
+    border-bottom: 1px solid var(--line);
   }
   .locations li span {
     flex: 1;
   }
   .locations small,
   .hint {
-    color: #8b8a88;
+    color: var(--muted);
   }
   .busy {
-    color: #e0a526;
+    color: var(--a1);
   }
 </style>

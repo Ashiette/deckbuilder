@@ -341,8 +341,8 @@
     width: 1.6rem;
     height: 1.6rem;
     border-radius: 50%;
-    background: #e0a526;
-    color: #17171a;
+    background: var(--a1);
+    color: var(--on-accent);
     font-weight: 700;
     display: grid;
     place-items: center;
@@ -356,7 +356,7 @@
   .hint,
   .or,
   .file {
-    color: #8b8a88;
+    color: var(--muted);
   }
   .or,
   .file {
@@ -369,9 +369,9 @@
   }
   select,
   input:not([type="file"]):not([type="checkbox"]):not([type="radio"]) {
-    background: #2a2a2f;
+    background: var(--surface-2);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 5px;
     padding: 0.35rem 0.5rem;
     font: inherit;
@@ -382,15 +382,15 @@
     width: 100%;
     box-sizing: border-box;
     font-family: monospace;
-    background: #2a2a2f;
+    background: var(--surface-2);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 5px;
   }
   .pick {
     display: block;
     padding: 0.6rem 1rem;
-    border: 1px dashed #55555c;
+    border: 1px dashed var(--faint);
     border-radius: 6px;
     cursor: pointer;
     text-align: center;
@@ -400,16 +400,16 @@
   }
   .pending {
     padding: 0.75rem;
-    background: #1f1f23;
+    background: var(--surface);
     border-radius: 8px;
   }
   .pending p {
     margin: 0.4rem 0;
   }
   button {
-    background: #2c2c31;
+    background: var(--line);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 6px;
     padding: 0.5rem 0.9rem;
     font: inherit;
@@ -420,8 +420,8 @@
     opacity: 0.5;
   }
   button.primary {
-    background: #e0a526;
-    color: #17171a;
+    background: var(--a1);
+    color: var(--on-accent);
     border: none;
     font-weight: 600;
   }
@@ -429,16 +429,16 @@
     background: none;
     border: none;
     padding: 0.2rem 0;
-    color: #8b8a88;
+    color: var(--muted);
     text-decoration: underline;
     display: block;
   }
   .busy,
   .warn {
-    color: #e0a526;
+    color: var(--a1);
   }
   .error {
-    color: #e07a6a;
+    color: var(--danger);
     font-size: 0.9rem;
   }
   .lines,
@@ -454,7 +454,7 @@
     justify-content: space-between;
     gap: 0.5rem;
     padding: 0.15rem 0;
-    border-bottom: 1px solid #2c2c31;
+    border-bottom: 1px solid var(--line);
   }
   .crowns li {
     display: flex;

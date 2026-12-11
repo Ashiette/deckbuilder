@@ -210,9 +210,9 @@
   }
   button,
   select {
-    background: #2a2a2f;
+    background: var(--surface-2);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 5px;
     padding: 0.4rem 0.7rem;
     font: inherit;
@@ -223,13 +223,13 @@
     cursor: default;
   }
   .primary {
-    background: #e0a526;
-    color: #17171a;
-    border-color: #e0a526;
+    background: var(--a1);
+    color: var(--on-accent);
+    border-color: var(--a1);
   }
   .lang {
     font-size: 0.85rem;
-    color: #b9b7b3;
+    color: var(--text-soft);
   }
   ul {
     list-style: none;
@@ -241,7 +241,7 @@
     align-items: center;
     gap: 0.6rem;
     padding: 0.4rem 0;
-    border-bottom: 1px solid #232327;
+    border-bottom: 1px solid var(--surface);
     flex-wrap: wrap;
   }
   li.off {
@@ -282,7 +282,7 @@
     display: block;
   }
   small {
-    color: #8b8a88;
+    color: var(--muted);
   }
   .controls {
     display: flex;
@@ -297,18 +297,18 @@
     text-align: center;
   }
   .remove {
-    color: #e07a6a;
+    color: var(--danger);
   }
   .message {
-    color: #b9b7b3;
+    color: var(--text-soft);
   }
   .message button {
     margin-left: 0.5rem;
   }
   .hint {
-    color: #8b8a88;
+    color: var(--muted);
   }
   .error {
-    color: #e07a6a;
+    color: var(--danger);
   }
 </style>

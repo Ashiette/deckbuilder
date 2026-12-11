@@ -13,6 +13,7 @@ pub mod error;
 pub mod images;
 pub mod import;
 pub mod library;
+pub mod palette;
 pub mod pdf;
 pub mod proxies;
 pub mod resolve;
@@ -61,6 +62,7 @@ macro_rules! all_handlers {
             commands::app_info,
             commands::lookup_cards,
             commands::library_stats,
+            commands::art_palette,
             commands::refresh_card_data,
             commands::preview_box_import,
             commands::apply_box_import,

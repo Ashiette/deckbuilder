@@ -1,14 +1,23 @@
 <script lang="ts">
   // Decks tab: a grid of commander tiles. Tapping one opens the deck.
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { cardImage, deckTiles, keep, refreshCardLists, remember, type DeckTile } from "$lib/api";
   import DeckView from "$lib/DeckView.svelte";
+  import { transition } from "$lib/transition";
 
   let tiles = $state<DeckTile[]>([]);
   let loaded = $state(false);
   let error = $state("");
   // The open deck is remembered, so coming back to the tab (or the app) lands on it again.
   let open = $state<number | null>(remember("openDeck", null));
+  // The tile whose art takes part in the open/close transition (its art grows into the deck screen's).
+  let named = $state<number | null>(null);
+
+  async function openDeck(id: number) {
+    named = id;
+    await tick(); // the tile carries its name before the old screen is captured
+    transition(() => (open = id), "none", "deck-art");
+  }
 
   async function load() {
     try {
@@ -55,21 +64,27 @@
   <DeckView
     deckId={open}
     onback={() => {
-      open = null;
+      named = open;
+      transition(() => (open = null), "none", "deck-art");
       load();
     }}
   />
 {:else if error}
   <p class="error">{error}</p>
 {:else if loaded && tiles.length === 0}
-  <p class="hint">No decks yet: import a decklist from the Import tab.</p>
+  <p class="hint">No decks yet: import a decklist from Settings › Import.</p>
 {:else}
   <div class="grid">
     {#each tiles as t (t.id)}
-      <button class="tile" onclick={() => (open = t.id)}>
+      <button class="tile" onclick={() => openDeck(t.id)}>
         <div class="art" class:pair={t.commanders.length > 1}>
-          {#each t.commanders as c (c.oracle_id)}
-            <img src={cardImage(c.scryfall_id, "art_crop")} alt={c.name} loading="lazy" />
+          {#each t.commanders as c, i (c.oracle_id)}
+            <img
+              src={cardImage(c.scryfall_id, "art_crop")}
+              alt={c.name}
+              loading="lazy"
+              style:view-transition-name={named === t.id && i === 0 ? "deck-art" : undefined}
+            />
           {:else}
             <div class="noart">No commander</div>
           {/each}
@@ -110,8 +125,8 @@
     flex-direction: column;
     gap: 0.2rem;
     padding: 0 0 0.6rem;
-    background: #1f1f23;
-    border: 1px solid #2c2c31;
+    background: var(--surface);
+    border: 1px solid var(--line);
     border-radius: 10px;
     overflow: hidden;
     color: inherit;
@@ -126,7 +141,7 @@
     position: relative;
     display: flex;
     aspect-ratio: 626 / 457; /* Scryfall's art crop shape */
-    background: #26262b;
+    background: var(--surface-2);
   }
   .art img {
     flex: 1;
@@ -141,7 +156,7 @@
   }
   .noart {
     margin: auto;
-    color: #8b8a88;
+    color: var(--muted);
   }
   .badges {
     position: absolute;
@@ -167,7 +182,7 @@
     border-radius: 4px;
   }
   .artist {
-    color: #8b8a88;
+    color: var(--muted);
     font-size: 0.7rem;
     padding: 0 0.6rem;
   }
@@ -186,7 +201,7 @@
     gap: 2px;
   }
   .count {
-    color: #b9b7b3;
+    color: var(--text-soft);
     font-size: 0.85rem;
   }
   .why.bad {
@@ -198,9 +213,9 @@
     padding: 0 0.6rem;
   }
   .hint {
-    color: #8b8a88;
+    color: var(--muted);
   }
   .error {
-    color: #e07a6a;
+    color: var(--danger);
   }
 </style>

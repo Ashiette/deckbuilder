@@ -188,7 +188,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    border: 1px solid #2c2c31;
+    border: 1px solid var(--line);
     border-radius: 0.4rem;
     padding: 0.3rem;
   }
@@ -196,13 +196,13 @@
     font-size: 1.3rem;
   }
   .tally .low strong {
-    color: #e0a526;
+    color: var(--a1);
   }
   .tally small {
     opacity: 0.6;
   }
   .combo {
-    border: 1px solid #2c2c31;
+    border: 1px solid var(--line);
     border-radius: 0.4rem;
     padding: 0.4rem;
     margin-bottom: 0.4rem;
@@ -228,10 +228,10 @@
     font-size: 0.9rem;
   }
   .have {
-    color: #9bd29b;
+    color: var(--win);
   }
   .not {
-    color: #e0a526;
+    color: var(--a1);
   }
   .pre {
     font-size: 0.85rem;
@@ -244,9 +244,9 @@
     margin: 0.3rem 0;
   }
   button {
-    background: #26262b;
+    background: var(--surface-2);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 0.3rem;
     padding: 0.25rem 0.5rem;
     cursor: pointer;
@@ -254,7 +254,7 @@
   .link {
     background: none;
     border: none;
-    color: #8ab4f8;
+    color: var(--info);
     padding: 0;
   }
   .hint {
@@ -262,6 +262,6 @@
     font-size: 0.9rem;
   }
   .error {
-    color: #e07a6a;
+    color: var(--danger);
   }
 </style>

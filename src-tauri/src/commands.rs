@@ -3,7 +3,7 @@
 use crate::db::{self, ImageSize, PrintingSummary};
 use crate::error::{Error, Result};
 use crate::scryfall::{identifier_from_line, Identifier};
-use crate::{images, AppState};
+use crate::{images, palette, AppState};
 use serde::Serialize;
 use std::sync::Arc;
 use tauri::State;
@@ -70,6 +70,22 @@ pub struct LibraryStats {
     printings: i64,
     image_files: u64,
     image_megabytes: f64,
+}
+
+/// Theme colours of an art crop (phase 13): computed once from the picture, then kept.
+/// The art is downloaded first if it is not cached yet; unreadable art gives the default colours.
+#[tauri::command]
+pub async fn art_palette(state: AppStateRef<'_>, scryfall_id: String) -> Result<palette::Palette> {
+    if let Some(p) = palette::stored(&*lock(&state)?, &scryfall_id)? {
+        return Ok(p);
+    }
+    let bytes = images::get(&state, &scryfall_id, ImageSize::ArtCrop, false).await?;
+    let p = tauri::async_runtime::spawn_blocking(move || palette::from_jpeg(&bytes))
+        .await
+        .map_err(|e| Error::Other(e.to_string()))?
+        .unwrap_or(palette::DEFAULT);
+    palette::store(&*lock(&state)?, &scryfall_id, p)?;
+    Ok(p)
 }
 
 #[tauri::command]

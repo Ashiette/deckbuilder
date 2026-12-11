@@ -1,0 +1,170 @@
+/* Shared look (phase 13). Colours are CSS variables set by lib/theme.svelte.ts from the commander art. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+body {
+  font-family: "Mulish Variable", Mulish, system-ui, sans-serif;
+  color: var(--text);
+  background: radial-gradient(120% 60% at 50% 0%, var(--bg2), var(--bg) 70%) fixed, var(--bg);
+  -webkit-tap-highlight-color: transparent;
+}
+h1,
+h2,
+h3,
+h4 {
+  font-weight: 600;
+}
+a {
+  color: var(--a1);
+}
+
+/* Controls: glass by default; the screens' own styles still win where they set something. */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  background: var(--glass-strong);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 0.5rem 0.9rem;
+  color: var(--text);
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button.primary {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--a1) 80%, var(--bg)), color-mix(in srgb, var(--a2) 80%, var(--bg)));
+  color: var(--on-accent);
+  border: none;
+}
+input:not([type="checkbox"], [type="radio"], [type="range"]),
+select,
+textarea {
+  background: var(--glass-strong);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  padding: 0.45rem 0.6rem;
+  color: var(--text);
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--a1);
+  outline-offset: 1px;
+}
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"] {
+  accent-color: var(--a1);
+}
+
+/* Building blocks of the new screens. */
+.glass {
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  border-radius: 22px;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: var(--shadow);
+}
+.muted {
+  color: var(--muted);
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--edge);
+  background: var(--glass-strong);
+  font-size: 13px;
+}
+/* Selected chips and tabs on the phone: tinted, not filled (round 31). */
+.soft {
+  background: color-mix(in srgb, var(--a1) 20%, transparent);
+  color: var(--soft-text, var(--a1));
+  border: 1px solid color-mix(in srgb, var(--a1) 55%, transparent);
+}
+[data-theme="light"] {
+  --soft-text: color-mix(in srgb, var(--a1) 55%, #000);
+}
+.round {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: var(--glass-strong);
+  border: 1px solid var(--edge);
+  color: var(--text);
+  flex: none;
+}
+
+/* Transitions (View Transitions API): the screen under the bars slides in the tab's direction. */
+::view-transition-group(main) {
+  animation-duration: 250ms;
+}
+html[data-dir="forward"]::view-transition-old(main) {
+  animation: 250ms ease both slide-to-left;
+}
+html[data-dir="forward"]::view-transition-new(main) {
+  animation: 250ms ease both slide-from-right;
+}
+html[data-dir="back"]::view-transition-old(main) {
+  animation: 250ms ease both slide-to-right;
+}
+html[data-dir="back"]::view-transition-new(main) {
+  animation: 250ms ease both slide-from-left;
+}
+/* Opening a deck: its art grows into the deck screen's art (and back). */
+::view-transition-group(deck-art) {
+  animation-duration: 280ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes slide-to-left {
+  to {
+    transform: translateX(-12%);
+    opacity: 0;
+  }
+}
+@keyframes slide-from-right {
+  from {
+    transform: translateX(12%);
+    opacity: 0;
+  }
+}
+@keyframes slide-to-right {
+  to {
+    transform: translateX(12%);
+    opacity: 0;
+  }
+}
+@keyframes slide-from-left {
+  from {
+    transform: translateX(-12%);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

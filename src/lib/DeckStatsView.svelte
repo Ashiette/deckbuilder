@@ -184,16 +184,16 @@
   h3 {
     font-size: 1rem;
     margin: 1rem 0 0.4rem;
-    border-bottom: 1px solid #2c2c31;
+    border-bottom: 1px solid var(--line);
     padding-bottom: 0.2rem;
   }
   .count {
-    color: #8b8a88;
+    color: var(--muted);
     font-weight: normal;
     font-size: 0.85em;
   }
   .sub {
-    color: #8b8a88;
+    color: var(--muted);
     font-size: 0.8rem;
     margin: 0.3rem 0;
   }
@@ -206,23 +206,23 @@
     display: flex;
     gap: 0.5rem;
     padding: 0.3rem 0;
-    border-bottom: 1px solid #232327;
+    border-bottom: 1px solid var(--surface);
   }
   .mark {
     width: 1.2rem;
     flex: none;
     font-weight: 700;
-    color: #7fb894;
+    color: var(--win);
   }
   .fail .mark {
-    color: #e07a6a;
+    color: var(--danger);
   }
   .unknown .mark {
-    color: #8b8a88;
+    color: var(--muted);
   }
   .rules small {
     display: block;
-    color: #b9b7b3;
+    color: var(--text-soft);
   }
   .rules .cards {
     color: #e0a08f;
@@ -246,9 +246,9 @@
     display: flex;
   }
   .seg button {
-    background: #2a2a2f;
+    background: var(--surface-2);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     padding: 0.25rem 0.6rem;
     font: inherit;
     cursor: pointer;
@@ -260,9 +260,9 @@
     border-radius: 0 5px 5px 0;
   }
   .seg button.on {
-    background: #e0a526;
-    color: #17171a;
-    border-color: #e0a526;
+    background: var(--a1);
+    color: var(--on-accent);
+    border-color: var(--a1);
   }
   .pips {
     display: flex;
@@ -284,12 +284,12 @@
   }
   .label {
     width: 2.6rem;
-    color: #8b8a88;
+    color: var(--muted);
   }
   .track {
     flex: 1;
     height: 10px;
-    background: #222226;
+    background: var(--surface);
     border-radius: 0 4px 4px 0;
     overflow: hidden;
   }
@@ -309,10 +309,10 @@
   .num {
     min-width: 4.2rem;
     text-align: right;
-    color: #c9c7c3;
+    color: var(--text-soft);
   }
   .num small {
-    color: #8b8a88;
+    color: var(--muted);
   }
   .bars {
     list-style: none;
@@ -331,7 +331,7 @@
   }
   .advice {
     background: #2a2a1f;
-    border-left: 3px solid #e0a526;
+    border-left: 3px solid var(--a1);
     padding: 0.4rem 0.6rem;
     margin: 0.5rem 0;
   }
@@ -342,7 +342,7 @@
   th,
   td {
     padding: 0.25rem 0.6rem 0.25rem 0;
-    border-bottom: 1px solid #2c2c31;
+    border-bottom: 1px solid var(--line);
     text-align: left;
   }
   .basics td:not(:first-child),
@@ -350,7 +350,7 @@
     text-align: right;
   }
   tr.changed td {
-    color: #e0a526;
+    color: var(--a1);
   }
   .value {
     width: 100%;
@@ -366,13 +366,13 @@
   }
   .tokens li {
     padding: 0.3rem 0;
-    border-bottom: 1px solid #232327;
+    border-bottom: 1px solid var(--surface);
   }
   .tokens .add {
     float: right;
-    background: #2a2a2f;
+    background: var(--surface-2);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 5px;
     padding: 0.25rem 0.6rem;
     font: inherit;
@@ -381,15 +381,15 @@
   }
   .tokens small {
     display: block;
-    color: #8b8a88;
+    color: var(--muted);
   }
   .tokens .by {
-    color: #b9b7b3;
+    color: var(--text-soft);
   }
   .hint {
-    color: #8b8a88;
+    color: var(--muted);
   }
   .error {
-    color: #e07a6a;
+    color: var(--danger);
   }
 </style>

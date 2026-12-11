@@ -329,9 +329,9 @@
     gap: 0.5rem;
     padding: 0.6rem;
     margin-bottom: 0.5rem;
-    border: 1px solid #2c2c31;
+    border: 1px solid var(--line);
     border-radius: 0.4rem;
-    background: #1d1d21;
+    background: var(--surface);
   }
   .frow {
     display: flex;
@@ -341,9 +341,9 @@
   }
   .filters select,
   .filters .num {
-    background: #222226;
+    background: var(--surface);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 0.3rem;
     padding: 0.2rem;
   }
@@ -354,7 +354,7 @@
   .chip,
   .filters-btn {
     background: none;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     color: inherit;
     border-radius: 0.3rem;
     padding: 0.15rem 0.35rem;
@@ -368,8 +368,8 @@
   .chip.on,
   .filters-btn.on {
     opacity: 1;
-    border-color: #e0a526;
-    background: #2c2c31;
+    border-color: var(--a1);
+    background: var(--line);
   }
   .bar {
     position: sticky;
@@ -380,13 +380,13 @@
     gap: 0.5rem 1rem;
     align-items: center;
     padding: 0.5rem 0;
-    background: #17171a;
+    background: var(--bg);
   }
   .search {
     flex: 1 1 12rem;
-    background: #222226;
+    background: var(--surface);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     border-radius: 6px;
     padding: 0.45rem 0.6rem;
     font: inherit;
@@ -401,9 +401,9 @@
     display: flex;
   }
   .seg button {
-    background: #2a2a2f;
+    background: var(--surface-2);
     color: inherit;
-    border: 1px solid #3a3a40;
+    border: 1px solid var(--line-strong);
     padding: 0.3rem 0.7rem;
     font: inherit;
     cursor: pointer;
@@ -415,21 +415,21 @@
     border-radius: 0 5px 5px 0;
   }
   .seg button.on {
-    background: #e0a526;
-    color: #17171a;
-    border-color: #e0a526;
+    background: var(--a1);
+    color: var(--on-accent);
+    border-color: var(--a1);
   }
   .link {
     background: none;
     border: none;
-    color: #8b8a88;
+    color: var(--muted);
     text-decoration: underline;
     cursor: pointer;
     font: inherit;
     padding: 0;
   }
   .hint {
-    color: #8b8a88;
+    color: var(--muted);
   }
   .head {
     display: flex;
@@ -447,7 +447,7 @@
   .h1 {
     font-size: 1.15rem;
     font-weight: 700;
-    border-bottom: 1px solid #2c2c31;
+    border-bottom: 1px solid var(--line);
     margin-top: 0.6rem;
   }
   .h2 {
@@ -456,19 +456,19 @@
   }
   .h3 {
     font-size: 0.92rem;
-    color: #c9c7c3;
+    color: var(--text-soft);
     padding-left: 1.6rem;
   }
   .arrow {
     display: inline-block;
     transition: transform 0.15s;
-    color: #8b8a88;
+    color: var(--muted);
   }
   .arrow.shut {
     transform: rotate(-90deg);
   }
   .count {
-    color: #8b8a88;
+    color: var(--muted);
     font-weight: normal;
     font-size: 0.85em;
   }
@@ -505,7 +505,7 @@
     width: 100%;
     aspect-ratio: 146 / 204;
     border-radius: 5px;
-    background: #222226;
+    background: var(--surface);
     display: block;
   }
   .badges {
@@ -535,7 +535,7 @@
     padding: 0 0 0.6rem 1.6rem;
   }
   .list li {
-    border-bottom: 1px solid #232327;
+    border-bottom: 1px solid var(--surface);
   }
   .list button {
     display: flex;
@@ -554,7 +554,7 @@
     width: 34px;
     height: 47px;
     border-radius: 3px;
-    background: #222226;
+    background: var(--surface);
   }
   .list .name {
     flex: 1;
@@ -562,11 +562,11 @@
   .list .qty {
     min-width: 2.2rem;
     text-align: right;
-    color: #b9b7b3;
+    color: var(--text-soft);
   }
   .decks {
     display: block;
-    color: #7fb894;
+    color: var(--win);
     padding: 0 0 0.3rem 2.7rem;
   }
 </style>
