@@ -293,6 +293,9 @@ export const places = () => invoke<Place[]>("places");
 export type Ruling = { source: string; published_at: string; comment: string };
 /** Scryfall's rulings for a card (kept 30 days). */
 export const cardRulings = (oracleId: string) => invoke<Ruling[]>("card_rulings", { oracleId });
+/** `outOracle` leaves the deck (into the box `inOracle` comes from), `inOracle` comes in. */
+export const swapCards = (deckId: number, outOracle: string, inOracle: string) =>
+  invoke<void>("swap_cards", { deckId, outOracle, inOracle });
 export const moveCopy = (copyId: number, to: number) => invoke<MoveResult>("move_copy", { copyId, to });
 export const bringHere = (deckId: number, oracleId: string, from: number) =>
   invoke<MoveResult>("bring_here", { deckId, oracleId, from });

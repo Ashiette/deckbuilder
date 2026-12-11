@@ -140,6 +140,7 @@ macro_rules! all_handlers {
             commands::search_cards,
             commands::card_rulings,
             commands::undo_offer,
+            commands::swap_cards,
             commands::undo,
             commands::create_planned_deck,
             commands::set_deck_notes,

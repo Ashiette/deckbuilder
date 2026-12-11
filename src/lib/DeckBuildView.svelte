@@ -11,6 +11,7 @@
     deckSuggestions,
     openUrl,
     refreshCardLists,
+    swapCards,
     cardImage,
     ROLE_NAMES,
     type Combo,
@@ -22,6 +23,8 @@
   } from "$lib/api";
   import SuggestionList from "$lib/SuggestionList.svelte";
   import CardDetailView from "$lib/CardDetailView.svelte";
+  import ArrowRight from "@lucide/svelte/icons/arrow-right";
+  import { swaps } from "$lib/swaps";
 
   let { deckId, onchange, slots = [] }: { deckId: number; onchange: () => void; slots?: SlotView[] } = $props();
 
@@ -32,6 +35,25 @@
   let rolesBusy = $state(false);
   let detail = $state<string | null>(null);
   let open = $state<Record<string, boolean>>({});
+
+  // Swaps to consider: owned cards in boxes that EDHREC's players run more than the deck's weakest.
+  const swapList = $derived(sug ? swaps(slots, sug.cards) : []);
+  let swapsShown = $state(3);
+  let swapBusy = $state(false);
+  let swapMessage = $state("");
+  async function swap(outOracle: string, inOracle: string) {
+    swapBusy = true;
+    swapMessage = "";
+    try {
+      await swapCards(deckId, outOracle, inOracle);
+      onchange();
+      await loadSuggestions();
+    } catch (e) {
+      swapMessage = String(e);
+    } finally {
+      swapBusy = false;
+    }
+  }
 
   async function loadSuggestions() {
     try {
@@ -131,6 +153,34 @@
     {:else}
       <p class="sub">Ramp, card draw, removal and board wipes come from Scryfall's tags, downloaded once a week.</p>
       <button class="pill act" disabled={rolesBusy} onclick={getRoles}>{rolesBusy ? "Downloading (about a minute)…" : "Download them now"}</button>
+    {/if}
+  </section>
+{/if}
+
+<!-- ---------- Swaps ---------- -->
+{#if swapList.length}
+  <section class="card glass">
+    <h3>Swaps to consider <small class="muted">cards in your boxes</small></h3>
+    <p class="muted small">Each card in a box beside the card of the same kind that EDHREC's {sug?.num_decks.toLocaleString()} decks play the least. The card out goes to that box.</p>
+    {#each swapList.slice(0, swapsShown) as w (w.in.oracle_id)}
+      <div class="swap">
+        <div class="pair">
+        <button class="swap-card" onclick={() => (detail = w.out.oracle_id)}>
+          <img src={cardImage(w.out.scryfall_id, "art_crop")} alt="" loading="lazy" />
+          <span><span class="nm">{w.out.name}</span><small class="muted">{w.out.inclusion == null ? "not on EDHREC" : `${Math.round(w.out.inclusion)} % of decks`}</small></span>
+        </button>
+        <button class="swap-card" onclick={() => (detail = w.in.oracle_id)}>
+          <ArrowRight size={16} class="arrow" />
+          {#if w.in.scryfall_id}<img src={cardImage(w.in.scryfall_id, "art_crop")} alt="" loading="lazy" />{/if}
+          <span><span class="nm">{w.in.name}</span><small class="good">{Math.round(w.in.inclusion)} % of decks</small></span>
+        </button>
+        </div>
+        <button class="pill" disabled={swapBusy} onclick={() => swap(w.out.oracle_id, w.in.oracle_id)}>Swap</button>
+      </div>
+    {/each}
+    {#if swapMessage}<p class="error small">{swapMessage}</p>{/if}
+    {#if swapList.length > swapsShown}
+      <button class="link" onclick={() => (swapsShown = swapList.length)}>Show {swapList.length - swapsShown} more ›</button>
     {/if}
   </section>
 {/if}
@@ -250,6 +300,69 @@
 {/if}
 
 <style>
+  .swap {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 0;
+    border-top: 1px solid var(--edge);
+  }
+  .pair {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+  .swap :global(.arrow) {
+    color: var(--a1);
+    flex: none;
+    margin: 0 -4px 0 0;
+  }
+  .swap-card:first-child {
+    opacity: 0.75;
+  }
+  .swap-card:first-child img {
+    margin-left: 20px;
+  }
+  .swap-card {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    background: none;
+    border: none;
+    padding: 0;
+    text-align: left;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .swap-card img {
+    width: 44px;
+    height: 32px;
+    object-fit: cover;
+    border-radius: 6px;
+    flex: none;
+  }
+  .swap-card > span {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .swap-card .nm {
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .swap-card small {
+    font-size: 12px;
+  }
+  .good {
+    color: var(--good, #4cc38a);
+  }
+  .small {
+    font-size: 13px;
+  }
   .card {
     border-radius: 20px;
     padding: 14px 16px;

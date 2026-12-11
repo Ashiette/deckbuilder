@@ -1173,6 +1173,31 @@ fn place_name(conn: &rusqlite::Connection, id: i64) -> String {
     conn.query_row("SELECT name FROM location WHERE id = ?1", [id], |r| r.get(0)).unwrap_or_else(|_| "?".into())
 }
 
+/// A swap: `out` leaves the deck (its real copy goes to the box `in` comes from) and one real copy
+/// of `in` comes in from a box. One undoable step.
+#[tauri::command]
+pub fn swap_cards(state: AppStateRef<'_>, deck_id: i64, out_oracle: String, in_oracle: String) -> Result<()> {
+    let (box_id, label) = {
+        let conn = lock(&state)?;
+        let box_id: i64 = conn
+            .query_row(
+                "SELECT cp.location_id FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+                 JOIN location l ON l.id = cp.location_id
+                 WHERE p.oracle_id = ?1 AND l.kind = 'box' AND NOT cp.is_proxy ORDER BY cp.id LIMIT 1",
+                [&in_oracle],
+                |r| r.get(0),
+            )
+            .map_err(|_| Error::Other("no copy of that card is in a box any more".into()))?;
+        let name = |o: &str| conn.query_row("SELECT name FROM card WHERE oracle_id = ?1", [o], |r| r.get::<_, String>(0));
+        (box_id, format!("{} swapped for {}", name(&out_oracle)?, name(&in_oracle)?))
+    };
+    undoable(&state, label, |c| {
+        decks::remove_from_deck(c, deck_id, &out_oracle, Some(box_id))?;
+        decks::bring_here(c, deck_id, &in_oracle, box_id)?;
+        Ok(())
+    })
+}
+
 /// The last action, if it can still be undone (shown as "… · Undo").
 #[tauri::command]
 pub fn undo_offer(state: AppStateRef<'_>) -> Result<Option<crate::undo::Offer>> {
