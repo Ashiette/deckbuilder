@@ -40,7 +40,11 @@ pub fn stale(conn: &Connection, max_age: i64) -> Result<Vec<&'static str>> {
         let at: Option<i64> = conn
             .query_row("SELECT updated_at FROM cache_meta WHERE key = ?1", [meta_key(tag)], |r| r.get(0))
             .optional()?;
-        if at.map_or(true, |t| now() - t > max_age) {
+        // The commander search also fills the offline commander list (migration 10): an empty list
+        // means it has to run again, whatever its date.
+        let list_missing = *tag == COMMANDER
+            && !conn.query_row("SELECT EXISTS (SELECT 1 FROM commander_option)", [], |r| r.get::<_, bool>(0))?;
+        if list_missing || at.map_or(true, |t| now() - t > max_age) {
             out.push(*tag);
         }
     }
@@ -125,6 +129,15 @@ mod tests {
         for role in ROLES {
             store(&mut conn, role, &[]).unwrap();
         }
+        assert_eq!(stale(&conn, WEEK).unwrap(), vec![COMMANDER, MASS_LAND_DENIAL], "commander list still empty");
+        let opt = crate::games::CommanderOption {
+            oracle_id: "a".into(),
+            name: "A".into(),
+            color_identity: String::new(),
+            scryfall_id: "s".into(),
+            art_url: None,
+        };
+        crate::games::store_commander_options(&mut conn, &[opt]).unwrap();
         assert_eq!(stale(&conn, WEEK).unwrap(), vec![MASS_LAND_DENIAL]);
         let t = Tags::load(&conn).unwrap();
         assert_eq!(t.has(COMMANDER, "a"), Some(true));
