@@ -182,6 +182,19 @@
     homeVersion++;
   }
   let error = $state("");
+  // Card pictures fade in once loaded (app.css): marked here, for every picture on every screen.
+  onMount(() => {
+    const shown = (e: Event) => {
+      const t = e.target;
+      if (t instanceof HTMLImageElement) t.classList.add("shown");
+    };
+    document.addEventListener("load", shown, true);
+    document.addEventListener("error", shown, true);
+    return () => {
+      document.removeEventListener("load", shown, true);
+      document.removeEventListener("error", shown, true);
+    };
+  });
   onMount(() => {
     const m = window.matchMedia("(min-width: 900px)");
     wide = m.matches;

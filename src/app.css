@@ -195,3 +195,41 @@ html.swiping .glass * {
 html.swiping .glass {
   background-color: color-mix(in srgb, var(--bg) 82%, transparent);
 }
+
+/* Feel (round 37). Buttons give under the finger ("scale" adds to any transform they already have). */
+button:active:not(:disabled):not(.shade) {
+  scale: 0.97;
+}
+/* Card pictures (the img address scheme): a soft placeholder while the art loads, then a fade in.
+   Whole cards get no placeholder (their rounded corners would show it). Kept weak (:where) so a
+   screen's own image styles and animations win. */
+:where(img:is([src*="//img.localhost/"], [src^="img:"])[src*="art_crop"]:not(.shown)) {
+  background: linear-gradient(100deg, var(--surface-2, #1b2235) 30%, color-mix(in srgb, var(--surface-2, #1b2235) 70%, white) 50%, var(--surface-2, #1b2235) 70%);
+  background-size: 300% 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+:where(img:is([src*="//img.localhost/"], [src^="img:"]):not(.shown):not([src*="art_crop"])) {
+  opacity: 0;
+}
+:where(img.shown:is([src*="//img.localhost/"], [src^="img:"])) {
+  animation: img-in 240ms ease-out;
+}
+@keyframes img-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(img.shown:is([src*="//img.localhost/"], [src^="img:"])),
+  :where(img:is([src*="//img.localhost/"], [src^="img:"])[src*="art_crop"]:not(.shown)) {
+    animation: none;
+  }
+}
