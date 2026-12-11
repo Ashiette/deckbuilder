@@ -197,6 +197,19 @@ pub struct CardDetail {
     pub flavor_text: Option<String>,
     /// A battle's defence.
     pub defense: Option<String>,
+    /// Every printing known to the app with its prices (Scryfall's, from Cardmarket), cheapest first.
+    pub prices: Vec<PrintingPrice>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PrintingPrice {
+    pub scryfall_id: String,
+    pub set_code: String,
+    pub set_name: String,
+    pub eur: Option<f64>,
+    pub eur_foil: Option<f64>,
+    /// This printing's Cardmarket page (Scryfall's link, tracking removed), else a search by name.
+    pub cardmarket_url: String,
 }
 
 /// Flavour text and defence from a printing's Scryfall JSON (top level, else the faces).
@@ -247,6 +260,7 @@ pub fn card_detail(conn: &Connection, oracle_id: &str) -> Result<CardDetail> {
                 wanted_by: Vec::new(),
                 flavor_text: None,
                 defense: None,
+                prices: Vec::new(),
             })
         },
     )?;
@@ -289,6 +303,27 @@ pub fn card_detail(conn: &Connection, oracle_id: &str) -> Result<CardDetail> {
         .collect::<std::result::Result<Vec<_>, _>>()?;
     let owned = d.copies.iter().find(|c| !c.is_proxy).or(d.copies.first()).map(|c| c.scryfall_id.clone());
     (d.flavor_text, d.defense) = printing_extras(conn, oracle_id, owned.as_deref())?;
+    let mut st = conn.prepare(
+        "SELECT scryfall_id, set_code, set_name, price_eur, price_eur_foil, json_extract(raw, '$.purchase_uris.cardmarket')
+         FROM printing WHERE oracle_id = ?1
+         ORDER BY price_eur IS NULL, price_eur, set_code",
+    )?;
+    let name = d.name.clone();
+    d.prices = st
+        .query_map([oracle_id], |r| {
+            let link: Option<String> = r.get(5)?;
+            Ok(PrintingPrice {
+                scryfall_id: r.get(0)?,
+                set_code: r.get(1)?,
+                set_name: r.get(2)?,
+                eur: r.get(3)?,
+                eur_foil: r.get(4)?,
+                cardmarket_url: link
+                    .map(|l| crate::wishlist::clean_link(&l))
+                    .unwrap_or_else(|| crate::wishlist::search_url(&name)),
+            })
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(d)
 }
 

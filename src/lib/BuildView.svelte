@@ -15,6 +15,7 @@
     keep,
     openUrl,
     ownedInIdentity,
+    searchCards,
     remember,
     SKELETON,
     type Candidate,
@@ -25,6 +26,8 @@
   import SuggestionList from "$lib/SuggestionList.svelte";
   import CardDetailView from "$lib/CardDetailView.svelte";
   import Sheet from "$lib/Sheet.svelte";
+  import { euros } from "$lib/euros";
+  import SearchIcon from "@lucide/svelte/icons/search";
 
   type Draft = { commanders: Candidate[]; picked: Suggestion[]; name: string; basics: Record<string, number> };
   const EMPTY: Draft = { commanders: [], picked: [], name: "", basics: {} };
@@ -35,7 +38,25 @@
   let candidates = $state<Candidate[]>([]);
   let search = $state("");
   let partnerFor = $state<Candidate[] | null>(null); // candidates that can pair with the first commander
-  let source = $state<"edhrec" | "owned">("edhrec");
+  let source = $state<"edhrec" | "owned" | "search">("edhrec");
+  // Search: every card in the commander's colours (Scryfall), most played first.
+  let query = $state("");
+  let found = $state<Suggestion[] | null>(null);
+  let searching = $state(false);
+  async function runSearch() {
+    const q = query.trim();
+    if (!q) return;
+    source = "search";
+    searching = true;
+    error = "";
+    try {
+      found = await searchCards(q, identity);
+    } catch (e) {
+      error = String(e);
+    } finally {
+      searching = false;
+    }
+  }
   let sug = $state<Suggestions | null>(null);
   let owned = $state<Suggestion[] | null>(null);
   let error = $state("");
@@ -88,6 +109,8 @@
   async function loadCards() {
     sug = null;
     owned = null;
+    found = null;
+    if (source === "search") source = "edhrec";
     error = "";
     const ids = draft.commanders.map((c) => c.oracle_id);
     ownedInIdentity(identity)
@@ -147,6 +170,9 @@
   const basicNames = $derived(identity ? identity.split("").map((c) => BASIC[c]) : ["Wastes"]);
   const basicCount = $derived(Object.values(draft.basics).reduce((n, q) => n + (q || 0), 0));
   const total = $derived(draft.commanders.length + draft.picked.length + basicCount);
+  // What the picks you don't own would cost (cheapest printings).
+  const toBuy = $derived(draft.picked.filter((p) => p.owned === 0));
+  const toBuyEur = $derived(toBuy.reduce((n, p) => n + (p.price_eur ?? 0), 0));
 
   /** Basic lands split evenly between the deck's colours: none, enough to reach 36 lands,
    *  or enough to fill the deck to 100 cards. */
@@ -277,7 +303,10 @@
 
   <!-- Always in reach: the picks so far and saving the deck. -->
   <div class="savebar glass">
-    <span><strong>{total} cards</strong><small class="muted">{draft.picked.length} picked</small></span>
+    <span>
+      <strong>{total} cards</strong>
+      <small class="muted">{draft.picked.length} picked{#if toBuy.length} · {toBuy.length} to buy ≈ {euros(toBuyEur)}{/if}</small>
+    </span>
     <button class="primary" onclick={() => (showPicked = true)}>Save the deck ›</button>
   </div>
 
@@ -289,7 +318,7 @@
         {#each draft.picked as p (p.oracle_id)}
           <li>
             <span>{p.name}</span>
-            <small>{p.owned ? (p.in_boxes ? "in a box" : `in ${p.in_decks.join(", ")}`) : "not owned"}</small>
+            <small>{p.owned ? (p.in_boxes ? "in a box" : `in ${p.in_decks.join(", ")}`) : `to buy${p.price_eur != null ? ` · ${euros(p.price_eur)}` : ""}`}</small>
             <button class="link" onclick={() => togglePick(p)}>Remove</button>
           </li>
         {:else}
@@ -311,9 +340,15 @@
     </Sheet>
   {/if}
 
+  <form class="search glass" onsubmit={(e) => (e.preventDefault(), runSearch())}>
+    <SearchIcon size={18} />
+    <input type="search" bind:value={query} placeholder="Search any card in these colours" enterkeyhint="search" />
+    {#if query}<button type="submit" class="pill">Search</button>{/if}
+  </form>
   <nav class="sub">
-    <button class:on={source === "edhrec"} onclick={() => (source = "edhrec")}>EDHREC suggestions</button>
-    <button class:on={source === "owned"} onclick={() => (source = "owned")}>All I own in these colours</button>
+    <button class:on={source === "edhrec"} onclick={() => (source = "edhrec")}>EDHREC</button>
+    <button class:on={source === "owned"} onclick={() => (source = "owned")}>All I own</button>
+    {#if found}<button class:on={source === "search"} onclick={() => (source = "search")}>Search results</button>{/if}
   </nav>
   {#if source === "edhrec"}
     {#if sug}
@@ -324,6 +359,15 @@
       <SuggestionList cards={sug.cards} actionLabel="Pick" doneText="picked" onaction={togglePick} picked={isPicked} pickedLabel="Picked" unpick bind:sectionNames={types} onopen={(s) => (detail = s.oracle_id)} />
     {:else if !error}
       <p class="hint">Asking EDHREC…</p>
+    {/if}
+  {:else if source === "search"}
+    {#if searching}
+      <p class="hint">Searching Scryfall…</p>
+    {:else if found?.length}
+      <p class="hint">Most played first. Scryfall's search words work too (t:creature, o:draw, mv&lt;=2…).</p>
+      <SuggestionList cards={found} actionLabel="Pick" doneText="picked" onaction={togglePick} picked={isPicked} pickedLabel="Picked" unpick bind:sectionNames={types} onopen={(s) => (detail = s.oracle_id)} />
+    {:else if found}
+      <p class="hint">No card in these colours matches “{query}”.</p>
     {/if}
   {:else if owned}
     <SuggestionList cards={owned} actionLabel="Pick" doneText="picked" onaction={togglePick} picked={isPicked} pickedLabel="Picked" unpick bind:sectionNames={types} onopen={(s) => (detail = s.oracle_id)} />
@@ -336,7 +380,7 @@
 {#if detail}
   <CardDetailView
     oracleId={detail}
-    scryfallId={[...(sug?.cards ?? []), ...(owned ?? [])].find((c) => c.oracle_id === detail)?.scryfall_id ?? null}
+    scryfallId={[...(sug?.cards ?? []), ...(owned ?? []), ...(found ?? [])].find((c) => c.oracle_id === detail)?.scryfall_id ?? null}
     onclose={() => (detail = null)}
   />
 {/if}
@@ -536,6 +580,25 @@
   .name {
     display: block;
     margin: 0.6rem 0;
+  }
+  .search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 0 4px;
+    padding: 4px 6px 4px 14px;
+    border-radius: 999px;
+    color: var(--muted);
+  }
+  .search input {
+    flex: 1;
+    min-width: 0;
+    background: none;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font: inherit;
+    padding: 8px 0;
   }
   .sub {
     display: flex;

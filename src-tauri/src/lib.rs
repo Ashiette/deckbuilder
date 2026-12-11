@@ -136,6 +136,7 @@ macro_rules! all_handlers {
             commands::commander_candidates,
             commands::build_suggestions,
             commands::owned_in_identity,
+            commands::search_cards,
             commands::create_planned_deck,
             commands::set_deck_notes,
             commands::add_zombie_copies,

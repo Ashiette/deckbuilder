@@ -89,6 +89,30 @@ impl Scryfall {
         Ok(out)
     }
 
+    /// The first page of a Scryfall search (175 cards at most), one printing per card, most played on
+    /// EDHREC first. A search that matches nothing gives no cards.
+    pub async fn search(&self, query: &str) -> Result<Lookup> {
+        let url = reqwest::Url::parse_with_params(
+            &format!("{API}/cards/search"),
+            &[("q", query), ("unique", "cards"), ("order", "edhrec")],
+        )
+        .map_err(|e| Error::Other(e.to_string()))?;
+        let mut out = Lookup { cards: Vec::new(), not_found: Vec::new() };
+        let text = match self.send_with_retry(|| self.http.get(url.clone())).await {
+            Ok(t) => t,
+            Err(Error::Scryfall { status: 404, .. }) => return Ok(out),
+            Err(e) => return Err(e),
+        };
+        let raw: serde_json::Value = serde_json::from_str(&text)?;
+        for card in raw["data"].as_array().cloned().unwrap_or_default() {
+            // Cards that do not parse (art series, odd layouts) are skipped, not fatal.
+            if let Ok(c) = serde_json::from_value::<ScryCard>(card.clone()) {
+                out.cards.push((c, card));
+            }
+        }
+        Ok(out)
+    }
+
     /// Oracle IDs of every card matching a Scryfall search, e.g. `is:commander` (all pages).
     /// A search that matches nothing gives an empty list.
     pub async fn search_oracle_ids(&self, query: &str) -> Result<Vec<String>> {

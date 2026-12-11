@@ -44,7 +44,7 @@
     border-top: 1px solid var(--edge);
     padding: 0 16px calc(16px + env(safe-area-inset-bottom));
     color: var(--text);
-    touch-action: pan-y;
+    overscroll-behavior: contain;
     animation: rise 200ms ease;
   }
   @keyframes rise {

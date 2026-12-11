@@ -31,6 +31,10 @@ struct DeckCard {
     commander_legality: Option<String>,
     tokens: Vec<TokenRef>,
     price: Option<f64>,
+    /// Real copies owned anywhere (boxes and every deck).
+    owned: i64,
+    /// The cheapest euro price among the known printings: what buying one would cost.
+    cheapest: Option<f64>,
 }
 
 impl DeckCard {
@@ -59,7 +63,10 @@ fn load_cards(conn: &Connection, deck: i64) -> Result<Vec<DeckCard>> {
                    WHERE cp.location_id = s.deck_id AND p.oracle_id = s.oracle_id AND NOT cp.is_proxy
                    ORDER BY cp.id LIMIT 1),
                   (SELECT price_eur FROM printing WHERE scryfall_id = s.preferred_printing),
-                  (SELECT MIN(price_eur) FROM printing WHERE oracle_id = s.oracle_id))
+                  (SELECT MIN(price_eur) FROM printing WHERE oracle_id = s.oracle_id)),
+                (SELECT COALESCE(SUM(cp.qty), 0) FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+                 WHERE p.oracle_id = s.oracle_id AND NOT cp.is_proxy),
+                (SELECT MIN(price_eur) FROM printing WHERE oracle_id = s.oracle_id)
          FROM deck_slot s JOIN card c ON c.oracle_id = s.oracle_id
          WHERE s.deck_id = ?1
          ORDER BY c.name",
@@ -91,6 +98,8 @@ fn load_cards(conn: &Connection, deck: i64) -> Result<Vec<DeckCard>> {
                 commander_legality: r.get(13)?,
                 tokens: serde_json::from_str(&tokens).unwrap_or_default(),
                 price: r.get(16)?,
+                owned: r.get(17)?,
+                cheapest: r.get(18)?,
             })
         })?
         .collect::<std::result::Result<Vec<_>, _>>()?;
@@ -323,6 +332,12 @@ pub struct Value {
     pub top: Vec<PricedCard>,
     /// Cards Scryfall gives no euro price for.
     pub unpriced: Vec<String>,
+    /// To buy: the deck's cards not owned anywhere (or fewer copies than it asks for), basic lands
+    /// left out, at the cheapest printing's price. Most expensive first, all of them.
+    pub to_buy_eur: f64,
+    pub to_buy: Vec<PricedCard>,
+    /// Cards to buy that Scryfall gives no euro price for.
+    pub to_buy_unpriced: Vec<String>,
 }
 
 fn curve(cards: &[DeckCard]) -> (Vec<CurveBar>, f64, f64) {
@@ -407,7 +422,25 @@ fn value(cards: &[DeckCard]) -> Value {
     let total: f64 = priced.iter().map(|p| p.price_eur * p.qty as f64).sum();
     priced.sort_by(|a, b| b.price_eur.partial_cmp(&a.price_eur).unwrap_or(std::cmp::Ordering::Equal));
     priced.truncate(10);
-    Value { total_eur: (total * 100.0).round() / 100.0, top: priced, unpriced }
+    let (mut to_buy, mut to_buy_unpriced) = (Vec::new(), Vec::new());
+    for c in cards.iter().filter(|c| c.in_deck() && !c.is_basic() && c.owned < c.qty) {
+        let qty = c.qty - c.owned;
+        match c.cheapest {
+            Some(p) => to_buy.push(PricedCard { name: c.name.clone(), qty, price_eur: p }),
+            None => to_buy_unpriced.push(c.name.clone()),
+        }
+    }
+    // + 0.0: an empty float sum is -0.0.
+    let buy_total: f64 = to_buy.iter().map(|p| p.price_eur * p.qty as f64).sum::<f64>() + 0.0;
+    to_buy.sort_by(|a, b| (b.price_eur * b.qty as f64).partial_cmp(&(a.price_eur * a.qty as f64)).unwrap_or(std::cmp::Ordering::Equal));
+    Value {
+        total_eur: (total * 100.0).round() / 100.0,
+        top: priced,
+        unpriced,
+        to_buy_eur: (buy_total * 100.0).round() / 100.0,
+        to_buy,
+        to_buy_unpriced,
+    }
 }
 
 // ---------- Rule checks ----------
@@ -492,6 +525,8 @@ pub fn can_pair(conn: &Connection, a: &str, b: &str) -> Result<bool> {
                     commander_legality: None,
                     tokens: Vec::new(),
                     price: None,
+                    owned: 0,
+                    cheapest: None,
                 })
             },
         )?)
@@ -865,6 +900,8 @@ mod tests {
             commander_legality: None,
             tokens: vec![],
             price: None,
+            owned: 0,
+            cheapest: None,
         };
         let a = card("Thrasios", "Legendary Creature", "Partner (You can have two commanders if both have partner.)\n{4}: ...");
         let b = card("Tymna", "Legendary Creature", "Lifelink\nPartner (You can have two commanders if both have partner.)");
@@ -967,6 +1004,8 @@ mod tests {
         assert_eq!((s.types[0].name.as_str(), s.types[0].count), ("Land", 7));
         assert_eq!(s.tokens[0].made_by, vec!["Ratadrabik of Urborg".to_string()]);
         assert_eq!(s.value.top[0].name, "Demonic Tutor");
+        // An imported deck owns its cards: nothing to buy.
+        assert_eq!((s.value.to_buy_eur, s.value.to_buy.len()), (0.0, 0));
 
         let rule = |k: &str| s.rules.iter().find(|r| r.key == k).unwrap();
         assert_eq!(rule("size").ok, Some(false));
@@ -985,5 +1024,12 @@ mod tests {
         set_target_bracket(&conn, deck, Some(3)).unwrap();
         assert!(set_target_bracket(&conn, deck, Some(9)).is_err());
         assert_eq!(deck_stats(&conn, deck, 0.0).unwrap().bracket.target, Some(3));
+
+        // Without the Tutor and with one Zombify of three: 30 + 2 × 0.5.
+        conn.execute("DELETE FROM copy WHERE scryfall_id = 'p-tutor'", []).unwrap();
+        conn.execute("UPDATE copy SET qty = 1 WHERE scryfall_id = 'p-zombify'", []).unwrap();
+        let v = deck_stats(&conn, deck, 0.0).unwrap().value;
+        assert_eq!(v.to_buy_eur, 31.0);
+        assert_eq!((v.to_buy[0].name.as_str(), v.to_buy[1].qty), ("Demonic Tutor", 2));
     }
 }

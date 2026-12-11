@@ -791,6 +791,12 @@ pub async fn build_suggestions(state: AppStateRef<'_>, commanders: Vec<String>) 
     crate::advice::suggestions(&state, &names, None).await
 }
 
+/// Cards matching a search that fit a colour identity (the Build tab's search).
+#[tauri::command]
+pub async fn search_cards(state: AppStateRef<'_>, query: String, identity: String) -> Result<Vec<crate::advice::Suggestion>> {
+    crate::advice::search_cards(&state, &query, &identity).await
+}
+
 #[tauri::command]
 pub fn owned_in_identity(state: AppStateRef<'_>, identity: String) -> Result<Vec<crate::advice::Suggestion>> {
     crate::advice::owned_in_identity(&*lock(&state)?, &identity)

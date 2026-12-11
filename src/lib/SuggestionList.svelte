@@ -1,6 +1,7 @@
 <script lang="ts">
   // EDHREC's suggestions, with what the collection holds of each card and its roles.
   // Used by a deck's Build sub-tab (add to the deck) and by the Build tab (pick for a new deck).
+  import { euros } from "$lib/euros";
   import { addToWishlist, cardImage, keep, remember, ROLE_NAMES, type Suggestion } from "$lib/api";
 
   let {
@@ -107,7 +108,7 @@
         <button class="info" onclick={() => onopen?.(s)}>
           <strong>{s.name}</strong>
           <small>
-            {Math.round(s.inclusion)} % of decks · synergy {s.synergy >= 0 ? "+" : ""}{Math.round(s.synergy * 100)} %
+            {#if s.inclusion || s.synergy}{Math.round(s.inclusion)} % of decks · synergy {s.synergy >= 0 ? "+" : ""}{Math.round(s.synergy * 100)} %{:else}{s.type_line}{/if}{#if s.price_eur != null}<span class="price">&nbsp;· {euros(s.price_eur)}</span>{/if}
           </small>
           <small class="where">{where(s)}</small>
           {#if s.roles.length}
@@ -178,6 +179,10 @@
   .thumb img {
     width: 100%;
     border-radius: 3px;
+  }
+  .price {
+    color: var(--text);
+    white-space: nowrap;
   }
   .info {
     display: flex;

@@ -39,6 +39,60 @@ pub struct Suggestion {
     pub in_decks: Vec<String>,
     /// ramp, draw, removal, board-wipe (Scryfall's tags).
     pub roles: Vec<String>,
+    /// Cheapest euro price among the known printings (Scryfall's, from Cardmarket).
+    pub price_eur: Option<f64>,
+}
+
+fn cheapest(conn: &Connection, oracle: &str) -> Result<Option<f64>> {
+    Ok(conn.query_row("SELECT MIN(price_eur) FROM printing WHERE oracle_id = ?1", [oracle], |r| r.get(0))?)
+}
+
+/// A card shaped as a suggestion without EDHREC numbers, filed under its front face's type.
+fn plain_suggestion(conn: &Connection, tags: &Tags, oracle: String, name: String, type_line: String, cmc: f64, sid: String) -> Result<Suggestion> {
+    let (in_boxes, owned, in_decks) = holdings(conn, &oracle)?;
+    let front = type_line.split(" // ").next().unwrap_or("").to_string();
+    let section = ["Creature", "Planeswalker", "Instant", "Sorcery", "Artifact", "Enchantment", "Battle", "Land"]
+        .iter()
+        .find(|t| front.contains(*t))
+        .map(|t| format!("{t}s"))
+        .unwrap_or_else(|| "Other".into());
+    Ok(Suggestion {
+        roles: roles(tags, &oracle),
+        price_eur: cheapest(conn, &oracle)?,
+        name,
+        oracle_id: Some(oracle),
+        scryfall_id: Some(sid),
+        type_line,
+        cmc,
+        section,
+        inclusion: 0.0,
+        synergy: 0.0,
+        top: false,
+        in_deck: false,
+        owned,
+        in_boxes,
+        in_decks,
+    })
+}
+
+/// Cards matching a search (Scryfall's syntax, or just words of the name) that fit a colour identity
+/// and are allowed in Commander: Scryfall's first page (175 at most, most played on EDHREC first),
+/// stored, shaped like suggestions. Basic lands left out.
+pub async fn search_cards(state: &AppState, query: &str, identity: &str) -> Result<Vec<Suggestion>> {
+    let ci = if identity.is_empty() { "c" } else { identity };
+    let q = format!("({query}) id<={ci} legal:commander -t:basic");
+    let found = state.scryfall.search(&q).await?;
+    let mut conn = lock(state)?;
+    db::store_cards(&mut conn, &found.cards)?;
+    let tags = Tags::load(&conn)?;
+    let mut out = Vec::new();
+    for (card, _) in &found.cards {
+        let Some(oracle) = oracle_by_name(&conn, &card.name)? else { continue };
+        let (name, type_line, cmc): (String, String, f64) =
+            conn.query_row("SELECT name, type_line, cmc FROM card WHERE oracle_id = ?1", [&oracle], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        out.push(plain_suggestion(&conn, &tags, oracle, name, type_line, cmc, card.id.clone())?);
+    }
+    Ok(out)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -198,6 +252,7 @@ pub async fn suggestions(state: &AppState, commanders: &[String], deck: Option<i
             in_boxes: 0,
             in_decks: Vec::new(),
             roles: Vec::new(),
+            price_eur: None,
             oracle_id: None,
         };
         if let Some(o) = &oracle {
@@ -223,6 +278,7 @@ pub async fn suggestions(state: &AppState, commanders: &[String], deck: Option<i
             s.owned = total;
             s.in_decks = decks;
             s.roles = roles(&tags, o);
+            s.price_eur = cheapest(&conn, o)?;
             if let Some(d) = deck {
                 s.in_deck = conn.query_row(
                     "SELECT EXISTS (SELECT 1 FROM deck_slot WHERE deck_id = ?1 AND oracle_id = ?2 AND board <> 'maybe')",
@@ -393,29 +449,7 @@ pub fn owned_in_identity(conn: &Connection, identity: &str) -> Result<Vec<Sugges
         if !ci.chars().all(|c| identity.contains(c)) {
             continue;
         }
-        let (in_boxes, owned, in_decks) = holdings(conn, &oracle)?;
-        let front = type_line.split(" // ").next().unwrap_or("").to_string();
-        let section = ["Creature", "Planeswalker", "Instant", "Sorcery", "Artifact", "Enchantment", "Battle", "Land"]
-            .iter()
-            .find(|t| front.contains(*t))
-            .map(|t| format!("{t}s"))
-            .unwrap_or_else(|| "Other".into());
-        out.push(Suggestion {
-            roles: roles(&tags, &oracle),
-            name,
-            oracle_id: Some(oracle),
-            scryfall_id: Some(sid),
-            type_line,
-            cmc,
-            section,
-            inclusion: 0.0,
-            synergy: 0.0,
-            top: false,
-            in_deck: false,
-            owned,
-            in_boxes,
-            in_decks,
-        });
+        out.push(plain_suggestion(conn, &tags, oracle, name, type_line, cmc, sid)?);
     }
     Ok(out)
 }

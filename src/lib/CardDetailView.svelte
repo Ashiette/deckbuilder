@@ -12,7 +12,7 @@
   import X from "@lucide/svelte/icons/x";
   import Sheet from "$lib/Sheet.svelte";
   import RulesText from "$lib/RulesText.svelte";
-  import { addToProxies, addToWishlist, cardDetail, cardImage, moveCopy, places, proxyLang, setProxy, type CardDetail, type MoveResult, type OwnedCopy, type Place } from "$lib/api";
+  import { addToProxies, addToWishlist, cardDetail, cardImage, moveCopy, openUrl, places, proxyLang, setProxy, type CardDetail, type MoveResult, type OwnedCopy, type Place } from "$lib/api";
   import ManaCost from "$lib/ManaCost.svelte";
   import RemoveFromDeck from "$lib/RemoveFromDeck.svelte";
 
@@ -37,6 +37,10 @@
   let where = $state<Place[]>([]);
   let busy = $state(false);
   let message = $state("");
+  // Cardmarket prices (Scryfall's): the printing shown, and the cheapest known printing.
+  const price = $derived(d?.prices.find((p) => p.scryfall_id === shown) ?? null);
+  const cheapest = $derived(d?.prices.find((p) => p.eur != null) ?? null);
+  let allPrintings = $state(false);
 
   async function load() {
     d = await cardDetail(oracleId);
@@ -176,6 +180,42 @@
         </p>
       {/if}
     </div>
+
+    {#if d.prices.length}
+      <div class="market glass">
+        <div class="market-row">
+          <span class="market-main">
+            <small class="muted">Cardmarket{price ? ` · ${price.set_code.toUpperCase()}` : ""}</small>
+            <b>{price?.eur != null ? euros(price.eur) : cheapest?.eur != null ? `from ${euros(cheapest.eur)}` : "No price"}</b>
+            {#if price?.eur_foil != null}<small class="muted">Foil {euros(price.eur_foil)}</small>{/if}
+          </span>
+          {#if cheapest && price && cheapest.scryfall_id !== price.scryfall_id && cheapest.eur != null}
+            <span class="market-main">
+              <small class="muted">Cheapest · {cheapest.set_code.toUpperCase()}</small>
+              <b>{euros(cheapest.eur)}</b>
+            </span>
+          {/if}
+          <button class="pill" onclick={() => openUrl((price ?? cheapest ?? d!.prices[0]).cardmarket_url).catch((e) => (message = String(e)))}>Cardmarket ›</button>
+        </div>
+        {#if d.prices.length > 1}
+          <button class="link" onclick={() => (allPrintings = !allPrintings)}>{allPrintings ? "Fewer ‹" : `${d.prices.length} printings known ›`}</button>
+          {#if allPrintings}
+            <table>
+              <tbody>
+                {#each d.prices as p (p.scryfall_id)}
+                  <tr class:on={p.scryfall_id === shown}>
+                    <td><button class="link" onclick={() => ((shown = p.scryfall_id), (back = false))}>{p.set_code.toUpperCase()} · {p.set_name}</button></td>
+                    <td class="num">{p.eur != null ? euros(p.eur) : "–"}</td>
+                    <td class="num muted">{p.eur_foil != null ? euros(p.eur_foil) : ""}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+            <p class="muted small">Only the printings the app has seen (your cards and suggestions). Foil in the last column.</p>
+          {/if}
+        {/if}
+      </div>
+    {/if}
 
     {#if shown}
       <div class="chips">
@@ -373,6 +413,59 @@
   }
   .ban {
     color: var(--danger);
+  }
+  .market {
+    border-radius: 16px;
+    padding: 10px 12px;
+    margin: 12px 0 0;
+  }
+  .market-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .market-main {
+    display: flex;
+    flex-direction: column;
+  }
+  .market-main b {
+    font-size: 19px;
+    font-weight: 700;
+  }
+  .market-row .pill {
+    margin-left: auto;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .market .link {
+    background: none;
+    border: none;
+    padding: 6px 0 0;
+    color: var(--a1);
+    font-size: 14px;
+  }
+  .market table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    margin-top: 6px;
+  }
+  .market td {
+    padding: 4px 0;
+    border-top: 1px solid var(--edge);
+  }
+  .market td .link {
+    padding: 0;
+    color: var(--text);
+    text-align: left;
+  }
+  .market tr.on td .link {
+    color: var(--a1);
+  }
+  .market .num {
+    text-align: right;
+    white-space: nowrap;
+    padding-left: 10px;
   }
   .chips {
     display: flex;

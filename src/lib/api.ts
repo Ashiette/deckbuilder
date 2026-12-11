@@ -194,6 +194,16 @@ export type CardDetail = {
   wanted_by: WantedBy[];
   flavor_text: string | null;
   defense: string | null;
+  /** Every known printing with its Cardmarket prices (via Scryfall), cheapest first. */
+  prices: PrintingPrice[];
+};
+export type PrintingPrice = {
+  scryfall_id: string;
+  set_code: string;
+  set_name: string;
+  eur: number | null;
+  eur_foil: number | null;
+  cardmarket_url: string;
 };
 
 export const collectionEntries = (includeDecks: boolean) =>
@@ -316,7 +326,15 @@ export type DeckStats = {
   types: Count[];
   subtypes: Count[];
   tokens: TokenMade[];
-  value: { total_eur: number; top: { name: string; qty: number; price_eur: number }[]; unpriced: string[] };
+  value: {
+    total_eur: number;
+    top: { name: string; qty: number; price_eur: number }[];
+    unpriced: string[];
+    /** Cards of the deck owned nowhere (or too few), basics left out, at the cheapest printing. */
+    to_buy_eur: number;
+    to_buy: { name: string; qty: number; price_eur: number }[];
+    to_buy_unpriced: string[];
+  };
   rules: RuleCheck[];
   bracket: Bracket;
 };
@@ -529,6 +547,8 @@ export type Suggestion = {
   in_boxes: number;
   in_decks: string[];
   roles: string[];
+  /** Cheapest known printing, in euros (Cardmarket's price via Scryfall). */
+  price_eur: number | null;
 };
 export type Tally = { cards: number; lands: number; ramp: number; draw: number; removal: number; board_wipe: number };
 export type Suggestions = {
@@ -605,6 +625,8 @@ export type Candidate = {
 export const commanderCandidates = () => invoke<Candidate[]>("commander_candidates");
 export const buildSuggestions = (commanders: string[]) => invoke<Suggestions>("build_suggestions", { commanders });
 export const ownedInIdentity = (identity: string) => invoke<Suggestion[]>("owned_in_identity", { identity });
+/** Cards matching a search (Scryfall syntax or words of the name) within a colour identity. */
+export const searchCards = (query: string, identity: string) => invoke<Suggestion[]>("search_cards", { query, identity });
 export const createPlannedDeck = (name: string, commanders: string[], cards: string[], basics: [string, number][]) =>
   invoke<number>("create_planned_deck", { name, commanders, cards, basics });
 

@@ -32,7 +32,7 @@ pub struct WishEntry {
     pub buy_first: bool,
 }
 
-fn search_url(name: &str) -> String {
+pub(crate) fn search_url(name: &str) -> String {
     let front = name.split(" // ").next().unwrap_or(name);
     let q: String = url_encode(front);
     format!("https://www.cardmarket.com/en/Magic/Products/Search?searchString={q}")
@@ -40,7 +40,7 @@ fn search_url(name: &str) -> String {
 
 /// Scryfall's Cardmarket link without its tracking part (`referrer`, `utm_…`): only the
 /// product number is kept. Cardmarket's firewall refused the full link opened from the phone.
-fn clean_link(url: &str) -> String {
+pub(crate) fn clean_link(url: &str) -> String {
     let Some((base, query)) = url.split_once('?') else { return url.to_string() };
     let kept: Vec<&str> = query.split('&').filter(|p| p.starts_with("idProduct=")).collect();
     if kept.is_empty() {

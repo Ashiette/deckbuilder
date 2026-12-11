@@ -42,6 +42,7 @@
   ];
   const LANDS: Record<string, string> = { W: "Plains", U: "Island", B: "Swamp", R: "Mountain", G: "Forest" };
   let allPrices = $state(false);
+  let allBuy = $state(false);
   const euros = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
   const short = (name: string) => name.split(",")[0].split(" // ")[0];
   const failed = $derived(s?.rules.filter((r) => r.ok === false).length ?? 0);
@@ -54,9 +55,35 @@
 {:else}
   <section class="card glass">
     <div class="value-head">
-      <span><small class="muted">Deck value</small><b class="total">{euros(s.value.total_eur)}</b></span>
-      {#if s.value.top.length}<button class="link" onclick={() => (allPrices = !allPrices)}>{allPrices ? "Fewer ‹" : "All prices ›"}</button>{/if}
+      <span>
+        <small class="muted">Deck value</small><b class="total">{euros(s.value.total_eur)}</b>
+        {#if s.value.top.length}<button class="link" onclick={() => (allPrices = !allPrices)}>{allPrices ? "Fewer ‹" : "All prices ›"}</button>{/if}
+      </span>
+      <span class="buy">
+        <small class="muted">To buy</small>
+        <b class="total" class:none={!s.value.to_buy.length && !s.value.to_buy_unpriced.length}>{euros(s.value.to_buy_eur)}</b>
+        {#if s.value.to_buy.length || s.value.to_buy_unpriced.length}
+          <button class="link" onclick={() => (allBuy = !allBuy)}>
+            {s.value.to_buy.reduce((n, c) => n + c.qty, 0) + s.value.to_buy_unpriced.length} card{s.value.to_buy.length + s.value.to_buy_unpriced.length > 1 ? "s" : ""} {allBuy ? "‹" : "›"}
+          </button>
+        {:else}
+          <small class="muted">You own every card</small>
+        {/if}
+      </span>
     </div>
+    {#if allBuy}
+      <table class="value">
+        <tbody>
+          {#each s.value.to_buy as v (v.name)}
+            <tr><td>{v.name}{v.qty > 1 ? ` ×${v.qty}` : ""}</td><td class="num">{euros(v.price_eur * v.qty)}</td></tr>
+          {/each}
+          {#each s.value.to_buy_unpriced as n (n)}
+            <tr><td>{n}</td><td class="num muted">no price</td></tr>
+          {/each}
+        </tbody>
+      </table>
+      <p class="sub">Cards of this list you own nowhere (in no box and no deck), basic lands left out, at the cheapest printing's Cardmarket price.</p>
+    {/if}
     {#if allPrices}
       <table class="value">
         <tbody>
@@ -217,10 +244,22 @@
   .value-head > span {
     display: flex;
     flex-direction: column;
+    align-items: flex-start;
   }
   .total {
     font-size: 28px;
     font-weight: 700;
+  }
+  .buy {
+    align-items: flex-end;
+    text-align: right;
+  }
+  .buy .total {
+    font-size: 22px;
+    color: var(--a1);
+  }
+  .buy .total.none {
+    color: var(--muted);
   }
   .expensive {
     margin: 8px 0 0;
