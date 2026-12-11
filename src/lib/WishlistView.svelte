@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { swipeAway } from "$lib/swipeaway";
   // Wishlist: cards to buy. Prices are Scryfall's euro prices (Cardmarket trend).
   // Nothing is sent to Cardmarket: "Cardmarket" opens the card's page in the browser, and
   // "Copy as text" gives a list to paste into a Cardmarket wants list by hand.
@@ -130,7 +131,8 @@
 
   <ul>
     {#each entries as e (e.id)}
-      <li>
+      <!-- Swipe a row away: removed (Undo in the toast). -->
+      <li use:swipeAway={() => act(() => removeWishes([e.id]))}>
         <button class="card" onclick={() => (detail = e.oracle_id)}>
           <img src={cardImage(e.scryfall_id)} alt="" loading="lazy" />
         </button>

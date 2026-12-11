@@ -8,6 +8,7 @@
   import { euros } from "$lib/euros";
   import CardDetailView from "$lib/CardDetailView.svelte";
   import { onDataChanged } from "$lib/undo.svelte";
+  import { swipeAway } from "$lib/swipeaway";
 
   let decks = $state<HomeDeck[]>([]);
   // Unticked decks are remembered (a new deck is ticked).
@@ -22,7 +23,23 @@
   let detail = $state<string | null>(null);
 
   const chosen = $derived(decks.filter((d) => !off.includes(d.id)).map((d) => d.id));
-  const count = $derived(list?.cards.reduce((n, c) => n + c.qty, 0) ?? 0);
+  // Rows swiped away ("not buying this one", e.g. already ordered): left out of the list, its total
+  // and the text, remembered on this device until shown again.
+  let skipped = $state<string[]>(remember("shopSkip", []));
+  $effect(() => keep("shopSkip", skipped));
+  let lastSkip = $state<{ id: string; name: string } | null>(null);
+  let skipTimer: ReturnType<typeof setTimeout> | undefined;
+  function skip(id: string, name: string) {
+    skipped = [...skipped, id];
+    lastSkip = { id, name };
+    clearTimeout(skipTimer);
+    skipTimer = setTimeout(() => (lastSkip = null), 8000);
+  }
+  const cards = $derived((list?.cards ?? []).filter((c) => !skipped.includes(c.oracle_id)));
+  const hiddenHere = $derived((list?.cards.length ?? 0) - cards.length);
+  const count = $derived(cards.reduce((n, c) => n + c.qty, 0));
+  const total = $derived(cards.reduce((n, c) => n + (c.price ?? 0) * c.qty, 0));
+  const unpriced = $derived(cards.filter((c) => c.price == null).length);
 
   async function load() {
     try {
@@ -47,7 +64,7 @@
   onMount(() => onDataChanged(load));
 
   const toggle = (id: number) => (off = off.includes(id) ? off.filter((x) => x !== id) : [...off, id]);
-  const text = () => (list?.cards ?? []).map((c) => `${c.qty} ${c.name.split(" // ")[0]}`).join("\n") + "\n";
+  const text = () => cards.map((c) => `${c.qty} ${c.name.split(" // ")[0]}`).join("\n") + "\n";
   async function copy() {
     try {
       await navigator.clipboard.writeText(text());
@@ -94,8 +111,8 @@
   <p class="error">{error}</p>
 {:else if list}
   <div class="total glass">
-    <span><small class="muted">To buy</small><b>{euros(list.total_eur)}</b></span>
-    <span class="muted">{count} card{count === 1 ? "" : "s"}{list.unpriced ? ` · ${list.unpriced} without a price` : ""}</span>
+    <span><small class="muted">To buy</small><b>{euros(total)}</b></span>
+    <span class="muted">{count} card{count === 1 ? "" : "s"}{unpriced ? ` · ${unpriced} without a price` : ""}</span>
   </div>
   {#if list.cards.length}
     <div class="acts">
@@ -104,9 +121,21 @@
     </div>
   {/if}
   {#if message}<button class="message" onclick={() => (message = "")}>{message}</button>{/if}
+  {#if lastSkip}
+    {@const ls = lastSkip}
+    <p class="skip-note" role="status">
+      {ls.name} left out.
+      <button class="link" onclick={() => ((skipped = skipped.filter((x) => x !== ls.id)), (lastSkip = null))}>Undo</button>
+    </p>
+  {:else if hiddenHere}
+    <p class="skip-note muted">
+      {hiddenHere} left out (swiped away).
+      <button class="link" onclick={() => (skipped = skipped.filter((x) => !list?.cards.some((c) => c.oracle_id === x)))}>Show again</button>
+    </p>
+  {/if}
   <ul>
-    {#each list.cards as c (c.oracle_id)}
-      <li>
+    {#each cards as c (c.oracle_id)}
+      <li use:swipeAway={() => skip(c.oracle_id, c.name)}>
         <button class="main" onclick={() => (detail = c.oracle_id)}>
           {#if c.scryfall_id}<img src={cardImage(c.scryfall_id, "art_crop")} alt="" loading="lazy" />{/if}
           <span class="txt">
@@ -136,6 +165,10 @@
 {/if}
 
 <style>
+  .skip-note {
+    font-size: 14px;
+    margin: 6px 2px;
+  }
   .decks {
     display: flex;
     flex-wrap: wrap;

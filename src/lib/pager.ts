@@ -25,7 +25,7 @@ export type PagerOptions = {
 
 const EDGE = 24; // px from the screen edge left to the system
 const DECIDE = 10; // px of movement before deciding between scrolling and paging
-const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+export const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Areas that may take a sideways drag before the pager around them: `can(dir)` with dir 1 = next. */
