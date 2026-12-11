@@ -1,6 +1,7 @@
 <script lang="ts">
   // App shell (phase 13): Home, Collection, Decks, Build, Lists, with Settings (and Import) behind the gear.
   // Icon bar at the bottom on the phone, at the top on the PC. Tab changes slide (lib/transition.ts).
+  import { backable } from "$lib/back";
   import { onMount } from "svelte";
   import House from "@lucide/svelte/icons/house";
   import LibraryBig from "@lucide/svelte/icons/library-big";
@@ -45,6 +46,11 @@
   let tab = $state<Tab>(saved === "import" ? "settings" : order(saved as Tab) >= 0 ? (saved as Tab) : "home");
   let settingsPage = $state<"main" | "import">(saved === "import" ? "import" : "main");
   $effect(() => keep("tab", tab));
+  // Android's back gesture: anything open closes first (decks, sheets…), then another tab goes back to
+  // Home, and only Home lets Android close the app.
+  $effect(() => {
+    if (tab !== "home") return backable(() => go("home"), true);
+  });
 
   function go(next: Tab | "import") {
     if (next === "import") {

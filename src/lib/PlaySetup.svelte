@@ -3,6 +3,7 @@
   // deck; others "Player N" until a profile is loaded; commanders optional, two for partners), the
   // table preview (tap two seats to swap them), who starts.
   import { onMount } from "svelte";
+  import { backable } from "$lib/back";
   import User from "@lucide/svelte/icons/user";
   import GripVertical from "@lucide/svelte/icons/grip-vertical";
   import Dices from "@lucide/svelte/icons/dices";
@@ -13,6 +14,7 @@
   import { SEAT_HUES } from "$lib/seats";
 
   let { onstart, oncancel }: { onstart: (t: Table) => void; oncancel: () => void } = $props();
+  onMount(() => backable(() => oncancel()));
 
   type SetupSeat = Seat & { key: number };
   let decks = $state<HomeDeck[]>([]);

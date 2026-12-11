@@ -3,6 +3,7 @@
   // each panel tinted by its commander, − / + halves, chips, Damage and Counters buttons; the player
   // whose turn it is glows. Centre: tap = tools, hold = next turn. Saved after every change.
   import { onMount } from "svelte";
+  import { backable } from "$lib/back";
   import Swords from "@lucide/svelte/icons/swords";
   import CirclePlus from "@lucide/svelte/icons/circle-plus";
   import Dices from "@lucide/svelte/icons/dices";
@@ -36,6 +37,17 @@
   let t = $state<Table>(table);
   let sheet = $state<{ seat: number; focus: "damage" | "counters" } | null>(null);
   let tools = $state(false);
+  // Back gesture: closes an open sheet first, then leaves the table (the game is kept, as "Leave the table").
+  onMount(() =>
+    backable(() => {
+      if (sheet || tools) {
+        sheet = null;
+        tools = false;
+        return true;
+      }
+      onleave(t);
+    }),
+  );
   let restartAsk = $state(false);
   let coin = $state<string | null>(null);
   let picked = $state<number | null>(null);

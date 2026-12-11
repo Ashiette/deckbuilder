@@ -12,6 +12,7 @@
     pickedLabel = "In the deck",
     onopen,
     unpick = false,
+    sectionNames = $bindable([]),
   }: {
     cards: Suggestion[];
     actionLabel: string;
@@ -22,6 +23,8 @@
     onopen?: (s: Suggestion) => void;
     /** Picked cards keep a button that undoes the pick (calls onaction again). */
     unpick?: boolean;
+    /** The card types shown, in order (for a bar that jumps to them). */
+    sectionNames?: string[];
   } = $props();
 
   let show = $state<"all" | "owned" | "free">(remember("sugShow", "owned"));
@@ -46,6 +49,10 @@
     const m = new Map<string, Suggestion[]>();
     for (const s of shown) m.set(s.section, [...(m.get(s.section) ?? []), s]);
     return [...m.entries()];
+  });
+
+  $effect(() => {
+    sectionNames = sections.map(([name]) => name);
   });
 
   const where = (s: Suggestion) =>
@@ -90,14 +97,14 @@
 <p class="hint">{shown.length} card{shown.length === 1 ? "" : "s"} shown.</p>
 
 {#each sections as [section, list] (section)}
-  <h4>{section} <span class="count">{list.length}</span></h4>
+  <h4 data-section={section}>{section} <span class="count">{list.length}</span></h4>
   <ul>
     {#each list as s (s.name)}
       <li class:owned={s.owned > 0}>
         <button class="thumb" onclick={() => onopen?.(s)}>
           {#if s.scryfall_id}<img src={cardImage(s.scryfall_id)} alt="" loading="lazy" />{/if}
         </button>
-        <div class="info">
+        <button class="info" onclick={() => onopen?.(s)}>
           <strong>{s.name}</strong>
           <small>
             {Math.round(s.inclusion)} % of decks · synergy {s.synergy >= 0 ? "+" : ""}{Math.round(s.synergy * 100)} %
@@ -106,7 +113,7 @@
           {#if s.roles.length}
             <span class="roles">{#each s.roles as r}<span class="role">{ROLE_NAMES[r] ?? r}</span>{/each}</span>
           {/if}
-        </div>
+        </button>
         <div class="acts">
           {#if picked(s) && unpick}
             <button class="on" disabled={busy} onclick={() => run(() => onaction(s), `${s.name}: removed from the picks.`)}>{pickedLabel} ✓</button>
@@ -177,6 +184,12 @@
     flex-direction: column;
     flex: 1;
     min-width: 0;
+    background: none;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    text-align: left;
+    cursor: pointer;
   }
   small {
     opacity: 0.75;

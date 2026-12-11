@@ -1,13 +1,34 @@
 <script lang="ts">
-  // Full view of one card: picture, rules text, the copies owned and where they are,
-  // and the decks whose list asks for it. Opens over the current screen.
-  // Each copy row can be turned into a proxy (or back) and moved, one copy at a time.
+  // Full view of one card, in a sheet (phone; a dialog on the PC): its art with name and cost, the whole
+  // card on demand, rules text, flavour, the copies owned and where they are, and the decks whose list asks
+  // for it. A copy row shows that printing; once chosen it can be made a proxy (or real) or moved.
   import { onMount } from "svelte";
+  import Printer from "@lucide/svelte/icons/printer";
+  import Copy from "@lucide/svelte/icons/copy";
+  import Heart from "@lucide/svelte/icons/heart";
+  import Pin from "@lucide/svelte/icons/pin";
+  import RotateCw from "@lucide/svelte/icons/rotate-cw";
+  import Image from "@lucide/svelte/icons/image";
+  import X from "@lucide/svelte/icons/x";
+  import Sheet from "$lib/Sheet.svelte";
+  import RulesText from "$lib/RulesText.svelte";
   import { addToProxies, addToWishlist, cardDetail, cardImage, moveCopy, places, proxyLang, setProxy, type CardDetail, type MoveResult, type OwnedCopy, type Place } from "$lib/api";
   import ManaCost from "$lib/ManaCost.svelte";
   import RemoveFromDeck from "$lib/RemoveFromDeck.svelte";
 
-  let { oracleId, onclose, onchange }: { oracleId: string; onclose: () => void; onchange?: () => void } = $props();
+  let {
+    oracleId,
+    onclose,
+    onchange,
+    scryfallId = null,
+  }: {
+    oracleId: string;
+    onclose: () => void;
+    onchange?: () => void;
+    /** A printing to show when no copy is owned (e.g. an EDHREC suggestion). */
+    scryfallId?: string | null;
+  } = $props();
+  let whole = $state(false); // the whole card instead of the art
 
   let d = $state<CardDetail | null>(null);
   let error = $state("");
@@ -20,7 +41,7 @@
   async function load() {
     d = await cardDetail(oracleId);
     if (!d.copies.some((c) => c.scryfall_id === shown)) {
-      shown = d.copies.find((c) => !c.is_proxy)?.scryfall_id ?? d.copies[0]?.scryfall_id ?? "";
+      shown = d.copies.find((c) => !c.is_proxy)?.scryfall_id ?? d.copies[0]?.scryfall_id ?? scryfallId ?? "";
     }
   }
 
@@ -99,15 +120,12 @@
     }
   }
 
-  const hasBack = $derived(d?.copies.find((c) => c.scryfall_id === shown)?.has_back ?? false);
+  const hasBack = $derived((d?.copies.find((c) => c.scryfall_id === shown)?.has_back ?? false) || (d?.faces.length ?? 0) > 1);
+  const isToken = $derived(/Creature|Artifact|Enchantment|Planeswalker/.test(d?.type_line ?? ""));
+  const statsOf = (f: { power: string | null; toughness: string | null; loyalty: string | null }) =>
+    f.power != null ? `${f.power} / ${f.toughness}` : f.loyalty != null ? `Loyalty ${f.loyalty}` : null;
+  const euros = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
 
-  // Rules text with mana symbols drawn as icons.
-  function pieces(text: string | null): { t?: string; s?: string }[] {
-    if (!text) return [];
-    return text.split(/(\{[^}]+\})/).map((p) =>
-      /^\{[^}]+\}$/.test(p) ? { s: p.slice(1, -1).toLowerCase().replace("/", "") } : { t: p },
-    );
-  }
 
   const faces = $derived(
     d
@@ -118,320 +136,359 @@
   );
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="overlay" onclick={onclose}>
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="panel" onclick={(e) => e.stopPropagation()}>
-    <button class="close" onclick={onclose} aria-label="Close">×</button>
-    {#if error}
-      <p class="error">{error}</p>
-    {:else if d}
-      <div class="top">
-        <div class="picture">
-          {#if shown}<img src={cardImage(shown, "normal", back)} alt={d.name} />{/if}
-          {#if hasBack}<button onclick={() => (back = !back)}>Turn over</button>{/if}
+<Sheet label={d?.name ?? "Card"} {onclose} width={620}>
+  {#if error}
+    <p class="error">{error}</p>
+  {:else if d}
+    <div class="hero" class:whole>
+      {#if shown}
+        {#if whole}
+          <img class="card" src={cardImage(shown, "normal", back)} alt={d.name} />
+        {:else}
+          <img class="art" src={cardImage(shown, "art_crop", back)} alt={d.name} />
+          <span class="name"><strong>{d.name}</strong><ManaCost cost={d.mana_cost} /></span>
+        {/if}
+      {:else}
+        <span class="name plain"><strong>{d.name}</strong><ManaCost cost={d.mana_cost} /></span>
+      {/if}
+      <span class="hero-btns">
+        {#if shown}<button class="round" onclick={() => (whole = !whole)} aria-label={whole ? "Show the art" : "Show the whole card"} title={whole ? "The art" : "The whole card"}><Image size={18} /></button>{/if}
+        {#if shown && hasBack}<button class="round" onclick={() => (back = !back)} aria-label="Turn over" title="Turn over"><RotateCw size={18} /></button>{/if}
+        <button class="round" onclick={onclose} aria-label="Close"><X size={18} /></button>
+      </span>
+    </div>
+
+    <div class="text">
+      {#each faces as f, i (i)}
+        {#if faces.length > 1}<p class="face">{f.name} <ManaCost cost={f.mana_cost} /></p>{/if}
+        <div class="type">
+          <span>{f.type_line}</span>
+          {#if statsOf(f)}<span class="pt">{statsOf(f)}</span>{/if}
+          {#if i === 0 && d.defense}<span class="pt">Defence {d.defense}</span>{/if}
         </div>
-        <div class="text">
-          {#each faces as f, i}
-            {#if i > 0}<hr />{/if}
-            <h2>{f.name} <ManaCost cost={f.mana_cost} /></h2>
-            <p class="type">{f.type_line}</p>
-            <p class="rules">
-              {#each pieces(f.oracle_text) as p}{#if p.s}<i class="ms ms-{p.s} ms-cost"></i>{:else}{p.t}{/if}{/each}
-            </p>
-            {#if f.power != null}<p class="pt">{f.power}/{f.toughness}</p>{/if}
-            {#if f.loyalty != null}<p class="pt">Loyalty {f.loyalty}</p>{/if}
-          {/each}
-          <p class="tags">
-            {#if d.game_changer}<span class="tag gc">Game Changer</span>{/if}
-            {#if d.commander_legality === "banned"}<span class="tag ban">Banned in Commander</span>{/if}
-          </p>
-        </div>
+        <RulesText text={f.oracle_text} />
+      {/each}
+      {#if d.flavor_text}<p class="flavour">{d.flavor_text}</p>{/if}
+      {#if d.game_changer || d.commander_legality === "banned"}
+        <p class="tags">
+          {#if d.game_changer}<span class="tag gc">Game Changer</span>{/if}
+          {#if d.commander_legality === "banned"}<span class="tag ban">Banned in Commander</span>{/if}
+        </p>
+      {/if}
+    </div>
+
+    {#if shown}
+      <div class="chips">
+        <button class="pill" onclick={() => toProxies("card")}><Printer size={15} /> Proxy list</button>
+        {#if isToken}<button class="pill" onclick={() => toProxies("copy_token")}><Copy size={15} /> Copy token</button>{/if}
+        <button class="pill" onclick={() => toWishlist(false)}><Heart size={15} /> Wishlist</button>
+        <button class="pill" onclick={() => toWishlist(true)}><Pin size={15} /> Wishlist this printing</button>
       </div>
-
-      {#if shown}
-        <div class="proxybar">
-          <button onclick={() => toProxies("card")}>Add to proxy list</button>
-          {#if /Creature|Artifact|Enchantment|Planeswalker/.test(d.type_line)}
-            <button onclick={() => toProxies("copy_token")}>Add a copy token</button>
-          {/if}
-          <button onclick={() => toWishlist(false)}>Add to wishlist</button>
-          <button onclick={() => toWishlist(true)}>Wishlist this printing</button>
-        </div>
-      {/if}
-
-      <h3>Copies</h3>
-      <p class="summary">{d.name}: {summary}</p>
-      {#if message}<p class="message">{message}</p>{/if}
-      <table>
-        <tbody>
-          {#each d.copies as c}
-            <tr class:active={c.scryfall_id === shown} onclick={() => ((shown = c.scryfall_id), (back = false))}>
-              <td>{c.qty}×</td>
-              <td>{c.set_code} {c.collector_number}<br /><small>{c.set_name}</small></td>
-              <td>
-                {c.rarity}{c.finish !== "normal" ? ` · ${c.finish}` : ""}{c.lang && c.lang !== "en" ? ` · ${c.lang}` : ""}
-                {#if c.is_proxy}<span class="tag">proxy</span>{/if}
-              </td>
-              <td>
-                {c.location_kind === "deck" ? "Deck" : "Box"}: {c.location_name}
-                <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-                <div class="controls" onclick={(e) => e.stopPropagation()}>
-                  {#if c.qty === 1}
-                    <label><input type="checkbox" checked={c.is_proxy} disabled={busy} onchange={() => toggleProxy(c)} /> Proxy</label>
-                  {:else}
-                    <button disabled={busy} onclick={() => toggleProxy(c)}>
-                      Make one {c.is_proxy ? "real" : "a proxy"}
-                    </button>
-                  {/if}
-                  <select disabled={busy} onchange={(e) => moveTo(c, e)} aria-label="Move one copy to">
-                    <option value="">Move one to…</option>
-                    <optgroup label="Decks">
-                      {#each where.filter((p) => p.kind === "deck" && p.id !== c.location_id) as p (p.id)}
-                        <option value={p.id}>{p.name}</option>
-                      {/each}
-                    </optgroup>
-                    <optgroup label="Boxes">
-                      {#each where.filter((p) => p.kind === "box" && p.id !== c.location_id) as p (p.id)}
-                        <option value={p.id}>{p.name}</option>
-                      {/each}
-                    </optgroup>
-                  </select>
-                </div>
-              </td>
-              <td class="price">{c.price_eur != null ? `${c.price_eur.toFixed(2)} €` : ""}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-
-      {#if d.wanted_by.length}
-        <h3>In decklists</h3>
-        <ul class="lists">
-          {#each d.wanted_by as w (w.deck_id)}
-            {@const here = d.copies.filter((c) => c.location_id === w.deck_id)}
-            <li>
-              <span class="deckname">{w.name}{w.qty > 1 ? ` (${w.qty})` : ""}</span>
-              <RemoveFromDeck
-                deckId={w.deck_id}
-                deckName={w.name}
-                oracleId={d.oracle_id}
-                cardName={d.name}
-                real={here.filter((c) => !c.is_proxy).reduce((n, c) => n + c.qty, 0)}
-                proxies={here.filter((c) => c.is_proxy).reduce((n, c) => n + c.qty, 0)}
-                basic={/^Basic /.test(d.type_line)}
-                onremoved={async (m) => {
-                  message = m;
-                  await load();
-                  onchange?.();
-                }}
-              />
-            </li>
-          {/each}
-        </ul>
-      {/if}
-
-      {#if shown}
-        <p class="credit">Card data and images: Scryfall.</p>
-      {/if}
-    {:else}
-      <p>Loading…</p>
     {/if}
-  </div>
-</div>
+    {#if message}<button class="message glass" onclick={() => (message = "")}>{message}</button>{/if}
+
+    <h3>Your copies</h3>
+    <p class="muted small">{summary}</p>
+    <div class="copies">
+      {#each d.copies as c (c.copy_id)}
+        {@const on = c.scryfall_id === shown}
+        <div class="copy glass" class:on>
+          <button class="copy-row" onclick={() => ((shown = c.scryfall_id), (back = false))}>
+            <img src={cardImage(c.scryfall_id, "art_crop")} alt="" loading="lazy" />
+            <span class="copy-text">
+              <span>{c.qty > 1 ? `${c.qty}× ` : ""}{c.set_code} #{c.collector_number} · {c.set_name}</span>
+              <small class="muted">
+                {c.location_kind === "deck" ? "Deck" : "Box"} {c.location_name} · {c.rarity}{c.finish !== "normal" ? ` · ${c.finish}` : ""}{c.lang && c.lang !== "en" ? ` · ${c.lang}` : ""}
+              </small>
+            </span>
+            {#if c.is_proxy}<span class="proxy">Proxy</span>{/if}
+            {#if c.price_eur != null}<span class="price">{euros(c.price_eur)}</span>{/if}
+          </button>
+          {#if on}
+            <div class="controls">
+              {#if c.qty === 1}
+                <label class="pill"><input type="checkbox" checked={c.is_proxy} disabled={busy} onchange={() => toggleProxy(c)} /> Proxy</label>
+              {:else}
+                <button class="pill" disabled={busy} onclick={() => toggleProxy(c)}>Make one {c.is_proxy ? "real" : "a proxy"}</button>
+              {/if}
+              <select disabled={busy} onchange={(e) => moveTo(c, e)} aria-label="Move one copy to">
+                <option value="">Move one to…</option>
+                <optgroup label="Decks">
+                  {#each where.filter((p) => p.kind === "deck" && p.id !== c.location_id) as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+                </optgroup>
+                <optgroup label="Boxes">
+                  {#each where.filter((p) => p.kind === "box" && p.id !== c.location_id) as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+                </optgroup>
+              </select>
+            </div>
+          {/if}
+        </div>
+      {:else}
+        <p class="muted small">You don't own this card.</p>
+      {/each}
+    </div>
+
+    {#if d.wanted_by.length}
+      <h3>In decklists</h3>
+      <div class="lists">
+        {#each d.wanted_by as w (w.deck_id)}
+          {@const here = d.copies.filter((c) => c.location_id === w.deck_id)}
+          <div class="list-row">
+            <span>{w.name}{w.qty > 1 ? ` (${w.qty})` : ""}</span>
+            <RemoveFromDeck
+              deckId={w.deck_id}
+              deckName={w.name}
+              oracleId={d.oracle_id}
+              cardName={d.name}
+              real={here.filter((c) => !c.is_proxy).reduce((n, c) => n + c.qty, 0)}
+              proxies={here.filter((c) => c.is_proxy).reduce((n, c) => n + c.qty, 0)}
+              basic={/^Basic /.test(d.type_line)}
+              onremoved={async (m) => {
+                message = m;
+                await load();
+                onchange?.();
+              }}
+            />
+          </div>
+        {/each}
+      </div>
+    {/if}
+
+    <p class="credit muted">Card data and images: Scryfall.</p>
+  {:else}
+    <p class="muted">Loading…</p>
+  {/if}
+</Sheet>
 
 <style>
-  .proxybar {
-    display: flex;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-    margin-top: 0.8rem;
-  }
-  .proxybar button {
-    background: var(--surface-2);
-    color: inherit;
-    border: 1px solid var(--line-strong);
-    border-radius: 5px;
-    padding: 0.4rem 0.8rem;
-    font: inherit;
-    cursor: pointer;
-  }
-  .overlay {
-    position: fixed;
-    inset: 0;
-    background: rgb(0 0 0 / 0.75);
-    display: flex;
-    justify-content: center;
-    align-items: flex-start;
-    overflow-y: auto;
-    z-index: 10;
-  }
-  .panel {
+  .hero {
     position: relative;
-    background: #1c1c20;
-    margin: 1rem;
-    padding: 1rem;
-    border-radius: 12px;
+    margin: 0 -16px;
+    min-height: 64px;
+  }
+  .hero .art {
+    display: block;
     width: 100%;
-    max-width: 52rem;
+    aspect-ratio: 626 / 457;
+    object-fit: cover;
   }
-  .close {
+  .hero:not(.whole) .art + .name::before {
+    content: "";
     position: absolute;
-    top: 0.4rem;
-    right: 0.6rem;
-    background: none;
-    border: none;
-    color: var(--muted);
-    font-size: 1.8rem;
-    cursor: pointer;
+    inset: -80px 0 -12px;
+    z-index: -1;
+    background: linear-gradient(180deg, transparent, rgba(5, 8, 20, 0.85));
   }
-  .top {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1rem;
+  .hero.whole {
+    display: grid;
+    place-items: center;
+    padding: 8px 0;
   }
-  .picture {
+  .card {
+    width: min(78%, 340px);
+    border-radius: 4.5% / 3.2%;
+  }
+  .name {
+    position: absolute;
+    z-index: 1;
+    left: 16px;
+    right: 16px;
+    bottom: 10px;
     display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
+    justify-content: space-between;
     align-items: center;
+    gap: 10px;
+    color: #fff;
   }
-  .picture img {
-    width: 250px;
-    max-width: 80vw;
-    border-radius: 12px;
+  .name.plain {
+    position: static;
+    padding: 8px 16px;
+    color: var(--text);
   }
-  .text {
-    flex: 1;
-    min-width: 15rem;
-  }
-  h2 {
-    font-size: 1.2rem;
-    margin: 0 2rem 0.2rem 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    align-items: center;
-  }
-  .type {
-    color: var(--text-soft);
-    margin: 0 0 0.5rem;
-  }
-  .rules {
-    white-space: pre-line;
-    line-height: 1.45;
-  }
-  .pt {
+  .name strong {
+    font-size: 21px;
     font-weight: 600;
   }
-  h3 {
-    margin: 1.2rem 0 0.4rem;
-    font-size: 1rem;
+  .hero-btns {
+    position: absolute;
+    z-index: 2;
+    top: 10px;
+    right: 12px;
+    display: flex;
+    gap: 6px;
   }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.9rem;
+  .hero-btns .round {
+    width: 38px;
+    height: 38px;
+    background: rgba(0, 0, 0, 0.5);
+    color: #fff;
+    border-color: rgba(255, 255, 255, 0.25);
   }
-  td {
-    padding: 0.4rem 0.3rem;
-    border-bottom: 1px solid var(--line);
-    vertical-align: top;
+  .text {
+    padding-top: 8px;
   }
-  tr {
-    cursor: pointer;
+  .face {
+    display: flex;
+    justify-content: space-between;
+    font-weight: 600;
+    margin: 12px 0 4px;
   }
-  tr.active {
-    background: var(--surface-2);
-  }
-  .price {
-    text-align: right;
-    white-space: nowrap;
-  }
-  small,
-  .credit {
+  .type {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
     color: var(--muted);
+    font-size: 14px;
   }
-  .credit {
-    font-size: 0.75rem;
-    margin-top: 1rem;
+  .pt {
+    flex: none;
+    padding: 2px 10px;
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    color: var(--text);
+    font-weight: 600;
+  }
+  .flavour {
+    font-style: italic;
+    color: var(--muted);
+    border-top: 1px solid var(--edge);
+    padding-top: 8px;
+    margin: 8px 0;
+    font-size: 14px;
+  }
+  .tags {
+    display: flex;
+    gap: 6px;
+    margin: 8px 0;
   }
   .tag {
-    display: inline-block;
-    font-size: 0.75rem;
-    padding: 0.05rem 0.4rem;
-    border-radius: 4px;
-    background: #33333a;
-    margin-left: 0.3rem;
+    font-size: 12px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    border: 1px solid currentColor;
   }
   .gc {
-    background: #5a4512;
+    color: #e0b04f;
   }
   .ban {
-    background: #6a2020;
-  }
-  button {
-    background: var(--line);
-    color: inherit;
-    border: 1px solid var(--line-strong);
-    border-radius: 6px;
-    padding: 0.4rem 0.8rem;
-    font: inherit;
-    cursor: pointer;
-  }
-  .error {
     color: var(--danger);
   }
-  .lists {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .lists li {
+  .chips {
     display: flex;
-    flex-wrap: wrap;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 12px 0 4px;
+  }
+  .chips .pill {
+    flex: none;
+    display: inline-flex;
     align-items: center;
-    gap: 0.4rem 0.8rem;
-    padding: 0.3rem 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .deckname {
-    flex: 1 1 8rem;
-  }
-  .summary {
-    margin: 0 0 0.5rem;
-    color: var(--text-soft);
+    gap: 5px;
+    cursor: pointer;
+    white-space: nowrap;
   }
   .message {
-    background: #24303a;
-    border-radius: 6px;
-    padding: 0.4rem 0.6rem;
+    display: block;
+    width: 100%;
+    text-align: left;
+    border-radius: 14px;
+    margin-top: 8px;
+  }
+  h3 {
+    margin: 18px 0 4px;
+    font-size: 17px;
+    font-weight: 600;
+  }
+  .small {
+    font-size: 13px;
+    margin: 0 0 8px;
+  }
+  .copies,
+  .lists {
+    display: grid;
+    gap: 8px;
+  }
+  .copy {
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .copy.on {
+    border-color: var(--a1);
+  }
+  .copy-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 12px 0 0;
+    background: none;
+    border: none;
+    border-radius: 0;
+    text-align: left;
+  }
+  .copy-row img {
+    width: 64px;
+    height: 48px;
+    object-fit: cover;
+    flex: none;
+  }
+  .copy-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    font-size: 14px;
+    padding: 6px 0;
+  }
+  .copy-text small {
+    font-size: 12px;
+  }
+  .proxy {
+    font-size: 12px;
+    color: var(--a1);
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    padding: 1px 8px;
+  }
+  .price {
+    font-size: 14px;
+    white-space: nowrap;
   }
   .controls {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem;
+    gap: 8px;
     align-items: center;
-    margin-top: 0.3rem;
-    cursor: default;
+    padding: 8px 12px 10px;
+    border-top: 1px solid var(--edge);
   }
-  .controls label {
+  .controls .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .list-row {
     display: flex;
-    gap: 0.25rem;
+    justify-content: space-between;
     align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--edge);
   }
-  .controls button {
-    padding: 0.2rem 0.5rem;
-    font-size: 0.8rem;
+  .list-row :global(.remove) {
+    background: none;
+    border: none;
+    color: var(--danger);
+    padding: 0;
   }
-  select {
-    background: var(--line);
-    color: inherit;
-    border: 1px solid var(--line-strong);
-    border-radius: 6px;
-    padding: 0.2rem 0.3rem;
-    font: inherit;
-    font-size: 0.8rem;
-    max-width: 11rem;
+  .credit {
+    font-size: 12px;
+    margin: 14px 0 0;
+  }
+  .error {
+    color: var(--danger);
   }
 </style>

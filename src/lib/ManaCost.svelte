@@ -1,10 +1,11 @@
 <script lang="ts">
   // Shows a mana cost such as "{2}{R}{R}" or "{2}{R} // {1}{U}" with the Mana font's symbols.
+  import { symbolClass } from "$lib/mana";
   let { cost }: { cost: string | null } = $props();
 
   const parts = $derived(
     (cost ?? "").split(" // ").map((face) =>
-      [...face.matchAll(/\{([^}]+)\}/g)].map((m) => m[1].toLowerCase().replace("/", "")),
+      [...face.matchAll(/\{([^}]+)\}/g)].map((m) => symbolClass(m[1])),
     ),
   );
 </script>

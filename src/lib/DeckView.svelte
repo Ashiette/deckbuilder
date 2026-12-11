@@ -3,6 +3,7 @@
   // the deck's pills (cards, missing, record › its game history), pinned sub-tabs, then the sub-tab.
   // Scrolled (or on another sub-tab), the header turns into a slim bar with a thumbnail.
   import { onMount } from "svelte";
+  import { backable } from "$lib/back";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Plus from "@lucide/svelte/icons/plus";
@@ -48,6 +49,17 @@
   };
 
   let { deckId, onback, wide = false }: { deckId: number; onback: () => void; wide?: boolean } = $props();
+  // Back gesture: back to all decks (a deck's game history, when open, closes first).
+  onMount(() =>
+    backable(() => {
+      if (history) {
+        history = false;
+        load();
+        return true;
+      }
+      onback();
+    }),
+  );
 
   let deck = $state<DeckView | null>(null);
   let error = $state("");

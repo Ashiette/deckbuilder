@@ -2,6 +2,8 @@
 // never inject markup or scripts; then headings, lists, bold, italics, code, links and
 // mana symbols ({G}, {2/W}) are turned into HTML.
 
+import { symbolClass } from "./mana";
+
 const escape = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
@@ -11,7 +13,7 @@ function inline(s: string): string {
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
     .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-    .replace(/\{([0-9WUBRGCXSTQ/P]{1,5})\}/gi, (_, m: string) => `<i class="ms ms-${m.toLowerCase().replace("/", "")} ms-cost"></i>`);
+    .replace(/\{([0-9WUBRGCXSTQ/P]{1,5})\}/gi, (_, m: string) => `<i class="ms ms-${symbolClass(m)} ms-cost"></i>`);
 }
 
 export function markdown(text: string): string {

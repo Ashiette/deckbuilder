@@ -5,6 +5,7 @@
 // from the card's own colour (left) to black (right), like the frames of two-colour hybrid cards,
 // a colour indicator sits before the type line, and a "Black" tab hangs under the mana cost.
 // Mana symbols come from the Mana font (already used by the app); text is in Crimson Pro.
+import { symbolClass } from "./mana";
 import "@fontsource/crimson-pro/400.css";
 import "@fontsource/crimson-pro/400-italic.css";
 import "@fontsource/crimson-pro/700.css";
@@ -102,11 +103,6 @@ function glyph(cls: string): string {
   return glyphs.get(cls)!;
 }
 
-/** "{2/W}" → "2w", "{T}" → "tap". */
-function symbolClass(sym: string): string {
-  const s = sym.toLowerCase().replace("/", "");
-  return s === "t" ? "tap" : s === "q" ? "untap" : s;
-}
 
 function drawSymbol(ctx: CanvasRenderingContext2D, sym: string, cx: number, cy: number, d: number, shadow: boolean) {
   const cls = symbolClass(sym);

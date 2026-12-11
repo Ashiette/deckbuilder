@@ -35,6 +35,7 @@
   import RemoveFromDeck from "$lib/RemoveFromDeck.svelte";
   import Sheet from "$lib/Sheet.svelte";
   import { press } from "$lib/press";
+  import RulesText from "$lib/RulesText.svelte";
 
   let {
     deck,
@@ -120,19 +121,6 @@
     }
   }
 
-  // Rules text: mana symbols as icons, reminder text (in parentheses) in italics.
-  function pieces(text: string): { t?: string; s?: string; i?: boolean }[] {
-    const out: { t?: string; s?: string; i?: boolean }[] = [];
-    let depth = 0;
-    for (const p of text.split(/(\{[^}]+\}|\(|\))/)) {
-      if (!p) continue;
-      if (p === "(") depth++;
-      if (/^\{[^}]+\}$/.test(p)) out.push({ s: p.slice(1, -1).toLowerCase().replace("/", ""), i: depth > 0 });
-      else out.push({ t: p, i: depth > 0 });
-      if (p === ")") depth = Math.max(0, depth - 1);
-    }
-    return out;
-  }
   const stats = (d: CardDetail | undefined) => {
     if (!d) return null;
     const f = d.faces[0] ?? d;
@@ -201,9 +189,7 @@
           {#if d}
             {#each d.faces.length ? d.faces : [d] as f, fi (fi)}
               {#if d.faces.length > 1}<p class="face">{f.name}{#if f.type_line} · {f.type_line}{/if}</p>{/if}
-              {#each (f.oracle_text ?? "").split("\n").filter(Boolean) as para, pi (pi)}
-                <p>{#each pieces(para) as p, k (k)}{#if p.s}<i class="ms ms-{p.s} ms-cost"></i>{:else if p.i}<em>{p.t}</em>{:else}{p.t}{/if}{/each}</p>
-              {/each}
+              <RulesText text={f.oracle_text} />
             {/each}
             {#if d.flavor_text}<p class="flavour">{d.flavor_text}</p>{/if}
           {/if}

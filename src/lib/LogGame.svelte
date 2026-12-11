@@ -29,6 +29,8 @@
   import CommanderSearch from "$lib/CommanderSearch.svelte";
   import { fromLocalInput, longWhen, toLocalInput } from "$lib/when";
   import { portal } from "$lib/portal";
+  import { backable } from "$lib/back";
+  import { dragClose } from "$lib/dragclose";
 
   /** A seat at the table other than yours, while editing. */
   type Seat = { profile: string | null; name: string; commanders: CommanderRef[]; winner: boolean };
@@ -175,6 +177,15 @@
     onclose(false);
   }
 
+  // Android's back gesture: closes the sheet (asking first when something was filled in), not the app.
+  // Still open and asking: it stays registered, so the next back gesture answers "Discard".
+  onMount(() =>
+    backable(() => {
+      close();
+      return askDiscard;
+    }),
+  );
+
   async function save() {
     if (!result) {
       error = "Choose Win, Loss or Draw.";
@@ -208,7 +219,7 @@
 <div class="layer" use:portal>
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={close}></div>
-<div class="sheet glass" role="dialog" aria-modal="true" aria-label="Log a game">
+<div class="sheet glass" use:dragClose={close} role="dialog" aria-modal="true" aria-label="Log a game">
   <div class="grab"></div>
   <header>
     <h2>{initial?.id ? "Edit the game" : "Log a game"}</h2>

@@ -246,7 +246,7 @@
 {/snippet}
 
 {#if detail}
-  <CardDetailView oracleId={detail} onclose={() => (detail = null)} />
+  <CardDetailView oracleId={detail} scryfallId={sug?.cards.find((c) => c.oracle_id === detail)?.scryfall_id ?? null} onclose={() => (detail = null)} />
 {/if}
 
 <style>

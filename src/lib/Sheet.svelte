@@ -1,16 +1,21 @@
 <script lang="ts">
   // A bottom sheet on the phone, a centred dialog on the PC, above the bars (portal). Tap outside closes.
   import type { Snippet } from "svelte";
+  import { untrack } from "svelte";
   import { portal } from "$lib/portal";
+  import { backable } from "$lib/back";
+  import { dragClose } from "$lib/dragclose";
 
   let { onclose, label, children, width = 480 }: { onclose: () => void; label: string; children: Snippet; width?: number } = $props();
+  // Android's back gesture closes the sheet, not the app.
+  $effect(() => untrack(() => backable(() => onclose())));
 </script>
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && onclose()} />
 
 <div use:portal>
   <button class="shade" onclick={onclose} aria-label="Close"></button>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label={label} style:--w="{width}px">
+  <div class="sheet" use:dragClose={onclose} role="dialog" aria-modal="true" aria-label={label} style:--w="{width}px">
     <div class="grab"></div>
     {@render children()}
   </div>
@@ -39,6 +44,14 @@
     border-top: 1px solid var(--edge);
     padding: 0 16px calc(16px + env(safe-area-inset-bottom));
     color: var(--text);
+    touch-action: pan-y;
+    animation: rise 200ms ease;
+  }
+  @keyframes rise {
+    from {
+      transform: translateY(40%);
+      opacity: 0.4;
+    }
   }
   .grab {
     width: 40px;
@@ -56,6 +69,7 @@
       top: 50%;
       transform: translate(-50%, -50%);
       width: var(--w);
+      animation: none;
       border-radius: 22px;
       border: 1px solid var(--edge);
       padding-top: 16px;

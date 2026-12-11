@@ -44,6 +44,28 @@
   let detail = $state<string | null>(null);
   let showPicked = $state(false);
 
+  // The card-type bar under the tally: jumps to a type, and follows the one on screen.
+  let types = $state<string[]>([]);
+  let current = $state("");
+  let stickyEl: HTMLElement | undefined = $state();
+  const heading = (t: string) => [...document.querySelectorAll<HTMLElement>("[data-section]")].find((h) => h.dataset.section === t);
+  function jump(t: string) {
+    const h = heading(t);
+    if (!h || !stickyEl) return;
+    const top = h.getBoundingClientRect().top + window.scrollY - stickyEl.getBoundingClientRect().bottom - 6;
+    window.scrollTo({ top, behavior: "smooth" });
+  }
+  function follow() {
+    if (!stickyEl) return;
+    const line = stickyEl.getBoundingClientRect().bottom + 20;
+    let on = types[0] ?? "";
+    for (const t of types) if ((heading(t)?.getBoundingClientRect().top ?? Infinity) < line) on = t;
+    if (on !== current) {
+      current = on;
+      document.querySelector<HTMLElement>(`.types [data-type="${CSS.escape(on)}"]`)?.scrollIntoView({ block: "nearest", inline: "center" });
+    }
+  }
+
   onMount(async () => {
     try {
       candidates = await commanderCandidates();
@@ -183,6 +205,8 @@
   const pips = (ci: string) => (ci ? ci.toLowerCase().split("") : ["c"]);
 </script>
 
+<svelte:window onscroll={follow} />
+
 {#if error}<p class="error">{error}</p>{/if}
 {#if message}<p class="message">{message}</p>{/if}
 
@@ -233,7 +257,7 @@
     </div>
   {/if}
 
-  <section class="sticky">
+  <section class="sticky" bind:this={stickyEl}>
     <div class="tally">
       <div><strong>{tally.cards}</strong><span>Cards</span><small>100</small></div>
       {#each SKELETON as k}
@@ -242,6 +266,13 @@
         </div>
       {/each}
     </div>
+    {#if types.length > 1}
+      <nav class="types" aria-label="Card types">
+        {#each types as t (t)}
+          <button class="pill" class:on={current === t} data-type={t} onclick={() => jump(t)}>{t}</button>
+        {/each}
+      </nav>
+    {/if}
   </section>
 
   <!-- Always in reach: the picks so far and saving the deck. -->
@@ -290,12 +321,12 @@
         From {sug.num_decks.toLocaleString()} decks. <button class="link" onclick={() => openUrl(sug!.url)}>Open on EDHREC</button>
         {#if !sug.roles_known}<br />Roles (ramp, draw…) appear once the weekly Scryfall lists are downloaded (Stats or Build sub-tab of a deck).{/if}
       </p>
-      <SuggestionList cards={sug.cards} actionLabel="Pick" doneText="picked" onaction={togglePick} picked={isPicked} pickedLabel="Picked" unpick onopen={(s) => (detail = s.oracle_id)} />
+      <SuggestionList cards={sug.cards} actionLabel="Pick" doneText="picked" onaction={togglePick} picked={isPicked} pickedLabel="Picked" unpick bind:sectionNames={types} onopen={(s) => (detail = s.oracle_id)} />
     {:else if !error}
       <p class="hint">Asking EDHREC…</p>
     {/if}
   {:else if owned}
-    <SuggestionList cards={owned} actionLabel="Pick" doneText="picked" onaction={togglePick} picked={isPicked} pickedLabel="Picked" unpick onopen={(s) => (detail = s.oracle_id)} />
+    <SuggestionList cards={owned} actionLabel="Pick" doneText="picked" onaction={togglePick} picked={isPicked} pickedLabel="Picked" unpick bind:sectionNames={types} onopen={(s) => (detail = s.oracle_id)} />
   {:else}
     <p class="hint">Loading your cards…</p>
   {/if}
@@ -303,7 +334,11 @@
 {/if}
 
 {#if detail}
-  <CardDetailView oracleId={detail} onclose={() => (detail = null)} />
+  <CardDetailView
+    oracleId={detail}
+    scryfallId={[...(sug?.cards ?? []), ...(owned ?? [])].find((c) => c.oracle_id === detail)?.scryfall_id ?? null}
+    onclose={() => (detail = null)}
+  />
 {/if}
 
 <style>
@@ -337,6 +372,23 @@
   .savebar .primary {
     border-radius: 999px;
     padding: 10px 18px;
+  }
+  .types {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 8px 0 2px;
+  }
+  .types .pill {
+    flex: none;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .types .pill.on {
+    background: color-mix(in srgb, var(--a1) 22%, transparent);
+    border-color: color-mix(in srgb, var(--a1) 60%, transparent);
+    color: var(--text);
   }
   .under-savebar {
     height: 70px;
