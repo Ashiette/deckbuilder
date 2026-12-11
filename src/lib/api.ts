@@ -671,6 +671,8 @@ export type Profile = {
   losses: number;
   /** Games this opponent won. */
   their_wins: number;
+  /** Their commanders: saved by hand first, then those played in logged games. */
+  commanders: { commanders: CommanderRef[]; saved: boolean; games: number }[];
 };
 /** One opponent of a game as saved: a profile (its uid) or a plain "Player N". */
 export type Opponent = { profile: string | null; name: string; commanders: string[]; winner: boolean };
@@ -708,6 +710,8 @@ export type CommanderOption = {
 };
 
 export const profiles = () => invoke<Profile[]>("profiles");
+/** An opponent's usual commanders (oracle ids, one list per deck, two for partners). */
+export const setProfileCommanders = (id: number, commanders: string[][]) => invoke<void>("set_profile_commanders", { id, commanders });
 export const saveProfile = (id: number | null, name: string, isMe: boolean) => invoke<number>("save_profile", { id, name, isMe });
 export const deleteProfile = (id: number) => invoke<void>("delete_profile", { id });
 export const games = () => invoke<Game[]>("games");

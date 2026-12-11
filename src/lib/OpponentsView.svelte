@@ -1,10 +1,42 @@
 <script lang="ts">
   // Lists › Opponents (round 36): each profile with games together, your record against them and a
-  // Nemesis badge; New profile; rename or delete. Your own profile is in Settings.
+  // Nemesis badge; New profile; rename or delete. Their commanders: saved by hand (+ Commander, ×) and
+  // those played in logged games; Play a game offers them when the profile is picked.
+  // Your own profile is in Settings.
   import { onDataChanged } from "$lib/undo.svelte";
   import { onMount } from "svelte";
   import UserPlus from "@lucide/svelte/icons/user-plus";
-  import { deleteProfile, profiles, saveProfile, type Profile } from "$lib/api";
+  import { cardImage, deleteProfile, profiles, saveProfile, setProfileCommanders, type CommanderRef, type Profile } from "$lib/api";
+  import CommanderSearch from "$lib/CommanderSearch.svelte";
+
+  // Adding a commander to a profile: the search is open for that profile; a first pick can get a partner.
+  let adding = $state<number | null>(null);
+  let pending = $state<CommanderRef | null>(null);
+  const savedIds = (p: Profile) => p.commanders.filter((c) => c.saved).map((c) => c.commanders.map((x) => x.oracle_id));
+  async function saveList(p: Profile, list: string[][]) {
+    try {
+      await setProfileCommanders(p.id, list);
+      await load();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+  function pick(p: Profile, c: CommanderRef) {
+    if (pending) {
+      saveList(p, [...savedIds(p), [pending.oracle_id, c.oracle_id]]);
+      pending = null;
+      adding = null;
+    } else pending = c;
+  }
+  function finishOne(p: Profile) {
+    if (pending) saveList(p, [...savedIds(p), [pending.oracle_id]]);
+    pending = null;
+    adding = null;
+  }
+  // A commander played in games but not saved: saving it keeps it listed first.
+  const keepIt = (p: Profile, ids: string[]) => saveList(p, [...savedIds(p), ids]);
+  const forget = (p: Profile, ids: string[]) =>
+    saveList(p, savedIds(p).filter((s) => s.join() !== ids.join()));
 
   let list = $state<Profile[]>([]);
   let error = $state("");
@@ -94,6 +126,35 @@
             <button class="small" onclick={() => (confirmDelete = p.id)} aria-label="Delete {p.name}">×</button>
           {/if}
         {/if}
+        <div class="cmds">
+          {#each p.commanders as c (c.commanders.map((x) => x.oracle_id).join())}
+            {@const ids = c.commanders.map((x) => x.oracle_id)}
+            <span class="cmd" class:saved={c.saved} title={c.commanders.map((x) => x.name).join(" + ")}>
+              {#each c.commanders as x (x.oracle_id)}{#if x.scryfall_id}<img src={cardImage(x.scryfall_id, "art_crop")} alt="" />{/if}{/each}
+              <span class="cmd-name">{c.commanders.map((x) => x.name.split(",")[0]).join(" + ")}</span>
+              {#if c.games}<small class="muted">{c.games}×</small>{/if}
+              {#if c.saved}
+                <button class="x" onclick={() => forget(p, ids)} aria-label="Forget {c.commanders.map((x) => x.name).join(' + ')}">×</button>
+              {:else}
+                <button class="x" onclick={() => keepIt(p, ids)} title="Keep it on the list" aria-label="Keep">+</button>
+              {/if}
+            </span>
+          {/each}
+          {#if adding !== p.id}
+            <button class="cmd add" onclick={() => ((adding = p.id), (pending = null))}>+ Commander</button>
+          {/if}
+        </div>
+        {#if adding === p.id}
+          <div class="adder">
+            {#if pending}
+              <p class="muted small-note">
+                {pending.name}: <button class="linkish" onclick={() => finishOne(p)}>save it alone</button>, or pick its partner below.
+              </p>
+            {/if}
+            <CommanderSearch onpick={(c) => pick(p, c)} />
+            <button class="small" onclick={() => ((adding = null), (pending = null))}>Cancel</button>
+          </div>
+        {/if}
       </li>
     {/each}
   </ul>
@@ -101,6 +162,68 @@
 </div>
 
 <style>
+  .cmds {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-left: 52px;
+  }
+  .cmd {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 4px 2px 2px;
+    border-radius: 999px;
+    border: 1px dashed var(--edge);
+    font-size: 13px;
+    max-width: 100%;
+  }
+  .cmd.saved {
+    border-style: solid;
+  }
+  .cmd img {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+  .cmd img + img {
+    margin-left: -12px;
+  }
+  .cmd-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cmd .x {
+    background: none;
+    border: none;
+    color: var(--muted);
+    padding: 0 6px;
+    cursor: pointer;
+  }
+  .cmd.add {
+    padding: 4px 12px;
+    background: none;
+    color: var(--a1);
+    cursor: pointer;
+  }
+  .adder {
+    flex-basis: 100%;
+    padding-left: 52px;
+  }
+  .small-note {
+    font-size: 13px;
+    margin: 4px 0;
+  }
+  .linkish {
+    background: none;
+    border: none;
+    color: var(--a1);
+    padding: 0;
+    cursor: pointer;
+  }
   .opponents {
     max-width: 640px;
   }
@@ -128,8 +251,9 @@
   }
   li {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    gap: 8px 12px;
     padding: 10px 12px;
     border-radius: 16px;
   }

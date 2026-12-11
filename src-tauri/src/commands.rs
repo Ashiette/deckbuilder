@@ -1218,6 +1218,12 @@ pub fn search_all(state: AppStateRef<'_>, query: String) -> Result<crate::search
     crate::search::search(&*lock(&state)?, &query)
 }
 
+/// Saves an opponent's usual commanders (oracle ids; two for partners).
+#[tauri::command]
+pub fn set_profile_commanders(state: AppStateRef<'_>, id: i64, commanders: Vec<Vec<String>>) -> Result<()> {
+    undoable(&state, "Opponent's commanders changed".into(), |c| games::set_profile_commanders(c, id, &commanders))
+}
+
 /// A swap: `out` leaves the deck (its real copy goes to the box `in` comes from) and one real copy
 /// of `in` comes in from a box. One undoable step.
 #[tauri::command]

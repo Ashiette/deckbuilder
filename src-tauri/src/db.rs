@@ -391,6 +391,11 @@ pub(crate) const MIGRATIONS: &[&str] = &[
         INSERT INTO change_log (tbl, uid, at) VALUES ('price_history', OLD.oracle_id || '|' || OLD.pinned || '|' || OLD.day, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
     END;
     "#,
+    // 13: an opponent's usual commanders, saved by hand (JSON: a list of lists of oracle ids, two for
+    // partners). Synced with the profile.
+    r#"
+    ALTER TABLE profile ADD COLUMN commanders TEXT NOT NULL DEFAULT '[]';
+    "#,
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

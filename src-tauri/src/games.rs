@@ -21,18 +21,63 @@ pub struct Profile {
     pub losses: i64,
     /// Games this opponent won.
     pub their_wins: i64,
+    /// Their commanders: saved by hand first, then those they played in logged games (most played first).
+    pub commanders: Vec<ProfileCommanders>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProfileCommanders {
+    /// One commander, or two with partners.
+    pub commanders: Vec<CommanderRef>,
+    /// Saved by hand on the profile (can be removed there).
+    pub saved: bool,
+    /// Logged games where they played it.
+    pub games: i64,
+}
+
+/// An opponent's saved commanders (oracle ids, one list per deck).
+fn saved_commanders(json: &str) -> Vec<Vec<String>> {
+    serde_json::from_str(json).unwrap_or_default()
+}
+
+/// Saves an opponent's usual commanders.
+pub fn set_profile_commanders(conn: &Connection, id: i64, commanders: &[Vec<String>]) -> Result<()> {
+    let clean: Vec<Vec<String>> = commanders.iter().filter(|c| !c.is_empty()).map(|c| c.iter().take(2).cloned().collect()).collect();
+    conn.execute("UPDATE profile SET commanders = ?1 WHERE id = ?2", params![serde_json::to_string(&clean)?, id])?;
+    Ok(())
 }
 
 pub fn profiles(conn: &Connection) -> Result<Vec<Profile>> {
-    let mut st = conn.prepare("SELECT id, uid, name, is_me FROM profile ORDER BY is_me DESC, name COLLATE NOCASE")?;
-    let mut list = st
+    let mut st = conn.prepare("SELECT id, uid, name, is_me, commanders FROM profile ORDER BY is_me DESC, name COLLATE NOCASE")?;
+    let rows = st
         .query_map([], |r| {
-            Ok(Profile { id: r.get(0)?, uid: r.get(1)?, name: r.get(2)?, is_me: r.get(3)?, games: 0, wins: 0, losses: 0, their_wins: 0 })
+            Ok((
+                Profile { id: r.get(0)?, uid: r.get(1)?, name: r.get(2)?, is_me: r.get(3)?, games: 0, wins: 0, losses: 0, their_wins: 0, commanders: Vec::new() },
+                r.get::<_, String>(4)?,
+            ))
         })?
         .collect::<std::result::Result<Vec<_>, _>>()?;
+    // Per profile: commander sets (sorted oracle ids) → (saved, games).
+    let mut sets: Vec<Vec<(Vec<String>, bool, i64)>> = Vec::new();
+    let mut list = Vec::new();
+    for (p, json) in rows {
+        let mut saved = saved_commanders(&json);
+        saved.iter_mut().for_each(|c| c.sort());
+        sets.push(saved.into_iter().map(|c| (c, true, 0)).collect());
+        list.push(p);
+    }
     for g in stored_games(conn)? {
         for o in &g.opponents {
-            let Some(p) = list.iter_mut().find(|p| Some(&p.uid) == o.profile.as_ref()) else { continue };
+            let Some(k) = list.iter().position(|p| Some(&p.uid) == o.profile.as_ref()) else { continue };
+            if !o.commanders.is_empty() {
+                let mut key = o.commanders.clone();
+                key.sort();
+                match sets[k].iter_mut().find(|(c, _, _)| *c == key) {
+                    Some(e) => e.2 += 1,
+                    None => sets[k].push((key, false, 1)),
+                }
+            }
+            let p = &mut list[k];
             p.games += 1;
             match g.result.as_str() {
                 "win" => p.wins += 1,
@@ -42,6 +87,13 @@ pub fn profiles(conn: &Connection) -> Result<Vec<Profile>> {
             if o.winner {
                 p.their_wins += 1;
             }
+        }
+    }
+    for (p, mut s) in list.iter_mut().zip(sets) {
+        s.sort_by(|a, b| b.1.cmp(&a.1).then(b.2.cmp(&a.2)));
+        for (ids, saved, games) in s {
+            let commanders = ids.iter().map(|o| commander_ref(conn, o)).collect::<Result<Vec<_>>>()?;
+            p.commanders.push(ProfileCommanders { commanders, saved, games });
         }
     }
     Ok(list)
@@ -105,7 +157,7 @@ pub struct GameInput {
     pub note: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct CommanderRef {
     pub oracle_id: String,
     pub name: String,
@@ -444,6 +496,31 @@ mod tests {
         assert_eq!(games(&conn).unwrap()[0].opponents[0].name, "Thomas");
         delete_profile(&conn, tom).unwrap();
         assert_eq!(games(&conn).unwrap()[0].opponents[0].name, "Tom");
+    }
+
+    #[test]
+    fn an_opponents_commanders() {
+        let conn = db::open_in_memory().unwrap();
+        let tom = save_profile(&conn, None, "Tom", false).unwrap();
+        let uid: String = conn.query_row("SELECT uid FROM profile WHERE id = ?1", [tom], |r| r.get(0)).unwrap();
+        let with = |cmd: &[&str]| Opponent { profile: Some(uid.clone()), name: "Tom".into(), commanders: cmd.iter().map(|c| c.to_string()).collect(), winner: false };
+        // Played: Krenko twice, Thrasios + Tymna once (in either order).
+        save_game(&conn, &game(None, "win", 2, vec![with(&["krenko"])], 1)).unwrap();
+        save_game(&conn, &game(None, "win", 2, vec![with(&["krenko"])], 2)).unwrap();
+        save_game(&conn, &game(None, "win", 2, vec![with(&["tymna", "thrasios"])], 3)).unwrap();
+        // Saved by hand: Atraxa, and Thrasios + Tymna (the same pair, not twice).
+        set_profile_commanders(&conn, tom, &[vec!["atraxa".into()], vec!["thrasios".into(), "tymna".into()], vec![]]).unwrap();
+        let p = profiles(&conn).unwrap().into_iter().find(|p| p.id == tom).unwrap();
+        let got: Vec<(Vec<String>, bool, i64)> =
+            p.commanders.iter().map(|c| (c.commanders.iter().map(|r| r.oracle_id.clone()).collect(), c.saved, c.games)).collect();
+        assert_eq!(
+            got,
+            vec![
+                (vec!["thrasios".to_string(), "tymna".to_string()], true, 1),
+                (vec!["atraxa".to_string()], true, 0),
+                (vec!["krenko".to_string()], false, 2),
+            ]
+        );
     }
 
     #[test]

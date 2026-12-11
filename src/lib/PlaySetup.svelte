@@ -102,7 +102,14 @@
   function pickProfile(p: Profile | null) {
     if (!picker) return;
     const i = picker.seat;
-    seats[i] = { ...seats[i], profile: p?.uid ?? null, name: p?.name ?? (seats[i].me ? "Player 1" : `Player ${i + 1}`) };
+    // An opponent with known commanders and none chosen yet: their usual one (saved, else most played).
+    const usual = !seats[i].me && !seats[i].commanders.length ? p?.commanders[0]?.commanders : undefined;
+    seats[i] = {
+      ...seats[i],
+      profile: p?.uid ?? null,
+      name: p?.name ?? (seats[i].me ? "Player 1" : `Player ${i + 1}`),
+      commanders: usual ? usual.map((c) => ({ oracle_id: c.oracle_id, name: c.name, scryfall_id: c.scryfall_id })) : seats[i].commanders,
+    };
     picker = null;
   }
 
@@ -234,6 +241,26 @@
           >
         </div>
 
+        <!-- The picked opponent's usual commanders: one tap. -->
+        {#if !s.me && s.profile && picker?.seat !== i}
+          {@const known = people.find((p) => p.uid === s.profile)?.commanders ?? []}
+          {#if known.length}
+            <div class="known">
+              {#each known.slice(0, 6) as k (k.commanders.map((c) => c.oracle_id).join())}
+                {@const on = k.commanders.length === s.commanders.length && k.commanders.every((c) => s.commanders.some((x) => x.oracle_id === c.oracle_id))}
+                <button
+                  class:on
+                  onclick={() => (seats[i].commanders = k.commanders.map((c) => ({ oracle_id: c.oracle_id, name: c.name, scryfall_id: c.scryfall_id })))}
+                  title={k.commanders.map((c) => c.name).join(" + ")}
+                >
+                  {#each k.commanders as c (c.oracle_id)}{#if c.scryfall_id}<img src={cardImage(c.scryfall_id, "art_crop")} alt="" />{/if}{/each}
+                  {k.commanders.map((c) => c.name.split(",")[0]).join(" + ")}
+                </button>
+              {/each}
+            </div>
+          {/if}
+        {/if}
+
         {#if picker?.seat === i && picker.kind === "profile"}
           <div class="picker">
             {#each people.filter((p) => (s.me ? true : !p.is_me)) as p (p.id)}
@@ -320,6 +347,37 @@
 {/if}
 
 <style>
+  .known {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 6px 0 2px 40px;
+  }
+  .known button {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 10px 2px 2px;
+    border-radius: 999px;
+    font-size: 13px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .known button.on {
+    border-color: var(--a1);
+    background: color-mix(in srgb, var(--a1) 20%, transparent);
+  }
+  .known img {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+  .known img + img {
+    margin-left: -10px;
+  }
   .ready {
     display: block;
     margin: 4px auto 12px;
