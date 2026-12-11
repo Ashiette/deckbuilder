@@ -110,6 +110,18 @@ fn collection(conn: &Connection) -> Result<Collection> {
     Ok(c)
 }
 
+/// The Decks tab's list: every deck with its game record.
+pub fn deck_list(conn: &Connection) -> Result<Vec<HomeDeck>> {
+    let mut records = records(conn)?;
+    Ok(decks::deck_tiles(conn)?
+        .into_iter()
+        .map(|tile| {
+            let record = records.remove(&tile.id).unwrap_or_default();
+            HomeDeck { tile, record }
+        })
+        .collect())
+}
+
 /// Per deck: its games, wins, losses, and the last game.
 fn records(conn: &Connection) -> Result<HashMap<i64, Record>> {
     let mut out: HashMap<i64, Record> = HashMap::new();

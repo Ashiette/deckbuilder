@@ -411,6 +411,11 @@ pub fn card_detail(state: AppStateRef<'_>, oracle_id: String) -> Result<CardDeta
 use crate::decks::{self, DeckTile, DeckView, MoveResult, Place, RemoveResult};
 
 #[tauri::command]
+pub fn deck_list(state: AppStateRef<'_>) -> Result<Vec<crate::home::HomeDeck>> {
+    crate::home::deck_list(&*lock(&state)?)
+}
+
+#[tauri::command]
 pub fn deck_tiles(state: AppStateRef<'_>) -> Result<Vec<DeckTile>> {
     decks::deck_tiles(&*lock(&state)?)
 }

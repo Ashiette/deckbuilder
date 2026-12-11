@@ -1,44 +1,53 @@
 <script lang="ts">
-  // Decks tab: a grid of commander tiles. Tapping one opens the deck.
+  // Decks tab (round 24, version C): compact rows like Home's "Recently played": art on the left, name and
+  // colours, record · last played, warning pills, the bracket hexagon at the end. Top row: New deck, sort,
+  // colour and bracket filters. Planned decks (a list only) come last, dashed, greyed art.
+  // PC: the same rows, several across, planned decks in a side column.
   import { onMount, tick } from "svelte";
-  import { cardImage, deckTiles, keep, refreshCardLists, remember, type DeckTile } from "$lib/api";
+  import Plus from "@lucide/svelte/icons/plus";
+  import ArrowUpDown from "@lucide/svelte/icons/arrow-up-down";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import X from "@lucide/svelte/icons/x";
+  import { cardImage, deckList, keep, refreshCardLists, remember, type HomeDeck } from "$lib/api";
   import DeckView from "$lib/DeckView.svelte";
+  import Hex from "$lib/Hex.svelte";
+  import Pips from "$lib/Pips.svelte";
+  import { relativeDay } from "$lib/when";
   import { transition } from "$lib/transition";
 
-  let tiles = $state<DeckTile[]>([]);
+  let { wide = false, go }: { wide?: boolean; go: (tab: "build" | "import") => void } = $props();
+
+  let decks = $state<HomeDeck[]>([]);
   let loaded = $state(false);
   let error = $state("");
   // The open deck is remembered, so coming back to the tab (or the app) lands on it again.
   let open = $state<number | null>(remember("openDeck", null));
-  // The tile whose art takes part in the open/close transition (its art grows into the deck screen's).
+  // The row whose art takes part in the open/close transition (its art grows into the deck screen's).
   let named = $state<number | null>(null);
+
+  type Sort = "played" | "name" | "games" | "bracket";
+  const SORTS: Record<Sort, string> = { played: "Last played", name: "Name", games: "Most played", bracket: "Bracket" };
+  let sort = $state<Sort>(remember("deckSort", "played"));
+  let colours = $state<string[]>([]);
+  let bracket = $state<number | null>(null);
+  let newMenu = $state(false);
+  $effect(() => keep("deckSort", sort));
+  $effect(() => keep("openDeck", open));
 
   async function openDeck(id: number) {
     named = id;
-    await tick(); // the tile carries its name before the old screen is captured
+    await tick(); // the row carries its name before the old screen is captured
     transition(() => (open = id), "none", "deck-art");
   }
 
   async function load() {
     try {
-      tiles = await deckTiles();
-      if (open !== null && !tiles.some((t) => t.id === open)) open = null;
+      decks = await deckList();
+      if (open !== null && !decks.some((t) => t.id === open)) open = null;
       loaded = true;
     } catch (e) {
       error = String(e);
     }
-  }
-
-  $effect(() => keep("openDeck", open));
-
-  const notHere = (t: DeckTile) => t.in_box + t.other_deck + t.missing;
-
-  function warning(t: DeckTile): string {
-    const parts = [];
-    if (t.other_deck) parts.push(`${t.other_deck} in other decks`);
-    if (t.in_box) parts.push(`${t.in_box} in boxes`);
-    if (t.missing) parts.push(`${t.missing} missing`);
-    return parts.join(", ");
   }
 
   // The rule checks need Scryfall's lists of commanders etc.: fetched in the background when a week old.
@@ -52,13 +61,83 @@
       });
   }
 
-  const pips = (identity: string) => (identity ? identity.toLowerCase().split("") : ["c"]);
-
   onMount(() => {
     load();
     refreshLists();
   });
+
+  // Colour filter: decks containing every chosen colour; C = colourless decks.
+  const matches = (d: HomeDeck) =>
+    colours.every((c) => (c === "C" ? d.color_identity === "" : d.color_identity.includes(c))) && (bracket === null || d.bracket === bracket);
+  const sorted = $derived(
+    decks.filter(matches).sort((a, b) => {
+      if (sort === "played") return (b.record.last_played ?? 0) - (a.record.last_played ?? 0) || a.name.localeCompare(b.name);
+      if (sort === "games") return b.record.games - a.record.games || a.name.localeCompare(b.name);
+      if (sort === "bracket") return b.bracket - a.bracket || a.name.localeCompare(b.name);
+      return a.name.localeCompare(b.name);
+    }),
+  );
+  const real = $derived(sorted.filter((d) => !d.planned));
+  const planned = $derived(sorted.filter((d) => d.planned));
+
+  function toggleColour(c: string) {
+    colours = colours.includes(c) ? colours.filter((x) => x !== c) : [...colours, c];
+  }
+
+  function recordLine(d: HomeDeck): string {
+    const r = d.record;
+    if (!r.games) return "No game yet";
+    const rate = Math.round((100 * r.wins) / r.games);
+    return `${r.wins}–${r.losses} · ${rate}% · ${relativeDay(r.last_played ?? 0)}`;
+  }
+
+  type Pill = { text: string; kind: "bad" | "box" | "deck" | "proxy"; title?: string };
+  function pills(d: HomeDeck): Pill[] {
+    const out: Pill[] = [];
+    if (d.failed_rules.length)
+      out.push({ text: `Fails ${d.failed_rules.length} rule${d.failed_rules.length > 1 ? "s" : ""}`, kind: "bad", title: d.failed_rules.join("\n") });
+    if (d.missing) out.push({ text: `${d.missing} missing`, kind: "bad" });
+    if (d.in_box) out.push({ text: `${d.in_box} in a box`, kind: "box" });
+    if (d.other_deck) out.push({ text: `${d.other_deck} in other decks`, kind: "deck" });
+    if (d.proxies) out.push({ text: `${d.proxies} prox${d.proxies > 1 ? "ies" : "y"}`, kind: "proxy" });
+    return out;
+  }
+  const artists = (d: HomeDeck) => (d.commanders.length ? `Art: ${d.commanders.map((c) => c.artist ?? "unknown").join(" · ")}` : undefined);
 </script>
+
+{#snippet art(d: HomeDeck)}
+  <span class="art">
+    {#each d.commanders as c, i (c.oracle_id)}
+      <img
+        src={cardImage(c.scryfall_id, "art_crop")}
+        alt=""
+        loading="lazy"
+        style:view-transition-name={named === d.id && i === 0 ? "deck-art" : undefined}
+      />
+    {/each}
+  </span>
+{/snippet}
+
+{#snippet plannedList()}
+  {#if planned.length}
+    <div class="sec">
+      <h2>Planned decks</h2>
+      <small class="muted">list only · {planned.length}</small>
+    </div>
+    <div class="rows">
+      {#each planned as d (d.id)}
+        <button class="row planned" onclick={() => openDeck(d.id)} title={artists(d)}>
+          {@render art(d)}
+          <span class="text">
+            <span class="name"><strong>{d.name}</strong><Pips identity={d.color_identity} /></span>
+            <small class="muted">{d.cards} / 100{d.missing ? ` · ${d.missing} to buy` : ""}{d.in_box ? ` · ${d.in_box} in boxes` : ""}</small>
+          </span>
+          <span class="chev"><ChevronRight size={20} /></span>
+        </button>
+      {/each}
+    </div>
+  {/if}
+{/snippet}
 
 {#if open !== null}
   <DeckView
@@ -69,151 +148,306 @@
       load();
     }}
   />
-{:else if error}
-  <p class="error">{error}</p>
-{:else if loaded && tiles.length === 0}
-  <p class="hint">No decks yet: import a decklist from Settings › Import.</p>
 {:else}
-  <div class="grid">
-    {#each tiles as t (t.id)}
-      <button class="tile" onclick={() => openDeck(t.id)}>
-        <div class="art" class:pair={t.commanders.length > 1}>
-          {#each t.commanders as c, i (c.oracle_id)}
-            <img
-              src={cardImage(c.scryfall_id, "art_crop")}
-              alt={c.name}
-              loading="lazy"
-              style:view-transition-name={named === t.id && i === 0 ? "deck-art" : undefined}
-            />
-          {:else}
-            <div class="noart">No commander</div>
-          {/each}
-          <span class="badges">
-            {#if t.failed_rules.length}
-              <span class="rules" title={t.failed_rules.join("\n")}>✗ {t.failed_rules.length} rule{t.failed_rules.length > 1 ? "s" : ""}</span>
-            {/if}
-            {#if notHere(t)}
-              <span class="warn" title={warning(t)}>⚠ {notHere(t)}</span>
-            {/if}
-          </span>
+  <div class="decks" class:wide>
+    <div class="toolbar">
+      <button class="new" onclick={() => (newMenu = !newMenu)} aria-expanded={newMenu}><Plus size={17} /> New deck</button>
+      <label class="pill sel">
+        <ArrowUpDown size={15} />
+        <select bind:value={sort} aria-label="Sort">
+          {#each Object.entries(SORTS) as [k, label] (k)}<option value={k}>{label}</option>{/each}
+        </select>
+      </label>
+      <span class="colours">
+        {#each ["W", "U", "B", "R", "G", "C"] as c (c)}
+          <button class="pip" class:on={colours.includes(c)} onclick={() => toggleColour(c)} aria-label="Colour {c}" aria-pressed={colours.includes(c)}
+            ><i class="ms ms-{c.toLowerCase()} ms-cost"></i></button
+          >
+        {/each}
+      </span>
+      <label class="pill sel" class:set={bracket !== null}>
+        <select bind:value={bracket} aria-label="Bracket">
+          <option value={null}>Bracket</option>
+          {#each [1, 2, 3, 4, 5] as n (n)}<option value={n}>Bracket {n}</option>{/each}
+        </select>
+      </label>
+      {#if colours.length || bracket !== null}
+        <button class="pill clear" onclick={() => ((colours = []), (bracket = null))}><X size={14} /> Clear</button>
+      {/if}
+      {#if wide}<small class="muted count">{real.length} deck{real.length === 1 ? "" : "s"}</small>{/if}
+    </div>
+    {#if newMenu}
+      <div class="menu glass">
+        <button onclick={() => go("build")}>Build from a commander I own</button>
+        <button onclick={() => go("import")}>Import a decklist</button>
+      </div>
+    {/if}
+
+    {#if error}
+      <p class="error">{error}</p>
+    {:else if loaded && decks.length === 0}
+      <p class="glass empty">
+        No decks yet. <button class="link" onclick={() => go("import")}>Import a decklist</button> or
+        <button class="link" onclick={() => go("build")}>build one</button> from a commander you own.
+      </p>
+    {:else}
+      <div class="body">
+        <div class="main-col">
+          <div class="rows">
+            {#each real as d (d.id)}
+              <button class="row glass" onclick={() => openDeck(d.id)} title={artists(d)}>
+                {@render art(d)}
+                <span class="text">
+                  <span class="name"><strong>{d.name}</strong><Pips identity={d.color_identity} /></span>
+                  <small class="muted">{recordLine(d)}</small>
+                  {#if pills(d).length}
+                    <span class="pills">{#each pills(d) as p (p.text)}<span class="warn {p.kind}" title={p.title}>{p.text}</span>{/each}</span>
+                  {/if}
+                </span>
+                <span class="hex"><Hex n={d.bracket} size={wide ? 52 : 48} /></span>
+              </button>
+            {:else}
+              {#if loaded && decks.some((d) => !d.planned)}<p class="muted empty">No deck matches these filters.</p>{/if}
+            {/each}
+          </div>
+          {#if !wide}{@render plannedList()}{/if}
         </div>
-        {#if t.commanders.length}
-          <small class="artist">
-            Art: {t.commanders.map((c) => c.artist ?? "unknown").join(" · ")}
-          </small>
-        {/if}
-        <span class="name">{t.name}</span>
-        <span class="meta">
-          <span class="pips">{#each pips(t.color_identity) as p}<i class="ms ms-{p} ms-cost ms-shadow"></i>{/each}</span>
-          <span class="count">{t.cards} cards</span>
-        </span>
-        {#if notHere(t)}<small class="why">{warning(t)}</small>{/if}
-        {#if t.failed_rules.length}<small class="why bad">Fails: {t.failed_rules.join("; ")}</small>{/if}
-      </button>
-    {/each}
+        {#if wide}<aside class="side-col">{@render plannedList()}</aside>{/if}
+      </div>
+    {/if}
   </div>
 {/if}
 
 <style>
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
-    gap: 1rem;
+  .decks {
+    max-width: 760px;
+    margin: 0 auto;
   }
-  .tile {
+  .decks.wide {
+    max-width: 1500px;
+  }
+  .toolbar {
     display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-    padding: 0 0 0.6rem;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    overflow: hidden;
-    color: inherit;
-    font: inherit;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .wide .toolbar {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .new {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 999px;
+    padding: 7px 14px;
+    border: none;
+    background: linear-gradient(135deg, var(--a1), var(--a2));
+    color: var(--on-accent);
+    white-space: nowrap;
+  }
+  .menu {
+    display: grid;
+    width: max-content;
+    border-radius: 14px;
+    padding: 6px;
+    margin: -6px 0 14px;
+  }
+  .menu button {
+    background: none;
+    border: none;
     text-align: left;
+    border-radius: 10px;
+  }
+  .menu button:hover {
+    background: var(--glass-strong);
+  }
+  .sel {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 4px 0 10px;
+  }
+  .sel.set {
+    background: color-mix(in srgb, var(--a1) 20%, transparent);
+    border-color: color-mix(in srgb, var(--a1) 55%, transparent);
+  }
+  .sel select {
+    background: none !important;
+    border: none !important;
+    padding: 6px 4px !important;
+    font-size: 14px;
+    color: var(--text);
+  }
+  .colours {
+    flex: none;
+    display: inline-flex;
+    gap: 4px;
+  }
+  .pip {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    opacity: 0.55;
+  }
+  .pip.on {
+    opacity: 1;
+    border-color: var(--a1);
+    background: color-mix(in srgb, var(--a1) 20%, transparent);
+  }
+  .clear {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     cursor: pointer;
   }
-  .tile:hover {
-    border-color: #4a4a52;
+  .count {
+    margin-left: auto;
+  }
+  .wide .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 20px;
+    align-items: start;
+  }
+  .rows {
+    display: grid;
+    gap: 10px;
+  }
+  .wide .main-col .rows {
+    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0;
+    min-height: 84px;
+    overflow: hidden;
+    border-radius: 16px;
+    text-align: left;
+  }
+  .wide .main-col .row {
+    min-height: 96px;
   }
   .art {
-    position: relative;
+    align-self: stretch;
+    width: 100px;
+    flex: none;
     display: flex;
-    aspect-ratio: 626 / 457; /* Scryfall's art crop shape */
-    background: var(--surface-2);
+    -webkit-mask-image: linear-gradient(90deg, #000 70%, transparent);
+    mask-image: linear-gradient(90deg, #000 70%, transparent);
   }
   .art img {
     flex: 1;
     min-width: 0;
-    width: 100%;
     height: 100%;
     object-fit: cover;
-    display: block;
   }
-  .art.pair img {
-    width: 50%;
-  }
-  .noart {
-    margin: auto;
-    color: var(--muted);
-  }
-  .badges {
-    position: absolute;
-    top: 6px;
-    right: 6px;
+  .text {
+    flex: 1;
+    min-width: 0;
     display: flex;
-    gap: 4px;
-  }
-  .rules {
-    background: #8a2a2a;
-    color: #fff;
-    font-size: 0.8rem;
-    font-weight: 700;
-    padding: 0.1rem 0.45rem;
-    border-radius: 4px;
-  }
-  .warn {
-    background: #8a5a12;
-    color: #fff;
-    font-size: 0.8rem;
-    font-weight: 700;
-    padding: 0.1rem 0.45rem;
-    border-radius: 4px;
-  }
-  .artist {
-    color: var(--muted);
-    font-size: 0.7rem;
-    padding: 0 0.6rem;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 0;
   }
   .name {
-    font-weight: 700;
-    padding: 0.1rem 0.6rem 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
   }
-  .meta {
+  .name strong {
+    font-size: 17px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .text small {
+    font-size: 13px;
+  }
+  .pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 3px;
+  }
+  .warn {
+    font-size: 12px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    white-space: nowrap;
+  }
+  .warn.bad {
+    color: var(--danger);
+  }
+  .warn.box {
+    color: #5aa6cf;
+  }
+  .warn.deck {
+    color: #c9a95e;
+  }
+  .warn.proxy {
+    color: var(--a1);
+  }
+  .hex {
+    align-self: stretch;
+    display: grid;
+    place-items: center;
+    width: 70px;
+    flex: none;
+  }
+  .sec {
     display: flex;
     justify-content: space-between;
-    align-items: center;
-    padding: 0 0.6rem;
+    align-items: baseline;
+    margin: 22px 2px 10px;
   }
-  .pips {
-    display: inline-flex;
-    gap: 2px;
+  .side-col .sec {
+    margin-top: 0;
   }
-  .count {
-    color: var(--text-soft);
-    font-size: 0.85rem;
+  .sec h2 {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 600;
   }
-  .why.bad {
-    color: #e0a08f;
+  .row.planned {
+    min-height: 64px;
+    background: color-mix(in srgb, var(--glass) 60%, transparent);
+    border: 1px dashed var(--edge);
   }
-  .why {
-    color: #d9a650;
-    font-size: 0.75rem;
-    padding: 0 0.6rem;
+  .planned .art {
+    width: 90px;
+    opacity: 0.55;
   }
-  .hint {
+  .chev {
+    padding: 0 14px;
     color: var(--muted);
+    display: grid;
+  }
+  .empty {
+    padding: 16px;
+    border-radius: 16px;
+  }
+  .link {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--a1);
+    text-decoration: underline;
   }
   .error {
     color: var(--danger);

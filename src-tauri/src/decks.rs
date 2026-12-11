@@ -132,6 +132,8 @@ pub struct DeckTile {
     pub in_box: i64,
     pub other_deck: i64,
     pub missing: i64,
+    /// Proxies standing in for cards of the list.
+    pub proxies: i64,
     /// Commander rules the deck fails (see stats.rs).
     pub failed_rules: Vec<String>,
     /// Accent hue chosen by hand (0-359); None = from the commander's art.
@@ -244,6 +246,7 @@ pub fn deck_tiles(conn: &Connection) -> Result<Vec<DeckTile>> {
             in_box: 0,
             other_deck: 0,
             missing: 0,
+            proxies: 0,
             failed_rules: crate::stats::failed_rules(conn, id, &tags)?,
             accent: accent(conn, id)?,
             bracket: crate::stats::shown_bracket(conn, id, &tags)?,
@@ -253,6 +256,7 @@ pub fn deck_tiles(conn: &Connection) -> Result<Vec<DeckTile>> {
             tile.cards += s.qty;
             let here = copies.here(&s.oracle_id, id);
             let short = s.qty - here.real - here.proxies;
+            tile.proxies += here.proxies.min((s.qty - here.real).max(0));
             match status(s.qty, &here, &copies.elsewhere(&s.oracle_id, id)) {
                 Status::InBox => tile.in_box += short,
                 Status::OtherDeck => tile.other_deck += short,

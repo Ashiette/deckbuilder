@@ -92,6 +92,7 @@ macro_rules! all_handlers {
             commands::collection_entries,
             commands::card_detail,
             commands::deck_tiles,
+            commands::deck_list,
             commands::deck_view,
             commands::places,
             commands::move_copy,

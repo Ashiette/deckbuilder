@@ -197,7 +197,7 @@
       {:else if tab === "collection"}
         <CollectionView />
       {:else if tab === "decks"}
-        <DecksView />
+        <DecksView {wide} {go} />
       {:else if tab === "build"}
         <BuildView />
       {:else if tab === "lists"}

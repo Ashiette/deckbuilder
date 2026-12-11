@@ -211,6 +211,8 @@ export type DeckTile = {
   in_box: number;
   other_deck: number;
   missing: number;
+  /** Proxies standing in for cards of the list. */
+  proxies: number;
   failed_rules: string[];
   /** Accent hue chosen by hand (0-359); null = from the commander art. */
   accent: number | null;
@@ -253,6 +255,8 @@ export type Place = { id: number; name: string; kind: "box" | "deck" };
 export type MoveResult = { proxies_removed: number; added_to_list: boolean };
 
 export const deckTiles = () => invoke<DeckTile[]>("deck_tiles");
+/** The Decks tab: every deck with its game record. */
+export const deckList = () => invoke<HomeDeck[]>("deck_list");
 export const deckView = (deckId: number) => invoke<DeckView>("deck_view", { deckId });
 export const places = () => invoke<Place[]>("places");
 export const moveCopy = (copyId: number, to: number) => invoke<MoveResult>("move_copy", { copyId, to });
