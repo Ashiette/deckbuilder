@@ -11,7 +11,7 @@
   import "@fontsource-variable/mulish";
   import "mana-font/css/mana.min.css";
   import "../app.css";
-  import { appInfo, keep, remember, syncSettings } from "$lib/api";
+  import { appInfo, clearLiveGame, keep, liveGame, remember, saveLiveGame, syncSettings } from "$lib/api";
   import { sync } from "$lib/sync.svelte";
   import { startTheme } from "$lib/theme.svelte";
   import { transition } from "$lib/transition";
@@ -22,6 +22,11 @@
   import SettingsView from "$lib/SettingsView.svelte";
   import ListsView from "$lib/ListsView.svelte";
   import BuildView from "$lib/BuildView.svelte";
+  import PlaySetup from "$lib/PlaySetup.svelte";
+  import PlayTable from "$lib/PlayTable.svelte";
+  import ResumeGame from "$lib/ResumeGame.svelte";
+  import LogGame from "$lib/LogGame.svelte";
+  import { outcome, type Table } from "$lib/table";
 
   startTheme();
 
@@ -58,12 +63,79 @@
   // Phone or PC layout: the bar's place follows the window width.
   let wide = $state(false);
   let notice = $state("");
+
+  // Play a game: the set-up, the table, the game still going (saved after every change), and
+  // Log a game filled in from a game that ended.
+  let play = $state<"setup" | "table" | null>(null);
+  let live = $state<{ table: Table; savedAt: number } | null>(null);
+  let resumeAsk = $state(false);
+  let logFrom = $state<ReturnType<typeof prefill> | null>(null);
+  let homeVersion = $state(0);
+
+  function prefill(t: Table) {
+    const o = outcome(t);
+    const me = t.seats.findIndex((s) => s.me);
+    return {
+      id: null,
+      deck_id: t.seats[me]?.deckId ?? null,
+      result: o.result,
+      players: t.seats.length,
+      opponents: t.seats
+        .map((s, i) => ({
+          profile: s.profile,
+          name: s.name,
+          commanders: s.commanders.map((c) => ({ ...c, color_identity: "" })),
+          winner: o.winner === i,
+          i,
+        }))
+        .filter((x) => x.i !== me)
+        .map(({ i: _i, ...x }) => x),
+      played_at: Math.round(t.startedAt / 1000),
+      turns: t.turn,
+      note: "",
+    };
+  }
+  async function startGame(t: Table) {
+    await saveLiveGame(JSON.stringify(t)).catch((e) => (notice = String(e)));
+    live = { table: t, savedAt: Date.now() / 1000 };
+    play = "table";
+  }
+  function endGame(t: Table) {
+    live = { table: t, savedAt: Date.now() / 1000 };
+    play = null;
+    resumeAsk = false;
+    logFrom = prefill(t);
+  }
+  async function gameLogged(saved: boolean) {
+    logFrom = null;
+    if (saved) {
+      await clearLiveGame().catch(() => {});
+      live = null;
+    }
+    homeVersion++;
+  }
+  async function throwAway() {
+    await clearLiveGame().catch(() => {});
+    live = null;
+    resumeAsk = false;
+    homeVersion++;
+  }
   let error = $state("");
   onMount(() => {
     const m = window.matchMedia("(min-width: 900px)");
     wide = m.matches;
     m.addEventListener("change", (e) => (wide = e.matches));
     (async () => {
+      // A game still going when the app was closed (or killed): offer it back.
+      try {
+        const g = await liveGame();
+        if (g) {
+          live = { table: JSON.parse(g.state), savedAt: g.updated_at };
+          resumeAsk = true;
+        }
+      } catch {
+        /* an unreadable saved game is left alone */
+      }
       try {
         const info = await appInfo();
         if (info.sync_enabled) {
@@ -119,7 +191,9 @@
     <!-- Received sync data or a restored backup: the screens start again from fresh data. -->
     {#key sync.dataVersion}
       {#if tab === "home"}
-        <HomeView {go} {wide} onplay={() => (notice = "Play a game comes in the next update.")} />
+        {#key homeVersion}
+          <HomeView {go} {wide} live={!!live} onplay={() => (play = live ? "table" : "setup")} />
+        {/key}
       {:else if tab === "collection"}
         <CollectionView />
       {:else if tab === "decks"}
@@ -136,6 +210,29 @@
 
   {#if !wide}<nav class="bar glass">{@render tabs()}</nav>{/if}
 </div>
+
+{#if play === "setup"}
+  <div class="play-setup">
+    <PlaySetup onstart={startGame} oncancel={() => (play = null)} />
+  </div>
+{:else if play === "table" && live}
+  <PlayTable
+    table={live.table}
+    onleave={(t) => ((live = { table: t, savedAt: Date.now() / 1000 }), (play = null), homeVersion++)}
+    onend={endGame}
+  />
+{/if}
+{#if resumeAsk && live && !play}
+  <ResumeGame
+    table={live.table}
+    savedAt={live.savedAt}
+    oncontinue={() => ((resumeAsk = false), (play = "table"))}
+    onend={() => endGame(live!.table)}
+    ondiscard={throwAway}
+    onlater={() => (resumeAsk = false)}
+  />
+{/if}
+{#if logFrom}<LogGame initial={logFrom} onclose={gameLogged} />{/if}
 
 <style>
   .app {
@@ -220,6 +317,13 @@
   .error {
     color: var(--danger);
     padding: 0 16px;
+  }
+  .play-setup {
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    overflow-y: auto;
+    background: radial-gradient(120% 60% at 50% 0%, var(--bg2), var(--bg) 70%) fixed, var(--bg);
   }
   .notice {
     position: fixed;

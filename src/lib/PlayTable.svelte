@@ -1,0 +1,800 @@
+<script lang="ts">
+  // Play a game, the table (rounds 34-35): always dark, the phone lying flat with the top row turned,
+  // each panel tinted by its commander, − / + halves, chips, Damage and Counters buttons; the player
+  // whose turn it is glows. Centre: tap = tools, hold = next turn. Saved after every change.
+  import { onMount } from "svelte";
+  import Swords from "@lucide/svelte/icons/swords";
+  import CirclePlus from "@lucide/svelte/icons/circle-plus";
+  import Dices from "@lucide/svelte/icons/dices";
+  import X from "@lucide/svelte/icons/x";
+  import Minus from "@lucide/svelte/icons/minus";
+  import Plus from "@lucide/svelte/icons/plus";
+  import Crown from "@lucide/svelte/icons/crown";
+  import Compass from "@lucide/svelte/icons/compass";
+  import SunMoon from "@lucide/svelte/icons/sun-moon";
+  import Biohazard from "@lucide/svelte/icons/biohazard";
+  import Zap from "@lucide/svelte/icons/zap";
+  import Star from "@lucide/svelte/icons/star";
+  import Radiation from "@lucide/svelte/icons/radiation";
+  import Undo2 from "@lucide/svelte/icons/undo-2";
+  import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
+  import Flag from "@lucide/svelte/icons/flag";
+  import Shuffle from "@lucide/svelte/icons/shuffle";
+  import CircleDollarSign from "@lucide/svelte/icons/circle-dollar-sign";
+  import LogOut from "@lucide/svelte/icons/log-out";
+  import AlertTriangle from "@lucide/svelte/icons/alert-triangle";
+  import { artPalette, cardImage, saveLiveGame } from "$lib/api";
+  import { DEFAULT_PALETTE, themeVars } from "$lib/theme.svelte";
+  import { portal } from "$lib/portal";
+  import { SEAT_HUES } from "$lib/seats";
+  import * as T from "$lib/table";
+  import type { Table, CounterKind } from "$lib/table";
+
+  let { table, onleave, onend }: { table: Table; onleave: (t: Table) => void; onend: (t: Table) => void } = $props();
+
+  // svelte-ignore state_referenced_locally
+  let t = $state<Table>(table);
+  let sheet = $state<{ seat: number; focus: "damage" | "counters" } | null>(null);
+  let tools = $state(false);
+  let restartAsk = $state(false);
+  let coin = $state<string | null>(null);
+  let picked = $state<number | null>(null);
+  let otherName = $state("");
+  let saveError = $state("");
+
+  /** Every change goes through here: shown at once, written to the database. */
+  function apply(next: Table) {
+    if (next === t) return;
+    t = next;
+    saveLiveGame(JSON.stringify(next)).then(
+      () => (saveError = ""),
+      (e) => (saveError = String(e)),
+    );
+  }
+
+  // Panel colours from each player's first commander (the app's colour rule). Many arts give the
+  // same purple, so a colour too close to an earlier seat's is swapped for a seat colour.
+  let found = $state<(number | null)[]>([]);
+  $effect(() => {
+    const seats = t.seats;
+    found = seats.map(() => null);
+    seats.forEach((s, i) => {
+      const id = s.commanders[0]?.scryfall_id;
+      if (id)
+        artPalette(id)
+          .then((p) => (found[i] = p.accent))
+          .catch(() => {});
+    });
+  });
+  const hues = $derived.by(() => {
+    const dist = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+    const used: number[] = [];
+    return t.seats.map((_, i) => {
+      let h = found[i] ?? null;
+      if (h === null || used.some((u) => dist(u, h!) < 35)) h = SEAT_HUES.find((x) => !used.some((u) => dist(u, x) < 35)) ?? SEAT_HUES[i];
+      used.push(h);
+      return { tint: h, accent: h };
+    });
+  });
+
+  // The screen stays on while the table is open.
+  onMount(() => {
+    let lock: { release: () => Promise<void> } | null = null;
+    const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } };
+    const take = () => nav.wakeLock?.request("screen").then((l) => (lock = l)).catch(() => {});
+    take();
+    const again = () => document.visibilityState === "visible" && take();
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      document.removeEventListener("visibilitychange", again);
+      lock?.release().catch(() => {});
+    };
+  });
+
+  // − / + halves: tap for 1; hold to keep counting (every 120 ms after 450 ms).
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  function pressStart(seat: number, n: number) {
+    apply(T.addLife(t, seat, n));
+    timer = setTimeout(function again() {
+      apply(T.addLife(t, seat, n));
+      timer = setTimeout(again, 120);
+    }, 450);
+  }
+  function pressEnd() {
+    if (timer) clearTimeout(timer);
+    timer = null;
+  }
+
+  // Centre: tap = tools, hold = next turn.
+  let hold: ReturnType<typeof setTimeout> | null = null;
+  let held = false;
+  function centreDown() {
+    held = false;
+    hold = setTimeout(() => {
+      held = true;
+      apply(T.nextTurn(t));
+      navigator.vibrate?.(30);
+    }, 500);
+  }
+  function centreUp() {
+    if (hold) clearTimeout(hold);
+    if (!held) tools = true;
+  }
+
+  const rows = $derived(T.facingRows(t.seats.length));
+  const vars = $derived(
+    Object.entries(themeVars(DEFAULT_PALETTE, true))
+      .map(([k, v]) => `${k}:${v}`)
+      .join(";"),
+  );
+  const DICE = [4, 6, 8, 10, 12, 20, 100];
+  function roll(d: number) {
+    apply(T.setRoll(t, `d${d} → ${1 + Math.floor(Math.random() * d)}`));
+  }
+  function flip() {
+    coin = Math.random() < 0.5 ? "Heads" : "Tails";
+  }
+  function randomPlayer() {
+    const left = T.alive(t);
+    picked = left[Math.floor(Math.random() * left.length)] ?? null;
+  }
+  const COUNTERS: { kind: CounterKind; label: string; icon: typeof Zap; note?: string }[] = [
+    { kind: "poison", label: "Poison", icon: Biohazard, note: "lose at 10" },
+    { kind: "energy", label: "Energy", icon: Zap },
+    { kind: "experience", label: "Experience", icon: Star },
+    { kind: "rad", label: "Rad", icon: Radiation },
+  ];
+  const lastChange = $derived(t.undo[t.undo.length - 1]?.label ?? null);
+  const startedAt = $derived(new Date(t.startedAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }));
+</script>
+
+{#snippet panel(i: number, top: boolean)}
+  {@const s = t.seats[i]}
+  {@const p = t.players[i]}
+  {@const out = T.lostBecause(t, i)}
+  {@const worst = T.worstDamage(t, i)}
+  {@const h = hues[i] ?? { tint: SEAT_HUES[i], accent: SEAT_HUES[i] }}
+  <div class="panel" class:top class:active={t.active === i && !out} class:out={!!out} style:--a="hsl({h.accent}, 75%, 60%)" style:--tint={h.tint}>
+    {#if s.commanders[0]?.scryfall_id}<img class="art" src={cardImage(s.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
+    {#if s.commanders[1]?.scryfall_id}<img class="art second" src={cardImage(s.commanders[1].scryfall_id, "art_crop")} alt="" />{/if}
+    <div class="shade"></div>
+    {#if t.active === i && !out}<span class="turn-pill">Their turn</span>{/if}
+    <span class="pname">{s.name}</span>
+    <div class="life-row">
+      <button class="half minus" aria-label="{s.name}: −1 life" onpointerdown={() => pressStart(i, -1)} onpointerup={pressEnd} onpointerleave={pressEnd} onpointercancel={pressEnd}><Minus size={22} /></button>
+      <span class="life">{p.life}</span>
+      <button class="half plus" aria-label="{s.name}: +1 life" onpointerdown={() => pressStart(i, 1)} onpointerup={pressEnd} onpointerleave={pressEnd} onpointercancel={pressEnd}><Plus size={22} /></button>
+    </div>
+    {#if out}
+      <span class="lost">Out · {out}</span>
+    {/if}
+    <div class="chips">
+      {#if worst}<button class="chip" class:danger={worst.n >= 15} onclick={() => (sheet = { seat: i, focus: "damage" })}><Swords size={13} /> {worst.n}</button>{/if}
+      {#if p.counters.poison}<button class="chip" class:danger={p.counters.poison >= 7} onclick={() => (sheet = { seat: i, focus: "counters" })}><Biohazard size={13} /> {p.counters.poison}</button>{/if}
+      {#if p.counters.energy}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}><Zap size={13} /> {p.counters.energy}</button>{/if}
+      {#if p.counters.experience}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}><Star size={13} /> {p.counters.experience}</button>{/if}
+      {#if p.counters.rad}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}><Radiation size={13} /> {p.counters.rad}</button>{/if}
+      {#each Object.entries(p.counters.other).filter(([, n]) => n > 0) as [k, n] (k)}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}>{k} {n}</button>{/each}
+      {#if T.tax(p)}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}># tax {T.tax(p)}</button>{/if}
+      {#if t.monarch === i}<span class="chip"><Crown size={13} /> Monarch</span>{/if}
+      {#if t.initiative === i}<span class="chip"><Compass size={13} /> Initiative</span>{/if}
+    </div>
+    <div class="actions">
+      <button onclick={() => (sheet = { seat: i, focus: "damage" })}><Swords size={15} /> Damage</button>
+      <button onclick={() => (sheet = { seat: i, focus: "counters" })}><CirclePlus size={15} /> Counters</button>
+    </div>
+  </div>
+{/snippet}
+
+<div class="layer" use:portal style={vars} data-theme="dark">
+  <div class="table">
+    <div class="trow top">
+      {#each rows.top as i (i)}{@render panel(i, true)}{/each}
+    </div>
+    <div class="trow">
+      {#each rows.bottom as i (i)}{@render panel(i, false)}{/each}
+    </div>
+    <button
+      class="centre"
+      onkeydown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), (tools = true))}
+      onpointerdown={centreDown} onpointerup={centreUp} onpointercancel={() => hold && clearTimeout(hold)} aria-label="Tap for tools, hold for the next turn">
+      <Dices size={22} />
+      <span>Turn {t.turn}</span>
+    </button>
+    {#if t.turn === 1 && t.active === t.first && t.undo.length < 3}<span class="centre-hint">tap: tools · hold: next turn</span>{/if}
+    {#if t.day}<span class="day">{t.day === "day" ? "Day" : "Night"}</span>{/if}
+    {#if saveError}<p class="save-error">Not saved: {saveError}</p>{/if}
+  </div>
+
+  {#if sheet}
+    {@const i = sheet.seat}
+    {@const s = t.seats[i]}
+    {@const p = t.players[i]}
+    {@const worst = T.worstDamage(t, i)}
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="scrim" onclick={() => (sheet = null)}></div>
+    <div class="sheet" role="dialog" aria-label="{s.name}">
+      <header>
+        <span class="num" style:background="hsl({hues[i]?.accent ?? SEAT_HUES[i]}, 55%, 45%)">{i + 1}</span>
+        <span class="title"><strong>{s.name} · {p.life} life</strong><small>{s.commanders.map((c) => c.name).join(" + ")}</small></span>
+        <button class="round" onclick={() => (sheet = null)} aria-label="Close"><X size={20} /></button>
+      </header>
+      <div class="body">
+        {#if worst && worst.n >= 15 && worst.n < T.LETHAL_DAMAGE}
+          <p class="warn"><AlertTriangle size={16} /> {worst.n} damage from {worst.from}: {T.LETHAL_DAMAGE - worst.n} more and {s.name} loses</p>
+        {/if}
+        {#if T.lostBecause(t, i)}<p class="warn"><AlertTriangle size={16} /> {s.name} is out: {T.lostBecause(t, i)}. Undo in the tools if it was a mistake.</p>{/if}
+
+        <h3 id="damage">Commander damage taken <small>also takes life · lose at 21 from one</small></h3>
+        {#each T.opposingCommanders(t, i) as { seat: from, commander: c } (from + c.oracle_id)}
+          {@const n = p.damage[T.damageKey(from, c.oracle_id)] ?? 0}
+          <div class="line">
+            {#if c.scryfall_id}<img src={cardImage(c.scryfall_id, "art_crop")} alt="" />{:else}<span class="noart"></span>{/if}
+            <span class="what">
+              <span>{c.name}</span>
+              <small>{t.seats[from].name}{t.seats[from].commanders.length > 1 ? " · partner" : ""}</small>
+              <span class="meter"><span style:width="{Math.min(100, (100 * n) / T.LETHAL_DAMAGE)}%" class:hot={n >= 15}></span></span>
+            </span>
+            <button class="round small" onclick={() => apply(T.addDamage(t, i, from, c.oracle_id, -1))} aria-label="−1"><Minus size={16} /></button>
+            <b class:hot={n >= 15}>{n}</b>
+            <button class="round small" onclick={() => apply(T.addDamage(t, i, from, c.oracle_id, 1))} aria-label="+1"><Plus size={16} /></button>
+          </div>
+        {:else}
+          <p class="muted">No opposing commander was named at set-up.</p>
+        {/each}
+
+        <h3 id="counters">Counters</h3>
+        {#each COUNTERS as c (c.kind)}
+          <div class="line">
+            <span class="ic"><c.icon size={18} /></span>
+            <span class="what"><span>{c.label}{#if c.note}<small> · {c.note}</small>{/if}</span></span>
+            <button class="round small" onclick={() => apply(T.addCounter(t, i, c.kind, -1))} aria-label="−1"><Minus size={16} /></button>
+            <b>{p.counters[c.kind]}</b>
+            <button class="round small" onclick={() => apply(T.addCounter(t, i, c.kind, 1))} aria-label="+1"><Plus size={16} /></button>
+          </div>
+        {/each}
+        {#each Object.keys(p.counters.other) as k (k)}
+          <div class="line">
+            <span class="ic"><CirclePlus size={18} /></span>
+            <span class="what"><span>{k}</span></span>
+            <button class="round small" onclick={() => apply(T.addCounter(t, i, k, -1, true))} aria-label="−1"><Minus size={16} /></button>
+            <b>{p.counters.other[k]}</b>
+            <button class="round small" onclick={() => apply(T.addCounter(t, i, k, 1, true))} aria-label="+1"><Plus size={16} /></button>
+          </div>
+        {/each}
+        <form class="other" onsubmit={(e) => (e.preventDefault(), otherName.trim() && (apply(T.addCounter(t, i, otherName.trim(), 1, true)), (otherName = "")))}>
+          <input bind:value={otherName} placeholder="Other counter (shield, stun…)" />
+          <button type="submit" disabled={!otherName.trim()}>+ Add</button>
+        </form>
+
+        <h3>Status</h3>
+        <div class="status">
+          <button class:on={t.monarch === i} onclick={() => apply(T.setHolder(t, "monarch", i))}><Crown size={16} /> Monarch</button>
+          <button class:on={t.initiative === i} onclick={() => apply(T.setHolder(t, "initiative", i))}><Compass size={16} /> Initiative</button>
+          <button class:on={!!t.day} onclick={() => apply(T.cycleDay(t))}><SunMoon size={16} /> {t.day === "night" ? "Night" : "Day"}</button>
+        </div>
+
+        {#if s.commanders.length}
+          <h3>Commander tax</h3>
+          {#each s.commanders as c (c.oracle_id)}
+            {@const casts = p.casts[c.oracle_id] ?? 0}
+            <div class="line">
+              <span class="what"><span>{c.name.split(",")[0]} cast <b>{casts}</b> time{casts === 1 ? "" : "s"} · next costs +{2 * casts}</span></span>
+              <button class="round small" onclick={() => apply(T.addCast(t, i, c.oracle_id, -1))} aria-label="−1"><Minus size={16} /></button>
+              <b>{casts}</b>
+              <button class="round small" onclick={() => apply(T.addCast(t, i, c.oracle_id, 1))} aria-label="+1"><Plus size={16} /></button>
+            </div>
+          {/each}
+        {/if}
+      </div>
+    </div>
+  {/if}
+
+  {#if tools}
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="scrim" onclick={() => ((tools = false), (restartAsk = false))}></div>
+    <div class="sheet" role="dialog" aria-label="Tools">
+      <header>
+        <span class="title"><strong>Turn {t.turn}</strong><small>{t.seats[t.active].name}'s turn · started at {startedAt}</small></span>
+        <button class="round" onclick={() => apply(T.setTurn(t, t.turn - 1))} aria-label="Turn −1"><Minus size={18} /></button>
+        <button class="round" onclick={() => apply(T.setTurn(t, t.turn + 1))} aria-label="Turn +1"><Plus size={18} /></button>
+      </header>
+      <div class="body">
+        <h3>Dice {#if t.lastRoll}<small class="roll">Last: {t.lastRoll}</small>{/if}</h3>
+        <div class="dice">
+          {#each DICE as d (d)}<button class:on={t.lastRoll?.startsWith(`d${d} `)} onclick={() => roll(d)}>d{d}</button>{/each}
+        </div>
+        <div class="two">
+          <button onclick={flip}><CircleDollarSign size={18} /> Flip a coin{#if coin} · <b>{coin}</b>{/if}</button>
+          <button onclick={randomPlayer}><Shuffle size={18} /> Random player{#if picked !== null} · <b>{t.seats[picked].name}</b>{/if}</button>
+        </div>
+
+        <h3>Game</h3>
+        <button class="item" disabled={!lastChange} onclick={() => apply(T.undo(t))}>
+          <Undo2 size={20} /><span><strong>Undo the last change</strong><small>{lastChange ?? "Nothing to undo"}</small></span>
+        </button>
+        {#if restartAsk}
+          <div class="ask">
+            <span>Start again with the same players? This game is lost.</span>
+            <button class="danger" onclick={() => (apply(T.restart(t)), (restartAsk = false), (tools = false))}>Restart</button>
+            <button onclick={() => (restartAsk = false)}>Keep playing</button>
+          </div>
+        {:else}
+          <button class="item" onclick={() => (restartAsk = true)}><RotateCcw size={20} /><span><strong>Restart with the same players</strong></span></button>
+        {/if}
+        <button class="item" onclick={() => onend(t)}>
+          <Flag size={20} /><span><strong>End the game</strong><small>Then log it: deck, players, commanders and winner filled in</small></span>
+        </button>
+        <button class="item" onclick={() => onleave(t)}>
+          <LogOut size={20} /><span><strong>Leave the table</strong><small>The game is kept: it comes back from Home</small></span>
+        </button>
+        <p class="muted note">The screen stays on while the table is open.</p>
+      </div>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .layer {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: #05060a;
+    color: var(--text);
+    font-family: "Mulish Variable", Mulish, system-ui, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .table {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: calc(8px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom));
+  }
+  .trow {
+    flex: 1;
+    display: flex;
+    gap: 8px;
+    min-height: 0;
+  }
+  .panel {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    border-radius: 24px;
+    overflow: hidden;
+    border: 2px solid color-mix(in srgb, var(--a) 70%, transparent);
+    background: hsl(var(--tint), 45%, 12%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 12px 8px 64px;
+  }
+  .panel.top {
+    transform: rotate(180deg);
+  }
+  .panel.active {
+    box-shadow:
+      0 0 0 2px var(--a),
+      0 0 26px color-mix(in srgb, var(--a) 60%, transparent);
+  }
+  .panel.out {
+    filter: grayscale(0.85) brightness(0.6);
+  }
+  .art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .art.second {
+    left: 50%;
+    width: 50%;
+  }
+  .shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, hsla(var(--tint), 50%, 8%, 0.55), hsla(var(--tint), 50%, 6%, 0.78));
+  }
+  .panel > :not(.art, .shade) {
+    position: relative;
+  }
+  .turn-pill {
+    position: absolute !important;
+    top: 10px;
+    padding: 3px 12px;
+    border-radius: 999px;
+    background: var(--a);
+    color: #0b0b12;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .pname {
+    font-size: 16px;
+    opacity: 0.9;
+    max-width: 90%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .life-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .life {
+    font-size: clamp(48px, 15vw, 96px);
+    font-weight: 700;
+    line-height: 1;
+    min-width: 2ch;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .half {
+    flex: 1;
+    align-self: stretch;
+    min-height: 90px;
+    background: none;
+    border: none;
+    border-radius: 16px;
+    color: rgba(255, 255, 255, 0.55);
+    display: flex;
+    align-items: center;
+    padding: 0 6px;
+    touch-action: manipulation;
+  }
+  .half.minus {
+    justify-content: flex-start;
+  }
+  .half.plus {
+    justify-content: flex-end;
+  }
+  .half:active {
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .lost {
+    font-size: 13px;
+    color: #ff9aa0;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    min-height: 26px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #fff;
+    font-size: 13px;
+  }
+  .chip.danger {
+    border-color: #ff6b74;
+    color: #ff8a90;
+  }
+  .actions {
+    position: absolute !important;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    display: flex;
+    gap: 6px;
+  }
+  .actions button {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 8px 2px;
+    font-size: 12px;
+    border-radius: 14px;
+    background: rgba(0, 0, 0, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #fff;
+    white-space: nowrap;
+  }
+  .centre {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 92px;
+    height: 92px;
+    border-radius: 50%;
+    border: 6px solid #05060a;
+    background: radial-gradient(circle at 50% 35%, #2a2d3a, #14161f);
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 0;
+    z-index: 3;
+    touch-action: none;
+  }
+  .centre-hint {
+    position: absolute;
+    left: 50%;
+    top: calc(50% + 54px);
+    transform: translateX(-50%);
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.75);
+    font-size: 12px;
+    color: #ccc;
+    z-index: 3;
+    white-space: nowrap;
+  }
+  .day {
+    position: absolute;
+    left: 50%;
+    top: calc(50% - 72px);
+    transform: translateX(-50%);
+    font-size: 12px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.7);
+    z-index: 3;
+  }
+  .save-error {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 4px;
+    margin: 0;
+    font-size: 12px;
+    color: #ff8a90;
+    text-align: center;
+    z-index: 3;
+  }
+  .scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    background: rgba(0, 0, 0, 0.55);
+  }
+  .sheet {
+    position: absolute;
+    z-index: 11;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-height: 88vh;
+    display: flex;
+    flex-direction: column;
+    border-radius: 26px 26px 0 0;
+    background: #0d0f18;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  @media (min-width: 900px) {
+    .sheet {
+      left: 50%;
+      right: auto;
+      width: 520px;
+      transform: translateX(-50%);
+    }
+  }
+  .sheet header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 16px 18px 8px;
+  }
+  .num {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    color: #fff;
+    flex: none;
+  }
+  .title {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .title strong {
+    font-size: 20px;
+  }
+  .title small {
+    color: var(--muted);
+  }
+  .body {
+    overflow-y: auto;
+    padding: 0 18px 18px;
+  }
+  h3 {
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 16px 0 6px;
+    font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  h3 small {
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 400;
+  }
+  .roll {
+    color: var(--a1);
+    font-weight: 600 !important;
+  }
+  .warn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid #ff6b74;
+    border-radius: 12px;
+    color: #ff8a90;
+    font-size: 14px;
+  }
+  .line {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
+  .line img,
+  .noart {
+    width: 52px;
+    height: 36px;
+    border-radius: 6px;
+    object-fit: cover;
+    flex: none;
+    background: #222;
+  }
+  .ic {
+    color: var(--a1);
+    width: 24px;
+    display: grid;
+    place-items: center;
+  }
+  .what {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .what small {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .meter {
+    height: 5px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+  }
+  .meter span {
+    display: block;
+    height: 100%;
+    background: var(--a1);
+  }
+  .meter span.hot {
+    background: #ff6b74;
+  }
+  .line b {
+    min-width: 2ch;
+    text-align: center;
+    font-size: 18px;
+  }
+  .line b.hot {
+    color: #ff6b74;
+  }
+  .round.small {
+    width: 36px;
+    height: 36px;
+  }
+  .other {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .other input {
+    flex: 1;
+    min-width: 0;
+  }
+  .status {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .status button,
+  .two button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 11px 4px;
+    font-size: 14px;
+  }
+  .status button.on,
+  .dice button.on {
+    border-color: var(--a1);
+    color: var(--a1);
+    background: color-mix(in srgb, var(--a1) 18%, transparent);
+  }
+  .dice {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+  }
+  .dice button {
+    padding: 12px 0;
+    font-weight: 700;
+    font-size: 14px;
+  }
+  .two {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 4px;
+    background: none;
+    border: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 0;
+    text-align: left;
+  }
+  .item > :global(svg) {
+    color: var(--a1);
+    flex: none;
+  }
+  .item span {
+    display: flex;
+    flex-direction: column;
+  }
+  .item small {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .ask {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 0;
+  }
+  .danger {
+    color: #ff8a90;
+    border-color: #ff6b74;
+  }
+  .note {
+    font-size: 13px;
+    margin-top: 14px;
+  }
+</style>

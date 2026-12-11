@@ -16,7 +16,7 @@
   import { RESULT_LABEL, relativeDay } from "$lib/when";
 
   type Tab = "collection" | "decks" | "build" | "lists" | "import" | "settings";
-  let { go, onplay, wide = false }: { go: (tab: Tab) => void; onplay: () => void; wide?: boolean } = $props();
+  let { go, onplay, wide = false, live = false }: { go: (tab: Tab) => void; onplay: () => void; wide?: boolean; live?: boolean } = $props();
 
   let data = $state<HomeData | null>(null);
   let error = $state("");
@@ -239,7 +239,7 @@
 
       <section class="actions-sec">
         <h2 class="sec-title">Quick actions</h2>
-        <button class="play primary" onclick={onplay}><Play size={20} /> Play a game</button>
+        <button class="play primary" onclick={onplay}><Play size={20} /> {live ? "Game in progress · Continue" : "Play a game"}</button>
         <div class="actions">
           <button class="action glass" onclick={() => (logging = true)}>
             <span class="ic"><Swords size={40} /></span>

@@ -57,6 +57,7 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src-tauri/src/advice.rs` | EDHREC suggestions matched against the collection, role tally, deck combos |
 | `src-tauri/src/pdf.rs` | Hand-written A4 PDF: 3×3 cards at 63×88 mm, cut marks, the token frame |
 | `src-tauri/src/games.rs` | Profiles, game log, game in progress, offline list of every commander (phase 13) |
+| `src-tauri/src/home.rs` | Everything the Home screen shows, in one call |
 | `src-tauri/src/palette.rs` | Theme colours (tint, accent) computed from a commander's art crop |
 | `src-tauri/src/sync_db.rs` | Records as sync/backup data (permanent `uid`s), applying received ones, JSON backup, TXT decklists |
 | `src-tauri/src/sync_client.rs` | Talking to flavros (`--features sync` only) |
@@ -66,6 +67,7 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src/lib/theme.svelte.ts` | Dark / Light / Auto and the CSS variables from the commander art; `src/app.css` = shared look |
 | `src/lib/transition.ts` | Tab slide and deck-art transitions (View Transitions API) |
 | `src/lib/grouping.ts` | Colour group / type / rarity rules of the Collection screen |
+| `src/lib/table.ts` | Play a game rules (life, commander damage, counters, turns, undo, losses), tested by `npm test` |
 | `src/lib/playmat.ts` | Playmat game rules (zones, mulligan 7, 7, 6, 5…, tokens), separate from `PlaymatView.svelte` |
 | `src/lib/markdown.ts` | Small Markdown renderer for deck notes (escapes everything first) |
 | `.github/workflows/build.yml` | Android APK (Linux AppImage only when asked) |
@@ -84,6 +86,7 @@ Basic lands are not tracked in the collection, only in decks.
 ```sh
 npm install
 npm run check                              # Svelte/TypeScript
+npm test                                   # interface rules (src/lib/*.test.ts, Node's test runner)
 cd src-tauri && cargo test                 # offline tests
 cd src-tauri && cargo test -- --include-ignored   # + live Scryfall tests
 scripts/android-dev.sh                     # live on the phone, signed with Warren's key (keeps data)

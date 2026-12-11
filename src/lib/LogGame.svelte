@@ -10,11 +10,9 @@
   import Crown from "@lucide/svelte/icons/crown";
   import Calendar from "@lucide/svelte/icons/calendar";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
-  import Search from "@lucide/svelte/icons/search";
   import UserPlus from "@lucide/svelte/icons/user-plus";
   import {
     cardImage,
-    findCommanders,
     gameDefaults,
     home,
     profiles,
@@ -28,6 +26,7 @@
   } from "$lib/api";
   import Hex from "$lib/Hex.svelte";
   import Pips from "$lib/Pips.svelte";
+  import CommanderSearch from "$lib/CommanderSearch.svelte";
   import { fromLocalInput, longWhen, toLocalInput } from "$lib/when";
   import { portal } from "$lib/portal";
 
@@ -39,7 +38,7 @@
     onclose,
   }: {
     /** A logged game to edit, or a game to pre-fill (from Play a game: id null). */
-    initial?: (Omit<GameInput, "opponents"> & { opponents: Seat[] }) | null;
+    initial?: (Omit<GameInput, "opponents" | "result"> & { result: GameResult | null; opponents: Seat[] }) | null;
     /** `saved`: the game was saved (the caller reloads). */
     onclose: (saved: boolean) => void;
   } = $props();
@@ -63,8 +62,6 @@
 
   // The one open picker: a profile for seat i, or a commander search for seat i.
   let picker = $state<{ kind: "profile" | "commander"; seat: number } | null>(null);
-  let query = $state("");
-  let found = $state<CommanderRef[]>([]);
   let newName = $state("");
 
   const deck = $derived(decks.find((d) => d.id === deckId) ?? null);
@@ -128,8 +125,6 @@
 
   function openPicker(kind: "profile" | "commander", seat: number) {
     picker = picker?.kind === kind && picker.seat === seat ? null : { kind, seat };
-    query = "";
-    found = [];
     newName = "";
   }
 
@@ -152,23 +147,6 @@
       error = String(e);
     }
   }
-
-  // Commander search: the offline list of every commander (refreshed weekly).
-  let searchRun = 0;
-  $effect(() => {
-    const q = query;
-    if (picker?.kind !== "commander" || q.trim().length < 2) {
-      found = [];
-      return;
-    }
-    const run = ++searchRun;
-    const t = setTimeout(async () => {
-      const list = await findCommanders(q).catch(() => []);
-      if (run === searchRun)
-        found = list.slice(0, 8).map((c) => ({ oracle_id: c.oracle_id, name: c.name, scryfall_id: c.scryfall_id, color_identity: c.color_identity }));
-    }, 150);
-    return () => clearTimeout(t);
-  });
 
   function pickCommander(c: CommanderRef) {
     if (!picker) return;
@@ -320,18 +298,7 @@
               </form>
             </div>
           {:else if picker?.seat === i && picker.kind === "commander"}
-            <div class="search">
-              <label class="box"><Search size={16} /><input bind:value={query} placeholder="Commander's name" autocapitalize="off" /></label>
-              {#each found as c (c.oracle_id)}
-                <button class="hit" onclick={() => pickCommander(c)}>
-                  {#if c.scryfall_id}<img src={cardImage(c.scryfall_id, "art_crop")} alt="" loading="lazy" />{/if}
-                  <span>{c.name}</span>
-                  <Pips identity={c.color_identity} size={11} />
-                </button>
-              {:else}
-                {#if query.trim().length >= 2}<p class="hint muted">No commander by that name (the list comes from Scryfall, refreshed weekly).</p>{/if}
-              {/each}
-            </div>
+            <CommanderSearch onpick={pickCommander} />
           {/if}
         </li>
       {/each}
@@ -677,44 +644,6 @@
   .new input {
     flex: 1;
   }
-  .search {
-    margin-top: 8px;
-    display: grid;
-    gap: 4px;
-  }
-  .box {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    border: 1px solid var(--a1);
-    border-radius: 12px;
-    padding: 0 10px;
-    background: var(--glass-strong);
-  }
-  .box input {
-    flex: 1;
-    border: none !important;
-    background: none !important;
-    outline: none;
-  }
-  .hit {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 0 10px 0 0;
-    overflow: hidden;
-    border-radius: 10px;
-    text-align: left;
-  }
-  .hit img {
-    width: 48px;
-    height: 32px;
-    object-fit: cover;
-  }
-  .hit span {
-    flex: 1;
-    font-size: 14px;
-  }
   .when {
     width: 100%;
     display: flex;
@@ -736,10 +665,6 @@
   textarea {
     width: 100%;
     resize: vertical;
-  }
-  .hint {
-    font-size: 13px;
-    margin: 4px 2px;
   }
   .error {
     color: var(--danger);
