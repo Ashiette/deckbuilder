@@ -21,7 +21,16 @@ export function dragClose(node: HTMLElement, onclose: () => void) {
   let dy = 0;
 
   const begin = (e: TouchEvent) => {
-    if (e.touches.length !== 1) return;
+    if (e.touches.length !== 1) {
+      // A second finger: a pinch, not a drag. The sheet goes back in place.
+      if (start) {
+        start = null;
+        dragging = false;
+        node.style.transition = "transform 180ms ease";
+        node.style.transform = "";
+      }
+      return;
+    }
     const target = e.target as Element;
     // Controls keep their own gestures (sliders, text fields, lists to pick from).
     if (target.closest("input, textarea, select")) return;

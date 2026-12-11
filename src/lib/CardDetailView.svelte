@@ -5,6 +5,7 @@
   import { onDataChanged } from "$lib/undo.svelte";
   import { onMount, untrack } from "svelte";
   import { swipeAside } from "$lib/pager";
+  import { pinch } from "$lib/pinch";
   import Printer from "@lucide/svelte/icons/printer";
   import Copy from "@lucide/svelte/icons/copy";
   import Heart from "@lucide/svelte/icons/heart";
@@ -67,6 +68,8 @@
     }
   }
   let whole = $state(false); // the whole card instead of the art
+  let zoom = $state(1);
+  let zoomAt = $state<[number, number]>([0, 0]);
 
   let d = $state<CardDetail | null>(null);
   let error = $state("");
@@ -205,7 +208,16 @@
   {#if error}
     <p class="error">{error}</p>
   {:else if d}
-    <div class="hero" class:whole>
+    <!-- Pinch the picture to look closer; it goes back when the fingers lift. -->
+    <div
+      class="hero"
+      class:whole
+      use:pinch={{ onmove: (k, x, y) => ((zoom = Math.min(3, Math.max(1, k))), (zoomAt = [x, y])), onend: () => (zoom = 1) }}
+      style:--zoom={zoom}
+      style:--zx="{zoomAt[0]}px"
+      style:--zy="{zoomAt[1]}px"
+      class:zooming={zoom !== 1}
+    >
       {#if shown}
         {#if whole}
           <img class="card" src={cardImage(shown, "normal", back)} alt={d.name} />
@@ -403,6 +415,17 @@
 </Sheet>
 
 <style>
+  .hero img {
+    transform: scale(var(--zoom, 1));
+    transform-origin: var(--zx) var(--zy);
+    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .hero.zooming {
+    z-index: 3;
+  }
+  .hero.zooming img {
+    transition: none;
+  }
   /* The screen's main action, always in reach at the bottom of the sheet. */
   .act-bar {
     position: sticky;

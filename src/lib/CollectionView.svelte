@@ -5,6 +5,7 @@
   import { onMount } from "svelte";
   import { addToProxies, addToWishlist, cardImage, collectionEntries, keep, proxyLang, remember, type CollectionEntry } from "$lib/api";
   import { press } from "$lib/press";
+  import { pinch } from "$lib/pinch";
   import Sheet from "$lib/Sheet.svelte";
   import Info from "@lucide/svelte/icons/info";
   import Heart from "@lucide/svelte/icons/heart";
@@ -28,6 +29,10 @@
   let split = $state(remember("split", false));
   let includeDecks = $state(remember("includeDecks", false));
   let view = $state<"grid" | "list">(remember("view", "grid"));
+  let cols = $state<number>(remember("collectionCols", 3));
+  $effect(() => keep("collectionCols", cols));
+  let zoom = $state(1);
+  let origin = $state<[number, number]>([0, 0]);
   let collapsed = $state<Record<string, boolean>>(remember("collapsed", {}));
   let search = $state("");
   let open = $state<string | null>(null);
@@ -288,6 +293,24 @@
   </p>
 {/if}
 
+<!-- Pinch the cards: 2, 3 or 4 across on the phone (remembered). -->
+<div
+  class="cards"
+  style:--cols={cols}
+  style:transform={zoom !== 1 ? `scale(${zoom})` : undefined}
+  style:transform-origin="{origin[0]}px {origin[1]}px"
+  class:settle={zoom === 1}
+  use:pinch={{
+    onmove: (k, x, y) => view === "grid" && ((zoom = Math.min(1.6, Math.max(0.6, k))), (origin = [x, y])),
+    onend: (k) => {
+      if (view === "grid") {
+        if (k > 1.2) cols = Math.max(2, cols - 1);
+        else if (k < 0.83) cols = Math.min(4, cols + 1);
+      }
+      zoom = 1;
+    },
+  }}
+>
 {#each tree as g (g.key)}
   <section class="group">
     <button class="head h1" onclick={() => toggle(g.key)}>
@@ -348,6 +371,7 @@
     {/if}
   </section>
 {/each}
+</div>
 
 {#if open}
   <CardDetailView oracleId={open} list={shownOrder} onclose={() => (open = null)} />
@@ -575,6 +599,17 @@
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
+  }
+  /* Phone: the number across chosen by pinching. */
+  @media (max-width: 599px) {
+    .grid {
+      grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+    }
+  }
+  .cards.settle {
+    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .grid {
     gap: 0.5rem;
     padding: 0.3rem 0 0.8rem 1.6rem;
   }
