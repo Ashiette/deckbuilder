@@ -132,9 +132,9 @@ html[data-dir="back"]::view-transition-old(main) {
 html[data-dir="back"]::view-transition-new(main) {
   animation: 250ms ease both slide-from-left;
 }
-/* The bars are layers of their own, above the sliding screen (else the screen's snapshot, drawn over
-   everything, covered the bottom bar during a slide), and they do not move. */
-.app > .top {
+/* The bars are layers of their own during a view transition (opening a deck), above the screen's
+   snapshot, and they do not move. Tabs slide with lib/pager.ts, not with view transitions. */
+.app > .pc-top {
   view-transition-name: appbar;
 }
 .app > .bar {
