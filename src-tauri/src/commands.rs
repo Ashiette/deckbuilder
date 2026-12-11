@@ -1173,6 +1173,17 @@ fn place_name(conn: &rusqlite::Connection, id: i64) -> String {
     conn.query_row("SELECT name FROM location WHERE id = ?1", [id], |r| r.get(0)).unwrap_or_else(|_| "?".into())
 }
 
+/// What chosen decks need that the collection lacks (Lists › Shopping list).
+#[tauri::command]
+pub fn shopping_list(state: AppStateRef<'_>, decks: Vec<i64>, one_each: bool) -> Result<crate::wishlist::ShoppingList> {
+    crate::wishlist::shopping_list(&*lock(&state)?, &decks, one_each)
+}
+
+#[tauri::command]
+pub fn shopping_to_wishlist(state: AppStateRef<'_>, decks: Vec<i64>, one_each: bool) -> Result<i64> {
+    undoable(&state, "Added to the wishlist".into(), |c| crate::wishlist::shopping_to_wishlist(c, &decks, one_each))
+}
+
 /// A swap: `out` leaves the deck (its real copy goes to the box `in` comes from) and one real copy
 /// of `in` comes in from a box. One undoable step.
 #[tauri::command]

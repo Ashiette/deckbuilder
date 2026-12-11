@@ -288,6 +288,20 @@ export const setSlotPrinting = (deckId: number, slotId: number, scryfallId: stri
   invoke<void>("set_slot_printing", { deckId, slotId, scryfallId });
 /** The Decks tab: every deck with its game record. */
 export const deckList = () => invoke<HomeDeck[]>("deck_list");
+export type ShopCard = {
+  oracle_id: string;
+  name: string;
+  qty: number;
+  scryfall_id: string | null;
+  price: number | null;
+  cardmarket_url: string;
+  decks: string[];
+  wished: boolean;
+};
+export type ShoppingList = { cards: ShopCard[]; total_eur: number; unpriced: number };
+/** What the decks need that the collection lacks; `oneEach`: a card several decks use is bought once. */
+export const shoppingList = (decks: number[], oneEach: boolean) => invoke<ShoppingList>("shopping_list", { decks, oneEach });
+export const shoppingToWishlist = (decks: number[], oneEach: boolean) => invoke<number>("shopping_to_wishlist", { decks, oneEach });
 export const deckView = (deckId: number) => invoke<DeckView>("deck_view", { deckId });
 export const places = () => invoke<Place[]>("places");
 export type Ruling = { source: string; published_at: string; comment: string };

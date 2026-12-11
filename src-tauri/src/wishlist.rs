@@ -192,6 +192,106 @@ pub fn export_text(conn: &Connection, ids: Option<&[i64]>) -> Result<String> {
     Ok(by_name.iter().map(|(n, q)| format!("{q} {n}\n")).collect())
 }
 
+// ---------- Shopping list for several decks ----------
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ShopCard {
+    pub oracle_id: String,
+    pub name: String,
+    /// Copies to buy.
+    pub qty: i64,
+    /// The cheapest known printing (its picture, price and Cardmarket page).
+    pub scryfall_id: Option<String>,
+    pub price: Option<f64>,
+    pub cardmarket_url: String,
+    /// The chosen decks that need it.
+    pub decks: Vec<String>,
+    /// Already on the wishlist.
+    pub wished: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ShoppingList {
+    pub cards: Vec<ShopCard>,
+    pub total_eur: f64,
+    /// Cards to buy without a price.
+    pub unpriced: i64,
+}
+
+/// What the chosen decks need that the collection does not have (real copies anywhere count), basic
+/// lands and maybeboards left out. Each deck needs its own copy unless `one_each`: then a card
+/// several decks use is bought once (to move between them).
+pub fn shopping_list(conn: &Connection, decks: &[i64], one_each: bool) -> Result<ShoppingList> {
+    use std::collections::BTreeMap;
+    let mut need: BTreeMap<String, (String, i64, Vec<String>)> = BTreeMap::new();
+    let mut st = conn.prepare(
+        "SELECT s.oracle_id, c.name, l.name, SUM(s.qty) FROM deck_slot s
+         JOIN card c ON c.oracle_id = s.oracle_id JOIN location l ON l.id = s.deck_id
+         WHERE s.deck_id = ?1 AND s.board <> 'maybe' AND c.type_line NOT LIKE 'Basic %'
+         GROUP BY s.oracle_id",
+    )?;
+    for &d in decks {
+        for row in st.query_map([d], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?)))? {
+            let (oracle, name, deck, qty) = row?;
+            let e = need.entry(oracle).or_insert((name, 0, Vec::new()));
+            e.1 = if one_each { e.1.max(qty) } else { e.1 + qty };
+            e.2.push(deck);
+        }
+    }
+    let mut cards = Vec::new();
+    for (oracle, (name, demand, decks)) in need {
+        let owned: i64 = conn.query_row(
+            "SELECT COALESCE(SUM(cp.qty), 0) FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+             WHERE p.oracle_id = ?1 AND NOT cp.is_proxy",
+            [&oracle],
+            |r| r.get(0),
+        )?;
+        if owned >= demand {
+            continue;
+        }
+        let cheapest: Option<(String, Option<f64>, Option<String>)> = conn
+            .query_row(
+                "SELECT scryfall_id, price_eur, json_extract(raw, '$.purchase_uris.cardmarket') FROM printing
+                 WHERE oracle_id = ?1 ORDER BY price_eur IS NULL, price_eur, lang = 'en' DESC LIMIT 1",
+                [&oracle],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        let wished: bool = conn.query_row("SELECT EXISTS (SELECT 1 FROM wish_entry WHERE oracle_id = ?1)", [&oracle], |r| r.get(0))?;
+        let (sid, price, link) = match cheapest {
+            Some((s, p, l)) => (Some(s), p, l),
+            None => (None, None, None),
+        };
+        cards.push(ShopCard {
+            cardmarket_url: link.map(|l| clean_link(&l)).unwrap_or_else(|| search_url(&name)),
+            oracle_id: oracle,
+            name,
+            qty: demand - owned,
+            scryfall_id: sid,
+            price,
+            decks,
+            wished,
+        });
+    }
+    cards.sort_by(|a, b| {
+        let cost = |c: &ShopCard| c.price.unwrap_or(0.0) * c.qty as f64;
+        cost(b).partial_cmp(&cost(a)).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.name.cmp(&b.name))
+    });
+    let total: f64 = cards.iter().map(|c| c.price.unwrap_or(0.0) * c.qty as f64).sum::<f64>() + 0.0;
+    let unpriced = cards.iter().filter(|c| c.price.is_none()).count() as i64;
+    Ok(ShoppingList { cards, total_eur: (total * 100.0).round() / 100.0, unpriced })
+}
+
+/// Puts the shopping list's cards that are not on the wishlist yet on it. Returns how many.
+pub fn shopping_to_wishlist(conn: &Connection, decks: &[i64], one_each: bool) -> Result<i64> {
+    let mut n = 0;
+    for c in shopping_list(conn, decks, one_each)?.cards.iter().filter(|c| !c.wished) {
+        add(conn, &c.oracle_id, c.qty, None, None)?;
+        n += 1;
+    }
+    Ok(n)
+}
+
 fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
@@ -242,5 +342,38 @@ mod tests {
         assert_eq!(export_text(&conn, None).unwrap(), "1 Fire\n1 Sol Ring\n");
         remove(&conn, &[sol.id]).unwrap();
         assert_eq!(list(&conn).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn shopping_list_for_two_decks() {
+        let conn = db::open_in_memory().unwrap();
+        card(&conn, "sol", "Sol Ring", "p-sol", 1.5);
+        card(&conn, "orb", "Mox Orb", "p-orb", 10.0);
+        for (id, name) in [(1, "A"), (2, "B"), (3, "Box")] {
+            let kind = if name == "Box" { "box" } else { "deck" };
+            conn.execute("INSERT INTO location (id, name, kind, created_at) VALUES (?1, ?2, ?3, 0)", params![id, name, kind]).unwrap();
+            if kind == "deck" {
+                conn.execute("INSERT INTO deck (location_id) VALUES (?1)", [id]).unwrap();
+                conn.execute("INSERT INTO deck_slot (deck_id, oracle_id, qty) VALUES (?1, 'sol', 1), (?1, 'orb', 1)", [id]).unwrap();
+            }
+        }
+        // One Sol Ring owned, in the box.
+        conn.execute("INSERT INTO copy (scryfall_id, location_id, qty) VALUES ('p-sol', 3, 1)", []).unwrap();
+
+        // A copy per deck: one more Sol Ring, two Orbs.
+        let l = shopping_list(&conn, &[1, 2], false).unwrap();
+        let got: Vec<(&str, i64)> = l.cards.iter().map(|c| (c.name.as_str(), c.qty)).collect();
+        assert_eq!(got, vec![("Mox Orb", 2), ("Sol Ring", 1)]);
+        assert_eq!(l.total_eur, 21.5);
+        assert_eq!(l.cards[0].decks, vec!["A".to_string(), "B".to_string()]);
+        // One of each: the owned Sol Ring is enough, one Orb.
+        let l = shopping_list(&conn, &[1, 2], true).unwrap();
+        assert_eq!(l.cards.iter().map(|c| (c.name.as_str(), c.qty)).collect::<Vec<_>>(), vec![("Mox Orb", 1)]);
+        // One deck only.
+        assert_eq!(shopping_list(&conn, &[1], false).unwrap().total_eur, 10.0);
+        // To the wishlist, once.
+        assert_eq!(shopping_to_wishlist(&conn, &[1, 2], false).unwrap(), 2);
+        assert_eq!(shopping_to_wishlist(&conn, &[1, 2], false).unwrap(), 0);
+        assert!(shopping_list(&conn, &[1], false).unwrap().cards.iter().all(|c| c.wished));
     }
 }

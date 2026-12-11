@@ -141,6 +141,8 @@ macro_rules! all_handlers {
             commands::card_rulings,
             commands::undo_offer,
             commands::swap_cards,
+            commands::shopping_list,
+            commands::shopping_to_wishlist,
             commands::undo,
             commands::create_planned_deck,
             commands::set_deck_notes,
