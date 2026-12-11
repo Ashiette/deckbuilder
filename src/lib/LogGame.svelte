@@ -29,6 +29,7 @@
   import CommanderSearch from "$lib/CommanderSearch.svelte";
   import { fromLocalInput, longWhen, toLocalInput } from "$lib/when";
   import { portal } from "$lib/portal";
+  import MarkdownEditor from "$lib/MarkdownEditor.svelte";
   import { backable } from "$lib/back";
   import { dragClose } from "$lib/dragclose";
 
@@ -350,7 +351,8 @@
     {/if}
 
     <h3>Note</h3>
-    <textarea bind:value={note} oninput={() => (touched = true)} rows="2" placeholder={'Short note (optional), e.g. "flooded, Atraxa proliferated out of reach"'}></textarea>
+    <MarkdownEditor bind:value={note} oninput={() => (touched = true)} rows={3} placeholder={'Optional, e.g. "flooded; **Atraxa** proliferated out of reach"'} />
+    <p class="md-hint muted">Markdown works: **bold**, *italics*, - lists, {"{G}"} mana symbols.</p>
 
     {#if error}<p class="error">{error}</p>{/if}
     {#if askDiscard}
@@ -366,6 +368,10 @@
 </div>
 
 <style>
+  .md-hint {
+    font-size: 12px;
+    margin: 4px 2px 0;
+  }
   .scrim {
     position: fixed;
     inset: 0;
@@ -716,10 +722,6 @@
   }
   .when-input {
     width: 100%;
-  }
-  textarea {
-    width: 100%;
-    resize: vertical;
   }
   .error {
     color: var(--danger);

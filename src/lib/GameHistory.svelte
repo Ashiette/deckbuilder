@@ -13,7 +13,7 @@
   import Hex from "$lib/Hex.svelte";
   import Pips from "$lib/Pips.svelte";
   import LogGame from "$lib/LogGame.svelte";
-  import { markdown } from "$lib/markdown";
+  import { markdown, markdownLine } from "$lib/markdown";
   import { RESULT_LABEL } from "$lib/when";
   import * as H from "$lib/history";
 
@@ -173,7 +173,7 @@
         <span class="gtext">
           <strong>{g.deck_name || "No deck"} · <span class={g.result}>{RESULT_LABEL[g.result]}</span></strong>
           <small>{when(g.played_at)} · {g.players} players</small>
-          {#if g.note}<em>{firstLine(g.note)}</em>{/if}
+          {#if g.note}<em>{@html markdownLine(firstLine(g.note))}</em>{/if}
         </span>
         {@render faces(g)}
       </button>

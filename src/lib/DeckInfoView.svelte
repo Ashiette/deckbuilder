@@ -10,6 +10,7 @@
   import { chooseSavePath, deckNotes, openUrl, deckStats, deckTxt, saveText, setDeckNotes, setTargetBracket, type DeckStats } from "$lib/api";
   import Hex from "$lib/Hex.svelte";
   import { markdown } from "$lib/markdown";
+  import MarkdownEditor from "$lib/MarkdownEditor.svelte";
 
   let {
     deckId,
@@ -165,7 +166,7 @@
       {#if !editing}<button class="link" onclick={() => ((draft = notes), (editing = true))}>{notes ? "Edit" : "Write notes"}</button>{/if}
     </h3>
     {#if editing}
-      <textarea bind:value={draft} rows="10" placeholder={"## Game plan\n- Ramp early\n- **Win** with {G}{G} tokens"}></textarea>
+      <MarkdownEditor bind:value={draft} rows={10} placeholder={"## Game plan\n- Ramp early\n- **Win** with {G}{G} tokens"} />
       <p class="muted small">Markdown: # heading, - list, **bold**, *italics*, [link](https://…), {"{G}"} mana symbols.</p>
       <div class="row">
         <button class="primary" onclick={saveNotes}>Save</button>
@@ -329,11 +330,6 @@
     color: var(--a1);
     font-size: 15px;
     font-weight: 400;
-  }
-  textarea {
-    width: 100%;
-    box-sizing: border-box;
-    font-family: monospace;
   }
   .row {
     display: flex;
