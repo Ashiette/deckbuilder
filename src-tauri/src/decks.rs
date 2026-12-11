@@ -136,6 +136,10 @@ pub struct DeckTile {
     pub failed_rules: Vec<String>,
     /// Accent hue chosen by hand (0-359); None = from the commander's art.
     pub accent: Option<i64>,
+    /// The hexagon's number: the bracket aimed for, else the estimate.
+    pub bracket: i64,
+    /// Planned deck: a list only, no physical card in it yet.
+    pub planned: bool,
 }
 
 struct SlotRow {
@@ -242,6 +246,8 @@ pub fn deck_tiles(conn: &Connection) -> Result<Vec<DeckTile>> {
             missing: 0,
             failed_rules: crate::stats::failed_rules(conn, id, &tags)?,
             accent: accent(conn, id)?,
+            bracket: crate::stats::shown_bracket(conn, id, &tags)?,
+            planned: !conn.query_row("SELECT EXISTS (SELECT 1 FROM copy WHERE location_id = ?1)", [id], |r| r.get::<_, bool>(0))?,
         };
         for s in slots.iter().filter(|s| s.board != "maybe") {
             tile.cards += s.qty;

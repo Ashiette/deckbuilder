@@ -1,22 +1,26 @@
 <script lang="ts">
-  // Lists tab: the wishlist (cards to buy) and the proxy list (cards to print).
+  // Lists tab: the wishlist (cards to buy), the proxy list (cards to print), opponents' profiles.
   import { keep, remember } from "$lib/api";
   import WishlistView from "$lib/WishlistView.svelte";
   import ProxiesView from "$lib/ProxiesView.svelte";
+  import OpponentsView from "$lib/OpponentsView.svelte";
 
-  let which = $state<"wishlist" | "proxies">(remember("listsTab", "wishlist"));
+  let which = $state<"wishlist" | "proxies" | "opponents">(remember("listsTab", "wishlist"));
   $effect(() => keep("listsTab", which));
 </script>
 
 <nav class="sub">
   <button class:on={which === "wishlist"} onclick={() => (which = "wishlist")}>Wishlist</button>
   <button class:on={which === "proxies"} onclick={() => (which = "proxies")}>Proxies</button>
+  <button class:on={which === "opponents"} onclick={() => (which = "opponents")}>Opponents</button>
 </nav>
 <div class="body">
   {#if which === "wishlist"}
     <WishlistView />
-  {:else}
+  {:else if which === "proxies"}
     <ProxiesView />
+  {:else}
+    <OpponentsView />
   {/if}
 </div>
 

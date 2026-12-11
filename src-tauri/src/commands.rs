@@ -1107,3 +1107,8 @@ pub fn find_commanders(state: AppStateRef<'_>, query: String) -> Result<Vec<game
 pub fn set_deck_accent(state: AppStateRef<'_>, deck_id: i64, hue: Option<i64>) -> Result<()> {
     decks::set_accent(&*lock(&state)?, deck_id, hue)
 }
+
+#[tauri::command]
+pub fn home(state: AppStateRef<'_>) -> Result<crate::home::Home> {
+    crate::home::home(&*lock(&state)?)
+}

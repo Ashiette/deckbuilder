@@ -6,7 +6,7 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ImportView from "$lib/ImportView.svelte";
   import { theme, type Mode, type NoDeck } from "$lib/theme.svelte";
-  import { appInfo, cardImage, deckTiles, type AppInfo } from "$lib/api";
+  import { appInfo, cardImage, deckTiles, profiles, saveProfile, type AppInfo } from "$lib/api";
   import {
     checkSyncServer,
     backupJson,
@@ -27,8 +27,22 @@
   // Look: the commanders of your decks, for "A commander I choose".
   let commanders = $state<{ name: string; art: string }[]>([]);
   let info = $state<AppInfo | null>(null);
+  // Your own profile: seat 1 in Play a game, "you" in the game log.
+  let meId = $state<number | null>(null);
+  let meName = $state("");
+  let meMsg = $state("");
+  async function saveMe() {
+    try {
+      meId = await saveProfile(meId, meName, true);
+      meMsg = "Saved.";
+    } catch (e) {
+      meMsg = String(e);
+    }
+  }
   onMount(async () => {
     info = await appInfo().catch(() => null);
+    const me = (await profiles().catch(() => [])).find((p) => p.is_me);
+    if (me) [meId, meName] = [me.id, me.name];
     const tiles = await deckTiles().catch(() => []);
     const seen = new Set<string>();
     commanders = tiles
@@ -158,6 +172,16 @@
       <span><strong>Import a deck or a box</strong><small>Decklists, ManaBox CSV, shared cards</small></span>
       <ChevronRight size={18} />
     </button>
+  </section>
+
+  <section>
+    <h2>Your profile</h2>
+    <p class="hint">Your name at the table in Play a game. Opponents' profiles are in Lists › Opponents.</p>
+    <form class="row" onsubmit={(e) => (e.preventDefault(), saveMe())}>
+      <input bind:value={meName} placeholder="Your name" autocapitalize="words" oninput={() => (meMsg = "")} />
+      <button type="submit" disabled={!meName.trim()}>{meId ? "Save" : "Create my profile"}</button>
+    </form>
+    {#if meMsg}<p class="hint">{meMsg}</p>{/if}
   </section>
 
   <section>

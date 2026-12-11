@@ -214,6 +214,10 @@ export type DeckTile = {
   failed_rules: string[];
   /** Accent hue chosen by hand (0-359); null = from the commander art. */
   accent: number | null;
+  /** The hexagon's number: the bracket aimed for, else the estimate. */
+  bracket: number;
+  /** A list only: no physical card in it yet. */
+  planned: boolean;
 };
 
 export type SlotStatus = "here" | "proxy" | "in_box" | "other_deck" | "missing";
@@ -653,3 +657,32 @@ export const clearLiveGame = () => invoke<void>("clear_live_game");
 /** Any card that can be a commander, by name (offline list, refreshed weekly). */
 export const findCommanders = (query: string) => invoke<CommanderOption[]>("find_commanders", { query });
 export const setDeckAccent = (deckId: number, hue: number | null) => invoke<void>("set_deck_accent", { deckId, hue });
+
+export type DeckRecord = {
+  games: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  last_played: number | null;
+  last_players: number | null;
+  last_result: GameResult | null;
+};
+export type HomeDeck = DeckTile & { record: DeckRecord };
+export type HomeData = {
+  collection: { cards: number; value: number; colors: [string, number][] };
+  decks: HomeDeck[];
+  most_played: number[];
+  recently_played: number[];
+  games: { games: number; wins: number; this_month: number; decks: number; last: GameResult[]; streak: [GameResult, number] | null };
+  owned_commanders: number;
+  missing_cards: number;
+  missing_decks: number;
+  wishlist_cards: number;
+  wishlist_value: number;
+  missing_preview: string[];
+  wishlist_preview: string[];
+  proxies_to_print: number;
+  shared_to_sort: number;
+  nemesis: { name: string; their_wins: number; games: number } | null;
+};
+export const home = () => invoke<HomeData>("home");

@@ -57,6 +57,7 @@
 
   // Phone or PC layout: the bar's place follows the window width.
   let wide = $state(false);
+  let notice = $state("");
   let error = $state("");
   onMount(() => {
     const m = window.matchMedia("(min-width: 900px)");
@@ -112,12 +113,13 @@
   </header>
 
   {#if error}<p class="error">Could not reach the Rust side: {error}</p>{/if}
+  {#if notice}<button class="notice glass" onclick={() => (notice = "")}>{notice}</button>{/if}
 
   <main use:swipe={{ left: () => step(1), right: () => step(-1) }}>
     <!-- Received sync data or a restored backup: the screens start again from fresh data. -->
     {#key sync.dataVersion}
       {#if tab === "home"}
-        <HomeView {go} />
+        <HomeView {go} {wide} onplay={() => (notice = "Play a game comes in the next update.")} />
       {:else if tab === "collection"}
         <CollectionView />
       {:else if tab === "decks"}
@@ -218,6 +220,15 @@
   .error {
     color: var(--danger);
     padding: 0 16px;
+  }
+  .notice {
+    position: fixed;
+    z-index: 30;
+    left: 50%;
+    top: 90px;
+    transform: translateX(-50%);
+    padding: 10px 16px;
+    border-radius: 14px;
   }
 
   /* Phone: icon bar at the bottom. */

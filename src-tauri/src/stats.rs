@@ -800,6 +800,17 @@ pub fn deck_stats(conn: &Connection, deck: i64, weight: f64) -> Result<DeckStats
     })
 }
 
+/// The bracket shown on a deck's hexagon: the one Warren aims for, else the lowest it fits.
+pub fn shown_bracket(conn: &Connection, deck: i64, tags: &Tags) -> Result<i64> {
+    let target: Option<i64> =
+        conn.query_row("SELECT target_bracket FROM deck WHERE location_id = ?1", [deck], |r| r.get(0)).optional()?.flatten();
+    if let Some(t) = target {
+        return Ok(t);
+    }
+    let cards = load_cards(conn, deck)?;
+    Ok(bracket(&cards, tags, None, crate::advice::two_card_combos(conn, deck)?).minimum)
+}
+
 /// The rules a deck fails, for its tile (rules not checked yet are left out).
 pub fn failed_rules(conn: &Connection, deck: i64, tags: &Tags) -> Result<Vec<String>> {
     let cards = load_cards(conn, deck)?;

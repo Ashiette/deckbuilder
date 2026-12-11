@@ -1,66 +1,673 @@
 <script lang="ts">
-  // Home (phase 13). For now a launcher; the full Home (most played decks, recently played, Play a game,
-  // quick actions, your games, Pending) arrives with the game log.
-  import House from "@lucide/svelte/icons/house";
-  import LibraryBig from "@lucide/svelte/icons/library-big";
-  import Layers from "@lucide/svelte/icons/layers";
+  // Home (round 6 final, round 20 for the PC, Play a game from round 35): collection bar, most played
+  // decks (the front one colours the app and is the backdrop), recently played, quick actions,
+  // your games, Pending.
+  import { onMount } from "svelte";
+  import Swords from "@lucide/svelte/icons/swords";
   import Hammer from "@lucide/svelte/icons/hammer";
-  import ListChecks from "@lucide/svelte/icons/list-checks";
-  import Download from "@lucide/svelte/icons/download";
+  import Play from "@lucide/svelte/icons/play";
+  import Trophy from "@lucide/svelte/icons/trophy";
+  import { cardImage, home, keep, type HomeData, type HomeDeck } from "$lib/api";
+  import { showCommander, refreshMostPlayed } from "$lib/theme.svelte";
+  import { sync } from "$lib/sync.svelte";
+  import Hex from "$lib/Hex.svelte";
+  import Pips from "$lib/Pips.svelte";
+  import LogGame from "$lib/LogGame.svelte";
+  import { RESULT_LABEL, relativeDay } from "$lib/when";
 
-  let { go }: { go: (tab: "collection" | "decks" | "build" | "lists" | "import") => void } = $props();
-  const ITEMS = [
-    { tab: "decks", icon: Layers, label: "Decks", sub: "Your decks and their cards" },
-    { tab: "collection", icon: LibraryBig, label: "Collection", sub: "Every card you own" },
-    { tab: "build", icon: Hammer, label: "Build", sub: "Start a deck from a commander" },
-    { tab: "lists", icon: ListChecks, label: "Lists", sub: "Wishlist and proxies" },
-    { tab: "import", icon: Download, label: "Import", sub: "A deck or a box" },
-  ] as const;
+  type Tab = "collection" | "decks" | "build" | "lists" | "import" | "settings";
+  let { go, onplay, wide = false }: { go: (tab: Tab) => void; onplay: () => void; wide?: boolean } = $props();
+
+  let data = $state<HomeData | null>(null);
+  let error = $state("");
+  let logging = $state(false);
+  let front = $state(0);
+
+  async function load() {
+    try {
+      data = await home();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+  onMount(load);
+
+  const byId = (id: number) => data?.decks.find((d) => d.id === id);
+  // Most played decks; with no game logged yet, your decks (the real ones) stand in.
+  const panels = $derived.by(() => {
+    if (!data) return [];
+    const played = data.most_played.map(byId).filter((d): d is HomeDeck => !!d);
+    const rest = data.decks.filter((d) => !d.planned && !played.includes(d));
+    return [...played, ...rest].slice(0, wide ? 3 : 5);
+  });
+  const recent = $derived(
+    (data?.recently_played ?? [])
+      .map(byId)
+      .filter((d): d is HomeDeck => !!d)
+      .slice(0, wide ? 6 : 3),
+  );
+  const frontDeck = $derived(panels[front] ?? panels[0] ?? null);
+
+  // The panel in front colours the app while Home is on screen.
+  $effect(() => {
+    const d = frontDeck;
+    showCommander(d?.commanders[0]?.scryfall_id ?? null, d?.accent ?? null);
+    return () => showCommander(null);
+  });
+
+  let strip: HTMLElement | undefined = $state();
+  function onScroll() {
+    if (!strip) return;
+    const first = strip.firstElementChild as HTMLElement | null;
+    if (!first) return;
+    front = Math.max(0, Math.min(panels.length - 1, Math.round(strip.scrollLeft / (first.offsetWidth + 12))));
+  }
+  function toPanel(i: number) {
+    const el = strip?.children[i] as HTMLElement | undefined;
+    el?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
+  }
+
+  function openDeck(id: number) {
+    keep("openDeck", id);
+    go("decks");
+  }
+
+  const winRate = (d: HomeDeck) => (d.record.games ? Math.round((100 * d.record.wins) / d.record.games) : null);
+  const euros = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 0 }) + " €";
+  const count = (n: number) => n.toLocaleString();
+
+  // Collection bar: mana colours, fixed (never themed).
+  const BAR: Record<string, string> = {
+    W: "#f1e6b8",
+    U: "#3d8fd6",
+    B: "#6b5a75",
+    R: "#d9534a",
+    G: "#3f9e5e",
+    M: "#d4ad3c",
+    C: "#a3a6ad",
+  };
+  const BAR_NAME: Record<string, string> = { W: "White", U: "Blue", B: "Black", R: "Red", G: "Green", M: "Multicolour", C: "Colourless" };
+
+  // "Last 20 games": a running score (win +1, loss −1), drawn as a smooth line.
+  const spark = $derived.by(() => {
+    const last = data?.games.last ?? [];
+    if (last.length < 2) return null;
+    let v = 0;
+    const pts = [0, ...last.map((r) => (v += r === "win" ? 1 : r === "loss" ? -1 : 0))];
+    const lo = Math.min(...pts),
+      hi = Math.max(...pts);
+    const W = 300,
+      H = 70,
+      pad = 8;
+    const xy = pts.map((p, i) => [pad + (i * (W - 2 * pad)) / (pts.length - 1), hi === lo ? H / 2 : pad + ((hi - p) * (H - 2 * pad)) / (hi - lo)]);
+    let d = `M${xy[0][0]},${xy[0][1]}`;
+    for (let i = 1; i < xy.length; i++) {
+      const [x0, y0] = xy[i - 1],
+        [x1, y1] = xy[i];
+      const mx = (x0 + x1) / 2;
+      d += ` C${mx},${y0} ${mx},${y1} ${x1},${y1}`;
+    }
+    return { d, end: xy[xy.length - 1], W, H };
+  });
+  const streak = $derived.by(() => {
+    const s = data?.games.streak;
+    if (!s || s[1] < 2) return null;
+    const word = s[0] === "win" ? "wins" : s[0] === "loss" ? "losses" : "draws";
+    return { text: `${s[1]} ${word} in a row`, kind: s[0] };
+  });
+  const pending = $derived.by(() => {
+    if (!data) return [];
+    const items: { label: string; sub: string; act: () => void }[] = [];
+    if (data.proxies_to_print) items.push({ label: "Proxies to print", sub: `${data.proxies_to_print} ticked`, act: () => (keep("listsTab", "proxies"), go("lists")) });
+    if (data.shared_to_sort) items.push({ label: "Shared cards", sub: `${data.shared_to_sort} to sort out`, act: () => go("import") });
+    if (sync.conflicts) items.push({ label: "Sync", sub: `${sync.conflicts} conflict${sync.conflicts > 1 ? "s" : ""} to check`, act: () => go("settings") });
+    if (data.nemesis) items.push({ label: "Nemesis", sub: `${data.nemesis.name} · ${data.nemesis.their_wins} wins`, act: () => (keep("listsTab", "opponents"), go("lists")) });
+    return items;
+  });
+
+  async function logged(saved: boolean) {
+    logging = false;
+    if (saved) {
+      await load();
+      refreshMostPlayed();
+    }
+  }
 </script>
 
-<div class="home">
-  <p class="muted note"><House size={16} /> The new Home comes with the game log. Meanwhile:</p>
-  <div class="grid">
-    {#each ITEMS as it (it.tab)}
-      <button class="glass item" onclick={() => go(it.tab)}>
-        <span class="ic"><it.icon size={30} /></span>
-        <strong>{it.label}</strong>
-        <small class="muted">{it.sub}</small>
-      </button>
-    {/each}
+{#if frontDeck?.commanders[0]}
+  <div class="backdrop" aria-hidden="true">
+    <img src={cardImage(frontDeck.commanders[0].scryfall_id, "art_crop")} alt="" />
   </div>
+{/if}
+
+<div class="home" class:wide>
+  {#if error}<p class="error">{error}</p>{/if}
+  {#if data}
+    <div class="main-col">
+      <section class="collection">
+        <button class="title-row" onclick={() => go("collection")}>
+          <h2>Collection</h2>
+          <span class="muted">{count(data.collection.cards)} cards · {euros(data.collection.value)}</span>
+        </button>
+        <div class="bar" role="img" aria-label="Cards by colour">
+          {#each data.collection.colors.filter(([, n]) => n > 0) as [c, n] (c)}
+            <span style:flex-grow={n} style:background={BAR[c]} title="{BAR_NAME[c]}: {n}"></span>
+          {/each}
+        </div>
+      </section>
+
+      {#if panels.length}
+        <section>
+          <h3 class="label">{data.most_played.length ? "Most played" : "Your decks"}</h3>
+          <div class="panels" bind:this={strip} onscroll={onScroll}>
+            {#each panels as d, i (d.id)}
+              <button class="panel glass" class:front={i === front} onclick={() => openDeck(d.id)}>
+                {#if d.commanders[0]}<img src={cardImage(d.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
+                <span class="panel-top">
+                  {#if winRate(d) !== null}<span class="pill rate">{winRate(d)}% wins</span>{/if}
+                  <Hex n={d.bracket} size={30} />
+                </span>
+                <span class="panel-name">
+                  <strong>{d.name}</strong>
+                  <small>{d.record.games ? `${d.record.games} game${d.record.games > 1 ? "s" : ""}` : `${d.cards} cards`}</small>
+                </span>
+              </button>
+            {/each}
+          </div>
+          {#if panels.length > 1 && !wide}
+            <div class="dots">
+              {#each panels as d, i (d.id)}<button class:on={i === front} onclick={() => toPanel(i)} aria-label="Show {d.name}"></button>{/each}
+            </div>
+          {/if}
+        </section>
+      {:else}
+        <p class="glass empty">No decks yet. <button class="link" onclick={() => go("import")}>Import a deck</button> or <button class="link" onclick={() => go("build")}>build one</button>.</p>
+      {/if}
+
+      {#if recent.length}
+        <section>
+          <div class="sec">
+            <h2>Recently played</h2>
+            <button class="link muted" onclick={() => go("decks")}>All decks ›</button>
+          </div>
+          <div class="rows">
+            {#each recent as d (d.id)}
+              <button class="row glass" onclick={() => openDeck(d.id)}>
+                {#if d.commanders[0]}<img src={cardImage(d.commanders[0].scryfall_id, "art_crop")} alt="" loading="lazy" />{/if}
+                <span class="row-text">
+                  <strong>{d.name}</strong>
+                  <small class="muted">
+                    {relativeDay(d.record.last_played ?? 0)} ·
+                    <span class={d.record.last_result}>{RESULT_LABEL[d.record.last_result ?? "draw"]}</span> · {d.record.last_players}p
+                  </small>
+                </span>
+                <span class="row-hex"><Hex n={d.bracket} size={46} /></span>
+              </button>
+            {/each}
+          </div>
+        </section>
+      {/if}
+    </div>
+
+    <div class="side-col">
+      <section class="games glass">
+        <div class="sec in">
+          <h2>Your games</h2>
+          <span class="pill"><Trophy size={14} /> {data.games.games} game{data.games.games === 1 ? "" : "s"}</span>
+        </div>
+        {#if data.games.games}
+          <div class="figures">
+            <span><small class="muted">Win rate</small><b>{Math.round((100 * data.games.wins) / data.games.games)}%</b></span>
+            <span><small class="muted">This month</small><b>{data.games.this_month}</b></span>
+            <span><small class="muted">Decks</small><b>{data.games.decks}</b></span>
+          </div>
+          {#if spark}
+            <div class="spark-head">
+              <small class="muted">Last {data.games.last.length} games</small>
+              {#if streak}<small class={streak.kind}>{streak.kind === "win" ? "↑" : streak.kind === "loss" ? "↓" : ""} {streak.text}</small>{/if}
+            </div>
+            <svg viewBox="0 0 {spark.W} {spark.H}" class="spark" aria-label="Running score of the last games: a win goes up, a loss goes down">
+              <path d={spark.d} />
+              <line x1={spark.end[0]} x2={spark.end[0]} y1={spark.end[1]} y2={spark.H} />
+              <circle cx={spark.end[0]} cy={spark.end[1]} r="5" />
+            </svg>
+          {/if}
+        {:else}
+          <p class="muted">No game logged yet. Log your games to see your win rate, most played decks and nemesis here.</p>
+        {/if}
+      </section>
+
+      <section class="actions-sec">
+        <h2 class="sec-title">Quick actions</h2>
+        <button class="play primary" onclick={onplay}><Play size={20} /> Play a game</button>
+        <div class="actions">
+          <button class="action glass" onclick={() => (logging = true)}>
+            <span class="ic"><Swords size={40} /></span>
+            <strong>Log a game</strong>
+            <small class="muted">{data.games.games} logged</small>
+          </button>
+          <button class="action glass" onclick={() => go("build")}>
+            <span class="ic"><Hammer size={40} /></span>
+            <strong>Build a new deck</strong>
+            <small class="muted">{data.owned_commanders} commander{data.owned_commanders === 1 ? "" : "s"}</small>
+          </button>
+          <button class="action glass" onclick={() => go("decks")}>
+            <span class="fan">
+              {#each data.missing_preview as id, i (id)}<img src={cardImage(id, "small")} alt="" style:--i={i - (data.missing_preview.length - 1) / 2} loading="lazy" />{/each}
+            </span>
+            <strong>Cards missing</strong>
+            <small class="muted">{data.missing_cards ? `${data.missing_cards} in ${data.missing_decks} deck${data.missing_decks === 1 ? "" : "s"}` : "None"}</small>
+          </button>
+          <button class="action glass" onclick={() => (keep("listsTab", "wishlist"), go("lists"))}>
+            <span class="fan">
+              {#each data.wishlist_preview as id, i (id)}<img src={cardImage(id, "small")} alt="" style:--i={i - (data.wishlist_preview.length - 1) / 2} loading="lazy" />{/each}
+            </span>
+            <strong>Wishlist</strong>
+            <small class="muted">{data.wishlist_cards}{data.wishlist_value ? ` · about ${euros(data.wishlist_value)}` : ""}</small>
+          </button>
+        </div>
+      </section>
+
+      {#if pending.length}
+        <section class="pending-sec">
+          <h2 class="sec-title">Pending</h2>
+          <div class="pending">
+            {#each pending as p (p.label)}
+              <button class="glass" onclick={p.act}><strong>{p.label}</strong><small class="muted">{p.sub}</small></button>
+            {/each}
+          </div>
+        </section>
+      {/if}
+    </div>
+  {/if}
 </div>
 
+{#if logging}<LogGame onclose={logged} />{/if}
+
 <style>
-  .home {
-    max-width: 720px;
-    margin: 0 auto;
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
   }
-  .note {
+  .backdrop img {
+    width: 100%;
+    height: 70vh;
+    object-fit: cover;
+    filter: blur(2px);
+    opacity: 0.55;
+  }
+  .backdrop::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, var(--scrim1) 0%, var(--scrim2) 45%, var(--bg) 70%);
+  }
+  .home {
+    max-width: 760px;
+    margin: 0 auto;
     display: flex;
-    align-items: center;
-    gap: 8px;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .home.wide {
+    max-width: 1320px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+  section {
+    margin-bottom: 18px;
+  }
+  h2 {
+    font-size: 20px;
+    margin: 0;
+  }
+  .title-row {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    background: none;
+    border: none;
+    padding: 0 2px;
+  }
+  .title-row span {
     font-size: 14px;
   }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 12px;
+  .bar {
+    display: flex;
+    gap: 5px;
+    margin-top: 10px;
+    height: 9px;
   }
-  .item {
+  .bar span {
+    border-radius: 5px;
+    min-width: 8px;
+  }
+  .label {
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--muted);
+    margin: 0 4px 8px;
+  }
+  .panels {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    margin: 0 -14px;
+    padding: 0 14px;
+    scroll-padding-inline: 14px;
+  }
+  .wide .panels {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+  .panel {
+    position: relative;
+    flex: none;
+    width: 62vw;
+    max-width: 280px;
+    aspect-ratio: 0.8;
+    padding: 0;
+    overflow: hidden;
+    scroll-snap-align: start;
+    text-align: center;
+    border-radius: 22px;
+  }
+  .wide .panel {
+    width: auto;
+    max-width: none;
+    aspect-ratio: 0.95;
+  }
+  .panel img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .panel::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, transparent 40%, rgba(5, 8, 20, 0.85) 92%);
+  }
+  .panel-top {
+    position: absolute;
+    z-index: 1;
+    top: 12px;
+    left: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .rate {
+    background: linear-gradient(135deg, var(--a1), var(--a2));
+    color: var(--on-accent);
+    border: none;
+  }
+  .panel-name {
+    position: absolute;
+    z-index: 1;
+    left: 0;
+    right: 0;
+    bottom: 18px;
+    display: flex;
+    flex-direction: column;
+    color: #fff;
+  }
+  .panel-name strong {
+    font-size: 24px;
+    font-weight: 600;
+  }
+  .panel-name small {
+    opacity: 0.75;
+    font-size: 14px;
+  }
+  .dots {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .dots button {
+    width: 7px;
+    height: 7px;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: var(--faint);
+  }
+  .dots button.on {
+    width: 22px;
+    background: var(--a1);
+  }
+  .sec {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin: 4px 2px 10px;
+  }
+  .sec.in {
+    margin: 0 0 12px;
+    align-items: center;
+  }
+  .sec-title {
+    margin: 4px 2px 10px;
+  }
+  .link {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--a1);
+    text-decoration: underline;
+  }
+  .link.muted {
+    color: var(--muted);
+    text-decoration: none;
+  }
+  .rows {
+    display: grid;
+    gap: 10px;
+  }
+  .wide .rows {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0;
+    height: 68px;
+    overflow: hidden;
+    border-radius: 16px;
+    text-align: left;
+  }
+  .wide .row {
+    height: 84px;
+  }
+  .row img {
+    width: 84px;
+    height: 100%;
+    object-fit: cover;
+    -webkit-mask-image: linear-gradient(90deg, #000 70%, transparent);
+    mask-image: linear-gradient(90deg, #000 70%, transparent);
+  }
+  .row-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .row-text strong {
+    font-size: 17px;
+    font-weight: 600;
+  }
+  .row-text small {
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .row-hex {
+    align-self: stretch;
+    display: grid;
+    place-items: center;
+    width: 64px;
+  }
+  .win {
+    color: var(--win);
+  }
+  .loss {
+    color: var(--danger);
+  }
+  .games {
+    padding: 18px;
+  }
+  /* Phone: Quick actions come before Your games (round 6); the PC keeps Your games on top (round 20). */
+  .home:not(.wide) .side-col {
+    display: flex;
+    flex-direction: column;
+  }
+  .home:not(.wide) .games {
+    order: 2;
+  }
+  .home:not(.wide) .actions-sec {
+    order: 1;
+  }
+  .home:not(.wide) .pending-sec {
+    order: 3;
+  }
+  .figures {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    border: 1px solid var(--edge);
+    border-radius: 16px;
+    padding: 10px 16px;
+    background: var(--glass-strong);
+  }
+  .figures span {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
-    padding: 18px 12px;
+  }
+  .figures b {
+    font-size: 22px;
+    font-weight: 600;
+  }
+  .spark-head {
+    display: flex;
+    justify-content: space-between;
+    margin: 14px 2px 0;
+  }
+  .spark {
+    width: 100%;
+    height: 80px;
+    overflow: visible;
+  }
+  .spark path {
+    fill: none;
+    stroke: var(--a1);
+    stroke-width: 3;
+    stroke-linecap: round;
+  }
+  .spark line {
+    stroke: var(--muted);
+    stroke-dasharray: 3 3;
+  }
+  .spark circle {
+    fill: #fff;
+    stroke: var(--a1);
+    stroke-width: 2;
+  }
+  .play {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 15px 0;
     border-radius: 18px;
-    text-align: center;
+    font-size: 17px;
+    font-weight: 600;
+    margin-bottom: 12px;
+  }
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .action {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 16px 8px 14px;
+    border-radius: 20px;
+    min-height: 150px;
+    justify-content: flex-end;
+  }
+  .action strong {
+    font-weight: 600;
+    font-size: 15px;
+    margin-top: 10px;
+  }
+  .action small {
+    font-size: 12px;
   }
   .ic {
     color: var(--a1);
     filter: drop-shadow(0 0 10px var(--glow));
+    flex: 1;
+    display: grid;
+    place-items: center;
   }
-  small {
-    font-size: 12px;
+  .fan {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    min-height: 74px;
+  }
+  .fan img {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 50px;
+    border-radius: 4px;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+    transform: translateX(calc(-50% + var(--i) * 30px)) rotate(calc(var(--i) * 9deg));
+    transform-origin: bottom center;
+  }
+  .pending {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+  }
+  .wide .pending {
+    flex-direction: column;
+  }
+  .pending button {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 12px 16px;
+    border-radius: 16px;
+    min-width: 150px;
+  }
+  .empty {
+    padding: 16px;
+  }
+  .error {
+    color: var(--danger);
   }
 </style>

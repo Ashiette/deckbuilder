@@ -9,6 +9,7 @@ pub mod collection;
 mod commands;
 pub mod db;
 pub mod games;
+pub mod home;
 pub mod decks;
 pub mod error;
 pub mod images;
@@ -64,6 +65,7 @@ macro_rules! all_handlers {
             commands::lookup_cards,
             commands::library_stats,
             commands::art_palette,
+            commands::home,
             commands::profiles,
             commands::save_profile,
             commands::delete_profile,
