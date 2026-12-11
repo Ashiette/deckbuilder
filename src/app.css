@@ -184,3 +184,14 @@ html[data-dir="back"]::view-transition-new(main) {
     animation: none !important;
   }
 }
+
+/* While pages move under the finger (lib/pager.ts), glass panels drop their blur: re-blurring every
+   panel on every frame made swipes stutter on the phone. A little more opaque meanwhile instead. */
+html.swiping .glass,
+html.swiping .glass * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html.swiping .glass {
+  background-color: color-mix(in srgb, var(--bg) 82%, transparent);
+}

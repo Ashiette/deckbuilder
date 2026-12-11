@@ -60,10 +60,22 @@ function innerTakes(target: EventTarget | null, root: Element, dir: 1 | -1): boo
   return false;
 }
 
+// While pages move, <html> carries "swiping": blurs are switched off (app.css), because re-blurring
+// every glass panel on every frame is what made the movement stutter on the phone.
+let moving = 0;
+function startMoving() {
+  if (moving++ === 0) document.documentElement.classList.add("swiping");
+}
+function stopMoving() {
+  moving = Math.max(0, moving - 1);
+  if (moving === 0) document.documentElement.classList.remove("swiping");
+}
+
 const page = (node: HTMLElement, i: number) => node.querySelector<HTMLElement>(`:scope > [data-page="${i}"]`);
 
 function place(el: HTMLElement | null, x: number, animate: boolean) {
   if (!el) return;
+  el.style.willChange = "transform";
   el.style.transition = animate ? `transform 260ms ${EASE}` : "none";
   el.style.transform = `translate3d(${x}px, 0, 0)`;
 }
@@ -71,6 +83,7 @@ function clear(el: HTMLElement | null) {
   if (!el) return;
   el.style.transition = "";
   el.style.transform = "";
+  el.style.willChange = "";
   el.classList.remove("peek");
 }
 
@@ -81,6 +94,7 @@ export function slide(node: HTMLElement, from: number, to: number, done: () => v
   if (!a || !b || from === to || reduced()) return done();
   const w = node.clientWidth;
   const dir = to > from ? 1 : -1;
+  startMoving();
   b.classList.add("peek");
   place(b, dir * w, false);
   b.getBoundingClientRect(); // start from there
@@ -88,7 +102,7 @@ export function slide(node: HTMLElement, from: number, to: number, done: () => v
   place(b, 0, true);
   setTimeout(() => {
     done();
-    requestAnimationFrame(() => (clear(a), clear(b)));
+    requestAnimationFrame(() => (clear(a), clear(b), stopMoving()));
   }, 270);
 }
 
@@ -132,12 +146,24 @@ export function pager(node: HTMLElement, options: PagerOptions) {
       mode = dir === -1 && o.index === 0 && o.back ? "back" : "page";
       owner = node;
       width = node.clientWidth;
+      startMoving();
       start.x = t.clientX; // no jump: the page starts following from here
     }
     e.preventDefault();
     trail.push({ x: t.clientX, t: e.timeStamp });
     if (trail.length > 6) trail.shift();
-    const raw = t.clientX - start.x;
+    pending = t.clientX - start.x;
+    if (!frame) frame = requestAnimationFrame(draw);
+  }
+
+  // The latest finger position, drawn once per screen frame.
+  let pending = 0;
+  let frame = 0;
+  let peeked: HTMLElement | null = null;
+  function draw() {
+    frame = 0;
+    if (mode !== "page" && mode !== "back") return;
+    const raw = pending;
     if (mode === "back") {
       dx = Math.max(0, raw);
       place(o.back!.el(), dx, false);
@@ -148,19 +174,25 @@ export function pager(node: HTMLElement, options: PagerOptions) {
     dx = next ? raw : raw * 0.3; // resistance where there is no page
     place(cur(), dx, false);
     const other = neighbour(dx < 0 ? 1 : -1);
-    const away = neighbour(dx < 0 ? -1 : 1);
-    if (other) {
-      other.classList.add("peek");
-      place(other, dx + (dx < 0 ? width : -width), false);
+    if (other !== peeked) {
+      clear(peeked);
+      other?.classList.add("peek");
+      peeked = other;
     }
-    if (away) clear(away);
+    if (other) place(other, dx + (dx < 0 ? width : -width), false);
     o.onmove?.(o.index - dx / width);
   }
 
   function onEnd(e: TouchEvent) {
     if (mode !== "page" && mode !== "back") return (mode = "none");
+    if (frame) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    }
     const was = mode;
+    draw(); // the last position the finger reached, even if its frame was not drawn yet
     mode = "none";
+    peeked = null;
     const first = trail[0];
     const last = trail[trail.length - 1];
     const v = first && last && last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0; // px per ms
@@ -177,11 +209,12 @@ export function pager(node: HTMLElement, options: PagerOptions) {
             clear(el);
             under?.classList.remove("peek");
             busy = false;
+            stopMoving();
           });
         }, 270);
       } else {
         place(el, 0, true);
-        setTimeout(() => (clear(el), under?.classList.remove("peek")), 270);
+        setTimeout(() => (clear(el), under?.classList.remove("peek"), stopMoving()), 270);
       }
       return;
     }
@@ -200,6 +233,7 @@ export function pager(node: HTMLElement, options: PagerOptions) {
           clear(a);
           clear(next);
           busy = false;
+          stopMoving();
         });
       }, 270);
     } else {
@@ -207,7 +241,7 @@ export function pager(node: HTMLElement, options: PagerOptions) {
       o.onmove?.(o.index);
       const other = neighbour(dir);
       if (other) place(other, dir * width, true);
-      setTimeout(() => (clear(a), clear(other)), 270);
+      setTimeout(() => (clear(a), clear(other), stopMoving()), 270);
     }
     void e;
   }

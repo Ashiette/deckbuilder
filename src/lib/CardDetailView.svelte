@@ -25,6 +25,7 @@
     scryfallId = null,
     list = [],
     printingFor,
+    action,
   }: {
     oracleId: string;
     onclose: () => void;
@@ -35,9 +36,13 @@
     list?: string[];
     /** The printing to show for another card of that list, when none is owned. */
     printingFor?: (oracleId: string) => string | null;
+    /** The screen's own main action for the card shown (Build: Pick; a deck's Build: Add to deck),
+     *  kept at the bottom of the sheet so a card can be taken without closing it. */
+    action?: (oracleId: string) => { label: string; done?: boolean; run: () => unknown } | null;
   } = $props();
   // The card shown: the one opened, then whichever a swipe went to.
   let current = $state(untrack(() => oracleId));
+  const act0 = $derived(action?.(current) ?? null);
   const at = $derived(list.indexOf(current));
   const can = (dir: 1 | -1) => at >= 0 && at + dir >= 0 && at + dir < list.length;
   let fallback = $state(untrack(() => scryfallId));
@@ -390,9 +395,34 @@
     <p class="muted">Loading…</p>
   {/if}
   </div>
+  {#if act0}
+    <div class="act-bar">
+      <button class="primary" class:done={act0.done} onclick={() => act0.run()}>{act0.label}</button>
+    </div>
+  {/if}
 </Sheet>
 
 <style>
+  /* The screen's main action, always in reach at the bottom of the sheet. */
+  .act-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    padding: 12px 0 4px;
+    background: linear-gradient(180deg, transparent, var(--bg) 35%);
+  }
+  .act-bar button {
+    width: 100%;
+    padding: 13px;
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 16px;
+  }
+  .act-bar button.done {
+    background: color-mix(in srgb, var(--a1) 20%, transparent);
+    color: var(--text);
+    border: 1px solid color-mix(in srgb, var(--a1) 55%, transparent);
+  }
   .aside {
     touch-action: pan-y;
   }

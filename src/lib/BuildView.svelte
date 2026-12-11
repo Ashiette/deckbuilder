@@ -432,6 +432,10 @@
     scryfallId={printingFor(detail)}
     list={detailList}
     {printingFor}
+    action={(o) => {
+      const s = [...(sug?.cards ?? []), ...(owned ?? []), ...(found ?? [])].find((c) => c.oracle_id === o);
+      return s ? { label: isPicked(s) ? "Picked ✓ · tap to unpick" : "Pick", done: isPicked(s), run: () => togglePick(s) } : null;
+    }}
     onclose={() => (detail = null)}
   />
 {/if}

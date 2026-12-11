@@ -1,4 +1,15 @@
 <script lang="ts">
+  import { slide } from "svelte/transition";
+  import { cubicOut } from "svelte/easing";
+  // Opening a card in the list: its details slide open and the art grows from the row's thumbnail.
+  const motion = (ms: number) => (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ms);
+  function grow(_node: Element, { duration }: { duration: number }) {
+    return {
+      duration,
+      easing: cubicOut,
+      css: (t: number) => `transform-origin: 18px 0; transform: scale(${0.18 + 0.82 * t}); opacity: ${0.3 + 0.7 * t}`,
+    };
+  }
   // A deck's card list (round 13): rows with the art, the name (may wrap), the mana cost and the status pill in
   // fixed columns. Tap opens the card in place (bigger art, type line, power/toughness, rules text with reminder
   // text in italics, flavour, where the copies are, set and artist); tap again closes. Long press (right click on
@@ -175,10 +186,10 @@
     </button>
     {#if open === s.slot_id}
       {@const d = details[s.oracle_id]}
-      <div class="detail">
+      <div class="detail" transition:slide={{ duration: motion(260), easing: cubicOut }}>
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div class="big" onclick={() => (open = null)}>
-          <img src={cardImage(s.scryfall_id, "art_crop")} alt={s.name} />
+          <img src={cardImage(s.scryfall_id, "art_crop")} alt={s.name} in:grow={{ duration: motion(300) }} />
           <span class="big-name"><strong>{s.name}</strong><ManaCost cost={s.mana_cost} /></span>
         </div>
         <div class="text">

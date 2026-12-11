@@ -39,6 +39,8 @@
 
   // Swaps to consider: owned cards in boxes that EDHREC's players run more than the deck's weakest.
   const swapList = $derived(sug ? swaps(slots, sug.cards) : []);
+  // Card details opened from a swap go through the swaps' cards, out then in.
+  const swapIds = $derived(swapList.flatMap((w) => [w.out.oracle_id, w.in.oracle_id]).filter((o): o is string => !!o));
   let swapsShown = $state(3);
   let swapBusy = $state(false);
   let swapMessage = $state("");
@@ -166,11 +168,11 @@
     {#each swapList.slice(0, swapsShown) as w (w.in.oracle_id)}
       <div class="swap">
         <div class="pair">
-        <button class="swap-card" onclick={() => (detail = w.out.oracle_id)}>
+        <button class="swap-card" onclick={() => ((detail = w.out.oracle_id), (detailList = swapIds))}>
           <img src={cardImage(w.out.scryfall_id, "art_crop")} alt="" loading="lazy" />
           <span><span class="nm">{w.out.name}</span><small class="muted">{w.out.inclusion == null ? "not on EDHREC" : `${Math.round(w.out.inclusion)} % of decks`}</small></span>
         </button>
-        <button class="swap-card" onclick={() => (detail = w.in.oracle_id)}>
+        <button class="swap-card" onclick={() => ((detail = w.in.oracle_id), (detailList = swapIds))}>
           <ArrowRight size={16} class="arrow" />
           {#if w.in.scryfall_id}<img src={cardImage(w.in.scryfall_id, "art_crop")} alt="" loading="lazy" />{/if}
           <span><span class="nm">{w.in.name}</span><small class="good">{Math.round(w.in.inclusion)} % of decks</small></span>
@@ -223,7 +225,7 @@
     {#each top as s (s.oracle_id)}
       {@const p = place(s)}
       <div class="sug">
-        <button class="sug-main" onclick={() => (detail = s.oracle_id)}>
+        <button class="sug-main" onclick={() => ((detail = s.oracle_id), (detailList = top.map((t) => t.oracle_id).filter((o): o is string => !!o)))}>
           {#if s.scryfall_id}<img src={cardImage(s.scryfall_id, "art_crop")} alt="" loading="lazy" />{:else}<span class="noimg"></span>{/if}
           <span class="sug-text"><span>{s.name}</span><small class="muted">In {Math.round(s.inclusion)}% of decks</small></span>
         </button>
@@ -302,6 +304,13 @@
     scryfallId={sug?.cards.find((c) => c.oracle_id === detail)?.scryfall_id ?? null}
     list={detailList}
     printingFor={(o) => sug?.cards.find((c) => c.oracle_id === o)?.scryfall_id ?? null}
+    action={(o) => {
+      const s = sug?.cards.find((c) => c.oracle_id === o);
+      if (!s) return null;
+      return s.in_deck
+        ? { label: "In the deck ✓", done: true, run: () => {} }
+        : { label: adding === o ? "Adding…" : "Add to deck", run: () => add(s) };
+    }}
     onclose={() => ((detail = null), (detailList = []))}
   />
 {/if}
