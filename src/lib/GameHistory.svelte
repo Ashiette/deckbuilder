@@ -2,7 +2,7 @@
   // Game history (rounds 26-29). Phone: filters, totals, nemesis, games by month; a game opens its page
   // (version A: short art strip, white name) with Edit and Delete. PC: list · the game · stats.
   import { onDataChanged } from "$lib/undo.svelte";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { backable } from "$lib/back";
   import Plus from "@lucide/svelte/icons/plus";
   import Pencil from "@lucide/svelte/icons/pencil";
@@ -16,19 +16,23 @@
   import { markdown, markdownLine } from "$lib/markdown";
   import { RESULT_LABEL } from "$lib/when";
   import * as H from "$lib/history";
+  import { tabActive } from "$lib/tabs";
 
   let { wide = false, onback, deck = null }: { wide?: boolean; onback: () => void; deck?: number | null } = $props();
   // Back gesture: a game's page goes back to the list, the list goes back where it came from. Inside a
   // deck, the deck screen handles it (it shows this screen).
-  onMount(() => {
-    if (deck !== null) return;
-    return backable(() => {
-      if (openId !== null && !wide) {
-        openId = null;
-        return true;
-      }
-      onback();
-    });
+  const active = tabActive();
+  $effect(() => {
+    if (deck !== null || !active()) return;
+    return untrack(() =>
+      backable(() => {
+        if (openId !== null && !wide) {
+          openId = null;
+          return true;
+        }
+        onback();
+      }),
+    );
   });
 
   let all = $state<Game[]>([]);

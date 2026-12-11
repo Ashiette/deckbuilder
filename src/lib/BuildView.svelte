@@ -6,6 +6,7 @@
   // 3. Create the deck: only the list is recorded; the deck then shows where each card is,
   //    and "Pull everything from boxes" fills it.
   import { onMount, untrack } from "svelte";
+  import { scrollBox } from "$lib/tabs";
   import {
     buildSuggestions,
     canPair,
@@ -71,13 +72,24 @@
   let types = $state<string[]>([]);
   let current = $state("");
   let stickyEl: HTMLElement | undefined = $state();
-  const heading = (t: string) => [...document.querySelectorAll<HTMLElement>("[data-section]")].find((h) => h.dataset.section === t);
+  // Looked for inside this screen only: a deck's Build sub-tab has the same sections in another tab.
+  let root: HTMLElement | undefined = $state();
+  const heading = (t: string) => [...(root?.querySelectorAll<HTMLElement>("[data-section]") ?? [])].find((h) => h.dataset.section === t);
   function jump(t: string) {
     const h = heading(t);
     if (!h || !stickyEl) return;
-    const top = h.getBoundingClientRect().top + window.scrollY - stickyEl.getBoundingClientRect().bottom - 6;
-    window.scrollTo({ top, behavior: "smooth" });
+    const box = scrollBox(root);
+    const top = h.getBoundingClientRect().top + box.scrollTop - stickyEl.getBoundingClientRect().bottom - 6;
+    box.scrollTo({ top, behavior: "smooth" });
   }
+  // The section bar follows the page's scrolling (its tab's page scrolls, not the window).
+  $effect(() => {
+    if (!root) return;
+    const box = scrollBox(root);
+    const target = box === document.scrollingElement ? window : box;
+    target.addEventListener("scroll", follow, { passive: true });
+    return () => target.removeEventListener("scroll", follow);
+  });
   function follow() {
     if (!stickyEl) return;
     const line = stickyEl.getBoundingClientRect().bottom + 20;
@@ -85,7 +97,7 @@
     for (const t of types) if ((heading(t)?.getBoundingClientRect().top ?? Infinity) < line) on = t;
     if (on !== current) {
       current = on;
-      document.querySelector<HTMLElement>(`.types [data-type="${CSS.escape(on)}"]`)?.scrollIntoView({ block: "nearest", inline: "center" });
+      root?.querySelector<HTMLElement>(`.types [data-type="${CSS.escape(on)}"]`)?.scrollIntoView({ block: "nearest", inline: "center" });
     }
   }
 
@@ -258,8 +270,9 @@
   const pips = (ci: string) => (ci ? ci.toLowerCase().split("") : ["c"]);
 </script>
 
-<svelte:window onscroll={follow} />
 
+
+<div class="build-root" bind:this={root}>
 {#if error}<p class="error">{error}</p>{/if}
 {#if message}<p class="message">{message}</p>{/if}
 
@@ -418,8 +431,12 @@
     onclose={() => (detail = null)}
   />
 {/if}
+</div>
 
 <style>
+  .build-root {
+    display: contents;
+  }
   .savebar {
     position: fixed;
     z-index: 19;

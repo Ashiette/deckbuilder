@@ -48,7 +48,26 @@ export async function runUndo() {
   window.dispatchEvent(new Event("datachanged"));
 }
 
-/** Reloads a screen's data after an undo. Use in a component: `onMount(() => onDataChanged(load))`. */
+/** Commands that only read: anything else may have changed what a screen shows. */
+const READS = new Set([
+  "app_info", "art_colours", "art_palette", "backup_json", "build_suggestions", "can_pair", "card_detail", "card_market",
+  "card_printings", "card_rulings", "check_sync_server", "collection_entries", "commander_candidates", "deck_combos",
+  "deck_list", "deck_notes", "deck_stats", "deck_suggestions", "deck_tiles", "deck_txt", "deck_view", "find_commanders",
+  "game_defaults", "games", "home", "is_ratadrabik_deck", "library_stats", "list_locations", "live_game", "lookup_cards",
+  "most_played_decks", "owned_in_identity", "places", "play_deck", "prepare_proxies", "preview_add_to_deck",
+  "preview_box_import", "preview_deck_import", "profiles", "proxy_list", "save_text", "search_all", "search_cards",
+  "shared_cards", "shopping_list", "sync_conflicts", "sync_settings", "token_card", "undo_offer", "wishlist",
+  "wishlist_text", "save_live_game", "mark_sync_conflicts_seen",
+]);
+
+/** Counts changes to the data, so a tab kept open in the background knows to reload when shown again. */
+export const dataState = $state({ stamp: 0 });
+export function noteCommand(cmd: string) {
+  if (!READS.has(cmd)) dataState.stamp++;
+}
+
+/** Reloads a screen's data after an undo, or when its tab comes back after a change made elsewhere.
+ *  Use in a component: `onMount(() => onDataChanged(load))`. */
 export function onDataChanged(reload: () => unknown): () => void {
   const h = () => void reload();
   window.addEventListener("datachanged", h);

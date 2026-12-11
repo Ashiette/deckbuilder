@@ -1,0 +1,192 @@
+// Pages side by side that follow the finger (round 37): the main tabs on the phone, later a deck's
+// sub-tabs. `use:pager={{ index, count, onchange }}` on a container whose children carry `data-page="i"`.
+//
+// - A sideways drag moves the current page with the finger and shows the next one at the edge. Letting
+//   go past a third of the width, or flicking, settles on the next page; otherwise it springs back.
+// - Ignored where a sideways move means something else: text fields, rows that scroll sideways,
+//   [data-noswipe] (the playmat), overlays, and the screen edges (Android's back gesture).
+// - An inner pager or swipe area that can move in that direction gets the drag first; at its last page
+//   the outer one takes it.
+// - `slide(node, from, to, done)` plays the same movement for a tap on a tab.
+//
+// The pager only sets inline transforms and the "peek" class (CSS shows .peek pages); which page is
+// current stays the component's state, changed through `onchange` once the movement ends.
+
+export type PagerOptions = { index: number; count: number; onchange: (i: number) => void; enabled?: boolean };
+
+const EDGE = 24; // px from the screen edge left to the system
+const DECIDE = 10; // px of movement before deciding between scrolling and paging
+const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Areas that may take a sideways drag before the pager around them: `can(dir)` with dir 1 = next. */
+const inner = new WeakMap<Element, (dir: 1 | -1) => boolean>();
+/** The element that took the current drag. */
+let owner: Element | null = null;
+if (typeof document !== "undefined") document.addEventListener("touchstart", () => (owner = null), { capture: true, passive: true });
+
+/** Registers an inner swipe area so the pager around it leaves it the drags it can take. */
+export function claimable(node: Element, can: (dir: 1 | -1) => boolean) {
+  inner.set(node, can);
+  return () => inner.delete(node);
+}
+
+function ignored(target: EventTarget | null, root: Element): boolean {
+  let el = target instanceof Element ? target : null;
+  for (; el && el !== root; el = el.parentElement) {
+    if (el.matches("input, textarea, select, .overlay, [data-noswipe]")) return true;
+    const s = getComputedStyle(el);
+    if ((s.overflowX === "auto" || s.overflowX === "scroll") && el.scrollWidth > el.clientWidth + 2) return true;
+  }
+  return false;
+}
+
+/** Another area between the touch and this pager can take a drag in `dir`. */
+function innerTakes(target: EventTarget | null, root: Element, dir: 1 | -1): boolean {
+  let el = target instanceof Element ? target : null;
+  for (; el && el !== root; el = el.parentElement) {
+    const can = inner.get(el);
+    if (can && can(dir)) return true;
+  }
+  return false;
+}
+
+const page = (node: HTMLElement, i: number) => node.querySelector<HTMLElement>(`:scope > [data-page="${i}"]`);
+
+function place(el: HTMLElement | null, x: number, animate: boolean) {
+  if (!el) return;
+  el.style.transition = animate ? `transform 260ms ${EASE}` : "none";
+  el.style.transform = `translate3d(${x}px, 0, 0)`;
+}
+function clear(el: HTMLElement | null) {
+  if (!el) return;
+  el.style.transition = "";
+  el.style.transform = "";
+  el.classList.remove("peek");
+}
+
+/** Moves from page `from` to page `to` (a tap on a tab), then calls `done`. */
+export function slide(node: HTMLElement, from: number, to: number, done: () => void) {
+  const a = page(node, from);
+  const b = page(node, to);
+  if (!a || !b || from === to || reduced()) return done();
+  const w = node.clientWidth;
+  const dir = to > from ? 1 : -1;
+  b.classList.add("peek");
+  place(b, dir * w, false);
+  b.getBoundingClientRect(); // start from there
+  place(a, -dir * w, true);
+  place(b, 0, true);
+  setTimeout(() => {
+    done();
+    requestAnimationFrame(() => (clear(a), clear(b)));
+  }, 270);
+}
+
+export function pager(node: HTMLElement, options: PagerOptions) {
+  let o = options;
+  let start: { x: number; y: number; t: number } | null = null;
+  let mode: "undecided" | "page" | "none" = "none";
+  let dx = 0;
+  let width = 0;
+  let trail: { x: number; t: number }[] = [];
+  let busy = false;
+
+  const cur = () => page(node, o.index);
+  const neighbour = (dir: 1 | -1) => {
+    const i = o.index + dir;
+    return i >= 0 && i < o.count ? page(node, i) : null;
+  };
+
+  function onStart(e: TouchEvent) {
+    if (o.enabled === false || busy || e.touches.length !== 1) return (mode = "none");
+    const t = e.touches[0];
+    if (t.clientX < EDGE || t.clientX > window.innerWidth - EDGE || ignored(e.target, node)) return (mode = "none");
+    start = { x: t.clientX, y: t.clientY, t: e.timeStamp };
+    trail = [{ x: t.clientX, t: e.timeStamp }];
+    mode = "undecided";
+    dx = 0;
+  }
+
+  function onMove(e: TouchEvent) {
+    if (mode === "none" || !start) return;
+    const t = e.touches[0];
+    const x = t.clientX - start.x;
+    const y = t.clientY - start.y;
+    if (mode === "undecided") {
+      if (Math.abs(x) < DECIDE && Math.abs(y) < DECIDE) return;
+      const dir: 1 | -1 = x < 0 ? 1 : -1;
+      if (Math.abs(x) < Math.abs(y) * 1.2 || (owner && owner !== node) || innerTakes(e.target, node, dir)) {
+        mode = "none";
+        return;
+      }
+      mode = "page";
+      owner = node;
+      width = node.clientWidth;
+      start.x = t.clientX; // no jump: the page starts following from here
+    }
+    e.preventDefault();
+    trail.push({ x: t.clientX, t: e.timeStamp });
+    if (trail.length > 6) trail.shift();
+    const raw = t.clientX - start.x;
+    const next = neighbour(raw < 0 ? 1 : -1);
+    dx = next ? raw : raw * 0.3; // resistance where there is no page
+    place(cur(), dx, false);
+    const other = neighbour(dx < 0 ? 1 : -1);
+    const away = neighbour(dx < 0 ? -1 : 1);
+    if (other) {
+      other.classList.add("peek");
+      place(other, dx + (dx < 0 ? width : -width), false);
+    }
+    if (away) clear(away);
+  }
+
+  function onEnd(e: TouchEvent) {
+    if (mode !== "page") return (mode = "none");
+    mode = "none";
+    const first = trail[0];
+    const last = trail[trail.length - 1];
+    const v = first && last && last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0; // px per ms
+    const dir: 1 | -1 = dx < 0 ? 1 : -1;
+    const next = neighbour(dir);
+    const go = !!next && (Math.abs(dx) > width / 3 || (Math.abs(v) > 0.35 && Math.sign(v) === -dir && Math.abs(dx) > 24));
+    const a = cur();
+    if (go && next) {
+      busy = true;
+      place(a, -dir * width, true);
+      place(next, 0, true);
+      setTimeout(() => {
+        o.onchange(o.index + dir);
+        requestAnimationFrame(() => {
+          clear(a);
+          clear(next);
+          busy = false;
+        });
+      }, 270);
+    } else {
+      place(a, 0, true);
+      const other = neighbour(dir);
+      if (other) place(other, dir * width, true);
+      setTimeout(() => (clear(a), clear(other)), 270);
+    }
+    void e;
+  }
+
+  const unclaim = claimable(node, (dir) => o.enabled !== false && o.index + dir >= 0 && o.index + dir < o.count);
+  node.addEventListener("touchstart", onStart, { passive: true });
+  node.addEventListener("touchmove", onMove, { passive: false });
+  node.addEventListener("touchend", onEnd, { passive: true });
+  node.addEventListener("touchcancel", onEnd, { passive: true });
+  return {
+    update(n: PagerOptions) {
+      o = n;
+    },
+    destroy() {
+      node.removeEventListener("touchstart", onStart);
+      node.removeEventListener("touchmove", onMove);
+      node.removeEventListener("touchend", onEnd);
+      node.removeEventListener("touchcancel", onEnd);
+      unclaim();
+    },
+  };
+}

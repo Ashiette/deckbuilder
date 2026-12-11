@@ -3,7 +3,7 @@
   // the deck's pills (cards, missing, record › its game history), pinned sub-tabs, then the sub-tab.
   // Scrolled (or on another sub-tab), the header turns into a slim bar with a thumbnail.
   import { onDataChanged } from "$lib/undo.svelte";
-  import { onMount } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { backable } from "$lib/back";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
@@ -36,32 +36,32 @@
   import DeckImport from "$lib/DeckImport.svelte";
   import GameHistory from "$lib/GameHistory.svelte";
   import DeckColours from "$lib/DeckColours.svelte";
-  import { swipe } from "$lib/swipe";
+  import { pager, slide } from "$lib/pager";
+  import { SvelteSet } from "svelte/reactivity";
+  import { scrollBox, tabActive } from "$lib/tabs";
   import { showCommander } from "$lib/theme.svelte";
 
   const SUBS = ["cards", "stats", "info", "play", "build"] as const;
   type Sub = (typeof SUBS)[number];
   const SUB_LABEL: Record<Sub, string> = { cards: "Cards", stats: "Stats", info: "Info", play: "Play", build: "Build" };
-  /** False on the first or last sub-tab, so the swipe moves to the next main tab instead. */
-  const stepSub = (d: number) => {
-    const i = SUBS.indexOf(sub) + d;
-    if (i < 0 || i >= SUBS.length) return false;
-    sub = SUBS[i];
-    return true;
-  };
 
   let { deckId, onback, wide = false }: { deckId: number; onback: () => void; wide?: boolean } = $props();
+  // Only while the Decks tab is the one showing (tabs stay open in the background, lib/tabs.ts).
+  const active = tabActive();
   // Back gesture: back to all decks (a deck's game history, when open, closes first).
-  onMount(() =>
-    backable(() => {
-      if (history) {
-        history = false;
-        load();
-        return true;
-      }
-      onback();
-    }),
-  );
+  $effect(() => {
+    if (!active()) return;
+    return untrack(() =>
+      backable(() => {
+        if (history) {
+          history = false;
+          load();
+          return true;
+        }
+        onback();
+      }),
+    );
+  });
 
   let deck = $state<DeckView | null>(null);
   let error = $state("");
@@ -84,6 +84,7 @@
 
   // The deck's commander colours the app while the deck is open (phase 13).
   $effect(() => {
+    if (!active()) return;
     showCommander(deck?.commanders[0]?.scryfall_id ?? null, deck?.accent ?? null);
     return () => showCommander(null);
   });
@@ -182,10 +183,27 @@
         : "Nothing to pull: no card this deck needs is in a box.";
     }, true);
 
+  // Sub-tabs opened so far (and the neighbours of the current one, for a swipe to show).
+  const seenSubs = new SvelteSet<Sub>();
+  $effect(() => {
+    const i = SUBS.indexOf(sub);
+    seenSubs.add(sub);
+    const t = setTimeout(() => [SUBS[i - 1], SUBS[i + 1]].forEach((x) => x && seenSubs.add(x)), 400);
+    return () => clearTimeout(t);
+  });
+  let subEl: HTMLElement | undefined = $state();
+  let subSliding = false;
+  /** A tap on a sub-tab: the same slide as a swipe. */
+  function goSub(s: Sub) {
+    if (s === sub || subSliding || !subEl) return tab(s);
+    seenSubs.add(s);
+    subSliding = true;
+    tick().then(() => slide(subEl!, SUBS.indexOf(sub), SUBS.indexOf(s), () => ((subSliding = false), tab(s))));
+  }
   function tab(s: Sub) {
     sub = s;
     // A new sub-tab starts at the top.
-    if (scrolled) window.scrollTo({ top: 0 });
+    if (scrolled) scrollBox(panel).scrollTo({ top: 0 });
   }
 
   onMount(load);
@@ -196,7 +214,7 @@
 {#if history}
   <GameHistory {wide} deck={deckId} onback={() => ((history = false), load())} />
 {:else}
-  <div class="deck" use:swipe={{ left: () => stepSub(1), right: () => stepSub(-1) }}>
+  <div class="deck">
     <header class="head" class:slim>
       <button class="round" onclick={onback} aria-label="All decks"><ChevronLeft size={20} /></button>
       {#if deck}
@@ -219,8 +237,17 @@
     {:else if !deck}
       <p class="muted">Loading…</p>
     {:else}
-      {#if sub === "cards" && deck.commanders.length}
-        <section class="hero glass" bind:this={panel}>
+      <!-- The sub-tabs side by side, following the finger (lib/pager.ts); each keeps its state once opened. -->
+      <div
+        class="subpages"
+        bind:this={subEl}
+        use:pager={{ index: SUBS.indexOf(sub), count: SUBS.length, onchange: (i) => tab(SUBS[i]) }}
+      >
+        {#each SUBS as ps, i (ps)}
+          <div class="subpage" class:on={sub === ps} data-page={i}>
+            {#if seenSubs.has(ps)}
+              {#if ps === "cards" && deck.commanders.length}
+                <section class="hero glass" bind:this={panel}>
           <div class="art" class:pair={deck.commanders.length > 1}>
             {#each deck.commanders as c, i (c.oracle_id)}
               <img src={cardImage(c.scryfall_id, "art_crop")} alt={c.name} style:view-transition-name={i === 0 ? "deck-art" : undefined} />
@@ -242,38 +269,39 @@
             </div>
           </div>
         </section>
-      {/if}
-
-      <nav class="subs glass">
+              {/if}
+              <nav class="subs glass">
         {#each SUBS as s (s)}
-          <button class:on={sub === s} onclick={() => tab(s)}>{SUB_LABEL[s]}</button>
+          <button class:on={ps === s} onclick={() => goSub(s)}>{SUB_LABEL[s]}</button>
         {/each}
       </nav>
-
-      {#if message}<button class="message glass" onclick={() => (message = "")}>{message}</button>{/if}
-
-      {#if sub === "stats"}
-        <DeckStatsView {deckId} {version} />
-      {:else if sub === "info"}
-        <DeckInfoView {deckId} {version} onchange={load} oncolours={() => (colours = true)} />
-      {:else if sub === "play"}
-        {@const away = counts.in_box + counts.other_deck + counts.missing}
-        <button class="ready glass" class:ok={!away} onclick={() => (readyCheck = true)}>
-          {#if away}<strong>{away} card{away === 1 ? "" : "s"} not in the deck</strong> · check before playing ›{:else}Everything is in the deck ✓{/if}
-        </button>
-        <PlaymatView {deckId} />
-      {:else if sub === "build"}
-        <DeckBuildView {deckId} onchange={load} slots={deck.slots} />
-      {:else}
-        <div class="chips">
-          <button class="pill" onclick={() => ((importing = true), (message = ""))}><Plus size={15} /> Import cards</button>
-          <button class="pill" disabled={busy || !pullable} onclick={pullAll}>Pull from boxes{pullable ? ` (${pullable})` : ""}</button>
-          <button class="pill" disabled={busy || !counts.missing} onclick={missingToWishlist}>Missing → wishlist</button>
-          <button class="pill" disabled={busy || !counts.missing} onclick={missingToProxies}>Missing → proxies</button>
-          <button class="pill" class:on={onlyNotHere} aria-pressed={onlyNotHere} onclick={() => (onlyNotHere = !onlyNotHere)}>Only not here</button>
-        </div>
-        <DeckCards {deck} {onlyNotHere} onchange={load} notify={(m) => (message = m)} />
-      {/if}
+              {#if sub === ps}{#if message}<button class="message glass" onclick={() => (message = "")}>{message}</button>{/if}{/if}
+              {#if ps === "stats"}
+                <DeckStatsView {deckId} {version} />
+              {:else if ps === "info"}
+                <DeckInfoView {deckId} {version} onchange={load} oncolours={() => (colours = true)} />
+              {:else if ps === "play"}
+                {@const away = counts.in_box + counts.other_deck + counts.missing}
+                <button class="ready glass" class:ok={!away} onclick={() => (readyCheck = true)}>
+                  {#if away}<strong>{away} card{away === 1 ? "" : "s"} not in the deck</strong> · check before playing ›{:else}Everything is in the deck ✓{/if}
+                </button>
+                <PlaymatView {deckId} />
+              {:else if ps === "build"}
+                <DeckBuildView {deckId} onchange={load} slots={deck.slots} />
+              {:else}
+                <div class="chips">
+                  <button class="pill" onclick={() => ((importing = true), (message = ""))}><Plus size={15} /> Import cards</button>
+                  <button class="pill" disabled={busy || !pullable} onclick={pullAll}>Pull from boxes{pullable ? ` (${pullable})` : ""}</button>
+                  <button class="pill" disabled={busy || !counts.missing} onclick={missingToWishlist}>Missing → wishlist</button>
+                  <button class="pill" disabled={busy || !counts.missing} onclick={missingToProxies}>Missing → proxies</button>
+                  <button class="pill" class:on={onlyNotHere} aria-pressed={onlyNotHere} onclick={() => (onlyNotHere = !onlyNotHere)}>Only not here</button>
+                </div>
+                <DeckCards {deck} {onlyNotHere} onchange={load} notify={(m) => (message = m)} />
+              {/if}
+            {/if}
+          </div>
+        {/each}
+      </div>
     {/if}
   </div>
 {/if}
@@ -313,6 +341,17 @@
 {/if}
 
 <style>
+  /* Sub-tabs stacked in one place: only the current one (and its neighbour during a swipe) is laid out. */
+  .subpages {
+    display: grid;
+  }
+  .subpage {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+  .subpage:not(.on):not(:global(.peek)) {
+    display: none;
+  }
   .pips-wrap {
     display: inline-flex;
     width: fit-content;

@@ -19,8 +19,11 @@
   import { appInfo, clearLiveGame, keep, liveGame, remember, saveLiveGame, syncSettings } from "$lib/api";
   import { sync } from "$lib/sync.svelte";
   import { startTheme } from "$lib/theme.svelte";
-  import { transition } from "$lib/transition";
-  import { swipe } from "$lib/swipe";
+  import { pager, slide } from "$lib/pager";
+  import TabScope from "$lib/TabScope.svelte";
+  import { dataState } from "$lib/undo.svelte";
+  import { SvelteSet } from "svelte/reactivity";
+  import { tick, untrack } from "svelte";
   import HomeView from "$lib/HomeView.svelte";
   import CollectionView from "$lib/CollectionView.svelte";
   import DecksView from "$lib/DecksView.svelte";
@@ -50,6 +53,30 @@
   let tab = $state<Tab>(saved === "import" ? "settings" : order(saved as Tab) >= 0 ? (saved as Tab) : "home");
   let settingsPage = $state<"main" | "import">(saved === "import" ? "import" : "main");
   $effect(() => keep("tab", tab));
+  // Tabs stay open once visited (round 37): each is a page that keeps its scroll and state. The
+  // neighbours of the current tab are opened shortly after, so a swipe has something to show.
+  const PAGES = [...TABS.map((t) => t.id), "settings"] as const;
+  const mounted = new SvelteSet<Tab>([untrack(() => tab)]);
+  let pagesEl: HTMLElement | undefined = $state();
+  $effect(() => {
+    const t = tab;
+    mounted.add(t);
+    const timer = setTimeout(() => {
+      const i = order(t);
+      if (t !== "settings") for (const j of [i - 1, i + 1]) if (j >= 0 && j < TABS.length) mounted.add(TABS[j].id);
+    }, 500);
+    return () => clearTimeout(timer);
+  });
+  // A change made in one tab: the others reload what they show when one of them comes back.
+  let reloadedAt = dataState.stamp;
+  function commit(to: Tab) {
+    tab = to;
+    if (dataState.stamp !== reloadedAt) {
+      reloadedAt = dataState.stamp;
+      window.dispatchEvent(new Event("datachanged"));
+    }
+  }
+
   // Android's back gesture: anything open closes first (decks, sheets…), then another tab goes back to
   // Home, and only Home lets Android close the app.
   $effect(() => {
@@ -61,10 +88,20 @@
       settingsPage = "import";
       next = "settings";
     } else if (next === "settings") settingsPage = "main";
-    if (next === tab) return;
+    if (next === tab || sliding) return;
     const to = next;
-    transition(() => (tab = to), order(to) > order(tab) ? "forward" : "back");
+    if (!pagesEl || tab === "settings" || to === "settings") return commit(to);
+    const from = order(tab);
+    mounted.add(to);
+    sliding = true;
+    tick().then(() =>
+      slide(pagesEl!, from, order(to), () => {
+        sliding = false;
+        commit(to);
+      }),
+    );
   }
+  let sliding = false;
   const step = (d: number) => {
     const i = order(tab) + d;
     if (tab !== "settings" && i >= 0 && i < TABS.length) go(TABS[i].id);
@@ -72,6 +109,7 @@
 
   // Phone or PC layout: the bar's place follows the window width.
   let wide = $state(false);
+  let topHeight = $state(80);
   let notice = $state("");
 
   // Search everywhere: a result opens where it lives (a deck in Decks, a box as Collection's filter,
@@ -190,7 +228,7 @@
   {/each}
 {/snippet}
 
-<div class="app" class:wide>
+{#snippet appbar()}
   <header class="top" class:glass={wide}>
     <button class="brand" onclick={() => go("home")}>
       <span class="logo"><Layers size={20} /></span>
@@ -209,30 +247,51 @@
       <Settings size={20} />
     </button>
   </header>
+{/snippet}
+
+<div class="app" class:wide>
+  <!-- PC: one top bar that stays; phone: each page has its own app bar (a deck's header replaces it). -->
+  {#if wide}<div class="pc-top" bind:clientHeight={topHeight}>{@render appbar()}</div>{/if}
 
   {#if error}<p class="error">Could not reach the Rust side: {error}</p>{/if}
   {#if notice}<button class="notice glass" onclick={() => (notice = "")}>{notice}</button>{/if}
 
-  <main use:swipe={{ left: () => step(1), right: () => step(-1) }}>
+  <div
+    class="pages"
+    bind:this={pagesEl}
+    style:top={wide ? `${topHeight}px` : undefined}
+    use:pager={{ index: order(tab), count: TABS.length, onchange: (i) => commit(TABS[i].id), enabled: !wide && tab !== "settings" }}
+  >
     <!-- Received sync data or a restored backup: the screens start again from fresh data. -->
     {#key sync.dataVersion}
-      {#if tab === "home"}
-        {#key homeVersion}
-          <HomeView {go} {wide} live={!!live} onplay={() => (play = live ? "table" : "setup")} />
-        {/key}
-      {:else if tab === "collection"}
-        {#key jumpVersion}<CollectionView />{/key}
-      {:else if tab === "decks"}
-        {#key jumpVersion}<DecksView {wide} {go} />{/key}
-      {:else if tab === "build"}
-        <BuildView />
-      {:else if tab === "lists"}
-        {#key jumpVersion}<ListsView />{/key}
-      {:else}
-        <SettingsView bind:page={settingsPage} />
-      {/if}
+      {#each PAGES as id, i (id)}
+        <section class="page {id}" class:on={tab === id} data-page={i}>
+          {#if mounted.has(id)}
+            <TabScope active={tab === id}>
+              {#if !wide}{@render appbar()}{/if}
+              <div class="content">
+                {#if id === "home"}
+                  {#key homeVersion}
+                    <HomeView {go} {wide} live={!!live} onplay={() => (play = live ? "table" : "setup")} />
+                  {/key}
+                {:else if id === "collection"}
+                  {#key jumpVersion}<CollectionView />{/key}
+                {:else if id === "decks"}
+                  {#key jumpVersion}<DecksView {wide} {go} />{/key}
+                {:else if id === "build"}
+                  <BuildView />
+                {:else if id === "lists"}
+                  {#key jumpVersion}<ListsView />{/key}
+                {:else}
+                  <SettingsView bind:page={settingsPage} />
+                {/if}
+              </div>
+            </TabScope>
+          {/if}
+        </section>
+      {/each}
     {/key}
-  </main>
+  </div>
 
   {#if !wide}<nav class="bar glass">{@render tabs()}</nav>{/if}
 </div>
@@ -291,7 +350,7 @@
     background: linear-gradient(180deg, var(--bg) 82%, transparent);
   }
   /* A deck's own header takes the app bar's place on the phone (DeckView.svelte). */
-  :global(body.in-deck) .app:not(.wide) .top {
+  :global(body.in-deck) .app:not(.wide) .page.decks .top {
     display: none;
   }
   .wide .top {
@@ -350,13 +409,37 @@
     color: var(--a1);
     border-color: var(--a1);
   }
-  main {
-    flex: 1;
-    padding: 6px 14px calc(100px + env(safe-area-inset-bottom));
-    view-transition-name: main;
+  /* The tabs' pages, one above the other; only the current one shows (and its neighbour during a swipe). */
+  .pages {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
   }
-  .wide main {
+  .page {
+    position: absolute;
+    inset: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    visibility: hidden;
+    will-change: transform;
+  }
+  .page.on,
+  .page:global(.peek) {
+    visibility: visible;
+  }
+  .content {
+    padding: 6px 14px calc(100px + env(safe-area-inset-bottom));
+  }
+  .wide .content {
     padding: 18px 20px 24px;
+  }
+  .pc-top {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 20;
   }
   .error {
     color: var(--danger);
