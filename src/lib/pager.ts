@@ -12,7 +12,16 @@
 // The pager only sets inline transforms and the "peek" class (CSS shows .peek pages); which page is
 // current stays the component's state, changed through `onchange` once the movement ends.
 
-export type PagerOptions = { index: number; count: number; onchange: (i: number) => void; enabled?: boolean };
+export type PagerOptions = {
+  index: number;
+  count: number;
+  onchange: (i: number) => void;
+  enabled?: boolean;
+  /** Where the pages are while they move, as a page number with a fraction (for a highlight that follows). */
+  onmove?: (position: number) => void;
+  /** Dragging right on the first page takes `el` away and shows `under` (a deck goes back to the deck list). */
+  back?: { el: () => HTMLElement | null; under: () => HTMLElement | null; done: () => void };
+};
 
 const EDGE = 24; // px from the screen edge left to the system
 const DECIDE = 10; // px of movement before deciding between scrolling and paging
@@ -31,7 +40,7 @@ export function claimable(node: Element, can: (dir: 1 | -1) => boolean) {
   return () => inner.delete(node);
 }
 
-function ignored(target: EventTarget | null, root: Element): boolean {
+export function ignored(target: EventTarget | null, root: Element): boolean {
   let el = target instanceof Element ? target : null;
   for (; el && el !== root; el = el.parentElement) {
     if (el.matches("input, textarea, select, .overlay, [data-noswipe]")) return true;
@@ -86,7 +95,7 @@ export function slide(node: HTMLElement, from: number, to: number, done: () => v
 export function pager(node: HTMLElement, options: PagerOptions) {
   let o = options;
   let start: { x: number; y: number; t: number } | null = null;
-  let mode: "undecided" | "page" | "none" = "none";
+  let mode: "undecided" | "page" | "back" | "none" = "none";
   let dx = 0;
   let width = 0;
   let trail: { x: number; t: number }[] = [];
@@ -120,7 +129,7 @@ export function pager(node: HTMLElement, options: PagerOptions) {
         mode = "none";
         return;
       }
-      mode = "page";
+      mode = dir === -1 && o.index === 0 && o.back ? "back" : "page";
       owner = node;
       width = node.clientWidth;
       start.x = t.clientX; // no jump: the page starts following from here
@@ -129,6 +138,12 @@ export function pager(node: HTMLElement, options: PagerOptions) {
     trail.push({ x: t.clientX, t: e.timeStamp });
     if (trail.length > 6) trail.shift();
     const raw = t.clientX - start.x;
+    if (mode === "back") {
+      dx = Math.max(0, raw);
+      place(o.back!.el(), dx, false);
+      o.back!.under()?.classList.add("peek");
+      return;
+    }
     const next = neighbour(raw < 0 ? 1 : -1);
     dx = next ? raw : raw * 0.3; // resistance where there is no page
     place(cur(), dx, false);
@@ -139,14 +154,37 @@ export function pager(node: HTMLElement, options: PagerOptions) {
       place(other, dx + (dx < 0 ? width : -width), false);
     }
     if (away) clear(away);
+    o.onmove?.(o.index - dx / width);
   }
 
   function onEnd(e: TouchEvent) {
-    if (mode !== "page") return (mode = "none");
+    if (mode !== "page" && mode !== "back") return (mode = "none");
+    const was = mode;
     mode = "none";
     const first = trail[0];
     const last = trail[trail.length - 1];
     const v = first && last && last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0; // px per ms
+    if (was === "back") {
+      const b = o.back!;
+      const el = b.el();
+      const under = b.under();
+      if (dx > width / 3 || (v > 0.35 && dx > 24)) {
+        busy = true;
+        place(el, width, true);
+        setTimeout(() => {
+          b.done();
+          requestAnimationFrame(() => {
+            clear(el);
+            under?.classList.remove("peek");
+            busy = false;
+          });
+        }, 270);
+      } else {
+        place(el, 0, true);
+        setTimeout(() => (clear(el), under?.classList.remove("peek")), 270);
+      }
+      return;
+    }
     const dir: 1 | -1 = dx < 0 ? 1 : -1;
     const next = neighbour(dir);
     const go = !!next && (Math.abs(dx) > width / 3 || (Math.abs(v) > 0.35 && Math.sign(v) === -dir && Math.abs(dx) > 24));
@@ -155,6 +193,7 @@ export function pager(node: HTMLElement, options: PagerOptions) {
       busy = true;
       place(a, -dir * width, true);
       place(next, 0, true);
+      o.onmove?.(o.index + dir);
       setTimeout(() => {
         o.onchange(o.index + dir);
         requestAnimationFrame(() => {
@@ -165,6 +204,7 @@ export function pager(node: HTMLElement, options: PagerOptions) {
       }, 270);
     } else {
       place(a, 0, true);
+      o.onmove?.(o.index);
       const other = neighbour(dir);
       if (other) place(other, dir * width, true);
       setTimeout(() => (clear(a), clear(other)), 270);
@@ -172,7 +212,10 @@ export function pager(node: HTMLElement, options: PagerOptions) {
     void e;
   }
 
-  const unclaim = claimable(node, (dir) => o.enabled !== false && o.index + dir >= 0 && o.index + dir < o.count);
+  const unclaim = claimable(
+    node,
+    (dir) => o.enabled !== false && ((o.index + dir >= 0 && o.index + dir < o.count) || (dir === -1 && o.index === 0 && !!o.back)),
+  );
   node.addEventListener("touchstart", onStart, { passive: true });
   node.addEventListener("touchmove", onMove, { passive: false });
   node.addEventListener("touchend", onEnd, { passive: true });
@@ -187,6 +230,84 @@ export function pager(node: HTMLElement, options: PagerOptions) {
       node.removeEventListener("touchend", onEnd);
       node.removeEventListener("touchcancel", onEnd);
       unclaim();
+    },
+  };
+}
+
+/** One item that a sideways swipe replaces by the previous or next one (card details): it follows the
+ *  finger, and past a third of the width (or a flick) it leaves, `go(dir)` loads the other item, and
+ *  the new one comes in from the other side. `can(dir)`: there is one that way. */
+export function swipeAside(node: HTMLElement, opts: { can: (dir: 1 | -1) => boolean; go: (dir: 1 | -1) => Promise<unknown> | void }) {
+  let o = opts;
+  let start: { x: number; y: number } | null = null;
+  let mode: "undecided" | "drag" | "none" = "none";
+  let dx = 0;
+  let trail: { x: number; t: number }[] = [];
+  let busy = false;
+  const set = (x: number, animate: boolean, fade = false) => {
+    node.style.transition = animate ? `transform 220ms ${EASE}, opacity 220ms` : "none";
+    node.style.transform = x ? `translate3d(${x}px, 0, 0)` : "";
+    node.style.opacity = fade ? "0" : "";
+  };
+  function onStart(e: TouchEvent) {
+    if (busy || e.touches.length !== 1 || ignored(e.target, node)) return (mode = "none");
+    const t = e.touches[0];
+    if (t.clientX < EDGE || t.clientX > window.innerWidth - EDGE) return (mode = "none");
+    start = { x: t.clientX, y: t.clientY };
+    trail = [{ x: t.clientX, t: e.timeStamp }];
+    mode = "undecided";
+    dx = 0;
+  }
+  function onMove(e: TouchEvent) {
+    if (mode === "none" || !start) return;
+    const t = e.touches[0];
+    const x = t.clientX - start.x;
+    const y = t.clientY - start.y;
+    if (mode === "undecided") {
+      if (Math.abs(x) < DECIDE && Math.abs(y) < DECIDE) return;
+      if (Math.abs(x) < Math.abs(y) * 1.2) return (mode = "none");
+      mode = "drag";
+      start.x = t.clientX;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    trail.push({ x: t.clientX, t: e.timeStamp });
+    if (trail.length > 6) trail.shift();
+    const raw = t.clientX - start.x;
+    dx = o.can(raw < 0 ? 1 : -1) ? raw : raw * 0.3;
+    set(dx, false);
+  }
+  async function onEnd() {
+    if (mode !== "drag") return (mode = "none");
+    mode = "none";
+    const w = node.clientWidth;
+    const first = trail[0];
+    const last = trail[trail.length - 1];
+    const v = last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
+    const dir: 1 | -1 = dx < 0 ? 1 : -1;
+    if (!o.can(dir) || !(Math.abs(dx) > w / 3 || (Math.abs(v) > 0.35 && Math.sign(v) === -dir && Math.abs(dx) > 24))) return set(0, true);
+    busy = true;
+    set(-dir * w * 0.6, true, true);
+    await new Promise((r) => setTimeout(r, 200));
+    await o.go(dir);
+    set(dir * w * 0.6, false, true);
+    node.getBoundingClientRect();
+    set(0, true);
+    setTimeout(() => (busy = false), 230);
+  }
+  node.addEventListener("touchstart", onStart, { passive: true });
+  node.addEventListener("touchmove", onMove, { passive: false });
+  node.addEventListener("touchend", onEnd, { passive: true });
+  node.addEventListener("touchcancel", onEnd, { passive: true });
+  return {
+    update(n: typeof opts) {
+      o = n;
+    },
+    destroy() {
+      node.removeEventListener("touchstart", onStart);
+      node.removeEventListener("touchmove", onMove);
+      node.removeEventListener("touchend", onEnd);
+      node.removeEventListener("touchcancel", onEnd);
     },
   };
 }

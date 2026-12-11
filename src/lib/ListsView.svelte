@@ -58,15 +58,23 @@
 </div>
 
 <style>
+  /* The current list in the flow; the others laid out but invisible on top of it, clipped to its height. */
   .body {
-    display: grid;
+    position: relative;
+    overflow: clip;
   }
   .list {
-    grid-area: 1 / 1;
     min-width: 0;
   }
-  .list:not(.on):not(:global(.peek)) {
-    display: none;
+  .list:not(.on) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    visibility: hidden;
+  }
+  .list:global(.peek) {
+    visibility: visible;
   }
   .sub {
     display: flex;

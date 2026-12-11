@@ -193,7 +193,12 @@
 {/if}
 
 {#if detail}
-  <CardDetailView oracleId={detail} onclose={() => ((detail = null), load())} />
+  <CardDetailView
+    oracleId={detail}
+    list={[...new Set(entries.map((e) => e.oracle_id))]}
+    printingFor={(o) => entries.find((e) => e.oracle_id === o)?.scryfall_id ?? null}
+    onclose={() => ((detail = null), load())}
+  />
 {/if}
 
 <style>

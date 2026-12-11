@@ -3,7 +3,8 @@
   // card on demand, rules text, flavour, the copies owned and where they are, and the decks whose list asks
   // for it. A copy row shows that printing; once chosen it can be made a proxy (or real) or moved.
   import { onDataChanged } from "$lib/undo.svelte";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
+  import { swipeAside } from "$lib/pager";
   import Printer from "@lucide/svelte/icons/printer";
   import Copy from "@lucide/svelte/icons/copy";
   import Heart from "@lucide/svelte/icons/heart";
@@ -22,13 +23,44 @@
     onclose,
     onchange,
     scryfallId = null,
+    list = [],
+    printingFor,
   }: {
     oracleId: string;
     onclose: () => void;
     onchange?: () => void;
     /** A printing to show when no copy is owned (e.g. an EDHREC suggestion). */
     scryfallId?: string | null;
+    /** The cards of the list it was opened from, in order: a sideways swipe goes to the previous or next. */
+    list?: string[];
+    /** The printing to show for another card of that list, when none is owned. */
+    printingFor?: (oracleId: string) => string | null;
   } = $props();
+  // The card shown: the one opened, then whichever a swipe went to.
+  let current = $state(untrack(() => oracleId));
+  const at = $derived(list.indexOf(current));
+  const can = (dir: 1 | -1) => at >= 0 && at + dir >= 0 && at + dir < list.length;
+  let fallback = $state(untrack(() => scryfallId));
+  async function step(dir: 1 | -1) {
+    if (!can(dir)) return;
+    const next = list[at + dir];
+    try {
+      const nd = await cardDetail(next);
+      current = next;
+      fallback = printingFor?.(next) ?? null;
+      d = nd;
+      shown = nd.copies.find((c) => !c.is_proxy)?.scryfall_id ?? nd.copies[0]?.scryfall_id ?? fallback ?? "";
+      back = false;
+      whole = false;
+      allPrintings = false;
+      rulings = null;
+      rulingsOpen = false;
+      rulingsError = "";
+      message = "";
+    } catch (e) {
+      error = String(e);
+    }
+  }
   let whole = $state(false); // the whole card instead of the art
 
   let d = $state<CardDetail | null>(null);
@@ -50,7 +82,7 @@
     rulingsOpen = !rulingsOpen;
     if (rulingsOpen && !rulings) {
       try {
-        rulings = await cardRulings(oracleId);
+        rulings = await cardRulings(current);
       } catch (e) {
         rulingsError = String(e);
       }
@@ -63,9 +95,9 @@
   }
 
   async function load() {
-    d = await cardDetail(oracleId);
+    d = await cardDetail(current);
     if (!d.copies.some((c) => c.scryfall_id === shown)) {
-      shown = d.copies.find((c) => !c.is_proxy)?.scryfall_id ?? d.copies[0]?.scryfall_id ?? scryfallId ?? "";
+      shown = d.copies.find((c) => !c.is_proxy)?.scryfall_id ?? d.copies[0]?.scryfall_id ?? fallback ?? "";
     }
   }
 
@@ -163,6 +195,8 @@
 </script>
 
 <Sheet label={d?.name ?? "Card"} {onclose} width={620}>
+  <!-- Swipe sideways: the previous or next card of the list this was opened from. -->
+  <div class="aside" use:swipeAside={{ can, go: step }}>
   {#if error}
     <p class="error">{error}</p>
   {:else if d}
@@ -355,9 +389,13 @@
   {:else}
     <p class="muted">Loading…</p>
   {/if}
+  </div>
 </Sheet>
 
 <style>
+  .aside {
+    touch-action: pan-y;
+  }
   .hero {
     position: relative;
     margin: 0 -16px;

@@ -66,6 +66,8 @@
   let message = $state("");
   let busy = $state(false);
   let detail = $state<string | null>(null);
+  let detailList = $state<string[]>([]);
+  const printingFor = (o: string) => [...(sug?.cards ?? []), ...(owned ?? []), ...(found ?? [])].find((c) => c.oracle_id === o)?.scryfall_id ?? null;
   let showPicked = $state(false);
 
   // The card-type bar under the tally: jumps to a type, and follows the one on screen.
@@ -403,7 +405,7 @@
         From {sug.num_decks.toLocaleString()} decks. <button class="link" onclick={() => openUrl(sug!.url)}>Open on EDHREC</button>
         {#if !sug.roles_known}<br />Roles (ramp, draw…) appear once the weekly Scryfall lists are downloaded (Stats or Build sub-tab of a deck).{/if}
       </p>
-      <SuggestionList cards={sug.cards} actionLabel="Pick" doneText="picked" onaction={togglePick} picked={isPicked} pickedLabel="Picked" unpick bind:sectionNames={types} onopen={(s) => (detail = s.oracle_id)} />
+      <SuggestionList cards={sug.cards} actionLabel="Pick" doneText="picked" onaction={togglePick} picked={isPicked} pickedLabel="Picked" unpick bind:sectionNames={types} onopen={(s, o) => ((detail = s.oracle_id), (detailList = o))} />
     {:else if !error}
       <p class="hint">Asking EDHREC…</p>
     {/if}
@@ -412,12 +414,12 @@
       <p class="hint">Searching Scryfall…</p>
     {:else if found?.length}
       <p class="hint">Most played first. Scryfall's search words work too (t:creature, o:draw, mv&lt;=2…).</p>
-      <SuggestionList cards={found} actionLabel="Pick" doneText="picked" onaction={togglePick} picked={isPicked} pickedLabel="Picked" unpick bind:sectionNames={types} onopen={(s) => (detail = s.oracle_id)} />
+      <SuggestionList cards={found} actionLabel="Pick" doneText="picked" onaction={togglePick} picked={isPicked} pickedLabel="Picked" unpick bind:sectionNames={types} onopen={(s, o) => ((detail = s.oracle_id), (detailList = o))} />
     {:else if found}
       <p class="hint">No card in these colours matches “{query}”.</p>
     {/if}
   {:else if owned}
-    <SuggestionList cards={owned} actionLabel="Pick" doneText="picked" onaction={togglePick} picked={isPicked} pickedLabel="Picked" unpick bind:sectionNames={types} onopen={(s) => (detail = s.oracle_id)} />
+    <SuggestionList cards={owned} actionLabel="Pick" doneText="picked" onaction={togglePick} picked={isPicked} pickedLabel="Picked" unpick bind:sectionNames={types} onopen={(s, o) => ((detail = s.oracle_id), (detailList = o))} />
   {:else}
     <p class="hint">Loading your cards…</p>
   {/if}
@@ -427,7 +429,9 @@
 {#if detail}
   <CardDetailView
     oracleId={detail}
-    scryfallId={[...(sug?.cards ?? []), ...(owned ?? []), ...(found ?? [])].find((c) => c.oracle_id === detail)?.scryfall_id ?? null}
+    scryfallId={printingFor(detail)}
+    list={detailList}
+    {printingFor}
     onclose={() => (detail = null)}
   />
 {/if}

@@ -126,7 +126,13 @@
 {/if}
 
 {#if detail}
-  <CardDetailView oracleId={detail} scryfallId={list?.cards.find((c) => c.oracle_id === detail)?.scryfall_id ?? null} onclose={() => (detail = null)} />
+  <CardDetailView
+    oracleId={detail}
+    scryfallId={list?.cards.find((c) => c.oracle_id === detail)?.scryfall_id ?? null}
+    list={list?.cards.map((c) => c.oracle_id) ?? []}
+    printingFor={(o) => list?.cards.find((c) => c.oracle_id === o)?.scryfall_id ?? null}
+    onclose={() => (detail = null)}
+  />
 {/if}
 
 <style>

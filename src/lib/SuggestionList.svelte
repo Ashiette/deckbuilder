@@ -24,7 +24,8 @@
     onaction: (s: Suggestion) => Promise<void> | void;
     picked?: (s: Suggestion) => boolean;
     pickedLabel?: string;
-    onopen?: (s: Suggestion) => void;
+    /** `order`: the cards shown, in order (card details swipe through them). */
+    onopen?: (s: Suggestion, order: string[]) => void;
     /** Picked cards keep a button that undoes the pick (calls onaction again). */
     unpick?: boolean;
     /** The card types shown, in order (for a bar that jumps to them). */
@@ -93,6 +94,7 @@
   $effect(() => {
     sectionNames = sections.map(([name]) => name);
   });
+  const order = $derived(sections.flatMap(([, l]) => l.map((s) => s.oracle_id).filter((o): o is string => !!o)));
 
   const where = (s: Suggestion) =>
     s.owned === 0
@@ -185,10 +187,10 @@
   <ul>
     {#each list as s (s.name)}
       <li class:owned={s.owned > 0}>
-        <button class="thumb" onclick={() => onopen?.(s)}>
+        <button class="thumb" onclick={() => onopen?.(s, order)}>
           {#if s.scryfall_id}<img src={cardImage(s.scryfall_id)} alt="" loading="lazy" />{/if}
         </button>
-        <button class="info" onclick={() => onopen?.(s)}>
+        <button class="info" onclick={() => onopen?.(s, order)}>
           <strong>{s.name}</strong>
           <small>
             {#if s.inclusion || s.synergy}{Math.round(s.inclusion)} % of decks · synergy {s.synergy >= 0 ? "+" : ""}{Math.round(s.synergy * 100)} %{:else}{s.type_line}{/if}{#if s.price_eur != null}<span class="price">&nbsp;· {euros(s.price_eur)}</span>{/if}

@@ -295,7 +295,12 @@
 {/if}
 
 {#if fullDetail}
-  <CardDetailView oracleId={fullDetail} onclose={() => (fullDetail = null)} onchange={onchange} />
+  <CardDetailView
+    oracleId={fullDetail}
+    list={[...new Set(sections.flatMap((sec) => sec.cards.map((c) => c.oracle_id)))]}
+    onclose={() => (fullDetail = null)}
+    {onchange}
+  />
 {/if}
 
 <style>

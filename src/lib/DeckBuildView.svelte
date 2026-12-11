@@ -34,6 +34,7 @@
   let comboError = $state("");
   let rolesBusy = $state(false);
   let detail = $state<string | null>(null);
+  let detailList = $state<string[]>([]);
   let open = $state<Record<string, boolean>>({});
 
   // Swaps to consider: owned cards in boxes that EDHREC's players run more than the deck's weakest.
@@ -214,7 +215,7 @@
         if (sug?.tally) sug.tally.cards++;
         onchange();
       }}
-      onopen={(s) => (detail = s.oracle_id)}
+      onopen={(s, o) => ((detail = s.oracle_id), (detailList = o))}
     />
     <p class="links"><button class="link" onclick={() => (showAll = false)}>Show fewer</button> · <button class="link" onclick={() => openUrl(sug!.url)}>Open on EDHREC</button></p>
   {:else}
@@ -296,7 +297,13 @@
 {/snippet}
 
 {#if detail}
-  <CardDetailView oracleId={detail} scryfallId={sug?.cards.find((c) => c.oracle_id === detail)?.scryfall_id ?? null} onclose={() => (detail = null)} />
+  <CardDetailView
+    oracleId={detail}
+    scryfallId={sug?.cards.find((c) => c.oracle_id === detail)?.scryfall_id ?? null}
+    list={detailList}
+    printingFor={(o) => sug?.cards.find((c) => c.oracle_id === o)?.scryfall_id ?? null}
+    onclose={() => ((detail = null), (detailList = []))}
+  />
 {/if}
 
 <style>

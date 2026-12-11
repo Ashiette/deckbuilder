@@ -45,7 +45,19 @@
   type Sub = (typeof SUBS)[number];
   const SUB_LABEL: Record<Sub, string> = { cards: "Cards", stats: "Stats", info: "Info", play: "Play", build: "Build" };
 
-  let { deckId, onback, wide = false }: { deckId: number; onback: () => void; wide?: boolean } = $props();
+  let {
+    deckId,
+    onback,
+    wide = false,
+    under,
+  }: {
+    deckId: number;
+    /** `swiped`: the deck was already dragged away (no transition). */
+    onback: (swiped?: boolean) => void;
+    wide?: boolean;
+    /** What a swipe to the right shows underneath while it takes the deck away (the deck list). */
+    under?: () => HTMLElement | null;
+  } = $props();
   // Only while the Decks tab is the one showing (tabs stay open in the background, lib/tabs.ts).
   const active = tabActive();
   // Back gesture: back to all decks (a deck's game history, when open, closes first).
@@ -192,12 +204,21 @@
     return () => clearTimeout(t);
   });
   let subEl: HTMLElement | undefined = $state();
+  let deckEl: HTMLElement | undefined = $state();
+  // The bar's highlight: the current sub-tab, or in between while a swipe moves.
+  let at = $state(0);
+  let dragging = $state(false);
+  $effect(() => {
+    at = SUBS.indexOf(sub);
+    dragging = false;
+  });
   let subSliding = false;
   /** A tap on a sub-tab: the same slide as a swipe. */
   function goSub(s: Sub) {
     if (s === sub || subSliding || !subEl) return tab(s);
     seenSubs.add(s);
     subSliding = true;
+    at = SUBS.indexOf(s);
     tick().then(() => slide(subEl!, SUBS.indexOf(sub), SUBS.indexOf(s), () => ((subSliding = false), tab(s))));
   }
   function tab(s: Sub) {
@@ -214,9 +235,9 @@
 {#if history}
   <GameHistory {wide} deck={deckId} onback={() => ((history = false), load())} />
 {:else}
-  <div class="deck">
+  <div class="deck" bind:this={deckEl}>
     <header class="head" class:slim>
-      <button class="round" onclick={onback} aria-label="All decks"><ChevronLeft size={20} /></button>
+      <button class="round" onclick={() => onback()} aria-label="All decks"><ChevronLeft size={20} /></button>
       {#if deck}
         {#if slim && deck.commanders[0]}<img class="thumb" src={cardImage(deck.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
         <span class="title">
@@ -237,11 +258,25 @@
     {:else if !deck}
       <p class="muted">Loading…</p>
     {:else}
-      <!-- The sub-tabs side by side, following the finger (lib/pager.ts); each keeps its state once opened. -->
+      <!-- One bar for every sub-tab, staying in place; its highlight glides to the tab (and follows a swipe). -->
+      <nav class="subs glass" style:--n={SUBS.length} style:--at={at}>
+        <span class="glider" class:dragging aria-hidden="true"></span>
+        {#each SUBS as s (s)}
+          <button class:on={sub === s} onclick={() => goSub(s)}>{SUB_LABEL[s]}</button>
+        {/each}
+      </nav>
+
+      <!-- The sub-tabs' contents side by side, following the finger (lib/pager.ts); each keeps its state once opened. -->
       <div
         class="subpages"
         bind:this={subEl}
-        use:pager={{ index: SUBS.indexOf(sub), count: SUBS.length, onchange: (i) => tab(SUBS[i]) }}
+        use:pager={{
+          index: SUBS.indexOf(sub),
+          count: SUBS.length,
+          onchange: (i) => tab(SUBS[i]),
+          onmove: (p) => ((dragging = Math.abs(p - Math.round(p)) > 0.001), (at = p)),
+          back: { el: () => deckEl ?? null, under: () => under?.() ?? null, done: () => onback(true) },
+        }}
       >
         {#each SUBS as ps, i (ps)}
           <div class="subpage" class:on={sub === ps} data-page={i}>
@@ -270,11 +305,6 @@
           </div>
         </section>
               {/if}
-              <nav class="subs glass">
-        {#each SUBS as s (s)}
-          <button class:on={ps === s} onclick={() => goSub(s)}>{SUB_LABEL[s]}</button>
-        {/each}
-      </nav>
               {#if sub === ps}{#if message}<button class="message glass" onclick={() => (message = "")}>{message}</button>{/if}{/if}
               {#if ps === "stats"}
                 <DeckStatsView {deckId} {version} />
@@ -342,15 +372,24 @@
 
 <style>
   /* Sub-tabs stacked in one place: only the current one (and its neighbour during a swipe) is laid out. */
+  /* Sub-tabs' contents: the current one in the flow, the others laid out but invisible on top of it
+     (so a swipe shows them at once), clipped to the current one's height. */
   .subpages {
-    display: grid;
+    position: relative;
+    overflow: clip;
   }
   .subpage {
-    grid-area: 1 / 1;
     min-width: 0;
   }
-  .subpage:not(.on):not(:global(.peek)) {
-    display: none;
+  .subpage:not(.on) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    visibility: hidden;
+  }
+  .subpage:global(.peek) {
+    visibility: visible;
   }
   .pips-wrap {
     display: inline-flex;
@@ -360,6 +399,17 @@
     max-width: 760px;
     margin: 0 auto;
     --head: 62px;
+  }
+  /* Phone: the deck covers the whole screen with the app's background, so that while a swipe drags it
+     away (back to the deck list) the list shows only beside it, not through its glass. */
+  :global(.app:not(.wide)) .deck {
+    margin: -6px -14px 0;
+    padding: 6px 14px 0;
+    min-height: 100vh;
+    background:
+      radial-gradient(120% 60% at 50% 0%, var(--bg2), var(--bg) 70%) fixed,
+      var(--bg);
+    box-shadow: -12px 0 30px rgba(0, 0, 0, 0.35);
   }
   .head {
     position: sticky;
@@ -484,6 +534,7 @@
   }
   .subs {
     position: sticky;
+    isolation: isolate;
     top: calc(var(--head) + env(safe-area-inset-top));
     z-index: 14;
     display: flex;
@@ -496,7 +547,23 @@
   :global(.wide) .subs {
     top: 0;
   }
+  .glider {
+    position: absolute;
+    top: 5px;
+    bottom: 5px;
+    left: 5px;
+    width: calc((100% - 10px - 4px * (var(--n) - 1)) / var(--n));
+    border-radius: 999px;
+    background: linear-gradient(135deg, var(--a1), var(--a2));
+    box-shadow: 0 0 14px var(--glow);
+    transform: translateX(calc(var(--at) * (100% + 4px)));
+    transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .glider.dragging {
+    transition: none;
+  }
   .subs button {
+    position: relative;
     flex: 1;
     border: none;
     background: none;
@@ -505,8 +572,8 @@
     color: var(--muted);
   }
   .subs button.on {
-    background: linear-gradient(135deg, var(--a1), var(--a2));
     color: var(--on-accent);
+    transition: color 200ms;
   }
   .chips {
     display: flex;

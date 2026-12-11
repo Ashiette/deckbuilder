@@ -11,6 +11,7 @@
   import X from "@lucide/svelte/icons/x";
   import { cardImage, deckList, keep, refreshCardLists, remember, type HomeDeck } from "$lib/api";
   import DeckView from "$lib/DeckView.svelte";
+  import { scrollBox } from "$lib/tabs";
   import Hex from "$lib/Hex.svelte";
   import Pips from "$lib/Pips.svelte";
   import { relativeDay } from "$lib/when";
@@ -25,6 +26,7 @@
   let open = $state<number | null>(remember("openDeck", null));
   // The row whose art takes part in the open/close transition (its art grows into the deck screen's).
   let named = $state<number | null>(null);
+  let listEl: HTMLElement | undefined = $state();
 
   type Sort = "played" | "name" | "games" | "bracket";
   const SORTS: Record<Sort, string> = { played: "Last played", name: "Name", games: "Most played", bracket: "Bracket" };
@@ -146,13 +148,22 @@
   <DeckView
     deckId={open}
     {wide}
-    onback={() => {
-      named = open;
-      transition(() => (open = null), "none", "deck-art");
+    under={() => listEl ?? null}
+    onback={(swiped) => {
+      if (swiped) {
+        // Dragged away already: the list is simply there, from its top.
+        open = null;
+        scrollBox(listEl).scrollTo({ top: 0 });
+      } else {
+        named = open;
+        transition(() => (open = null), "none", "deck-art");
+      }
       load();
     }}
   />
-{:else}
+{/if}
+<!-- The list stays drawn under an open deck (hidden), so swiping the deck away shows it at once. -->
+<div class="list-layer" class:behind={open !== null} bind:this={listEl}>
   <div class="decks" class:wide>
     <div class="toolbar">
       <button class="new" onclick={() => (newMenu = !newMenu)} aria-expanded={newMenu}><Plus size={17} /> New deck</button>
@@ -223,9 +234,23 @@
       </div>
     {/if}
   </div>
-{/if}
+</div>
 
 <style>
+  /* Under an open deck: not shown, except while a swipe takes the deck away (then it sits behind,
+     from the top of the screen). */
+  .list-layer.behind {
+    display: none;
+  }
+  .list-layer.behind:global(.peek) {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    padding: calc(70px + env(safe-area-inset-top)) 14px 0;
+    pointer-events: none;
+  }
   .pips-wrap {
     display: inline-flex;
     width: fit-content;

@@ -141,6 +141,18 @@
   });
 
   const total = $derived(entries.reduce((n, e) => n + e.qty, 0));
+  // The cards on screen, in order (folded groups left out): card details swipe through them.
+  const shownOrder = $derived(
+    tree.flatMap((g) =>
+      collapsed[g.key]
+        ? []
+        : g.types.flatMap((t) =>
+            collapsed[`${g.key}|${t.key}`]
+              ? []
+              : t.rarities.flatMap((r) => (collapsed[`${g.key}|${t.key}|${r.key}`] ? [] : r.cards.map((c) => c.oracle_id))),
+          ),
+    ),
+  );
   const shown = $derived(tree.reduce((n, g) => n + g.count, 0));
 
   function toggle(key: string) {
@@ -322,7 +334,7 @@
 {/each}
 
 {#if open}
-  <CardDetailView oracleId={open} onclose={() => (open = null)} />
+  <CardDetailView oracleId={open} list={shownOrder} onclose={() => (open = null)} />
 {/if}
 
 <style>
