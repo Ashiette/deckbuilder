@@ -17,6 +17,8 @@ pub struct AppInfo {
     sync_enabled: bool,
     /// "linux", "android", ...
     platform: &'static str,
+    /// Ratadrabik's Zombie copies are offered (builds with `sync` or `ratadrabik`).
+    ratadrabik: bool,
 }
 
 #[tauri::command]
@@ -25,6 +27,7 @@ pub fn app_info(app: tauri::AppHandle) -> AppInfo {
         version: app.package_info().version.to_string(),
         sync_enabled: cfg!(feature = "sync"),
         platform: std::env::consts::OS,
+        ratadrabik: cfg!(feature = "ratadrabik"),
     }
 }
 
@@ -485,7 +488,14 @@ pub async fn refresh_card_lists(state: AppStateRef<'_>, force: bool) -> Result<L
     };
     let mut refreshed = Vec::new();
     for (tag, query) in tags::SEARCHES.iter().filter(|(t, _)| due.contains(t)) {
-        let ids = state.scryfall.search_oracle_ids(query).await?;
+        // The commander search also keeps each commander's name, colours and art (phase 13).
+        let ids = if *tag == tags::COMMANDER {
+            let list = state.scryfall.search_commanders(query).await?;
+            crate::games::store_commander_options(&mut *lock(&state)?, &list)?;
+            list.into_iter().map(|c| c.oracle_id).collect()
+        } else {
+            state.scryfall.search_oracle_ids(query).await?
+        };
         tags::store(&mut *lock(&state)?, tag, &ids)?;
         refreshed.push(tag.to_string());
     }
@@ -688,6 +698,11 @@ pub fn remove_wishes(state: AppStateRef<'_>, ids: Vec<i64>) -> Result<()> {
 #[tauri::command]
 pub fn add_missing_to_wishlist(state: AppStateRef<'_>, deck_id: i64) -> Result<i64> {
     crate::wishlist::add_missing(&*lock(&state)?, deck_id)
+}
+
+#[tauri::command]
+pub fn set_wish_buy_first(state: AppStateRef<'_>, ids: Vec<i64>, on: bool) -> Result<()> {
+    crate::wishlist::set_buy_first(&*lock(&state)?, &ids, on)
 }
 
 #[tauri::command]
@@ -910,11 +925,17 @@ pub fn set_deck_notes(state: AppStateRef<'_>, deck_id: i64, notes: String) -> Re
 
 #[tauri::command]
 pub fn is_ratadrabik_deck(state: AppStateRef<'_>, deck_id: i64) -> Result<bool> {
+    if !cfg!(feature = "ratadrabik") {
+        return Ok(false);
+    }
     proxies::is_ratadrabik_deck(&*lock(&state)?, deck_id)
 }
 
 #[tauri::command]
 pub fn add_zombie_copies(state: AppStateRef<'_>, deck_id: i64) -> Result<i64> {
+    if !cfg!(feature = "ratadrabik") {
+        return Err(Error::Other("Zombie copies are not part of this build".into()));
+    }
     proxies::add_zombie_copies(&*lock(&state)?, deck_id)
 }
 
@@ -1010,3 +1031,79 @@ mod sync_commands {
 }
 #[cfg(feature = "sync")]
 pub use sync_commands::*;
+
+// ---------- Phase 13: profiles, game log, game in progress, commanders, deck accent ----------
+
+use crate::games;
+
+#[tauri::command]
+pub fn profiles(state: AppStateRef<'_>) -> Result<Vec<games::Profile>> {
+    games::profiles(&*lock(&state)?)
+}
+
+#[tauri::command]
+pub fn save_profile(state: AppStateRef<'_>, id: Option<i64>, name: String, is_me: bool) -> Result<i64> {
+    games::save_profile(&*lock(&state)?, id, &name, is_me)
+}
+
+#[tauri::command]
+pub fn delete_profile(state: AppStateRef<'_>, id: i64) -> Result<()> {
+    games::delete_profile(&*lock(&state)?, id)
+}
+
+#[tauri::command]
+pub fn games(state: AppStateRef<'_>) -> Result<Vec<games::Game>> {
+    games::games(&*lock(&state)?)
+}
+
+#[tauri::command]
+pub fn save_game(state: AppStateRef<'_>, game: games::GameInput) -> Result<i64> {
+    games::save_game(&*lock(&state)?, &game)
+}
+
+#[tauri::command]
+pub fn delete_game(state: AppStateRef<'_>, id: i64) -> Result<()> {
+    games::delete_game(&*lock(&state)?, id)
+}
+
+#[tauri::command]
+pub fn game_defaults(state: AppStateRef<'_>) -> Result<games::GameDefaults> {
+    games::game_defaults(&*lock(&state)?)
+}
+
+/// (deck id, games logged), most played first.
+#[tauri::command]
+pub fn most_played_decks(state: AppStateRef<'_>) -> Result<Vec<(i64, i64)>> {
+    games::most_played(&*lock(&state)?)
+}
+
+#[derive(Serialize)]
+pub struct LiveGame {
+    state: String,
+    updated_at: i64,
+}
+
+#[tauri::command]
+pub fn live_game(state: AppStateRef<'_>) -> Result<Option<LiveGame>> {
+    Ok(games::live_game(&*lock(&state)?)?.map(|(state, updated_at)| LiveGame { state, updated_at }))
+}
+
+#[tauri::command]
+pub fn save_live_game(state: AppStateRef<'_>, game: String) -> Result<()> {
+    games::save_live_game(&*lock(&state)?, &game)
+}
+
+#[tauri::command]
+pub fn clear_live_game(state: AppStateRef<'_>) -> Result<()> {
+    games::clear_live_game(&*lock(&state)?)
+}
+
+#[tauri::command]
+pub fn find_commanders(state: AppStateRef<'_>, query: String) -> Result<Vec<games::CommanderOption>> {
+    games::find_commanders(&*lock(&state)?, &query, 30)
+}
+
+#[tauri::command]
+pub fn set_deck_accent(state: AppStateRef<'_>, deck_id: i64, hue: Option<i64>) -> Result<()> {
+    decks::set_accent(&*lock(&state)?, deck_id, hue)
+}

@@ -136,6 +136,72 @@ impl Scryfall {
         Ok(out)
     }
 
+    /// Every card a Scryfall search matches (all pages), with what the offline commander list
+    /// keeps: name, colour identity and the art of Scryfall's default printing.
+    pub async fn search_commanders(&self, query: &str) -> Result<Vec<crate::games::CommanderOption>> {
+        #[derive(Deserialize)]
+        struct Art {
+            art_crop: Option<String>,
+        }
+        #[derive(Deserialize)]
+        struct Face {
+            oracle_id: Option<String>,
+            image_uris: Option<Art>,
+        }
+        #[derive(Deserialize)]
+        struct Hit {
+            id: String,
+            oracle_id: Option<String>,
+            name: String,
+            #[serde(default)]
+            color_identity: Vec<String>,
+            image_uris: Option<Art>,
+            #[serde(default)]
+            card_faces: Vec<Face>,
+        }
+        #[derive(Deserialize)]
+        struct Page {
+            data: Vec<Hit>,
+            #[serde(default)]
+            has_more: bool,
+            next_page: Option<String>,
+        }
+        let mut url = reqwest::Url::parse_with_params(&format!("{API}/cards/search"), &[("q", query), ("unique", "cards")])
+            .map_err(|e| Error::Other(e.to_string()))?;
+        let mut out: Vec<crate::games::CommanderOption> = Vec::new();
+        loop {
+            let text = match self.send_with_retry(|| self.http.get(url.clone())).await {
+                Ok(t) => t,
+                Err(Error::Scryfall { status: 404, .. }) => break,
+                Err(e) => return Err(e),
+            };
+            let page: Page = serde_json::from_str(&text)?;
+            for hit in page.data {
+                // Reversible cards keep their oracle id and images on the faces.
+                let face = hit.card_faces.first();
+                let Some(oracle_id) = hit.oracle_id.or_else(|| face.and_then(|f| f.oracle_id.clone())) else { continue };
+                let art_url = hit
+                    .image_uris
+                    .and_then(|a| a.art_crop)
+                    .or_else(|| face.and_then(|f| f.image_uris.as_ref()).and_then(|a| a.art_crop.clone()));
+                out.push(crate::games::CommanderOption {
+                    oracle_id,
+                    name: hit.name,
+                    color_identity: model::ordered_colors(&hit.color_identity),
+                    scryfall_id: hit.id,
+                    art_url,
+                });
+            }
+            match (page.has_more, page.next_page) {
+                (true, Some(next)) => url = reqwest::Url::parse(&next).map_err(|e| Error::Other(e.to_string()))?,
+                _ => break,
+            }
+        }
+        out.sort_by(|a, b| a.oracle_id.cmp(&b.oracle_id));
+        out.dedup_by(|a, b| a.oracle_id == b.oracle_id);
+        Ok(out)
+    }
+
     /// Every paper printing of one card (English and the like: Scryfall's default languages),
     /// newest first, all pages.
     pub async fn prints_of(&self, oracle_id: &str) -> Result<Vec<(ScryCard, serde_json::Value)>> {

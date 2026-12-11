@@ -134,6 +134,8 @@ pub struct DeckTile {
     pub missing: i64,
     /// Commander rules the deck fails (see stats.rs).
     pub failed_rules: Vec<String>,
+    /// Accent hue chosen by hand (0-359); None = from the commander's art.
+    pub accent: Option<i64>,
 }
 
 struct SlotRow {
@@ -239,6 +241,7 @@ pub fn deck_tiles(conn: &Connection) -> Result<Vec<DeckTile>> {
             other_deck: 0,
             missing: 0,
             failed_rules: crate::stats::failed_rules(conn, id, &tags)?,
+            accent: accent(conn, id)?,
         };
         for s in slots.iter().filter(|s| s.board != "maybe") {
             tile.cards += s.qty;
@@ -288,6 +291,21 @@ pub struct DeckView {
     pub commanders: Vec<Commander>,
     pub color_identity: String,
     pub slots: Vec<SlotView>,
+    /// Accent hue chosen by hand; None = from the commander's art.
+    pub accent: Option<i64>,
+}
+
+fn accent(conn: &Connection, deck: i64) -> Result<Option<i64>> {
+    Ok(conn.query_row("SELECT accent FROM deck WHERE location_id = ?1", [deck], |r| r.get(0)).optional()?.flatten())
+}
+
+/// Sets the deck's accent hue (None: back to the colours of its commander's art).
+pub fn set_accent(conn: &Connection, deck: i64, hue: Option<i64>) -> Result<()> {
+    if hue.is_some_and(|h| !(0..360).contains(&h)) {
+        return Err(Error::Other("a hue is between 0 and 359".into()));
+    }
+    conn.execute("UPDATE deck SET accent = ?1 WHERE location_id = ?2 AND accent IS NOT ?1", params![hue, deck])?;
+    Ok(())
 }
 
 pub fn deck_view(conn: &Connection, deck: i64) -> Result<DeckView> {
@@ -327,7 +345,7 @@ pub fn deck_view(conn: &Connection, deck: i64) -> Result<DeckView> {
         });
     }
     slots.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(DeckView { id: deck, name, commanders: commanders(conn, deck, &refs)?, color_identity, slots })
+    Ok(DeckView { id: deck, name, commanders: commanders(conn, deck, &refs)?, color_identity, slots, accent: accent(conn, deck)? })
 }
 
 // ---------- Moving copies ----------

@@ -8,6 +8,7 @@ pub mod advice;
 pub mod collection;
 mod commands;
 pub mod db;
+pub mod games;
 pub mod decks;
 pub mod error;
 pub mod images;
@@ -63,6 +64,20 @@ macro_rules! all_handlers {
             commands::lookup_cards,
             commands::library_stats,
             commands::art_palette,
+            commands::profiles,
+            commands::save_profile,
+            commands::delete_profile,
+            commands::games,
+            commands::save_game,
+            commands::delete_game,
+            commands::game_defaults,
+            commands::most_played_decks,
+            commands::live_game,
+            commands::save_live_game,
+            commands::clear_live_game,
+            commands::find_commanders,
+            commands::set_deck_accent,
+            commands::set_wish_buy_first,
             commands::refresh_card_data,
             commands::preview_box_import,
             commands::apply_box_import,

@@ -3,7 +3,7 @@
 
 use crate::error::Result;
 use crate::scryfall::model::Face;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -193,6 +193,34 @@ pub struct CardDetail {
     pub copies: Vec<OwnedCopy>,
     /// Decks whose list asks for this card, with the quantity asked.
     pub wanted_by: Vec<WantedBy>,
+    /// Flavour text of the printing shown (an owned copy's, else any), faces joined.
+    pub flavor_text: Option<String>,
+    /// A battle's defence.
+    pub defense: Option<String>,
+}
+
+/// Flavour text and defence from a printing's Scryfall JSON (top level, else the faces).
+fn printing_extras(conn: &Connection, oracle_id: &str, owned: Option<&str>) -> Result<(Option<String>, Option<String>)> {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT raw FROM printing WHERE oracle_id = ?1 ORDER BY scryfall_id IS ?2 DESC, lang = 'en' DESC LIMIT 1",
+            params![oracle_id, owned],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let Some(v) = raw.and_then(|r| serde_json::from_str::<serde_json::Value>(&r).ok()) else { return Ok((None, None)) };
+    let pick = |key: &str| -> Option<String> {
+        if let Some(t) = v.get(key).and_then(|t| t.as_str()) {
+            return Some(t.to_string());
+        }
+        let faces: Vec<String> = v
+            .get("card_faces")
+            .and_then(|f| f.as_array())
+            .map(|f| f.iter().filter_map(|f| f.get(key).and_then(|t| t.as_str()).map(String::from)).collect())
+            .unwrap_or_default();
+        (!faces.is_empty()).then(|| faces.join("\n\n"))
+    };
+    Ok((pick("flavor_text"), pick("defense")))
 }
 
 pub fn card_detail(conn: &Connection, oracle_id: &str) -> Result<CardDetail> {
@@ -217,6 +245,8 @@ pub fn card_detail(conn: &Connection, oracle_id: &str) -> Result<CardDetail> {
                 commander_legality: r.get(10)?,
                 copies: Vec::new(),
                 wanted_by: Vec::new(),
+                flavor_text: None,
+                defense: None,
             })
         },
     )?;
@@ -257,6 +287,8 @@ pub fn card_detail(conn: &Connection, oracle_id: &str) -> Result<CardDetail> {
     d.wanted_by = st
         .query_map([oracle_id], |r| Ok(WantedBy { deck_id: r.get(0)?, name: r.get(1)?, qty: r.get(2)? }))?
         .collect::<std::result::Result<Vec<_>, _>>()?;
+    let owned = d.copies.iter().find(|c| !c.is_proxy).or(d.copies.first()).map(|c| c.scryfall_id.clone());
+    (d.flavor_text, d.defense) = printing_extras(conn, oracle_id, owned.as_deref())?;
     Ok(d)
 }
 
@@ -297,6 +329,23 @@ mod tests {
             purchase_price: None,
             added_at: None,
         }
+    }
+
+    #[test]
+    fn flavour_text_and_defence() {
+        let conn = db::open_in_memory().unwrap();
+        add(&conn, "o1", "Invasion of Tarkir", "Battle — Siege", "R", "p1", "uncommon");
+        conn.execute(
+            "UPDATE printing SET raw = ?1 WHERE scryfall_id = 'p1'",
+            [r#"{"card_faces":[{"defense":"5"},{"flavor_text":"Dragons rise."}]}"#],
+        )
+        .unwrap();
+        let d = card_detail(&conn, "o1").unwrap();
+        assert_eq!((d.defense.as_deref(), d.flavor_text.as_deref()), (Some("5"), Some("Dragons rise.")));
+        add(&conn, "o2", "Sol Ring", "Artifact", "", "p2", "uncommon");
+        conn.execute("UPDATE printing SET raw = ?1 WHERE scryfall_id = 'p2'", [r#"{"flavor_text":"Ring."}"#]).unwrap();
+        let d = card_detail(&conn, "o2").unwrap();
+        assert_eq!((d.defense, d.flavor_text.as_deref()), (None, Some("Ring.")));
     }
 
     #[test]

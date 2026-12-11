@@ -28,6 +28,8 @@ pub struct WishEntry {
     pub cardmarket_url: String,
     /// Real copies already in the collection (it may have been bought since).
     pub owned: i64,
+    /// Marked "Buy first" (listed first).
+    pub buy_first: bool,
 }
 
 fn search_url(name: &str) -> String {
@@ -70,10 +72,11 @@ pub fn list(conn: &Connection) -> Result<Vec<WishEntry>> {
                 (SELECT json_extract(raw, '$.purchase_uris.cardmarket') FROM printing
                  WHERE scryfall_id = e.scryfall_id),
                 (SELECT COALESCE(SUM(cp.qty), 0) FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
-                 WHERE p.oracle_id = e.oracle_id AND NOT cp.is_proxy)
+                 WHERE p.oracle_id = e.oracle_id AND NOT cp.is_proxy),
+                e.buy_first
          FROM wish_entry e JOIN card c ON c.oracle_id = e.oracle_id
          LEFT JOIN location l ON l.id = e.deck_id
-         ORDER BY c.name, e.id",
+         ORDER BY e.buy_first DESC, c.name, e.id",
     )?;
     let rows = st
         .query_map([], |r| {
@@ -95,6 +98,7 @@ pub fn list(conn: &Connection) -> Result<Vec<WishEntry>> {
                 collector_number: String::new(),
                 price: r.get(9)?,
                 owned: r.get(11)?,
+                buy_first: r.get(12)?,
             })
         })?
         .collect::<std::result::Result<Vec<_>, _>>()?;
@@ -137,6 +141,14 @@ pub fn add(conn: &Connection, oracle_id: &str, qty: i64, deck_id: Option<i64>, p
 /// Changes the quantity and the pinned printing (None = any printing).
 pub fn update(conn: &Connection, id: i64, qty: i64, pinned: Option<&str>) -> Result<()> {
     conn.execute("UPDATE wish_entry SET qty = ?1, scryfall_id = ?2 WHERE id = ?3", params![qty.max(1), pinned, id])?;
+    Ok(())
+}
+
+/// Marks entries "Buy first" (or not).
+pub fn set_buy_first(conn: &Connection, ids: &[i64], on: bool) -> Result<()> {
+    for id in ids {
+        conn.execute("UPDATE wish_entry SET buy_first = ?1 WHERE id = ?2 AND buy_first != ?1", params![on, id])?;
+    }
     Ok(())
 }
 

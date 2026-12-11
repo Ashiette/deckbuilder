@@ -58,7 +58,7 @@
 
   // The deck's commander colours the app while the deck is open (phase 13).
   $effect(() => {
-    showCommander(deck?.commanders[0]?.scryfall_id ?? null);
+    showCommander(deck?.commanders[0]?.scryfall_id ?? null, deck?.accent ?? null);
     return () => showCommander(null);
   });
 

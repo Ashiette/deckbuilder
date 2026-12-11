@@ -36,6 +36,7 @@ The full specification (decisions, data model, screens, build order) is the Clau
 - Images are cached in `<app data>/images/<size>/<id>.jpg` and served to the interface through the
   `img` URL scheme: `cardImage(id, size)` in `src/lib/api.ts`.
 - Cargo feature `sync` (off by default): Warren's builds add `--features sync`; colleagues' builds leave it out.
+  `sync` brings feature `ratadrabik` (Ratadrabik's Zombie copies), so colleagues' builds have neither.
 
 ## Layout
 
@@ -55,11 +56,15 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src-tauri/src/web.rs` | EDHREC (json.edhrec.com, 7 days) and Commander Spellbook (find-my-combos, 1 day), cached in `web_cache` |
 | `src-tauri/src/advice.rs` | EDHREC suggestions matched against the collection, role tally, deck combos |
 | `src-tauri/src/pdf.rs` | Hand-written A4 PDF: 3×3 cards at 63×88 mm, cut marks, the token frame |
+| `src-tauri/src/games.rs` | Profiles, game log, game in progress, offline list of every commander (phase 13) |
+| `src-tauri/src/palette.rs` | Theme colours (tint, accent) computed from a commander's art crop |
 | `src-tauri/src/sync_db.rs` | Records as sync/backup data (permanent `uid`s), applying received ones, JSON backup, TXT decklists |
 | `src-tauri/src/sync_client.rs` | Talking to flavros (`--features sync` only) |
 | `sync-core/` | Sync wire format and conflict rules, shared by the app and the server |
 | `server/` | `deckbuilder-server` for flavros (axum, systemd unit); set-up in `docs/SYNC.md` |
 | `src/lib/api.ts` | Typed wrappers around the commands |
+| `src/lib/theme.svelte.ts` | Dark / Light / Auto and the CSS variables from the commander art; `src/app.css` = shared look |
+| `src/lib/transition.ts` | Tab slide and deck-art transitions (View Transitions API) |
 | `src/lib/grouping.ts` | Colour group / type / rarity rules of the Collection screen |
 | `src/lib/playmat.ts` | Playmat game rules (zones, mulligan 7, 7, 6, 5…, tokens), separate from `PlaymatView.svelte` |
 | `src/lib/markdown.ts` | Small Markdown renderer for deck notes (escapes everything first) |
@@ -128,8 +133,9 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
       Log a game, Game history, Lists › Opponents, Play a game (life, commander damage per commander with
       partners, counters, tax, monarch, dice, coin, turns; table always dark), Build with EDHREC themes,
       brackets, budget and "+ Decklist".
-    - Build order: 1. foundation (themes, dynamic colours, tab bar, transitions, Import into Settings);
-      2. data; 3. screens (Home, Collection, Decks, Lists, Build, Settings, Search, Play a game);
-      4. PC layouts. Build option to leave out the Ratadrabik copies in colleagues' builds.
+    - Build order: 1. foundation (themes, dynamic colours, tab bar, transitions, Import into Settings): done;
+      2. data (migration 10: profiles, game log, deck accent, Buy first, commander list, game in progress;
+      flavour text and defence read from the printing's JSON; feature `ratadrabik`): done;
+      3. screens (Home, Collection, Decks, Lists, Build, Settings, Search, Play a game); 4. PC layouts.
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
     both syncing with flavros like the phone.

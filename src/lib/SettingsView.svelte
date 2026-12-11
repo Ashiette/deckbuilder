@@ -42,7 +42,7 @@
   ];
   const NO_DECK: [NoDeck, string, string][] = [
     ["last", "Last deck viewed", "Follows what you looked at last"],
-    ["most", "Most played deck", "Comes with the game log: for now, the last deck viewed"],
+    ["most", "Most played deck", "From your logged games (the last deck viewed until there are some)"],
     ["chosen", "A commander I choose", "Always the same colours"],
   ];
 

@@ -20,7 +20,9 @@ use std::collections::HashMap;
 pub const PROTOCOL: u32 = 1;
 
 /// Tables that sync, in the order records must be applied (a copy needs its box first).
-pub const TABLES: [&str; 6] = ["location", "deck_slot", "copy", "reconciled", "proxy_entry", "wish_entry"];
+/// (profile before game: a game names its opponents' profiles.)
+pub const TABLES: [&str; 8] =
+    ["location", "deck_slot", "copy", "reconciled", "proxy_entry", "wish_entry", "profile", "game"];
 
 /// The latest state of one record, as one device saw it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

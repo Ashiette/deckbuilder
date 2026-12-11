@@ -81,3 +81,16 @@ async fn card_lists_download() {
     assert!(sf.search_oracle_ids("otag:extra-turn").await.unwrap().len() > 30);
     assert!(sf.search_oracle_ids("otag:no-such-tag-at-all").await.unwrap().is_empty());
 }
+
+#[tokio::test]
+#[ignore = "live Scryfall"]
+async fn commander_list_has_names_colours_and_art() {
+    let sf = Scryfall::new().unwrap();
+    // A small search with a reversible-style card and partners, rather than all 3000+.
+    let list = sf.search_commanders("is:commander (\"Ratadrabik\" or \"Thrasios\" or \"Tymna\")").await.unwrap();
+    let rata = list.iter().find(|c| c.name == "Ratadrabik of Urborg").expect("Ratadrabik");
+    assert_eq!(rata.color_identity, "WB");
+    assert!(rata.art_url.as_deref().is_some_and(|u| u.contains("art_crop")), "{:?}", rata.art_url);
+    assert!(list.iter().any(|c| c.name.starts_with("Thrasios")));
+    assert!(list.iter().any(|c| c.name.starts_with("Tymna")));
+}

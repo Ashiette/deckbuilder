@@ -296,6 +296,77 @@ pub(crate) const MIGRATIONS: &[&str] = &[
         light       INTEGER NOT NULL
     );
     "#,
+    // 10: phase 13 data. Synced: a deck's accent chosen by hand, "Buy first" on the wishlist,
+    // player profiles (Warren's own and recurring opponents) and the game log. On this device
+    // only: every card that can be a commander (for naming opponents' commanders offline) and
+    // the game in progress (saved after every change, offered back on startup).
+    r#"
+    ALTER TABLE deck ADD COLUMN accent INTEGER;               -- hue 0-359; NULL = from the commander art
+    ALTER TABLE wish_entry ADD COLUMN buy_first INTEGER NOT NULL DEFAULT 0;
+
+    CREATE TABLE profile (
+        id         INTEGER PRIMARY KEY,
+        uid        TEXT UNIQUE,
+        name       TEXT NOT NULL,
+        is_me      INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+    );
+    CREATE TRIGGER profile_uid AFTER INSERT ON profile WHEN NEW.uid IS NULL BEGIN
+        UPDATE profile SET uid = lower(hex(randomblob(16))) WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER profile_log_ins AFTER INSERT ON profile WHEN NEW.uid IS NOT NULL AND (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('profile', NEW.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER profile_log_upd AFTER UPDATE ON profile WHEN NEW.uid IS NOT NULL AND (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('profile', NEW.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER profile_log_del AFTER DELETE ON profile WHEN OLD.uid IS NOT NULL AND (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('profile', OLD.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+
+    CREATE TABLE game (
+        id        INTEGER PRIMARY KEY,
+        uid       TEXT UNIQUE,
+        deck_id   INTEGER REFERENCES location(id) ON DELETE SET NULL,
+        deck_name TEXT NOT NULL DEFAULT '',                 -- kept if the deck is deleted later
+        result    TEXT NOT NULL CHECK (result IN ('win', 'loss', 'draw')),
+        players   INTEGER NOT NULL CHECK (players BETWEEN 2 AND 6),
+        -- JSON list, one per opponent: {"profile": uid or null, "name", "commanders": [oracle ids], "winner": bool}
+        opponents TEXT NOT NULL DEFAULT '[]',
+        played_at INTEGER NOT NULL,                         -- Unix time
+        turns     INTEGER,
+        note      TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX game_played ON game(played_at);
+    CREATE TRIGGER game_uid AFTER INSERT ON game WHEN NEW.uid IS NULL BEGIN
+        UPDATE game SET uid = lower(hex(randomblob(16))) WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER game_log_ins AFTER INSERT ON game WHEN NEW.uid IS NOT NULL AND (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('game', NEW.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER game_log_upd AFTER UPDATE ON game WHEN NEW.uid IS NOT NULL AND (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('game', NEW.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER game_log_del AFTER DELETE ON game WHEN OLD.uid IS NOT NULL AND (SELECT tracking AND NOT applying FROM sync_state) BEGIN
+        INSERT INTO change_log (tbl, uid, at) VALUES ('game', OLD.uid, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+
+    CREATE TABLE commander_option (
+        oracle_id      TEXT PRIMARY KEY,
+        name           TEXT NOT NULL,
+        color_identity TEXT NOT NULL,
+        scryfall_id    TEXT NOT NULL,                       -- the printing whose art is shown
+        art_url        TEXT
+    );
+    CREATE INDEX commander_option_name ON commander_option(name);
+    CREATE INDEX commander_option_printing ON commander_option(scryfall_id);
+
+    CREATE TABLE live_game (
+        id         INTEGER PRIMARY KEY CHECK (id = 1),
+        state      TEXT NOT NULL,                           -- JSON, owned by the interface
+        updated_at INTEGER NOT NULL
+    );
+    "#,
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
@@ -494,7 +565,17 @@ pub fn image_url(conn: &Connection, scryfall_id: &str, size: ImageSize, back: bo
             })
         })
         .optional()?;
-    Ok(imgs.and_then(|f| size.pick(&f)))
+    if let Some(url) = imgs.and_then(|f| size.pick(&f)) {
+        return Ok(Some(url));
+    }
+    // Commanders known only from the offline list (an opponent's commander): its art crop.
+    if back || size != ImageSize::ArtCrop {
+        return Ok(None);
+    }
+    Ok(conn
+        .query_row("SELECT art_url FROM commander_option WHERE scryfall_id = ?1", [scryfall_id], |r| r.get(0))
+        .optional()?
+        .flatten())
 }
 
 /// Scryfall IDs of printings whose data is older than `max_age_secs`.

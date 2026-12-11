@@ -109,7 +109,9 @@ pub fn log_everything(conn: &Connection) -> Result<()> {
          INSERT INTO change_log (tbl, uid, at) SELECT 'copy', uid, {at} FROM copy;
          INSERT INTO change_log (tbl, uid, at) SELECT 'reconciled', oracle_id, {at} FROM reconciled;
          INSERT INTO change_log (tbl, uid, at) SELECT 'proxy_entry', uid, {at} FROM proxy_entry;
-         INSERT INTO change_log (tbl, uid, at) SELECT 'wish_entry', uid, {at} FROM wish_entry;"
+         INSERT INTO change_log (tbl, uid, at) SELECT 'wish_entry', uid, {at} FROM wish_entry;
+         INSERT INTO change_log (tbl, uid, at) SELECT 'profile', uid, {at} FROM profile;
+         INSERT INTO change_log (tbl, uid, at) SELECT 'game', uid, {at} FROM game;"
     ))?;
     Ok(())
 }
@@ -125,7 +127,7 @@ pub fn wipe_for_first_pull(conn: &mut Connection) -> Result<()> {
     let tx = conn.transaction()?;
     tx.execute("UPDATE sync_state SET applying = 1", [])?;
     tx.execute_batch(
-        "DELETE FROM proxy_entry; DELETE FROM wish_entry; DELETE FROM copy; DELETE FROM deck_slot; DELETE FROM deck; DELETE FROM location; DELETE FROM reconciled;
+        "DELETE FROM game; DELETE FROM profile; DELETE FROM proxy_entry; DELETE FROM wish_entry; DELETE FROM copy; DELETE FROM deck_slot; DELETE FROM deck; DELETE FROM location; DELETE FROM reconciled;
          UPDATE sync_state SET last_pushed = (SELECT COALESCE(MAX(seq), 0) FROM change_log), last_pull = 0;
          DELETE FROM change_log;",
     )?;
@@ -141,7 +143,7 @@ pub fn record(conn: &Connection, table: &str, uid: &str) -> Result<Option<Value>
     let v = match table {
         "location" => conn
             .query_row(
-                "SELECT l.name, l.kind, l.created_at, d.notes, d.target_bracket
+                "SELECT l.name, l.kind, l.created_at, d.notes, d.target_bracket, d.accent
                  FROM location l LEFT JOIN deck d ON d.location_id = l.id WHERE l.uid = ?1",
                 [uid],
                 |r| {
@@ -151,6 +153,7 @@ pub fn record(conn: &Connection, table: &str, uid: &str) -> Result<Option<Value>
                         "created_at": r.get::<_, i64>(2)?,
                         "notes": r.get::<_, Option<String>>(3)?,
                         "target_bracket": r.get::<_, Option<i64>>(4)?,
+                        "accent": r.get::<_, Option<i64>>(5)?,
                     }))
                 },
             )
@@ -198,7 +201,7 @@ pub fn record(conn: &Connection, table: &str, uid: &str) -> Result<Option<Value>
             .optional()?,
         "wish_entry" => conn
             .query_row(
-                "SELECT e.oracle_id, e.scryfall_id, e.qty, l.uid, e.added_at
+                "SELECT e.oracle_id, e.scryfall_id, e.qty, l.uid, e.added_at, e.buy_first
                  FROM wish_entry e LEFT JOIN location l ON l.id = e.deck_id WHERE e.uid = ?1",
                 [uid],
                 |r| {
@@ -208,6 +211,36 @@ pub fn record(conn: &Connection, table: &str, uid: &str) -> Result<Option<Value>
                         "qty": r.get::<_, i64>(2)?,
                         "deck": r.get::<_, Option<String>>(3)?,
                         "added_at": r.get::<_, i64>(4)?,
+                        "buy_first": r.get::<_, bool>(5)?,
+                    }))
+                },
+            )
+            .optional()?,
+        "profile" => conn
+            .query_row("SELECT name, is_me, created_at FROM profile WHERE uid = ?1", [uid], |r| {
+                Ok(json!({
+                    "name": r.get::<_, String>(0)?,
+                    "is_me": r.get::<_, bool>(1)?,
+                    "created_at": r.get::<_, i64>(2)?,
+                }))
+            })
+            .optional()?,
+        "game" => conn
+            .query_row(
+                "SELECT l.uid, g.deck_name, g.result, g.players, g.opponents, g.played_at, g.turns, g.note
+                 FROM game g LEFT JOIN location l ON l.id = g.deck_id WHERE g.uid = ?1",
+                [uid],
+                |r| {
+                    let opponents: String = r.get(4)?;
+                    Ok(json!({
+                        "deck": r.get::<_, Option<String>>(0)?,
+                        "deck_name": r.get::<_, String>(1)?,
+                        "result": r.get::<_, String>(2)?,
+                        "players": r.get::<_, i64>(3)?,
+                        "opponents": serde_json::from_str::<Value>(&opponents).unwrap_or_else(|_| json!([])),
+                        "played_at": r.get::<_, i64>(5)?,
+                        "turns": r.get::<_, Option<i64>>(6)?,
+                        "note": r.get::<_, String>(7)?,
                     }))
                 },
             )
@@ -273,6 +306,8 @@ pub fn all_records(conn: &Connection) -> Result<Vec<Change>> {
         ("reconciled", "SELECT oracle_id FROM reconciled ORDER BY oracle_id"),
         ("proxy_entry", "SELECT uid FROM proxy_entry ORDER BY id"),
         ("wish_entry", "SELECT uid FROM wish_entry ORDER BY id"),
+        ("profile", "SELECT uid FROM profile ORDER BY id"),
+        ("game", "SELECT uid FROM game ORDER BY id"),
     ] {
         let uids: Vec<String> = conn
             .prepare(sql)?
@@ -367,6 +402,8 @@ fn apply_one(tx: &Transaction, c: &Change, report: &mut ApplyReport) -> Result<(
             "reconciled" => "DELETE FROM reconciled WHERE oracle_id = ?1",
             "proxy_entry" => "DELETE FROM proxy_entry WHERE uid = ?1",
             "wish_entry" => "DELETE FROM wish_entry WHERE uid = ?1",
+            "profile" => "DELETE FROM profile WHERE uid = ?1",
+            "game" => "DELETE FROM game WHERE uid = ?1",
             _ => return Ok(()),
         };
         tx.execute(sql, [&c.uid])?;
@@ -409,8 +446,8 @@ fn apply_one(tx: &Transaction, c: &Change, report: &mut ApplyReport) -> Result<(
                 let id = location_id(tx, &c.uid)?.expect("just written");
                 tx.execute("INSERT OR IGNORE INTO deck (location_id) VALUES (?1)", [id])?;
                 tx.execute(
-                    "UPDATE deck SET notes = ?1, target_bracket = ?2 WHERE location_id = ?3",
-                    params![s("notes").unwrap_or_default(), i("target_bracket"), id],
+                    "UPDATE deck SET notes = ?1, target_bracket = ?2, accent = ?3 WHERE location_id = ?4",
+                    params![s("notes").unwrap_or_default(), i("target_bracket"), i("accent").filter(|h| (0..360).contains(h)), id],
                 )?;
             }
         }
@@ -491,11 +528,20 @@ fn apply_one(tx: &Transaction, c: &Change, report: &mut ApplyReport) -> Result<(
                 None => None,
             };
             tx.execute(
-                "INSERT INTO wish_entry (uid, oracle_id, scryfall_id, qty, deck_id, added_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                "INSERT INTO wish_entry (uid, oracle_id, scryfall_id, qty, deck_id, added_at, buy_first)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
                  ON CONFLICT(uid) DO UPDATE SET oracle_id = excluded.oracle_id, scryfall_id = excluded.scryfall_id,
-                    qty = excluded.qty, deck_id = excluded.deck_id, added_at = excluded.added_at",
-                params![c.uid, oracle, pinned, i("qty").unwrap_or(1).max(1), deck, i("added_at").unwrap_or_else(now)],
+                    qty = excluded.qty, deck_id = excluded.deck_id, added_at = excluded.added_at,
+                    buy_first = excluded.buy_first",
+                params![
+                    c.uid,
+                    oracle,
+                    pinned,
+                    i("qty").unwrap_or(1).max(1),
+                    deck,
+                    i("added_at").unwrap_or_else(now),
+                    d.get("buy_first").and_then(Value::as_bool).unwrap_or(false),
+                ],
             )?;
         }
         "proxy_entry" => {
@@ -524,6 +570,48 @@ fn apply_one(tx: &Transaction, c: &Change, report: &mut ApplyReport) -> Result<(
                     deck,
                     d.get("selected").and_then(Value::as_bool).unwrap_or(true),
                     i("added_at").unwrap_or_else(now),
+                ],
+            )?;
+        }
+        "profile" => {
+            tx.execute(
+                "INSERT INTO profile (uid, name, is_me, created_at) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(uid) DO UPDATE SET name = excluded.name, is_me = excluded.is_me, created_at = excluded.created_at",
+                params![
+                    c.uid,
+                    s("name").unwrap_or_default(),
+                    d.get("is_me").and_then(Value::as_bool).unwrap_or(false),
+                    i("created_at").unwrap_or_else(now),
+                ],
+            )?;
+        }
+        "game" => {
+            let result = s("result").filter(|r| ["win", "loss", "draw"].contains(&r.as_str()));
+            let Some(result) = result else {
+                report.skipped.push(format!("a game with an unknown result ({})", c.uid));
+                return Ok(());
+            };
+            let deck = match s("deck") {
+                Some(d) => location_id(tx, &d)?,
+                None => None,
+            };
+            let opponents = d.get("opponents").cloned().unwrap_or_else(|| json!([]));
+            tx.execute(
+                "INSERT INTO game (uid, deck_id, deck_name, result, players, opponents, played_at, turns, note)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                 ON CONFLICT(uid) DO UPDATE SET deck_id = excluded.deck_id, deck_name = excluded.deck_name,
+                    result = excluded.result, players = excluded.players, opponents = excluded.opponents,
+                    played_at = excluded.played_at, turns = excluded.turns, note = excluded.note",
+                params![
+                    c.uid,
+                    deck,
+                    s("deck_name").unwrap_or_default(),
+                    result,
+                    i("players").unwrap_or(4).clamp(2, 6),
+                    opponents.to_string(),
+                    i("played_at").unwrap_or_else(now),
+                    i("turns"),
+                    s("note").unwrap_or_default(),
                 ],
             )?;
         }
@@ -571,7 +659,8 @@ fn all_uids(conn: &Connection) -> Result<Vec<(String, String)>> {
     let mut st = conn.prepare(
         "SELECT 'location', uid FROM location UNION ALL SELECT 'deck_slot', uid FROM deck_slot
          UNION ALL SELECT 'copy', uid FROM copy UNION ALL SELECT 'reconciled', oracle_id FROM reconciled
-         UNION ALL SELECT 'proxy_entry', uid FROM proxy_entry UNION ALL SELECT 'wish_entry', uid FROM wish_entry",
+         UNION ALL SELECT 'proxy_entry', uid FROM proxy_entry UNION ALL SELECT 'wish_entry', uid FROM wish_entry
+         UNION ALL SELECT 'profile', uid FROM profile UNION ALL SELECT 'game', uid FROM game",
     )?;
     let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(v)
@@ -607,7 +696,7 @@ pub fn restore(conn: &mut Connection, records: &[Change]) -> Result<ApplyReport>
     let tx = conn.transaction()?;
     let before = all_uids(&tx)?;
     tx.execute("UPDATE sync_state SET applying = 1", [])?;
-    tx.execute_batch("DELETE FROM proxy_entry; DELETE FROM wish_entry; DELETE FROM copy; DELETE FROM deck_slot; DELETE FROM deck; DELETE FROM location; DELETE FROM reconciled;")?;
+    tx.execute_batch("DELETE FROM game; DELETE FROM profile; DELETE FROM proxy_entry; DELETE FROM wish_entry; DELETE FROM copy; DELETE FROM deck_slot; DELETE FROM deck; DELETE FROM location; DELETE FROM reconciled;")?;
     let report = apply_tx(&tx, records)?;
     tx.execute("UPDATE sync_state SET applying = 0", [])?;
     let tracking: bool = tx.query_row("SELECT tracking FROM sync_state", [], |r| r.get(0))?;
@@ -700,6 +789,10 @@ pub fn describe(conn: &Connection, c: &Change) -> String {
                 .unwrap_or_else(|_| "a card".into());
             format!("{name} in the wishlist")
         }
+        "profile" if c.data.is_some() => format!("the profile {}", s("name")),
+        "profile" => "a removed profile".into(),
+        "game" if c.data.is_some() => format!("a game with {}", if s("deck_name").is_empty() { "a deck".into() } else { s("deck_name") }),
+        "game" => "a removed game".into(),
         _ => "a removed card".into(),
     }
 }
@@ -809,6 +902,55 @@ mod tests {
         let mut v: Vec<_> = all_records(conn).unwrap().into_iter().map(|c| (c.table, c.uid, c.data)).collect();
         v.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
         v
+    }
+
+    #[test]
+    fn profiles_games_accent_and_buy_first_travel() {
+        use crate::games::{self, GameInput, Opponent};
+        let mut server = Store::new();
+        let mut phone = device();
+        let mut pc = device();
+        start_tracking(&phone).unwrap();
+        start_tracking(&pc).unwrap();
+        sync(&mut phone, &mut server, "Phone");
+        sync(&mut pc, &mut server, "PC");
+
+        let line = DeckLine { line: 1, qty: 1, name: "Sheoldred".into(), set: None, collector_number: None, finish: "normal".into(), board: Board::Commander };
+        let deck = library::replace_deck(&mut phone, "Rata", &[(line, "p-sheo".into())]).unwrap();
+        crate::decks::set_accent(&phone, deck, Some(300)).unwrap();
+        crate::wishlist::add(&phone, "o-sol", 1, None, None).unwrap();
+        let wish: i64 = phone.query_row("SELECT id FROM wish_entry", [], |r| r.get(0)).unwrap();
+        crate::wishlist::set_buy_first(&phone, &[wish], true).unwrap();
+        games::save_profile(&phone, None, "Warren", true).unwrap();
+        let tom = games::save_profile(&phone, None, "Tom", false).unwrap();
+        let tom_uid: String = phone.query_row("SELECT uid FROM profile WHERE id = ?1", [tom], |r| r.get(0)).unwrap();
+        let opp = Opponent { profile: Some(tom_uid), name: "Tom".into(), commanders: vec!["o-sheo".into()], winner: true };
+        games::save_game(
+            &phone,
+            &GameInput { id: None, deck_id: Some(deck), result: "loss".into(), players: 3, opponents: vec![opp], played_at: 1000, turns: Some(9), note: "Close".into() },
+        )
+        .unwrap();
+
+        sync(&mut phone, &mut server, "Phone");
+        sync(&mut pc, &mut server, "PC");
+        assert_eq!(snapshot(&pc), snapshot(&phone));
+        let g = &games::games(&pc).unwrap()[0];
+        assert_eq!((g.deck_name.as_str(), g.result.as_str(), g.turns), ("Rata", "loss", Some(9)));
+        assert_eq!((g.opponents[0].name.as_str(), g.opponents[0].winner), ("Tom", true));
+        let pc_deck: i64 = pc.query_row("SELECT id FROM location WHERE name = 'Rata'", [], |r| r.get(0)).unwrap();
+        assert_eq!(crate::decks::deck_view(&pc, pc_deck).unwrap().accent, Some(300));
+        assert!(crate::wishlist::list(&pc).unwrap()[0].buy_first);
+
+        // A profile renamed on the PC, and a game deleted there, reach the phone.
+        let pc_tom: i64 = pc.query_row("SELECT id FROM profile WHERE name = 'Tom'", [], |r| r.get(0)).unwrap();
+        games::save_profile(&pc, Some(pc_tom), "Thomas", false).unwrap();
+        let pc_game = games::games(&pc).unwrap()[0].id;
+        games::delete_game(&pc, pc_game).unwrap();
+        sync(&mut pc, &mut server, "PC");
+        sync(&mut phone, &mut server, "Phone");
+        assert_eq!(snapshot(&pc), snapshot(&phone));
+        assert!(games::games(&phone).unwrap().is_empty());
+        assert!(games::profiles(&phone).unwrap().iter().any(|p| p.name == "Thomas"));
     }
 
     #[test]

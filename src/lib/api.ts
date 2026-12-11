@@ -1,7 +1,7 @@
 // Typed wrappers around the Rust commands, and the card image helper.
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 
-export type AppInfo = { version: string; sync_enabled: boolean; platform: string };
+export type AppInfo = { version: string; sync_enabled: boolean; platform: string; ratadrabik: boolean };
 
 export type PrintingSummary = {
   scryfall_id: string;
@@ -190,6 +190,8 @@ export type CardDetail = {
   commander_legality: string | null;
   copies: OwnedCopy[];
   wanted_by: WantedBy[];
+  flavor_text: string | null;
+  defense: string | null;
 };
 
 export const collectionEntries = (includeDecks: boolean) =>
@@ -210,6 +212,8 @@ export type DeckTile = {
   other_deck: number;
   missing: number;
   failed_rules: string[];
+  /** Accent hue chosen by hand (0-359); null = from the commander art. */
+  accent: number | null;
 };
 
 export type SlotStatus = "here" | "proxy" | "in_box" | "other_deck" | "missing";
@@ -238,6 +242,7 @@ export type DeckView = {
   commanders: Commander[];
   color_identity: string;
   slots: SlotView[];
+  accent: number | null;
 };
 
 export type Place = { id: number; name: string; kind: "box" | "deck" };
@@ -444,6 +449,7 @@ export type WishEntry = {
   price: number | null;
   cardmarket_url: string;
   owned: number;
+  buy_first: boolean;
 };
 export const wishlist = () => invoke<WishEntry[]>("wishlist");
 /** `scryfallId`: pin that printing (null = any printing will do). */
@@ -463,6 +469,7 @@ export type PrintingChoice = {
 export const cardPrintings = (oracleId: string) => invoke<PrintingChoice[]>("card_printings", { oracleId });
 export const removeWishes = (ids: number[]) => invoke<void>("remove_wishes", { ids });
 export const addMissingToWishlist = (deckId: number) => invoke<number>("add_missing_to_wishlist", { deckId });
+export const setWishBuyFirst = (ids: number[], on: boolean) => invoke<void>("set_wish_buy_first", { ids, on });
 export const wishlistText = (ids: number[] | null = null) => invoke<string>("wishlist_text", { ids });
 export const pullFromBoxes = (deckId: number) =>
   invoke<{ moved: number; proxies_removed: number }>("pull_from_boxes", { deckId });
@@ -579,3 +586,70 @@ export const buildSuggestions = (commanders: string[]) => invoke<Suggestions>("b
 export const ownedInIdentity = (identity: string) => invoke<Suggestion[]>("owned_in_identity", { identity });
 export const createPlannedDeck = (name: string, commanders: string[], cards: string[], basics: [string, number][]) =>
   invoke<number>("create_planned_deck", { name, commanders, cards, basics });
+
+// ---------- Phase 13: profiles, game log, game in progress, commanders, deck accent ----------
+
+export type Profile = {
+  id: number;
+  uid: string;
+  name: string;
+  is_me: boolean;
+  /** Games logged with this opponent at the table, and how they went for you. */
+  games: number;
+  wins: number;
+  losses: number;
+  /** Games this opponent won. */
+  their_wins: number;
+};
+/** One opponent of a game as saved: a profile (its uid) or a plain "Player N". */
+export type Opponent = { profile: string | null; name: string; commanders: string[]; winner: boolean };
+export type CommanderRef = { oracle_id: string; name: string; scryfall_id: string | null; color_identity: string };
+export type GameResult = "win" | "loss" | "draw";
+export type Game = {
+  id: number;
+  deck_id: number | null;
+  deck_name: string;
+  commanders: CommanderRef[];
+  result: GameResult;
+  players: number;
+  opponents: { profile: string | null; name: string; commanders: CommanderRef[]; winner: boolean }[];
+  /** Unix time (seconds). */
+  played_at: number;
+  turns: number | null;
+  note: string;
+};
+export type GameInput = {
+  id: number | null;
+  deck_id: number | null;
+  result: GameResult;
+  players: number;
+  opponents: Opponent[];
+  played_at: number;
+  turns: number | null;
+  note: string;
+};
+export type CommanderOption = {
+  oracle_id: string;
+  name: string;
+  color_identity: string;
+  scryfall_id: string;
+  art_url: string | null;
+};
+
+export const profiles = () => invoke<Profile[]>("profiles");
+export const saveProfile = (id: number | null, name: string, isMe: boolean) => invoke<number>("save_profile", { id, name, isMe });
+export const deleteProfile = (id: number) => invoke<void>("delete_profile", { id });
+export const games = () => invoke<Game[]>("games");
+export const saveGame = (game: GameInput) => invoke<number>("save_game", { game });
+export const deleteGame = (id: number) => invoke<void>("delete_game", { id });
+/** Deck and table size of the last logged game (4 players when none). */
+export const gameDefaults = () => invoke<{ deck_id: number | null; players: number }>("game_defaults");
+/** [deck id, games logged], most played first. */
+export const mostPlayedDecks = () => invoke<[number, number][]>("most_played_decks");
+/** The game in progress (JSON written by the Play screen), saved after every change. */
+export const liveGame = () => invoke<{ state: string; updated_at: number } | null>("live_game");
+export const saveLiveGame = (game: string) => invoke<void>("save_live_game", { game });
+export const clearLiveGame = () => invoke<void>("clear_live_game");
+/** Any card that can be a commander, by name (offline list, refreshed weekly). */
+export const findCommanders = (query: string) => invoke<CommanderOption[]>("find_commanders", { query });
+export const setDeckAccent = (deckId: number, hue: number | null) => invoke<void>("set_deck_accent", { deckId, hue });
