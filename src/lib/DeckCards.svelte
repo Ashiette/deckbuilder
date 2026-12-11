@@ -1,15 +1,29 @@
 <script lang="ts">
-  import { slide } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   // Opening a card in the list: its details slide open and the art grows from the row's thumbnail.
   const motion = (ms: number) => (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ms);
+  // Folding a card's details: between their full height and `from` (0 when opening; the row's height
+  // when closing, so the row takes their place without a jump).
+  function fold(node: Element, { from, duration }: { from: number; duration: number }) {
+    const h = (node as HTMLElement).offsetHeight;
+    return {
+      duration,
+      easing: cubicOut,
+      css: (t: number) => `height: ${from + (h - from) * t}px; overflow: hidden`,
+    };
+  }
+  // The art between the row's thumbnail (62 px wide, top left) and the full width: its real size
+  // changes, so the text under it moves with it; the name over the art fades in last, out first.
   function grow(_node: Element, { duration }: { duration: number }) {
     return {
       duration,
       easing: cubicOut,
-      css: (t: number) => `transform-origin: 18px 0; transform: scale(${0.18 + 0.82 * t}); opacity: ${0.3 + 0.7 * t}`,
+      css: (t: number) =>
+        `width: calc(62px + (100% - 62px) * ${t}); margin: ${5 * (1 - t)}px 0 0 ${5 * (1 - t)}px; ` +
+        `border-radius: ${7 * (1 - t)}px; overflow: hidden; --t: ${Math.max(0, 2 * t - 1)}`,
     };
   }
+
   // A deck's card list (round 13): rows with the art, the name (may wrap), the mana cost and the status pill in
   // fixed columns. Tap opens the card in place (bigger art, type line, power/toughness, rules text with reminder
   // text in italics, flavour, where the copies are, set and artist); tap again closes. Long press (right click on
@@ -56,6 +70,9 @@
   }: { deck: DeckView; onlyNotHere?: boolean; onchange: () => Promise<void>; notify: (message: string) => void } = $props();
 
   let open = $state<number | null>(null); // slot shown in place
+  // The slot folding back (it keeps its open look until then), and the row's height to fold back to.
+  let closing = $state<number | null>(null);
+  let rowH = $state(56);
   let details = $state<Record<string, CardDetail>>({});
   let menu = $state<SlotView | null>(null);
   let printingsFor = $state<SlotView | null>(null);
@@ -177,8 +194,14 @@
 </script>
 
 {#snippet row(s: SlotView)}
-  <li class:open={open === s.slot_id}>
-    <button class="row" use:press={() => (menu = s)} onclick={() => toggle(s)} ondblclick={() => choosePrinting(s)}>
+  <li class:open={open === s.slot_id || closing === s.slot_id}>
+    <button
+      class="row"
+      use:press={() => (menu = s)}
+      onclick={(e) => {
+        rowH = e.currentTarget.offsetHeight;
+        toggle(s);
+      }} ondblclick={() => choosePrinting(s)}>
       <img src={cardImage(s.scryfall_id, "art_crop")} alt="" loading="lazy" />
       <span class="name">{#if s.qty > 1}<b class="qty">{s.qty}</b>{/if}{s.name}</span>
       <span class="cost"><ManaCost cost={s.mana_cost} /></span>
@@ -186,10 +209,16 @@
     </button>
     {#if open === s.slot_id}
       {@const d = details[s.oracle_id]}
-      <div class="detail" transition:slide={{ duration: motion(260), easing: cubicOut }}>
+      <div
+        class="detail"
+        in:fold={{ from: 0, duration: motion(260) }}
+        out:fold={{ from: rowH, duration: motion(240) }}
+        onoutrostart={() => (closing = s.slot_id)}
+        onoutroend={() => closing === s.slot_id && (closing = null)}
+      >
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <div class="big" onclick={() => (open = null)}>
-          <img src={cardImage(s.scryfall_id, "art_crop")} alt={s.name} in:grow={{ duration: motion(300) }} />
+        <div class="big" onclick={() => (open = null)} in:grow={{ duration: motion(260) }} out:grow={{ duration: motion(240) }}>
+          <img src={cardImage(s.scryfall_id, "art_crop")} alt={s.name} />
           <span class="big-name"><strong>{s.name}</strong><ManaCost cost={s.mana_cost} /></span>
         </div>
         <div class="text">
@@ -399,6 +428,12 @@
   .status.missing {
     color: var(--danger);
   }
+  li {
+    transition:
+      margin 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      border-color 240ms,
+      box-shadow 240ms;
+  }
   li.open {
     border: 1px solid var(--a1);
     border-radius: 16px;
@@ -419,6 +454,10 @@
     width: 100%;
     aspect-ratio: 626 / 457;
     object-fit: cover;
+  }
+  .big::after,
+  .big-name {
+    opacity: var(--t, 1);
   }
   .big::after {
     content: "";
