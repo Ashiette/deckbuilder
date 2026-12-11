@@ -3,7 +3,12 @@
   // in collapsible sections: colour group > card type > rarity.
   import { onDataChanged } from "$lib/undo.svelte";
   import { onMount } from "svelte";
-  import { cardImage, collectionEntries, keep, remember, type CollectionEntry } from "$lib/api";
+  import { addToProxies, addToWishlist, cardImage, collectionEntries, keep, proxyLang, remember, type CollectionEntry } from "$lib/api";
+  import { press } from "$lib/press";
+  import Sheet from "$lib/Sheet.svelte";
+  import Info from "@lucide/svelte/icons/info";
+  import Heart from "@lucide/svelte/icons/heart";
+  import Printer from "@lucide/svelte/icons/printer";
   import {
     COLOR_ORDER,
     RARITY_ORDER,
@@ -26,6 +31,17 @@
   let collapsed = $state<Record<string, boolean>>(remember("collapsed", {}));
   let search = $state("");
   let open = $state<string | null>(null);
+  // Long press (right click on the PC): the whole card, big, with quick actions.
+  let peek = $state<CollectionEntry | null>(null);
+  let peekMsg = $state("");
+  async function quick(f: () => Promise<unknown>, done: string) {
+    try {
+      await f();
+      peekMsg = done;
+    } catch (e) {
+      peekMsg = String(e);
+    }
+  }
 
   // ---------- Filters ----------
   type Filters = {
@@ -298,7 +314,7 @@
               {#if view === "grid"}
                 <div class="grid">
                   {#each r.cards as c (c.oracle_id)}
-                    <button class="tile" onclick={() => (open = c.oracle_id)}>
+                    <button class="tile" use:press={() => ((peek = c), (peekMsg = ""))} onclick={() => (open = c.oracle_id)}>
                       <img src={cardImage(c.scryfall_id)} alt={c.name} loading="lazy" />
                       <span class="badges">
                         {#if c.qty > 1}<span class="badge">×{c.qty}</span>{/if}
@@ -312,7 +328,7 @@
                 <ul class="list">
                   {#each r.cards as c (c.oracle_id)}
                     <li>
-                      <button onclick={() => (open = c.oracle_id)}>
+                      <button use:press={() => ((peek = c), (peekMsg = ""))} onclick={() => (open = c.oracle_id)}>
                         <img src={cardImage(c.scryfall_id)} alt="" loading="lazy" />
                         <span class="name">{c.name}</span>
                         <ManaCost cost={c.mana_cost} />
@@ -337,7 +353,60 @@
   <CardDetailView oracleId={open} list={shownOrder} onclose={() => (open = null)} />
 {/if}
 
+{#if peek}
+  {@const c = peek}
+  <Sheet label={c.name} onclose={() => (peek = null)}>
+    <img class="peek-card" src={cardImage(c.scryfall_id, "normal")} alt={c.name} />
+    <p class="peek-where muted">
+      {c.qty} owned{c.boxes.length ? ` · in ${c.boxes.join(", ")}` : ""}{c.in_decks.length ? ` · in ${c.in_decks.map(([d]) => d).join(", ")}` : ""}
+    </p>
+    <div class="peek-acts">
+      <button onclick={() => ((open = c.oracle_id), (peek = null))}><Info size={18} /> Details</button>
+      <button onclick={() => quick(() => addToWishlist(c.oracle_id), `${c.name} added to the wishlist.`)}><Heart size={18} /> Wishlist</button>
+      <button onclick={() => quick(() => addToProxies("card", c.scryfall_id, 1, null, proxyLang()), `${c.name} added to the proxy list.`)}><Printer size={18} /> Proxy list</button>
+    </div>
+    {#if peekMsg}<p class="peek-msg" role="status">{peekMsg}</p>{/if}
+  </Sheet>
+{/if}
+
 <style>
+  .peek-card {
+    display: block;
+    width: min(300px, 78vw);
+    aspect-ratio: 488 / 680;
+    margin: 6px auto 0;
+    border-radius: 4.75% / 3.5%;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    animation: peek-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes peek-in {
+    from {
+      transform: scale(0.85);
+      opacity: 0.4;
+    }
+  }
+  .peek-where {
+    text-align: center;
+    margin: 10px 0;
+    font-size: 13px;
+  }
+  .peek-acts {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .peek-acts button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 14px;
+    border-radius: 999px;
+  }
+  .peek-msg {
+    text-align: center;
+    font-size: 14px;
+  }
   .filters {
     display: flex;
     flex-direction: column;

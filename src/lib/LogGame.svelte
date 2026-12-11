@@ -38,12 +38,15 @@
 
   let {
     initial = null,
+    deck: forDeck = null,
     onclose,
   }: {
     /** A logged game to edit, or a game to pre-fill (from Play a game: id null). */
     initial?: (Omit<GameInput, "opponents" | "result"> & { result: GameResult | null; opponents: Seat[] }) | null;
     /** `saved`: the game was saved (the caller reloads). */
     onclose: (saved: boolean) => void;
+    /** A new game with this deck (a deck's long-press menu). */
+    deck?: number | null;
   } = $props();
 
   let decks = $state<HomeDeck[]>([]);
@@ -103,7 +106,7 @@
         note = initial.note;
         turns = initial.turns;
       } else {
-        deckId = defaults.deck_id ?? h.recently_played[0] ?? h.decks.find((d) => !d.planned)?.id ?? null;
+        deckId = forDeck ?? defaults.deck_id ?? h.recently_played[0] ?? h.decks.find((d) => !d.planned)?.id ?? null;
         setPlayers(defaults.players);
         touched = false;
       }
