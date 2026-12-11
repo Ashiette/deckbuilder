@@ -140,6 +140,7 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
     - Build order: 1. foundation (themes, dynamic colours, tab bar, transitions, Import into Settings): done;
       2. data (migration 10: profiles, game log, deck accent, Buy first, commander list, game in progress;
       flavour text and defence read from the printing's JSON; feature `ratadrabik`): done;
-      3. screens (Home, Collection, Decks, Lists, Build, Settings, Search, Play a game); 4. PC layouts.
+      3. screens: Home, Log a game, Play a game, Game history, Decks (list, deck screen, colours) done;
+      the deck's Playmat, Collection, Lists, Build, Settings, Search to do; 4. PC layouts.
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
     both syncing with flavros like the phone.
