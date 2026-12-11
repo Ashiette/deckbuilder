@@ -58,6 +58,8 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src-tauri/src/pdf.rs` | Hand-written A4 PDF: 3×3 cards at 63×88 mm, cut marks, the token frame |
 | `src-tauri/src/games.rs` | Profiles, game log, game in progress, offline list of every commander (phase 13) |
 | `src-tauri/src/home.rs` | Everything the Home screen shows, in one call |
+| `src-tauri/src/undo.rs` | Undo: TEMP triggers log how to reverse each change of an undoable command (`commands::undoable`) |
+| `src-tauri/src/search.rs` | Search everywhere: cards, decks, boxes, opponents |
 | `src-tauri/src/palette.rs` | Theme colours (tint, accent) computed from a commander's art crop |
 | `src-tauri/src/sync_db.rs` | Records as sync/backup data (permanent `uid`s), applying received ones, JSON backup, TXT decklists |
 | `src-tauri/src/sync_client.rs` | Talking to flavros (`--features sync` only) |
@@ -71,6 +73,9 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src/lib/history.ts` | Game history filters and stats (nemesis, by table size, by deck…), tested by `npm test` |
 | `src/lib/playmat.ts` | Playmat game rules (zones, mulligan 7, 7, 6, 5…, tokens), separate from `PlaymatView.svelte` |
 | `src/lib/markdown.ts` | Small Markdown renderer for deck notes (escapes everything first) |
+| `src/lib/back.ts` | Android back gesture: open screens and sheets register a close handler (one history entry each) |
+| `src/lib/undo.svelte.ts` | Undo toast; `UNDOABLE` lists the commands recorded as an undoable step |
+| `src/lib/lands.ts`, `swaps.ts` | Land count from the curve (Karsten), swaps to consider in a deck; tested by `npm test` |
 | `.github/workflows/build.yml` | Android APK (Linux AppImage only when asked) |
 | `.github/workflows/checks.yml` | Rust tests, including live Scryfall tests |
 
@@ -141,6 +146,9 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
       2. data (migration 10: profiles, game log, deck accent, Buy first, commander list, game in progress;
       flavour text and defence read from the printing's JSON; feature `ratadrabik`): done;
       3. screens: Home, Log a game, Play a game, Game history, Decks (list, deck screen, colours) done;
-      the deck's Playmat, Collection, Lists, Build, Settings, Search to do; 4. PC layouts.
+      Search done (no Scryfall in it; the Build tab searches Scryfall); the deck's Playmat, Collection,
+      Lists, Build (redesign with Warren), Settings to do; 4. PC layouts.
+    - Since: prices (Scryfall's euros = Cardmarket's), deck "To buy", Lists › Shopping, wishlist price
+      drops on Home (migration 11 price_history, local only), Undo, "Ready to play?", rulings, swaps.
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
     both syncing with flavros like the phone.

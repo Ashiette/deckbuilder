@@ -1212,6 +1212,12 @@ pub async fn refresh_wish_prices(state: AppStateRef<'_>, force: bool) -> Result<
     Ok(ids.len())
 }
 
+/// Search everywhere: cards, decks, boxes, opponents.
+#[tauri::command]
+pub fn search_all(state: AppStateRef<'_>, query: String) -> Result<crate::search::SearchResults> {
+    crate::search::search(&*lock(&state)?, &query)
+}
+
 /// A swap: `out` leaves the deck (its real copy goes to the box `in` comes from) and one real copy
 /// of `in` comes in from a box. One undoable step.
 #[tauri::command]

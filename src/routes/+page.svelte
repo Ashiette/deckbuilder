@@ -1,6 +1,9 @@
 <script lang="ts">
   // App shell (phase 13): Home, Collection, Decks, Build, Lists, with Settings (and Import) behind the gear.
   // Icon bar at the bottom on the phone, at the top on the PC. Tab changes slide (lib/transition.ts).
+  import Search, { type Hit } from "$lib/Search.svelte";
+  import CardDetailView from "$lib/CardDetailView.svelte";
+  import SearchIcon from "@lucide/svelte/icons/search";
   import UndoToast from "$lib/UndoToast.svelte";
   import { backable } from "$lib/back";
   import { onMount } from "svelte";
@@ -70,6 +73,19 @@
   // Phone or PC layout: the bar's place follows the window width.
   let wide = $state(false);
   let notice = $state("");
+
+  // Search everywhere: a result opens where it lives (a deck in Decks, a box as Collection's filter,
+  // an opponent in Lists, a card's details over the current screen).
+  let searching = $state(false);
+  let searchCard = $state<string | null>(null);
+  let jumpVersion = $state(0); // remounts the tab so it reads what was just remembered
+  function openHit(h: Hit) {
+    searching = false;
+    if (h.kind === "card") searchCard = h.id;
+    else if (h.kind === "deck") (keep("openDeck", h.id), jumpVersion++, go("decks"));
+    else if (h.kind === "box") (keep("filters", { ...remember<object>("filters", {}), place: `box:${h.name}` }), jumpVersion++, go("collection"));
+    else (keep("listsTab", "opponents"), jumpVersion++, go("lists"));
+  }
 
   // Play a game: the set-up, the table, the game still going (saved after every change), and
   // Log a game filled in from a game that ended.
@@ -186,6 +202,9 @@
       </span>
     </button>
     {#if wide}<nav class="tabs">{@render tabs()}</nav>{/if}
+    <button class="round" onclick={() => (searching = true)} aria-label="Search" title="Search (Ctrl K)">
+      <SearchIcon size={20} />
+    </button>
     <button class="round" class:on={tab === "settings"} onclick={() => go("settings")} aria-label="Settings">
       <Settings size={20} />
     </button>
@@ -202,13 +221,13 @@
           <HomeView {go} {wide} live={!!live} onplay={() => (play = live ? "table" : "setup")} />
         {/key}
       {:else if tab === "collection"}
-        <CollectionView />
+        {#key jumpVersion}<CollectionView />{/key}
       {:else if tab === "decks"}
-        <DecksView {wide} {go} />
+        {#key jumpVersion}<DecksView {wide} {go} />{/key}
       {:else if tab === "build"}
         <BuildView />
       {:else if tab === "lists"}
-        <ListsView />
+        {#key jumpVersion}<ListsView />{/key}
       {:else}
         <SettingsView bind:page={settingsPage} />
       {/if}
@@ -217,6 +236,17 @@
 
   {#if !wide}<nav class="bar glass">{@render tabs()}</nav>{/if}
 </div>
+
+<svelte:window
+  onkeydown={(e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      searching = true;
+    }
+  }}
+/>
+{#if searching}<Search onclose={() => (searching = false)} onopen={openHit} />{/if}
+{#if searchCard}<CardDetailView oracleId={searchCard} onclose={() => (searchCard = null)} />{/if}
 
 {#if play === "setup"}
   <div class="play-setup">

@@ -20,6 +20,7 @@ pub mod pdf;
 pub mod proxies;
 pub mod resolve;
 pub mod scryfall;
+pub mod search;
 pub mod stats;
 #[cfg(feature = "sync")]
 pub mod sync_client;
@@ -142,6 +143,7 @@ macro_rules! all_handlers {
             commands::undo_offer,
             commands::swap_cards,
             commands::shopping_list,
+            commands::search_all,
             commands::refresh_wish_prices,
             commands::shopping_to_wishlist,
             commands::undo,
