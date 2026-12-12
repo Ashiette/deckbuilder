@@ -23,7 +23,7 @@
   import { startTheme } from "$lib/theme.svelte";
   import { pager, slide } from "$lib/pager";
   import TabScope from "$lib/TabScope.svelte";
-  import { dataState } from "$lib/undo.svelte";
+  import { dataState, offerLocalUndo } from "$lib/undo.svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { tick, untrack } from "svelte";
   import HomeView from "$lib/HomeView.svelte";
@@ -171,11 +171,19 @@
     resumeAsk = false;
     logFrom = prefill(t);
   }
+  // The game was ended: logged or not ("Discard"), it is no longer in progress. Discarding offers an
+  // Undo, which keeps the game in progress (as it was before ending it).
   async function gameLogged(saved: boolean) {
     logFrom = null;
-    if (saved) {
-      await clearLiveGame().catch(() => {});
-      live = null;
+    const ended = live;
+    await clearLiveGame().catch(() => {});
+    live = null;
+    if (!saved && ended) {
+      offerLocalUndo("Game not logged", () => {
+        saveLiveGame(JSON.stringify(ended.table))
+          .then(() => ((live = ended), (homeVersion++)))
+          .catch((e) => (notice = String(e)));
+      });
     }
     homeVersion++;
   }

@@ -604,15 +604,20 @@
     flex-direction: column;
     border-radius: 26px 26px 0 0;
     background: #0d0f18;
+    /* Its own, separately drawn layer: on a tablet the rows of the sheet showed stripes of the table
+       underneath (a graphics glitch). */
+    isolation: isolate;
+    contain: paint;
+    will-change: transform;
     border-top: 1px solid rgba(255, 255, 255, 0.1);
     padding-bottom: env(safe-area-inset-bottom);
   }
   @media (min-width: 900px) {
+    /* Centred with margins, not translateX(-50%), which can land between pixels. */
     .sheet {
-      left: 50%;
-      right: auto;
+      right: 0;
       width: 520px;
-      transform: translateX(-50%);
+      margin: 0 auto;
     }
   }
   .sheet header {
