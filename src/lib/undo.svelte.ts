@@ -3,7 +3,8 @@
 // (src-tauri/src/undo.rs); after an undo, every screen showing data reloads ("datachanged").
 import { invoke } from "@tauri-apps/api/core";
 
-export type UndoOffer = { id: number; label: string };
+/** `local`: an undo kept on this device only (not a database step), e.g. a shopping row left out. */
+export type UndoOffer = { id: number; label: string; local?: () => void };
 
 export const undoState = $state<{ offer: UndoOffer | null; done: string }>({ offer: null, done: "" });
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -26,6 +27,14 @@ export async function offerUndo() {
   timer = setTimeout(() => (undoState.offer = null), 8000);
 }
 
+/** Offers to undo something kept on this device (no database step), in the same toast. */
+export function offerLocalUndo(label: string, undo: () => void) {
+  undoState.offer = { id: 0, label, local: undo };
+  undoState.done = "";
+  clearTimeout(timer);
+  timer = setTimeout(() => (undoState.offer = null), 8000);
+}
+
 /** Puts the toast away (swiped aside). */
 export function dismissUndo() {
   clearTimeout(timer);
@@ -38,6 +47,12 @@ export async function runUndo() {
   if (!offer) return;
   undoState.offer = null;
   clearTimeout(timer);
+  if (offer.local) {
+    offer.local();
+    undoState.done = `Undone: ${offer.label}`;
+    timer = setTimeout(() => (undoState.done = ""), 2500);
+    return;
+  }
   try {
     const label = await invoke<string>("undo", { id: offer.id });
     undoState.done = `Undone: ${label}`;

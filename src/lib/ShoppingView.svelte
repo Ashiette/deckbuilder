@@ -7,7 +7,7 @@
   import { cardImage, deckList, keep, openUrl, remember, shoppingList, shoppingToWishlist, type HomeDeck, type ShoppingList } from "$lib/api";
   import { euros } from "$lib/euros";
   import CardDetailView from "$lib/CardDetailView.svelte";
-  import { onDataChanged } from "$lib/undo.svelte";
+  import { offerLocalUndo, onDataChanged } from "$lib/undo.svelte";
   import { swipeAway } from "$lib/swipeaway";
 
   let decks = $state<HomeDeck[]>([]);
@@ -27,13 +27,9 @@
   // and the text, remembered on this device until shown again.
   let skipped = $state<string[]>(remember("shopSkip", []));
   $effect(() => keep("shopSkip", skipped));
-  let lastSkip = $state<{ id: string; name: string } | null>(null);
-  let skipTimer: ReturnType<typeof setTimeout> | undefined;
   function skip(id: string, name: string) {
     skipped = [...skipped, id];
-    lastSkip = { id, name };
-    clearTimeout(skipTimer);
-    skipTimer = setTimeout(() => (lastSkip = null), 8000);
+    offerLocalUndo(`${name} left out of the shopping list`, () => (skipped = skipped.filter((x) => x !== id)));
   }
   const cards = $derived((list?.cards ?? []).filter((c) => !skipped.includes(c.oracle_id)));
   const hiddenHere = $derived((list?.cards.length ?? 0) - cards.length);
@@ -121,13 +117,7 @@
     </div>
   {/if}
   {#if message}<button class="message" onclick={() => (message = "")}>{message}</button>{/if}
-  {#if lastSkip}
-    {@const ls = lastSkip}
-    <p class="skip-note" role="status">
-      {ls.name} left out.
-      <button class="link" onclick={() => ((skipped = skipped.filter((x) => x !== ls.id)), (lastSkip = null))}>Undo</button>
-    </p>
-  {:else if hiddenHere}
+  {#if hiddenHere}
     <p class="skip-note muted">
       {hiddenHere} left out (swiped away).
       <button class="link" onclick={() => (skipped = skipped.filter((x) => !list?.cards.some((c) => c.oracle_id === x)))}>Show again</button>
