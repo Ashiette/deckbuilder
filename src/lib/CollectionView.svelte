@@ -370,7 +370,7 @@
         <Search size={18} />
         <input bind:this={searchEl} placeholder="Search a card…" bind:value={search} enterkeyhint="search" />
         {#if search}<button class="clear" onclick={() => (search = "")} aria-label="Clear the search"><X size={16} /></button>{/if}
-        {#if pc}<kbd>/</kbd>{/if}
+        {#if pc && !screen.finger}<kbd>/</kbd>{/if}
         {#if !panes}
           <button class="round small" onclick={() => (showFilters = true)} aria-label="Filters">
             <SlidersHorizontal size={16} />{#if chips.length}<span class="dot">{chips.length}</span>{/if}
@@ -379,7 +379,7 @@
       </label>
       {#if pc}
         <button class="filters-btn" class:open={showFilters} onclick={() => (showFilters = !showFilters)} aria-expanded={showFilters}>
-          <SlidersHorizontal size={17} /> Filters {#if chips.length}<span class="dot inline">{chips.length}</span>{/if}<kbd>F</kbd>
+          <SlidersHorizontal size={17} /> Filters {#if chips.length}<span class="dot inline">{chips.length}</span>{/if}{#if !screen.finger}<kbd>F</kbd>{/if}
         </button>
       {:else if panes}
         <button class="round" onclick={() => (showFilters = true)} aria-label="Filters">
@@ -390,7 +390,7 @@
         {#if pc}
           {@render sourceSwitch()}
           <button class="pill" onclick={() => (showGroup = true)}><ArrowUpDown size={14} /> {GROUP_LABEL[groupBy]} ▾</button>
-          {#if view === "grid"}
+          {#if view === "grid" && !screen.finger}
             <span class="size">
               <button onclick={() => setAcross(across + 1)} aria-label="Smaller"><Minus size={14} /></button>
               {across} across
@@ -959,6 +959,11 @@
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px;
     margin-top: 12px;
+  }
+  /* The browser may only scroll the cards up and down: a two-finger pinch is the app's (like the card
+     details' picture), not the WebView's own zoom, which kept the grid from changing size on Android. */
+  .cards {
+    touch-action: pan-y;
   }
   .cards.settle {
     transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);

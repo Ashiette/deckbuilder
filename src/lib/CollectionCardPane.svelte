@@ -281,7 +281,7 @@
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
-    padding: 0 20px 16px 0;
+    padding: 0 20px 16px;
   }
   .bleed .art {
     position: absolute;
@@ -302,9 +302,12 @@
     color: #fff;
     border-color: rgba(255, 255, 255, 0.25);
   }
+  /* Centred in the pane, not wider than a comfortable read. */
   .bleed .info {
     position: relative;
-    margin-top: 200px;
+    width: 100%;
+    max-width: 560px;
+    margin: 200px auto 0;
     padding: 14px 16px;
   }
 </style>

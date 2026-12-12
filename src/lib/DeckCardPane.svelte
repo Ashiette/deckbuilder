@@ -229,8 +229,11 @@
     mask-image: linear-gradient(180deg, #000 50%, transparent), linear-gradient(90deg, transparent, #000 30%);
     mask-composite: intersect;
   }
+  /* Centred in the pane, not wider than a comfortable read. */
   .bleed .panel {
-    margin: 0 20px 0 0;
+    margin: 0 auto;
+    width: calc(100% - 40px);
+    max-width: 560px;
     max-height: 70%;
     overflow-y: auto;
   }
