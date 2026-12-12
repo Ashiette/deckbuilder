@@ -687,4 +687,27 @@
     color: var(--muted);
     text-align: center;
   }
+  /* Card names stay on one line (cut with … when too long); the cost takes only the room it needs. */
+  .row {
+    grid-template-columns: 62px minmax(0, 1fr) auto 76px;
+  }
+  .row .name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* Small phones (360 points): a smaller picture and status, to leave the name more room. */
+  @media (max-width: 400px) {
+    .row {
+      grid-template-columns: 46px minmax(0, 1fr) auto 68px;
+      gap: 8px;
+    }
+    .row img {
+      width: 46px;
+      height: 34px;
+    }
+    .row .name {
+      font-size: 14px;
+    }
+  }
 </style>

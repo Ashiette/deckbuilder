@@ -563,4 +563,14 @@
   .decks.tiles .main-col .row.glass .name strong {
     font-size: 20px;
   }
+  /* Small phones (360 points): a deck's colours drop under its name rather than cutting it. */
+  @media (max-width: 400px) {
+    .name {
+      flex-wrap: wrap;
+      row-gap: 2px;
+    }
+    .name strong {
+      max-width: 100%;
+    }
+  }
 </style>

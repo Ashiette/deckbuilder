@@ -153,6 +153,8 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
     - Responsiveness (round 37, OPEN-QUESTIONS item 21): 1. tabs stay open, 2. swipes follow the finger
       (`lib/pager.ts`), 3. gestures (card details swipe, pull to refresh `lib/pull.ts`, long press,
       pinch `lib/pinch.ts`, rows swiped away `lib/swipeaway.ts`), 4. feel (pressed buttons, pictures
-      fade in): done. 5. middle (600–900) and PC layouts, phone fixes at 360: to do.
+      fade in): done. 5. sizes (`lib/size.svelte.ts`: phone, short = phone sideways, middle = tablet, pc),
+      Home and Decks list per size, deck screen in two panes (`DeckCardPane.svelte`), phone fixes at 360: done;
+      the PC's three-column deck screen: to do.
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
     both syncing with flavros like the phone.
