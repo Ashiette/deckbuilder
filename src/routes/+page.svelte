@@ -398,6 +398,10 @@
     border-radius: 20px;
     top: 14px;
     background: var(--glass);
+    /* No blur: only the plain background is behind it, and on a tablet the blur came out darker on
+       the left than on the right (it samples the page's layers differently). */
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
   .brand {
     display: flex;
