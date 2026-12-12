@@ -90,10 +90,14 @@
   // tapped in the list (with the list's order, for its next / previous).
   const panes = $derived(screen.panes);
   const short = $derived(screen.size === "short");
+  // PC (round 23): three columns: the commander (left, with the sub-tab icons), the list, and the
+  // clicked card on the right (the commander until a card is clicked).
+  const pc = $derived(screen.size === "pc");
   let focusId = $state<number | null>(null);
   let focusOrder = $state<SlotView[]>([]);
   let fullDetail = $state<string | null>(null);
   const focusSlot = $derived(focusId === null ? null : (deck?.slots.find((x) => x.slot_id === focusId) ?? null));
+  const rightSlot = $derived(focusSlot ?? (pc ? (deck?.slots.find((x) => x.board === "commander") ?? null) : null));
   const focusAt = $derived(focusOrder.findIndex((x) => x.slot_id === focusId));
   const canFocus = (dir: 1 | -1) => focusAt >= 0 && focusAt + dir >= 0 && focusAt + dir < focusOrder.length;
   const stepFocus = (dir: 1 | -1) => {
@@ -256,15 +260,24 @@
 </script>
 
 {#snippet hero(deck: DeckView)}
-  <section class="hero glass" class:in-pane={panes} bind:this={panel}>
+  <section class="hero" class:glass={!pc} class:in-pane={panes} class:pc bind:this={panel}>
           <div class="art" class:pair={deck.commanders.length > 1}>
             {#each deck.commanders as c, i (c.oracle_id)}
               <img src={cardImage(c.scryfall_id, "art_crop")} alt={c.name} style:view-transition-name={i === 0 ? "deck-art" : undefined} />
             {/each}
           </div>
           <div class="hero-text">
+            {#if pc}
+              {#if deck.name !== deck.commanders[0]?.name}<span class="deck-name">{deck.name}</span>{/if}
+              <div class="name-row">
+                {#if bracket !== null}<Hex n={bracket} size={46} name="deck-hex" />{/if}
+                <h2 style:view-transition-name="deck-name">{deck.commanders.map((c) => c.name).join(" + ")}</h2>
+              </div>
+              <small class="pips-art"><Pips identity={deck.color_identity} size={16} /> · Art: {deck.commanders.map((c) => c.artist ?? "unknown").join(" · ")}</small>
+            {:else}
             <h2>{deck.commanders.map((c) => c.name).join(" + ")}</h2>
             <small>Art: {deck.commanders.map((c) => c.artist ?? "unknown").join(" · ")}</small>
+            {/if}
             <div class="pills">
               <span class="pill">{counts.cards} cards</span>
               {#if counts.missing}<span class="pill bad">{counts.missing} missing</span>{/if}
@@ -276,14 +289,34 @@
                 {record.games ? `${record.wins}–${record.losses} · ${record.rate}%` : "No game yet"} ›
               </button>
             </div>
+            {#if pc}{@render subIcons()}{/if}
           </div>
         </section>
+{/snippet}
+
+{#snippet subIcons()}
+  <nav class="subs-bottom" class:glass={!pc}>
+    {#each SUBS as s (s)}
+      {@const Icon = SUB_ICON[s]}
+      <button class:on={sub === s} onclick={() => goSub(s)}><span class="ic"><Icon size={20} /></span>{SUB_LABEL[s]}</button>
+    {/each}
+  </nav>
+{/snippet}
+
+{#snippet chips()}
+  <div class="chips">
+    <button class="pill" onclick={() => ((importing = true), (message = ""))}><Plus size={15} /> Import cards</button>
+    <button class="pill" disabled={busy || !pullable} onclick={pullAll}>Pull from boxes{pullable ? ` (${pullable})` : ""}</button>
+    <button class="pill" disabled={busy || !counts.missing} onclick={missingToWishlist}>Missing → wishlist</button>
+    <button class="pill" disabled={busy || !counts.missing} onclick={missingToProxies}>Missing → proxies</button>
+    <button class="pill" class:on={onlyNotHere} aria-pressed={onlyNotHere} onclick={() => (onlyNotHere = !onlyNotHere)}>Only not here</button>
+  </div>
 {/snippet}
 
 {#if history}
   <GameHistory {wide} deck={deckId} onback={() => ((history = false), load())} />
 {:else}
-  <div class="deck" class:panes bind:this={deckEl}>
+  <div class="deck" class:panes class:pc bind:this={deckEl}>
     {#if panes && deck}
       <!-- Two panes (round 37): the commander, or the card tapped in the list; it stays in place. -->
       <!-- A swipe to the right on it goes back to the deck list, like on the list's first sub-tab. -->
@@ -297,7 +330,7 @@
           back: { el: () => deckEl ?? null, under: () => under?.() ?? null, done: () => onback(true) },
         }}
       >
-        {#if focusSlot}
+        {#if focusSlot && !pc}
           <DeckCardPane
             slot={focusSlot}
             onclose={() => (focusId = null)}
@@ -313,6 +346,14 @@
       </aside>
     {/if}
     <div class="main">
+    {#if pc}
+      <!-- PC: "‹ All decks" first in the list's top row, the list's actions after it, ⋯ at the end. -->
+      <header class="pc-row">
+        <button class="back" onclick={() => onback()}><ChevronLeft size={18} /> All decks</button>
+        {#if deck && sub === "cards"}{@render chips()}{:else}<span class="spacer"></span>{/if}
+        <button class="round" onclick={() => (more = true)} aria-label="More"><Ellipsis size={20} /></button>
+      </header>
+    {:else}
     <header class="head" class:slim>
       <button class="round" onclick={() => onback()} aria-label="All decks"><ChevronLeft size={20} /></button>
       {#if deck}
@@ -338,6 +379,7 @@
       {/if}
       <button class="round" onclick={() => (more = true)} aria-label="More"><Ellipsis size={20} /></button>
     </header>
+    {/if}
 
     {#if error}
       <p class="error">{error}</p>
@@ -386,13 +428,7 @@
               {:else if ps === "build"}
                 <DeckBuildView {deckId} onchange={load} slots={deck.slots} />
               {:else}
-                <div class="chips">
-                  <button class="pill" onclick={() => ((importing = true), (message = ""))}><Plus size={15} /> Import cards</button>
-                  <button class="pill" disabled={busy || !pullable} onclick={pullAll}>Pull from boxes{pullable ? ` (${pullable})` : ""}</button>
-                  <button class="pill" disabled={busy || !counts.missing} onclick={missingToWishlist}>Missing → wishlist</button>
-                  <button class="pill" disabled={busy || !counts.missing} onclick={missingToProxies}>Missing → proxies</button>
-                  <button class="pill" class:on={onlyNotHere} aria-pressed={onlyNotHere} onclick={() => (onlyNotHere = !onlyNotHere)}>Only not here</button>
-                </div>
+                {#if !pc}{@render chips()}{/if}
                 <DeckCards
                   {deck}
                   {onlyNotHere}
@@ -406,17 +442,29 @@
           </div>
         {/each}
       </div>
-      {#if panes && !short}
-        <!-- Tablet and PC: the sub-tabs as icons under the list. -->
-        <nav class="subs-bottom glass">
-          {#each SUBS as s (s)}
-            {@const Icon = SUB_ICON[s]}
-            <button class:on={sub === s} onclick={() => goSub(s)}><span class="ic"><Icon size={20} /></span>{SUB_LABEL[s]}</button>
-          {/each}
-        </nav>
+      {#if panes && !short && !pc}
+        <!-- Tablet: the sub-tabs as icons under the list (PC: at the foot of the commander's pane). -->
+        {@render subIcons()}
       {/if}
     {/if}
     </div>
+    {#if pc && deck}
+      <!-- PC: the clicked card (the commander until one is clicked), its art coming in from the right. -->
+      <aside class="side right">
+        {#if rightSlot}
+          <DeckCardPane
+            slot={rightSlot}
+            bleed
+            closable={!!focusSlot}
+            onclose={() => (focusId = null)}
+            ondetails={(o) => (fullDetail = o)}
+            can={canFocus}
+            step={stepFocus}
+            neighbours={[focusOrder[focusAt - 1], focusOrder[focusAt + 1]].filter((x): x is SlotView => !!x)}
+          />
+        {/if}
+      </aside>
+    {/if}
   </div>
 {/if}
 
@@ -825,5 +873,100 @@
   /* No stretch at the ends of the list (Android): it would move the side pane too. */
   :global(section.page:has(.deck.panes)) {
     overscroll-behavior-y: none;
+  }
+  /* PC (round 23): three columns. The commander's art comes in from the window's left edge and the
+     clicked card's from the right edge; both panes stay in place while the list scrolls. */
+  .deck.pc {
+    grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr) minmax(300px, 1.15fr);
+    gap: 20px;
+    margin: 0 -20px;
+  }
+  .pc .side {
+    border-radius: 0;
+  }
+  .pc .main {
+    padding: 14px 16px 16px;
+    border-radius: 22px;
+    background: color-mix(in srgb, var(--bg2) 82%, transparent);
+    border: 1px solid var(--edge);
+    min-height: calc(100dvh - var(--top-h, 0px) - 40px);
+  }
+  .pc-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .pc-row .chips {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+  .pc-row .spacer {
+    flex: 1;
+  }
+  .back {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 14px 8px 10px;
+    border-radius: 999px;
+    color: var(--muted);
+  }
+  .hero.pc {
+    min-height: 100%;
+    margin: 0;
+    background: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: hidden;
+  }
+  .hero.pc .art {
+    position: absolute;
+    inset: 0;
+    height: auto;
+    aspect-ratio: auto;
+    -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent 85%), linear-gradient(270deg, transparent, #000 30%);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(180deg, #000 45%, transparent 85%), linear-gradient(270deg, transparent, #000 30%);
+    mask-composite: intersect;
+  }
+  .hero.pc::after {
+    display: none;
+  }
+  .hero.pc .hero-text {
+    left: 20px;
+    right: 8px;
+    bottom: 0;
+  }
+  .deck-name {
+    font-size: 13px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .name-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .hero.pc h2 {
+    font-size: 30px;
+    line-height: 1.1;
+  }
+  .pips-art {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .hero.pc .subs-bottom {
+    position: static;
+    margin: 14px 0 0;
+    padding: 0;
+    background: none;
+    border: none;
   }
 </style>

@@ -155,6 +155,6 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
       pinch `lib/pinch.ts`, rows swiped away `lib/swipeaway.ts`), 4. feel (pressed buttons, pictures
       fade in): done. 5. sizes (`lib/size.svelte.ts`: phone, short = phone sideways, middle = tablet, pc),
       Home and Decks list per size, deck screen in two panes (`DeckCardPane.svelte`), phone fixes at 360: done;
-      the PC's three-column deck screen: to do.
+      the PC's three-column deck screen (round 23): done.
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
     both syncing with flavros like the phone.

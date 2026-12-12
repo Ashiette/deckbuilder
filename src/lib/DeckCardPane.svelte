@@ -19,6 +19,8 @@
     step,
     vertical = false,
     neighbours = [],
+    bleed = false,
+    closable = true,
   }: {
     slot: SlotView;
     onclose: () => void;
@@ -30,6 +32,10 @@
     vertical?: boolean;
     /** The previous and next cards: their pictures and details are fetched ahead. */
     neighbours?: SlotView[];
+    /** PC (round 23): the art fills the pane from the window's edge, the details sheet sits at the bottom. */
+    bleed?: boolean;
+    /** × shown (not when the pane shows the commander by default). */
+    closable?: boolean;
   } = $props();
 
   let details = $state<Record<string, CardDetail>>({});
@@ -111,10 +117,10 @@
   }
 </script>
 
-<div class="pane" role="group" aria-label={slot.name} bind:this={el} use:nonPassive ontouchstart={down} ontouchend={up} ontouchcancel={up}>
+<div class="pane" class:bleed role="group" aria-label={slot.name} bind:this={el} use:nonPassive ontouchstart={down} ontouchend={up} ontouchcancel={up}>
   <div class="art">
     <img src={cardImage(slot.scryfall_id, "art_crop")} alt={slot.name} />
-    <button class="round close" onclick={onclose} aria-label="Back to the commander"><X size={18} /></button>
+    {#if closable}<button class="round close" onclick={onclose} aria-label="Back to the commander"><X size={18} /></button>{/if}
   </div>
   <div class="panel glass">
     <div class="name">
@@ -260,5 +266,31 @@
     text-align: center;
     font-size: 12px;
     color: var(--muted);
+  }
+  /* PC: the art fills the pane, fading down and towards the list; the sheet at the bottom. */
+  .pane.bleed {
+    height: 100%;
+    justify-content: flex-end;
+  }
+  .bleed .close {
+    right: 30px;
+  }
+  .bleed .art {
+    position: absolute;
+    inset: 0 0 25%;
+    margin: 0;
+    min-height: 0;
+  }
+  .bleed .art img {
+    border-radius: 0;
+    -webkit-mask-image: linear-gradient(180deg, #000 50%, transparent), linear-gradient(90deg, transparent, #000 30%);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(180deg, #000 50%, transparent), linear-gradient(90deg, transparent, #000 30%);
+    mask-composite: intersect;
+  }
+  .bleed .panel {
+    margin: 0 20px 0 0;
+    max-height: 70%;
+    overflow-y: auto;
   }
 </style>
