@@ -397,9 +397,9 @@
     padding: 10px 14px;
     border-radius: 20px;
     top: 14px;
-    background: var(--glass);
-    /* No blur: only the plain background is behind it, and on a tablet the blur came out darker on
-       the left than on the right (it samples the page's layers differently). */
+    /* Opaque: the glass colour over a solid base. On a tablet, what showed through the see-through
+       bar differed from the middle of the window on (lighter or darker right half). */
+    background: linear-gradient(var(--glass), var(--glass)), var(--bg2);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
