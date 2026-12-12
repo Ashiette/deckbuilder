@@ -1,314 +1,423 @@
 <script lang="ts">
-  import { swipeAway } from "$lib/swipeaway";
-  // Wishlist: cards to buy. Prices are Scryfall's euro prices (Cardmarket trend).
-  // Nothing is sent to Cardmarket: "Cardmarket" opens the card's page in the browser, and
-  // "Copy as text" gives a list to paste into a Cardmarket wants list by hand.
-  import { onDataChanged } from "$lib/undo.svelte";
+  // Lists › Wishlist (rounds 18 and 39): cards to buy. Prices are Scryfall's euro prices (Cardmarket trend).
+  // Nothing is sent to Cardmarket: "Open on Cardmarket" opens the card's page in the browser, and the copy
+  // and save buttons give a list to paste into a Cardmarket wants list by hand.
+  // Panels: Buy first (starred), one per deck, No deck; deck chips keep only some decks. Tap a card for
+  // its options (a sheet on the phone, the pane beside the list elsewhere). Keys: ↑ ↓, Enter, S, + −, Del, Esc.
   import { onMount } from "svelte";
+  import Star from "@lucide/svelte/icons/star";
+  import Copy from "@lucide/svelte/icons/copy";
+  import Download from "@lucide/svelte/icons/download";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import List from "@lucide/svelte/icons/list";
+  import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import {
     cardImage,
-    cardPrintings,
     chooseSavePath,
-    openUrl,
+    deckList,
+    keep,
+    remember,
     removeWishes,
     saveText,
+    setWishBuyFirst,
     updateWish,
     wishlist,
     wishlistText,
-    type PrintingChoice,
+    type HomeDeck,
     type WishEntry,
   } from "$lib/api";
+  import { euros } from "$lib/euros";
+  import { onDataChanged } from "$lib/undo.svelte";
+  import { swipeAway } from "$lib/swipeaway";
+  import { screen } from "$lib/size.svelte";
+  import { tabActive } from "$lib/tabs";
+  import { forList, reveal, stepIn } from "$lib/listkeys";
   import CardDetailView from "$lib/CardDetailView.svelte";
+  import ListPanes from "$lib/ListPanes.svelte";
+  import Sheet from "$lib/Sheet.svelte";
+  import WishCard from "$lib/WishCard.svelte";
+
+  let { shown = true, oncount }: { shown?: boolean; oncount?: (n: number) => void } = $props();
+  const active = tabActive();
 
   let entries = $state<WishEntry[]>([]);
+  let decks = $state<HomeDeck[]>([]);
+  let loaded = $state(false);
   let error = $state("");
   let message = $state("");
-  let busy = $state(false);
   let detail = $state<string | null>(null);
   let confirmClear = $state(false);
-  // The entry whose printings are shown, to pin one.
-  let choosing = $state<number | null>(null);
-  let printings = $state<PrintingChoice[] | null>(null);
-
-  async function choosePrinting(e: WishEntry) {
-    if (choosing === e.id) return (choosing = null);
-    choosing = e.id;
-    printings = null;
-    message = "";
-    try {
-      printings = await cardPrintings(e.oracle_id);
-    } catch (x) {
-      message = `Could not get the printings: ${x}`;
-      choosing = null;
-    }
-  }
-
-  async function pin(e: WishEntry, p: PrintingChoice) {
-    choosing = null;
-    await act(() => updateWish(e.id, e.qty, p.scryfall_id), `${e.name}: ${p.set_code.toUpperCase()} #${p.collector_number} pinned.`);
-  }
+  // Deck chips: the decks left out ("none" = No deck), remembered; a new deck shows.
+  type DeckKey = number | "none";
+  let hidden = $state<DeckKey[]>(remember("wishHidden", []));
+  $effect(() => keep("wishHidden", hidden));
+  let folded = $state<string[]>(remember("wishFolded", []));
+  $effect(() => keep("wishFolded", folded));
 
   async function load() {
     try {
-      entries = await wishlist();
+      [entries, decks] = await Promise.all([wishlist(), deckList()]);
       error = "";
     } catch (e) {
       error = String(e);
     }
+    loaded = true;
+  }
+  onMount(load);
+  onMount(() => onDataChanged(load));
+
+  const keyOf = (e: WishEntry): DeckKey => e.deck_id ?? "none";
+  const deckOf = (id: number | null) => decks.find((d) => d.id === id) ?? null;
+  const artOf = (d: HomeDeck | null) => (d?.commanders[0]?.scryfall_id ? cardImage(d.commanders[0].scryfall_id, "art_crop") : null);
+
+  // The chips: decks with wished cards (A–Z), then No deck.
+  const chips = $derived.by(() => {
+    const seen = new Map<DeckKey, string>();
+    for (const e of entries) seen.set(keyOf(e), e.deck_name ?? "No deck");
+    return [...seen]
+      .sort(([a, x], [b, y]) => (a === "none" ? 1 : b === "none" ? -1 : x.localeCompare(y)))
+      .map(([key, name]) => ({ key, name, art: key === "none" ? null : artOf(deckOf(key)) }));
+  });
+  const visible = $derived(entries.filter((e) => !hidden.includes(keyOf(e))));
+  const someHidden = $derived(chips.some((c) => hidden.includes(c.key)));
+  function toggleChip(k: DeckKey) {
+    hidden = hidden.includes(k) ? hidden.filter((x) => x !== k) : [...hidden, k];
   }
 
+  type Section = { key: string; kind: "buy" | "deck" | "none"; name: string; deck: HomeDeck | null; rows: WishEntry[] };
+  const sections = $derived.by(() => {
+    const out: Section[] = [];
+    const buy = visible.filter((e) => e.buy_first);
+    if (buy.length) out.push({ key: "buy", kind: "buy", name: "Buy first", deck: null, rows: buy });
+    for (const c of chips) {
+      const rows = visible.filter((e) => !e.buy_first && keyOf(e) === c.key);
+      if (!rows.length) continue;
+      out.push(
+        c.key === "none"
+          ? { key: "none", kind: "none", name: "No deck", deck: null, rows }
+          : { key: `d${c.key}`, kind: "deck", name: c.name, deck: deckOf(c.key), rows },
+      );
+    }
+    return out;
+  });
+  const flat = $derived(sections.filter((s) => !folded.includes(s.key)).flatMap((s) => s.rows));
+
+  const sum = (l: WishEntry[]) => l.reduce((n, e) => n + (e.price ?? 0) * e.qty, 0);
+  const qty = (l: WishEntry[]) => l.reduce((n, e) => n + e.qty, 0);
+  const allCards = $derived(qty(entries));
+  $effect(() => void (loaded && oncount?.(allCards)));
+  const unpriced = $derived(visible.filter((e) => e.price == null).length);
+  const shownDecks = $derived(chips.filter((c) => !hidden.includes(c.key)).length);
+  const bought = $derived(entries.filter((e) => e.owned > 0));
+
+  // The card open: the pane beside the list (the first card when none is chosen), a sheet on the phone.
+  let focusId = $state<number | null>(null);
+  let lastAt = 0;
+  const focus = $derived(entries.find((e) => e.id === focusId) ?? null);
+  const paneEntry = $derived(focus ?? (screen.panes ? (flat[0] ?? null) : null));
+  const paneAt = $derived(paneEntry ? flat.indexOf(paneEntry) : -1);
+  $effect(() => {
+    if (paneAt >= 0) lastAt = paneAt;
+  });
+  // The open card went (removed, or joined another entry): the one now in its place.
+  $effect(() => {
+    if (focusId != null && loaded && !entries.some((e) => e.id === focusId)) focusId = flat[Math.min(lastAt, flat.length - 1)]?.id ?? null;
+  });
+  const can = (d: 1 | -1) => paneAt + d >= 0 && paneAt + d < flat.length;
+  function step(d: 1 | -1) {
+    if (!can(d)) return;
+    focusId = flat[paneAt + d].id;
+    reveal(`[data-wish="${focusId}"]`);
+  }
+
+  const pin = (e: WishEntry) => (e.pinned ? e.scryfall_id : null);
   async function act(what: () => Promise<unknown>, done = "") {
-    busy = true;
     message = "";
     try {
       await what();
       message = done;
       await load();
-    } catch (e) {
-      message = String(e);
-    } finally {
-      busy = false;
+    } catch (x) {
+      message = String(x);
     }
   }
+  const star = (e: WishEntry) => act(() => setWishBuyFirst([e.id], !e.buy_first));
+  const remove = (e: WishEntry) => act(() => removeWishes([e.id]));
 
-  const total = $derived(entries.reduce((n, e) => n + (e.price ?? 0) * e.qty, 0));
-  const unpriced = $derived(entries.filter((e) => e.price == null).length);
-  const count = $derived(entries.reduce((n, e) => n + e.qty, 0));
-  const bought = $derived(entries.filter((e) => e.owned > 0));
-  const euro = (n: number) => `${n.toFixed(2).replace(".", ",")} €`;
-
-  async function copyText() {
+  const day = () => new Date().toISOString().slice(0, 10);
+  async function copy(ids: number[], what: string) {
     try {
-      await navigator.clipboard.writeText(await wishlistText());
-      message = "List copied: paste it into a Cardmarket wants list (Wants › Add cards from a list).";
+      await navigator.clipboard.writeText(await wishlistText(ids));
+      message = `${what} copied: paste it into a Cardmarket wants list (Wants › Add cards from a list).`;
     } catch (e) {
       message = String(e);
     }
   }
-
-  async function saveTxt() {
+  async function save(ids: number[], name: string) {
     try {
-      const path = await chooseSavePath(`wishlist-${new Date().toISOString().slice(0, 10)}.txt`, "Text", "txt");
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      const path = await chooseSavePath(`wishlist-${slug}-${day()}.txt`, "Text", "txt");
       if (!path) return;
-      await saveText(path, await wishlistText());
-      message = "Wishlist saved.";
+      await saveText(path, await wishlistText(ids));
+      message = "Saved.";
     } catch (e) {
       message = String(e);
     }
   }
+  const fold = (k: string) => (folded = folded.includes(k) ? folded.filter((x) => x !== k) : [...folded, k]);
 
-  onMount(load);
-  // Undo changed the data: show it again.
-  onMount(() => onDataChanged(load));
+  function sub(e: WishEntry, s: Section) {
+    const parts = [e.pinned ? `${e.set_code.toUpperCase()} #${e.collector_number}` : "Any printing"];
+    if (s.kind === "buy") parts.push(e.deck_name ? `for ${e.deck_name}` : "no deck");
+    if (e.owned) parts.push(`${e.owned} owned`);
+    return parts.join(" · ");
+  }
+
+  function keys(e: KeyboardEvent) {
+    if (!shown || !active()) return;
+    if (e.key === "Escape") {
+      if (focusId != null && !document.querySelector("[role=dialog], .overlay")) focusId = null;
+      return;
+    }
+    if (!forList(e)) return;
+    const cur = paneEntry;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const next = stepIn(flat, focus ?? null, e.key === "ArrowDown" ? 1 : -1);
+      if (next) (focusId = next.id), reveal(`[data-wish="${next.id}"]`);
+    } else if (!cur) return;
+    else if (e.key === "Enter") detail = cur.oracle_id;
+    else if (e.key.toLowerCase() === "s") star(cur);
+    else if (e.key === "Delete" || e.key === "Backspace") remove(cur);
+    else if (e.key === "+" || e.key === "=") act(() => updateWish(cur.id, cur.qty + 1, pin(cur)));
+    else if ((e.key === "-" || e.key === "_") && cur.qty > 1) act(() => updateWish(cur.id, cur.qty - 1, pin(cur)));
+  }
 </script>
 
-{#if error}
-  <p class="error">{error}</p>
-{:else if !entries.length}
-  <p class="hint">
-    The wishlist is empty. Add cards from a card's detail (“Add to wishlist”) or from a deck (“Add missing cards to the
-    wishlist”).
-  </p>
-{:else}
-  <div class="bar">
-    <p>
-      <strong>{count} card{count === 1 ? "" : "s"}</strong> · about {euro(total)}{unpriced
-        ? ` (${unpriced} without a price)`
-        : ""}
-    </p>
-    <button disabled={busy} onclick={copyText}>Copy as text</button>
-    <button disabled={busy} onclick={saveTxt}>Save as TXT…</button>
-  </div>
-  {#if bought.length}
-    <p class="note">
-      {bought.length} card{bought.length === 1 ? " is" : "s are"} already in the collection (bought since?).
-      <button class="link" disabled={busy} onclick={() => act(() => removeWishes(bought.map((e) => e.id)), "Removed.")}
-        >Remove {bought.length === 1 ? "it" : "them"}</button
-      >
-    </p>
-  {/if}
-  {#if message}<p class="message">{message}</p>{/if}
+<svelte:window onkeydown={keys} />
 
-  <ul>
-    {#each entries as e (e.id)}
-      <!-- Swipe a row away: removed (Undo in the toast). -->
-      <li use:swipeAway={() => act(() => removeWishes([e.id]))}>
-        <button class="card" onclick={() => (detail = e.oracle_id)}>
-          <img src={cardImage(e.scryfall_id)} alt="" loading="lazy" />
-        </button>
-        <div class="info">
-          <strong>{e.name}</strong>
-          <small>
-            {e.pinned ? `${e.set_code.toUpperCase()} #${e.collector_number}` : "any printing"}{e.deck_name
-              ? ` · for ${e.deck_name}`
-              : ""}{e.owned ? ` · ${e.owned} owned` : ""}
-          </small>
-          <small>{e.price != null ? `${euro(e.price)} each${e.pinned ? "" : " (cheapest)"}` : "no price"}</small>
-          <div class="row">
-            <button disabled={busy || e.qty <= 1} onclick={() => act(() => updateWish(e.id, e.qty - 1, e.pinned ? e.scryfall_id : null))}
-              >−</button
-            >
-            <span class="qty">{e.qty}</span>
-            <button disabled={busy} onclick={() => act(() => updateWish(e.id, e.qty + 1, e.pinned ? e.scryfall_id : null))}>+</button>
-            <button class="cm" onclick={() => openUrl(e.cardmarket_url).catch((x) => (message = String(x)))}>Cardmarket</button>
-            <button class="link" disabled={busy} onclick={() => choosePrinting(e)}>
-              {e.pinned ? "Other printing…" : "Choose a printing…"}
-            </button>
-            {#if e.pinned}
-              <button class="link" disabled={busy} onclick={() => act(() => updateWish(e.id, e.qty, null))}>Any printing</button>
-            {/if}
-            <button class="link" disabled={busy} onclick={() => act(() => removeWishes([e.id]))}>Remove</button>
-          </div>
-          {#if choosing === e.id}
-            {#if !printings}
-              <p class="hint">Getting the printings from Scryfall…</p>
-            {:else}
-              <ul class="prints">
-                {#each printings as p (p.scryfall_id)}
-                  <li>
-                    <button class="print" class:on={e.pinned && e.scryfall_id === p.scryfall_id} onclick={() => pin(e, p)}>
-                      <img src={cardImage(p.scryfall_id)} alt="" loading="lazy" />
-                      <span>
-                        <strong>{p.set_code.toUpperCase()} #{p.collector_number}</strong>
-                        <small>{p.set_name}{p.owned ? ` · ${p.owned} owned` : ""}</small>
-                      </span>
-                      <span class="price">{p.price_eur != null ? euro(p.price_eur) : "–"}</span>
-                    </button>
-                  </li>
-                {/each}
-              </ul>
-            {/if}
-          {/if}
-        </div>
-      </li>
-    {/each}
-  </ul>
+{#snippet card(e: WishEntry, layout: "sheet" | "pane" | "bleed")}
+  <WishCard
+    entry={e}
+    {decks}
+    {layout}
+    closable={focusId != null}
+    onclose={() => (focusId = null)}
+    onchanged={load}
+    ondetails={(o) => (detail = o)}
+    {can}
+    {step}
+    keys={screen.size === "pc" && !screen.finger}
+  />
+{/snippet}
 
-  {#if confirmClear}
-    <button class="danger" onclick={() => act(() => removeWishes(entries.map((e) => e.id)), "Wishlist emptied.").then(() => (confirmClear = false))}
-      >Empty the whole wishlist</button
-    >
-    <button onclick={() => (confirmClear = false)}>Keep it</button>
+{#snippet pane()}
+  {#if paneEntry}
+    {@render card(paneEntry, screen.size === "pc" ? "bleed" : "pane")}
   {:else}
-    <button class="link" onclick={() => (confirmClear = true)}>Empty the wishlist…</button>
+    <p class="muted empty-pane">Tap a card for its options.</p>
   {/if}
+{/snippet}
+
+{#snippet list()}
+  {#if error}
+    <p class="error">{error}</p>
+  {:else if loaded && !entries.length}
+    <p class="muted">
+      The wishlist is empty. Add cards from a card's details (“Add to wishlist”), from a deck (“Add missing cards to the
+      wishlist”) or from Shopping.
+    </p>
+  {:else if loaded}
+    <div class="lpanel ltotal">
+      <span class="lsum">
+        <small>
+          {someHidden ? `${shownDecks} of ${chips.length} · ${qty(visible)} of ${allCards} cards` : `Everything · ${allCards} card${allCards === 1 ? "" : "s"}`}
+        </small>
+        <b>{euros(sum(visible))}</b>
+        {#if unpriced}<small>{unpriced} without a price</small>{/if}
+      </span>
+      <button class="pill big" onclick={() => copy(visible.map((e) => e.id), someHidden ? "These cards" : "The wishlist")}
+        ><Copy size={16} /> {someHidden ? "Copy these" : "Copy all"}</button
+      >
+      <button class="lrb" onclick={() => save(visible.map((e) => e.id), someHidden ? "some decks" : "all")} aria-label="Save as a text file"
+        ><Download size={16} /></button
+      >
+    </div>
+    {#if chips.length > 1}
+      <div class="dchips">
+        <button class="dchip" class:on={!someHidden} onclick={() => (hidden = [])}>All</button>
+        {#each chips as c (c.key)}
+          <button class="dchip" class:on={someHidden && !hidden.includes(c.key)} class:off={hidden.includes(c.key)} onclick={() => toggleChip(c.key)}>
+            {#if c.art}<img src={c.art} alt="" />{/if}{c.name}
+          </button>
+        {/each}
+      </div>
+    {/if}
+    {#each bought.slice(0, 2) as b (b.id)}
+      <p class="lnote alert">
+        <CircleAlert size={13} />
+        {b.name}: you own {b.owned} now (bought?).
+        {#if b.owned < b.qty}
+          <button onclick={() => act(() => updateWish(b.id, b.qty - b.owned, pin(b)))}>Lower to {b.qty - b.owned}</button>
+        {:else}
+          <button onclick={() => remove(b)}>Remove it</button>
+        {/if}
+      </p>
+    {/each}
+    {#if bought.length > 2}
+      <p class="lnote alert">
+        {bought.length - 2} more you own now.
+        <button onclick={() => act(() => removeWishes(bought.filter((b) => b.owned >= b.qty).map((b) => b.id)), "Removed.")}
+          >Remove those fully owned</button
+        >
+      </p>
+    {/if}
+    {#if message}<button class="msg" onclick={() => (message = "")}>{message}</button>{/if}
+
+    {#each sections as s (s.key)}
+      {@const open = !folded.includes(s.key)}
+      {@const art = artOf(s.deck)}
+      <div class="lpanel" class:gold={s.kind === "buy"}>
+        <div class="lhead">
+          <span class="lic" class:gold-ic={s.kind === "buy"}>
+            {#if s.kind === "buy"}<Star size={20} />{:else if art}<img src={art} alt="" />{:else}<List size={18} />{/if}
+          </span>
+          <button class="ltt plain" onclick={() => fold(s.key)}>
+            <b>{s.name}</b>
+            <small>
+              {qty(s.rows)} card{qty(s.rows) === 1 ? "" : "s"} · {euros(sum(s.rows))}{s.deck?.missing ? ` · ${s.deck.missing} missing${screen.size === "phone" ? "" : " in the deck"}` : ""}
+            </small>
+          </button>
+          <button class="lrb" onclick={() => copy(s.rows.map((e) => e.id), s.name)} aria-label="Copy {s.name}"><Copy size={15} /></button>
+          <button class="lrb" onclick={() => save(s.rows.map((e) => e.id), s.name)} aria-label="Save {s.name}"><Download size={15} /></button>
+          <button class="chev plain" class:shut={!open} onclick={() => fold(s.key)} aria-label={open ? "Fold" : "Unfold"}><ChevronDown size={18} /></button>
+        </div>
+        {#if open}
+          {#each s.rows as e (e.id)}
+            <div class="lrow" class:sel={screen.panes && paneEntry?.id === e.id} data-wish={e.id} use:swipeAway={() => remove(e)}>
+              <button class="star plain" class:on={e.buy_first} onclick={() => star(e)} aria-label={e.buy_first ? "Not first" : "Buy first"}
+                ><Star size={19} /></button
+              >
+              <button class="rowmain plain" onclick={() => (focusId = e.id)}>
+                <img class="lth" src={cardImage(e.scryfall_id, "art_crop")} alt="" loading="lazy" />
+                <span class="lt"><span>{e.name}</span><small>{sub(e, s)}</small></span>
+                <span class="lpr">{e.price != null ? euros(e.price) : "–"}<small>×{e.qty}</small></span>
+              </button>
+            </div>
+          {/each}
+        {/if}
+      </div>
+    {/each}
+    {#if !sections.length}
+      <p class="lnote">No card for the decks chosen. <button onclick={() => (hidden = [])}>Show all</button></p>
+    {/if}
+
+    <p class="lnote foot">
+      {#if confirmClear}
+        <button class="danger" onclick={() => act(() => removeWishes(entries.map((e) => e.id)), "Wishlist emptied.").then(() => (confirmClear = false))}
+          >Empty the whole wishlist</button
+        >
+        · <button onclick={() => (confirmClear = false)}>Keep it</button>
+      {:else}
+        Star a card to put it in Buy first; swipe a card sideways to remove it. <button onclick={() => (confirmClear = true)}>Empty the wishlist…</button>
+      {/if}
+    </p>
+  {/if}
+{/snippet}
+
+<ListPanes {list} {pane} />
+
+{#if !screen.panes && focus}
+  <Sheet label={focus.name} onclose={() => (focusId = null)}>
+    {@render card(focus, "sheet")}
+  </Sheet>
 {/if}
 
 {#if detail}
   <CardDetailView
     oracleId={detail}
-    list={[...new Set(entries.map((e) => e.oracle_id))]}
+    list={[...new Set(flat.map((e) => e.oracle_id))]}
     printingFor={(o) => entries.find((e) => e.oracle_id === o)?.scryfall_id ?? null}
     onclose={() => ((detail = null), load())}
   />
 {/if}
 
 <style>
-  .bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-  }
-  .bar p {
-    margin: 0;
-    flex: 1;
-  }
-  ul {
-    list-style: none;
-    padding: 0;
-  }
-  li {
-    display: flex;
-    gap: 0.75rem;
-    padding: 0.5rem 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .card {
+  .plain {
     background: none;
     border: none;
     padding: 0;
-    cursor: pointer;
+    color: inherit;
+    text-align: left;
+    border-radius: 0;
   }
-  .card img {
-    width: 4.5rem;
-    border-radius: 4px;
+  .ltt.plain {
+    font: inherit;
   }
-  .info {
+  .big {
+    padding: 9px 14px;
+    font-size: 14px;
+  }
+  .gold-ic {
+    color: #e0b64a !important;
+  }
+  .chev {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    color: var(--muted);
+    transition: transform 0.2s;
+  }
+  .chev.shut {
+    transform: rotate(-90deg);
+  }
+  .star {
     display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    flex: 1;
+    color: var(--faint);
+    flex: none;
+    padding: 4px 0;
   }
-  small {
-    opacity: 0.75;
+  .star.on {
+    color: #e0b64a;
   }
-  .row {
+  .star.on :global(svg) {
+    fill: #e0b64a;
+  }
+  .rowmain {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem;
-    margin-top: 0.25rem;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
   }
-  .qty {
-    min-width: 1.5rem;
-    text-align: center;
-  }
-  .link {
-    background: none;
-    border: none;
-    color: var(--info);
-    cursor: pointer;
-    padding: 0;
-  }
-  .note {
+  .alert {
     color: var(--a1);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
   }
-  .message {
+  .msg {
+    display: block;
+    margin: 10px 4px 0;
+    background: none;
+    border: none;
+    padding: 0;
+    text-align: left;
     color: var(--win);
+    font-size: 13px;
   }
   .error {
     color: var(--danger);
   }
-  .hint {
-    opacity: 0.7;
+  .foot {
+    margin: 14px 4px 24px;
   }
-  .danger {
-    background: #a33;
-    color: white;
+  .foot .danger {
+    color: var(--danger);
   }
-  .prints li {
-    padding: 0;
-    border: none;
-  }
-  .print {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    width: 100%;
-    text-align: left;
-    background: var(--surface);
-    color: inherit;
-    border: 1px solid transparent;
-    border-radius: 6px;
-    padding: 0.3rem;
-    margin: 0.15rem 0;
-    font: inherit;
-    cursor: pointer;
-  }
-  .print.on {
-    border-color: var(--a1);
-  }
-  .print img {
-    width: 2.6rem;
-    border-radius: 3px;
-  }
-  .print span:first-of-type {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-  }
-  .price {
-    white-space: nowrap;
+  .empty-pane {
+    padding: 24px;
+    text-align: center;
   }
 </style>

@@ -1,8 +1,18 @@
 <script lang="ts">
-  // Proxies tab: the proxy list. Tick the entries to print now; Print makes an A4 PDF
-  // (9 cards a page, 63 × 88 mm, cut marks). The others wait in the list.
-  import { onDataChanged } from "$lib/undo.svelte";
+  // Lists › Proxies (round 39): the proxy list in panels (Cards, Tokens, Copies, Ratadrabik copies), each
+  // with a box ticking or unticking the whole panel. Make the PDF prints the ticked entries on A4 (9 cards
+  // a page, 63 × 88 mm, cut marks); the others wait in the list. Beside the list (tablet, PC): the sheet as
+  // it will print, page by page. Keys: ↑ ↓ entry, Space tick, + − how many, Del remove, P make the PDF, Esc.
   import { onMount } from "svelte";
+  import Printer from "@lucide/svelte/icons/printer";
+  import Trash from "@lucide/svelte/icons/trash-2";
+  import Check from "@lucide/svelte/icons/check";
+  import Minus from "@lucide/svelte/icons/minus";
+  import Plus from "@lucide/svelte/icons/plus";
+  import X from "@lucide/svelte/icons/x";
+  import Languages from "@lucide/svelte/icons/languages";
+  import ChevronLeft from "@lucide/svelte/icons/chevron-left";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import {
     cardImage,
     chooseSavePath,
@@ -21,14 +31,23 @@
     type Sheet,
   } from "$lib/api";
   import { drawTokenCard, footerFor, toPng } from "$lib/tokenCard";
+  import { onDataChanged } from "$lib/undo.svelte";
+  import { swipeAway } from "$lib/swipeaway";
+  import { screen } from "$lib/size.svelte";
+  import { tabActive } from "$lib/tabs";
+  import { forList, reveal, stepIn } from "$lib/listkeys";
+  import ListPanes from "$lib/ListPanes.svelte";
+
+  let { shown = true, oncount }: { shown?: boolean; oncount?: (n: number) => void } = $props();
+  const active = tabActive();
 
   let entries = $state<ProxyEntry[]>([]);
+  let loaded = $state(false);
   let error = $state("");
   let busy = $state(false);
   let message = $state("");
   let printed = $state<Sheet | null>(null);
   let lang = $state<string>(remember("proxyLang", "en"));
-
   $effect(() => keep("proxyLang", lang));
 
   // Copy tokens are drawn here (tokenCard.ts): picture per entry kind + card, as a PNG.
@@ -60,26 +79,67 @@
     } catch (e) {
       error = String(e);
     }
+    loaded = true;
   }
   onMount(load);
+  onMount(() => onDataChanged(load));
 
   async function change(e: ProxyEntry, c: { qty?: number; selected?: boolean; lang?: string }) {
     await updateProxy(e.id, c);
     await load();
   }
+  async function tickMany(list: ProxyEntry[], on: boolean) {
+    for (const e of list) if (e.selected !== on) await updateProxy(e.id, { selected: on });
+    await load();
+  }
+  const remove = async (e: ProxyEntry) => (await removeProxies([e.id]), load());
 
   const ticked = $derived(entries.filter((e) => e.selected));
   const cards = $derived(ticked.reduce((n, e) => n + e.qty * e.faces, 0));
   const pages = $derived(Math.ceil(cards / 9));
+  $effect(() => void (loaded && oncount?.(cards)));
 
-  const KIND: Record<string, string> = {
-    card: "Card",
-    token: "Token",
-    zombie_copy: "Zombie copy (Ratadrabik)",
-    copy_token: "Copy token",
-  };
+  const SECTIONS: { kind: ProxyEntry["kind"]; name: string }[] = [
+    { kind: "card", name: "Cards" },
+    { kind: "token", name: "Tokens" },
+    { kind: "copy_token", name: "Copies" },
+    { kind: "zombie_copy", name: "Ratadrabik copies" },
+  ];
+  const sections = $derived(SECTIONS.map((s) => ({ ...s, rows: entries.filter((e) => e.kind === s.kind) })).filter((s) => s.rows.length));
+  const flat = $derived(sections.flatMap((s) => s.rows));
+
+  function sub(e: ProxyEntry) {
+    const parts: string[] = [];
+    if (e.kind === "token") parts.push("official token");
+    if (e.kind === "copy_token") parts.push("copy, not legendary");
+    if (e.kind === "zombie_copy") parts.push("Zombie 2/2 copy");
+    if (e.faces > 1) parts.push("two faces");
+    if (e.deck_name) parts.push(`for ${e.deck_name}`);
+    return parts.join(" · ");
+  }
+
+  // The sheet as it will print: the ticked entries in the list's order, each copy (and back face) a cell.
+  type Cell = { src: string; drawn: boolean };
+  const cells = $derived.by(() => {
+    const out: Cell[] = [];
+    for (const e of ticked) {
+      for (let i = 0; i < e.qty; i++) {
+        if (isDrawn(e)) out.push({ src: previews[keyOf(e)] ?? cardImage(e.scryfall_id, "art_crop"), drawn: true });
+        else {
+          out.push({ src: cardImage(e.scryfall_id, "normal"), drawn: false });
+          if (e.faces > 1) out.push({ src: cardImage(e.scryfall_id, "normal", true), drawn: false });
+        }
+      }
+    }
+    return out;
+  });
+  let page = $state(0);
+  $effect(() => {
+    if (page > 0 && page >= pages) page = Math.max(0, pages - 1);
+  });
 
   async function print() {
+    if (busy || !cards) return;
     busy = true;
     message = "";
     printed = null;
@@ -103,8 +163,7 @@
       await savePreparedProxies(path);
       printed = sheet;
       message = `Saved: ${sheet.cards} card${sheet.cards === 1 ? "" : "s"} on ${sheet.pages} page${sheet.pages === 1 ? "" : "s"}. Print at 100 % (actual size), not "fit to page".`;
-      if (sheet.fallback_english.length)
-        message += ` In English (no printing in the chosen language): ${sheet.fallback_english.join(", ")}.`;
+      if (sheet.fallback_english.length) message += ` In English (no printing in the chosen language): ${sheet.fallback_english.join(", ")}.`;
     } catch (e) {
       message = `Could not make the PDF: ${e}`;
     } finally {
@@ -120,81 +179,148 @@
     await load();
   }
 
-  async function tickAll(on: boolean) {
-    await selectAllProxies(on);
-    await load();
+  // The entry chosen with the keys (tick, how many, remove).
+  let focusId = $state<number | null>(null);
+  const focus = $derived(entries.find((e) => e.id === focusId) ?? null);
+  function keys(e: KeyboardEvent) {
+    if (!shown || !active()) return;
+    if (e.key === "Escape") {
+      if (big) big = null;
+      else if (!document.querySelector("[role=dialog]")) focusId = null;
+      return;
+    }
+    if (!forList(e)) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const next = stepIn(flat, focus, e.key === "ArrowDown" ? 1 : -1);
+      if (next) (focusId = next.id), reveal(`[data-proxy="${next.id}"]`);
+    } else if (e.key.toLowerCase() === "p") print();
+    else if (!focus) return;
+    else if (e.key === " ") (e.preventDefault(), change(focus, { selected: !focus.selected }));
+    else if (e.key === "+" || e.key === "=") change(focus, { qty: focus.qty + 1 });
+    else if ((e.key === "-" || e.key === "_") && focus.qty > 1) change(focus, { qty: focus.qty - 1 });
+    else if (e.key === "Delete" || e.key === "Backspace") remove(focus);
   }
-  // Undo changed the data: show it again.
-  onMount(() => onDataChanged(load));
 </script>
 
-<div class="view">
-  <div class="bar">
-    <button class="primary" disabled={busy || cards === 0} onclick={print}>
-      Print {cards} card{cards === 1 ? "" : "s"}{cards ? ` (${pages} page${pages === 1 ? "" : "s"})` : ""}…
-    </button>
-    <button disabled={busy || !entries.length} onclick={() => tickAll(true)}>Tick all</button>
-    <button disabled={busy || !entries.length} onclick={() => tickAll(false)}>Untick all</button>
+<svelte:window onkeydown={keys} />
+
+{#snippet makeButtons(wide: boolean)}
+  <button class="primary make" disabled={busy || cards === 0} onclick={print}>
+    <Printer size={17} />
+    {cards ? `Make the PDF · ${cards} card${cards === 1 ? "" : "s"}, ${pages} page${pages === 1 ? "" : "s"}` : "Tick cards to print"}
+  </button>
+  {#if printed}
+    {#if wide}
+      <button class="pill gone" onclick={removePrinted}><Trash size={15} /> Remove printed from the list</button>
+    {:else}
+      <button class="round gone" onclick={removePrinted} aria-label="Remove the printed entries from the list"><Trash size={18} /></button>
+    {/if}
+  {/if}
+{/snippet}
+
+{#snippet pane()}
+  <div class="preview">
+    <div class="phead">
+      <span>Print preview</span>
+      {#if pages > 1}
+        <span class="pages">
+          <button class="plain" disabled={page === 0} onclick={() => page--} aria-label="Previous page"><ChevronLeft size={16} /></button>
+          page {page + 1} of {pages}
+          <button class="plain" disabled={page >= pages - 1} onclick={() => page++} aria-label="Next page"><ChevronRight size={16} /></button>
+        </span>
+      {/if}
+    </div>
+    <div class="a4">
+      {#each cells.slice(page * 9, page * 9 + 9) as c, i (page * 9 + i)}
+        <img src={c.src} alt="" class:drawn={c.drawn} />
+      {/each}
+    </div>
+    <p class="muted note">A4 · 63 × 88 mm · cut marks · pictures never altered{lang !== "en" ? " · shown in English here" : ""}</p>
+    <div class="paneacts">{@render makeButtons(true)}</div>
+  </div>
+{/snippet}
+
+{#snippet list()}
+  <div class="top">
     <label class="lang">
-      New cards in
+      <Languages size={15} /> New proxies in
       <select bind:value={lang}>
-        {#each PROXY_LANGS as l}<option value={l}>{l}</option>{/each}
+        {#each PROXY_LANGS as l}<option value={l}>{l.toUpperCase()}</option>{/each}
       </select>
     </label>
+    {#if entries.length}
+      <button class="pill" onclick={() => selectAllProxies(true).then(load)}>Tick all</button>
+      <button class="pill" onclick={() => selectAllProxies(false).then(load)}>Untick all</button>
+    {/if}
   </div>
-  {#if message}
-    <p class="message">
-      {message}
-      {#if printed}<button onclick={removePrinted}>Remove the printed entries</button>{/if}
-    </p>
-  {/if}
+  {#if message}<button class="msg" onclick={() => (message = "")}>{message}</button>{/if}
   {#if error}<p class="error">{error}</p>{/if}
-
-  {#if !entries.length && !error}
-    <p class="hint">
-      The list is empty. Add cards from a card's detail ("Add to proxy list"), a deck ("Add missing cards",
-      or "Zombie copies" for Ratadrabik of Urborg) or a deck's tokens (Stats tab).
+  {#if loaded && !entries.length && !error}
+    <p class="lnote">
+      The list is empty. Add cards from a card's details ("Add to proxy list"), a deck ("Add missing cards", or "Zombie copies" for
+      Ratadrabik of Urborg) or a deck's tokens (Stats tab).
     </p>
   {/if}
 
-  <ul>
-    {#each entries as e (e.id)}
-      <li class:off={!e.selected}>
-        <input type="checkbox" checked={e.selected} onchange={() => change(e, { selected: !e.selected })} aria-label="Print this" />
-        {#if isDrawn(e)}
-          <button class="thumb" onclick={() => (big = previews[keyOf(e)] ?? null)} aria-label="Show the token">
-            {#if previews[keyOf(e)]}
-              <img src={previews[keyOf(e)]} alt="" />
-            {:else}
-              <img src={cardImage(e.scryfall_id, "art_crop")} alt="" class="art" />
-            {/if}
+  {#each sections as s (s.kind)}
+    {@const on = s.rows.filter((e) => e.selected)}
+    {@const all = on.length === s.rows.length}
+    <div class="lpanel">
+      <div class="lhead">
+        <span class="ltt">
+          <b>{s.name}</b>
+          <small>{on.reduce((n, e) => n + e.qty, 0)} of {s.rows.reduce((n, e) => n + e.qty, 0)} ticked</small>
+        </span>
+        <button
+          class="chk"
+          class:on={on.length > 0}
+          class:some={on.length > 0 && !all}
+          onclick={() => tickMany(s.rows, !all)}
+          aria-label={all ? `Untick all ${s.name}` : `Tick all ${s.name}`}
+        >
+          {#if all}<Check size={16} />{:else if on.length}<Minus size={16} />{/if}
+        </button>
+      </div>
+      {#each s.rows as e (e.id)}
+        <div class="lrow" class:sel={focusId === e.id} class:off={!e.selected} data-proxy={e.id} use:swipeAway={() => remove(e)}>
+          <button class="chk" class:on={e.selected} onclick={() => change(e, { selected: !e.selected })} aria-label="Print this">
+            {#if e.selected}<Check size={16} />{/if}
           </button>
-        {:else}
-          <img src={cardImage(e.scryfall_id, "small")} alt="" loading="lazy" />
-        {/if}
-        <div class="what">
-          <span class="name">{e.name}</span>
-          <small>
-            {KIND[e.kind]}{e.kind === "card" || e.kind === "token" ? ` · ${e.set_code} ${e.collector_number}` : ""}{e.faces > 1
-              ? " · two faces"
-              : ""}{e.deck_name ? ` · for ${e.deck_name}` : ""}
-          </small>
-        </div>
-        <div class="controls">
-          <button disabled={e.qty <= 1} onclick={() => change(e, { qty: e.qty - 1 })} aria-label="One less">−</button>
-          <span class="qty">{e.qty}</span>
-          <button onclick={() => change(e, { qty: e.qty + 1 })} aria-label="One more">+</button>
+          {#if isDrawn(e)}
+            <button class="thumb" onclick={() => (big = previews[keyOf(e)] ?? null)} aria-label="Show the token">
+              <img src={previews[keyOf(e)] ?? cardImage(e.scryfall_id, "art_crop")} alt="" />
+            </button>
+          {:else}
+            <span class="thumb"><img src={cardImage(e.scryfall_id, "small")} alt="" loading="lazy" /></span>
+          {/if}
+          <span class="lt"><span>{e.name}</span><small>{sub(e)}</small></span>
           {#if e.kind === "card"}
-            <select value={e.lang} onchange={(ev) => change(e, { lang: (ev.currentTarget as HTMLSelectElement).value })} aria-label="Language">
-              {#each PROXY_LANGS as l}<option value={l}>{l}</option>{/each}
+            <select class="tag" value={e.lang} onchange={(ev) => change(e, { lang: (ev.currentTarget as HTMLSelectElement).value })} aria-label="Language">
+              {#each PROXY_LANGS as l}<option value={l}>{l.toUpperCase()}</option>{/each}
             </select>
           {/if}
-          <button class="remove" onclick={async () => (await removeProxies([e.id]), load())} aria-label="Remove">×</button>
+          <span class="stepper">
+            <button disabled={e.qty <= 1} onclick={() => change(e, { qty: e.qty - 1 })} aria-label="One less"><Minus size={14} /></button>
+            <b>{e.qty}</b>
+            <button onclick={() => change(e, { qty: e.qty + 1 })} aria-label="One more"><Plus size={14} /></button>
+          </span>
+          {#if !screen.finger}
+            <button class="del" onclick={() => remove(e)} aria-label="Remove"><X size={15} /></button>
+          {/if}
         </div>
-      </li>
-    {/each}
-  </ul>
-</div>
+      {/each}
+    </div>
+  {/each}
+  {#if entries.length}
+    <p class="lnote foot">Swipe an entry sideways to remove it.</p>
+  {/if}
+  {#if !screen.panes && entries.length}
+    <div class="bottom">{@render makeButtons(false)}</div>
+  {/if}
+{/snippet}
+
+<ListPanes {list} {pane} />
 
 {#if big}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -204,63 +330,184 @@
 {/if}
 
 <style>
-  .bar {
+  .top {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
     align-items: center;
-    margin-bottom: 0.8rem;
-  }
-  button,
-  select {
-    background: var(--surface-2);
-    color: inherit;
-    border: 1px solid var(--line-strong);
-    border-radius: 5px;
-    padding: 0.4rem 0.7rem;
-    font: inherit;
-    cursor: pointer;
-  }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-  .primary {
-    background: var(--a1);
-    color: var(--on-accent);
-    border-color: var(--a1);
+    gap: 8px;
+    flex-wrap: wrap;
   }
   .lang {
-    font-size: 0.85rem;
-    color: var(--text-soft);
-  }
-  ul {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-  }
-  li {
+    flex: 1;
     display: flex;
     align-items: center;
-    gap: 0.6rem;
-    padding: 0.4rem 0;
-    border-bottom: 1px solid var(--surface);
-    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--muted);
   }
-  li.off {
+  select {
+    background: var(--glass-strong);
+    color: var(--text);
+    border: 1px solid var(--edge);
+    border-radius: 999px;
+    padding: 5px 10px;
+    font: inherit;
+    font-size: 13px;
+  }
+  select.tag {
+    appearance: none;
+    -webkit-appearance: none;
+    text-align: center;
+    border-radius: 6px;
+    padding: 2px 6px;
+    font-size: 11px;
+    color: var(--muted);
+    flex: none;
+  }
+  .lrow.off .lt,
+  .lrow.off .thumb {
     opacity: 0.55;
   }
-  img {
-    width: 2.6rem;
-    border-radius: 3px;
-  }
-  img.art {
-    width: 3.6rem;
-  }
   .thumb {
-    padding: 0;
-    border: none;
+    flex: none;
     background: none;
+    border: none;
+    padding: 0;
+    display: flex;
+  }
+  .thumb img {
+    width: 40px;
+    height: 56px;
+    object-fit: cover;
+    object-position: top;
+    border-radius: 4px;
+  }
+  .del {
+    background: none;
+    border: none;
+    padding: 4px;
+    color: var(--muted);
+    flex: none;
+  }
+  .msg {
+    display: block;
+    margin: 10px 4px 0;
+    background: none;
+    border: none;
+    padding: 0;
+    text-align: left;
+    color: var(--win);
+    font-size: 13px;
+  }
+  .error {
+    color: var(--danger);
+  }
+  .foot {
+    margin-bottom: 16px;
+  }
+  @media (max-width: 420px) {
+    .lrow .stepper button {
+      width: 24px;
+    }
+    .lrow {
+      gap: 8px;
+    }
+  }
+  .bottom {
+    position: sticky;
+    bottom: calc(var(--bottom-h, 0px) + 12px + env(safe-area-inset-bottom));
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 0;
+    z-index: 3;
+  }
+  .make {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 48px;
+    font-size: 15px;
+    border-radius: 999px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  }
+  .round.gone {
+    width: 48px;
+    height: 48px;
+    background: var(--bg2);
+  }
+  .preview {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 100%;
+    box-sizing: border-box;
+  }
+  .phead {
+    display: flex;
+    align-items: center;
+    font-size: 18px;
+  }
+  .phead > span:first-child {
+    flex: 1;
+  }
+  .pages {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .plain {
+    background: none;
+    border: none;
+    padding: 2px;
+    color: inherit;
+    display: grid;
+  }
+  .a4 {
+    width: min(100%, 320px);
+    align-self: center;
+    background: #fff;
+    border-radius: 6px;
+    aspect-ratio: 210 / 297;
+    padding: 9% 8%;
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2.5%;
+    align-content: start;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  }
+  .a4 img {
+    width: 100%;
+    aspect-ratio: 63 / 88;
+    object-fit: cover;
+    border-radius: 3px;
+    outline: 1px dashed #bbb;
+    outline-offset: 2px;
+  }
+  .a4 img.drawn {
+    object-fit: contain;
+    background: #222;
+  }
+  .note {
+    font-size: 12.5px;
+    text-align: center;
+    margin: 0;
+  }
+  .paneacts {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .pill.gone {
+    justify-content: center;
+    padding: 9px 14px;
+    font-size: 14px;
   }
   .overlay {
     position: fixed;
@@ -272,46 +519,7 @@
     z-index: 20;
   }
   .overlay img {
-    width: auto;
     max-width: 92vw;
     max-height: 92vh;
-    border-radius: 0;
-  }
-  .what {
-    flex: 1;
-    min-width: 9rem;
-  }
-  .name {
-    display: block;
-  }
-  small {
-    color: var(--muted);
-  }
-  .controls {
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-  }
-  .controls button {
-    padding: 0.25rem 0.6rem;
-  }
-  .qty {
-    min-width: 1.4rem;
-    text-align: center;
-  }
-  .remove {
-    color: var(--danger);
-  }
-  .message {
-    color: var(--text-soft);
-  }
-  .message button {
-    margin-left: 0.5rem;
-  }
-  .hint {
-    color: var(--muted);
-  }
-  .error {
-    color: var(--danger);
   }
 </style>

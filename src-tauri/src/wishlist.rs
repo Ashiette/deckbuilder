@@ -152,6 +152,31 @@ pub fn set_buy_first(conn: &Connection, ids: &[i64], on: bool) -> Result<()> {
     Ok(())
 }
 
+/// Which deck an entry is for (None = no deck). Joins an entry already wished for that deck and printing.
+pub fn set_deck(conn: &Connection, id: i64, deck_id: Option<i64>) -> Result<()> {
+    let (oracle, pinned, qty, buy): (String, Option<String>, i64, bool) =
+        conn.query_row("SELECT oracle_id, scryfall_id, qty, buy_first FROM wish_entry WHERE id = ?1", [id], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })?;
+    let twin: Option<i64> = conn
+        .query_row(
+            "SELECT id FROM wish_entry WHERE oracle_id = ?1 AND deck_id IS ?2 AND scryfall_id IS ?3 AND id != ?4",
+            params![oracle, deck_id, pinned, id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    match twin {
+        Some(t) => {
+            conn.execute("UPDATE wish_entry SET qty = qty + ?1, buy_first = buy_first OR ?2 WHERE id = ?3", params![qty, buy, t])?;
+            conn.execute("DELETE FROM wish_entry WHERE id = ?1", [id])?;
+        }
+        None => {
+            conn.execute("UPDATE wish_entry SET deck_id = ?1 WHERE id = ?2", params![deck_id, id])?;
+        }
+    }
+    Ok(())
+}
+
 pub fn remove(conn: &Connection, ids: &[i64]) -> Result<()> {
     for id in ids {
         conn.execute("DELETE FROM wish_entry WHERE id = ?1", [id])?;
@@ -421,6 +446,26 @@ mod tests {
         assert_eq!(export_text(&conn, None).unwrap(), "1 Fire\n1 Sol Ring\n");
         remove(&conn, &[sol.id]).unwrap();
         assert_eq!(list(&conn).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn move_to_another_deck() {
+        let conn = db::open_in_memory().unwrap();
+        card(&conn, "o1", "Sol Ring", "p1", 2.0);
+        conn.execute("INSERT INTO location (name, kind, created_at) VALUES ('Spock', 'deck', 0)", []).unwrap();
+        let deck = conn.last_insert_rowid();
+        add(&conn, "o1", 1, None, None).unwrap();
+        let id = list(&conn).unwrap()[0].id;
+        set_deck(&conn, id, Some(deck)).unwrap();
+        let l = list(&conn).unwrap();
+        assert_eq!((l.len(), l[0].deck_name.as_deref()), (1, Some("Spock")));
+        // Another Sol Ring wished for no deck, starred, then moved to Spock too: one entry of 3.
+        add(&conn, "o1", 2, None, None).unwrap();
+        let other = list(&conn).unwrap().into_iter().find(|e| e.deck_id.is_none()).unwrap().id;
+        set_buy_first(&conn, &[other], true).unwrap();
+        set_deck(&conn, other, Some(deck)).unwrap();
+        let l = list(&conn).unwrap();
+        assert_eq!((l.len(), l[0].qty, l[0].buy_first), (1, 3, true));
     }
 
     #[test]

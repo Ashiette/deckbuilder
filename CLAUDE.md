@@ -161,5 +161,10 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
       filters sheet / PC panel (`CollectionFilters.svelte`), colour rail, card pane beside the grid
       (`CollectionCardPane.svelte`, swipes shared with the deck's in `lib/cardswipe.ts`; pictures sharpen when shown bigger, `sharpen` in `lib/images.ts`), keys, rarity glow
       in Settings (`lib/prefs.svelte.ts`): done.
+    - Lists redesign (round 39, OPEN-QUESTIONS item 24): glass panels (`.lpanel`, `.lrow`… in app.css), list + pane
+      (`ListPanes.svelte`), PC column of lists (keys 1–4); Wishlist by Buy first / deck / No deck with deck chips,
+      copy and save per panel, a card's options in `WishCard.svelte`; Shopping; Proxies with tick-all per panel and a
+      print preview; Opponents with `OpponentPage.svelte` (full screen on the phone, "Play a game with…"); keys in
+      `lib/listkeys.ts`: done.
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
     both syncing with flavros like the phone.

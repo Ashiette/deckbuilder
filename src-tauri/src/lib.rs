@@ -82,6 +82,7 @@ macro_rules! all_handlers {
             commands::find_commanders,
             commands::set_deck_accent,
             commands::set_wish_buy_first,
+            commands::set_wish_deck,
             commands::refresh_card_data,
             commands::preview_box_import,
             commands::apply_box_import,

@@ -132,6 +132,8 @@
   // Play a game: the set-up, the table, the game still going (saved after every change), and
   // Log a game filled in from a game that ended.
   let play = $state<"setup" | "table" | null>(null);
+  // "Play a game with …" from an opponent's page: that profile gets the first other seat.
+  let playWith = $state<string | null>(null);
   let live = $state<{ table: Table; savedAt: number } | null>(null);
   let resumeAsk = $state(false);
   let logFrom = $state<ReturnType<typeof prefill> | null>(null);
@@ -311,7 +313,7 @@
                 {:else if id === "build"}
                   <BuildView />
                 {:else if id === "lists"}
-                  {#key jumpVersion}<ListsView />{/key}
+                  {#key jumpVersion}<ListsView onplay={(uid) => ((playWith = uid), (play = live ? "table" : "setup"))} />{/key}
                 {:else}
                   <SettingsView bind:page={settingsPage} />
                 {/if}
@@ -348,7 +350,7 @@
 
 {#if play === "setup"}
   <div class="play-setup">
-    <PlaySetup onstart={startGame} oncancel={() => (play = null)} />
+    <PlaySetup opponent={playWith} onstart={(t) => ((playWith = null), startGame(t))} oncancel={() => ((playWith = null), (play = null))} />
   </div>
 {:else if play === "table" && live}
   <PlayTable

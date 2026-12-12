@@ -14,7 +14,11 @@
   import { facingRows, newTable, type Seat, type Table } from "$lib/table";
   import { SEAT_HUES } from "$lib/seats";
 
-  let { onstart, oncancel }: { onstart: (t: Table) => void; oncancel: () => void } = $props();
+  let {
+    onstart,
+    oncancel,
+    opponent = null,
+  }: { onstart: (t: Table) => void; oncancel: () => void; /** A profile's uid to seat first among the others. */ opponent?: string | null } = $props();
   onMount(() => backable(() => oncancel()));
 
   type SetupSeat = Seat & { key: number };
@@ -46,6 +50,12 @@
       const deck = deckOf(defaults.deck_id) ?? deckOf(h.recently_played[0]) ?? decks[0] ?? null;
       seats = [{ key: nextKey++, profile: me?.uid ?? null, name: me?.name ?? "Player 1", me: true, deckId: deck?.id ?? null, commanders: deckCommanders(deck) }];
       setPlayers(defaults.players);
+      const them = opponent ? p.find((x) => x.uid === opponent) : null;
+      const seat = seats.findIndex((s) => !s.me);
+      if (them && seat >= 0) {
+        picker = { kind: "profile", seat };
+        pickProfile(them);
+      }
     } catch (e) {
       error = String(e);
     }

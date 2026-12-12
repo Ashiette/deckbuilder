@@ -731,6 +731,11 @@ pub fn set_wish_buy_first(state: AppStateRef<'_>, ids: Vec<i64>, on: bool) -> Re
 }
 
 #[tauri::command]
+pub fn set_wish_deck(state: AppStateRef<'_>, id: i64, deck_id: Option<i64>) -> Result<()> {
+    crate::wishlist::set_deck(&*lock(&state)?, id, deck_id)
+}
+
+#[tauri::command]
 pub fn wishlist_text(state: AppStateRef<'_>, ids: Option<Vec<i64>>) -> Result<String> {
     crate::wishlist::export_text(&*lock(&state)?, ids.as_deref())
 }

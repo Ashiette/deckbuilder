@@ -541,6 +541,8 @@ export const cardPrintings = (oracleId: string) => invoke<PrintingChoice[]>("car
 export const removeWishes = (ids: number[]) => invoke<void>("remove_wishes", { ids });
 export const addMissingToWishlist = (deckId: number) => invoke<number>("add_missing_to_wishlist", { deckId });
 export const setWishBuyFirst = (ids: number[], on: boolean) => invoke<void>("set_wish_buy_first", { ids, on });
+/** Which deck a wished card is for (null = no deck). */
+export const setWishDeck = (id: number, deckId: number | null) => invoke<void>("set_wish_deck", { id, deckId });
 export const wishlistText = (ids: number[] | null = null) => invoke<string>("wishlist_text", { ids });
 export const pullFromBoxes = (deckId: number) =>
   invoke<{ moved: number; proxies_removed: number }>("pull_from_boxes", { deckId });
