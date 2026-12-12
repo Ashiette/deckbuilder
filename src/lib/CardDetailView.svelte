@@ -6,6 +6,7 @@
   import { onMount, untrack } from "svelte";
   import { swipeAside } from "$lib/pager";
   import { pinch } from "$lib/pinch";
+  import { portal } from "$lib/portal";
   import Printer from "@lucide/svelte/icons/printer";
   import Copy from "@lucide/svelte/icons/copy";
   import Heart from "@lucide/svelte/icons/heart";
@@ -68,8 +69,38 @@
     }
   }
   let whole = $state(false); // the whole card instead of the art
-  let zoom = $state(1);
-  let zoomAt = $state<[number, number]>([0, 0]);
+  // Pinching the picture handles it like paper: the spot under the fingers stays under them, so it
+  // grows, shrinks and moves with them; it goes back in place when they lift.
+  let paperAt = $state<string | null>(null);
+  // While pinching, a copy of the picture is lifted above everything (the sheet would cut it off) at
+  // the original's place on the screen; the original waits underneath, hidden.
+  let heroEl: HTMLElement | undefined = $state();
+  let lifted = $state<{ src: string; left: number; top: number; width: number; height: number; round: string } | null>(null);
+  let settling = $state(false);
+  function paper(k: number, cx: number, cy: number, x0: number, y0: number) {
+    const img = heroEl?.querySelector<HTMLImageElement>("img");
+    if (!img || !heroEl || settling) return;
+    if (!lifted) {
+      const r = img.getBoundingClientRect();
+      lifted = { src: img.currentSrc || img.src, left: r.left, top: r.top, width: r.width, height: r.height, round: getComputedStyle(img).borderRadius };
+    }
+    // Fingers' points from the hero to the picture's own corner.
+    const h = heroEl.getBoundingClientRect();
+    const ox = lifted.left - h.left;
+    const oy = lifted.top - h.top;
+    const s = Math.min(4, Math.max(0.8, k));
+    paperAt = `translate(${cx - ox - s * (x0 - ox)}px, ${cy - oy - s * (y0 - oy)}px) scale(${s})`;
+  }
+  function letGo() {
+    if (!lifted) return;
+    settling = true;
+    paperAt = "none"; // the copy glides back to its place, then gives way to the original
+    setTimeout(() => {
+      lifted = null;
+      paperAt = null;
+      settling = false;
+    }, 270);
+  }
 
   let d = $state<CardDetail | null>(null);
   let error = $state("");
@@ -202,6 +233,21 @@
   onMount(() => onDataChanged(load));
 </script>
 
+{#if lifted}
+  <img
+    class="paper"
+    use:portal
+    src={lifted.src}
+    alt=""
+    class:settle={settling}
+    style:left="{lifted.left}px"
+    style:top="{lifted.top}px"
+    style:width="{lifted.width}px"
+    style:height="{lifted.height}px"
+    style:border-radius={lifted.round}
+    style:transform={paperAt ?? "none"}
+  />
+{/if}
 <Sheet label={d?.name ?? "Card"} {onclose} width={620}>
   <!-- Swipe sideways: the previous or next card of the list this was opened from. -->
   <div class="aside" use:swipeAside={{ can, go: step }}>
@@ -212,11 +258,9 @@
     <div
       class="hero"
       class:whole
-      use:pinch={{ onmove: (k, x, y) => ((zoom = Math.min(3, Math.max(1, k))), (zoomAt = [x, y])), onend: () => (zoom = 1) }}
-      style:--zoom={zoom}
-      style:--zx="{zoomAt[0]}px"
-      style:--zy="{zoomAt[1]}px"
-      class:zooming={zoom !== 1}
+      bind:this={heroEl}
+      use:pinch={{ onmove: paper, onend: letGo }}
+      class:zooming={lifted !== null}
     >
       {#if shown}
         {#if whole}
@@ -415,13 +459,19 @@
 </Sheet>
 
 <style>
-  .hero img {
-    transform: scale(var(--zoom, 1));
-    transform-origin: var(--zx) var(--zy);
-    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  .paper {
+    position: fixed;
+    z-index: 400;
+    object-fit: cover;
+    transform-origin: 0 0;
+    pointer-events: none;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
   }
-  .hero.zooming {
-    z-index: 3;
+  .paper.settle {
+    transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .hero.zooming img {
+    visibility: hidden;
   }
   /* While pinching, the name and the buttons get out of the way of the art. */
   .hero .name,
@@ -433,15 +483,8 @@
     opacity: 0;
     pointer-events: none;
   }
-  .hero img {
-    position: relative;
-  }
-  .hero.zooming img {
-    z-index: 3;
-  }
-  .hero.zooming img {
-    transition: none;
-  }
+
+
   /* The screen's main action, always in reach at the bottom of the sheet. */
   .act-bar {
     position: sticky;
