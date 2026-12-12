@@ -4,6 +4,11 @@
   import Download from "@lucide/svelte/icons/download";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import UserRound from "@lucide/svelte/icons/user-round";
+  import Palette from "@lucide/svelte/icons/palette";
+  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
+  import Archive from "@lucide/svelte/icons/archive";
+  import { screen } from "$lib/size.svelte";
   import ImportView from "$lib/ImportView.svelte";
   import { theme, type Mode, type NoDeck } from "$lib/theme.svelte";
   import { appInfo, cardImage, deckTiles, profiles, saveProfile, type AppInfo } from "$lib/api";
@@ -76,7 +81,7 @@
     st = await syncSettings();
     url = st.url ?? "";
     deviceName = st.device_name;
-    conflicts = await syncConflicts();
+    conflicts = (await syncConflicts()) ?? [];
     sync.conflicts = st.conflicts;
   }
 
@@ -164,46 +169,52 @@
     <ImportView />
   </div>
 {:else}
-<div class="view">
-  <section>
-    <h2>Import</h2>
-    <button class="glass link-row" onclick={() => (page = "import")}>
-      <Download size={20} />
+<!-- Settings (quick makeover): each part a glass panel with its icon; a setting's text on the left,
+     its control on the right. Two columns on the tablet and the PC. -->
+<div class="view" class:two={screen.wide}>
+  <div class="col">
+  <section class="panel glass">
+    <h2><Download size={18} /> Import</h2>
+    <button class="link-row" onclick={() => (page = "import")}>
       <span><strong>Import a deck or a box</strong><small>Decklists, ManaBox CSV, shared cards</small></span>
       <ChevronRight size={18} />
     </button>
   </section>
 
-  <section>
-    <h2>Your profile</h2>
+  <section class="panel glass">
+    <h2><UserRound size={18} /> Your profile</h2>
     <p class="hint">Your name at the table in Play a game. Opponents' profiles are in Lists › Opponents.</p>
-    <form class="row" onsubmit={(e) => (e.preventDefault(), saveMe())}>
+    <form class="inline" onsubmit={(e) => (e.preventDefault(), saveMe())}>
       <input bind:value={meName} placeholder="Your name" autocapitalize="words" oninput={() => (meMsg = "")} />
       <button type="submit" disabled={!meName.trim()}>{meId ? "Save" : "Create my profile"}</button>
     </form>
     {#if meMsg}<p class="hint">{meMsg}</p>{/if}
   </section>
 
-  <section>
-    <h2>Look</h2>
-    <h3>Theme</h3>
-    <div class="seg">
-      {#each MODES as [m, label] (m)}
-        <button class:soft={theme.mode === m} onclick={() => (theme.mode = m)}>{label}</button>
-      {/each}
+  <section class="panel glass">
+    <h2><Palette size={18} /> Look</h2>
+    <div class="setting">
+      <span><strong>Theme</strong></span>
+      <div class="seg">
+        {#each MODES as [m, label] (m)}
+          <button class:soft={theme.mode === m} onclick={() => (theme.mode = m)}>{label}</button>
+        {/each}
+      </div>
     </div>
-    <label class="switch">
+    <label class="setting">
       <span><strong>Colours from the commander</strong><small>Each deck takes its colours from its commander's art</small></span>
-      <input type="checkbox" bind:checked={theme.dynamic} />
+      <input class="toggle" type="checkbox" role="switch" bind:checked={theme.dynamic} />
     </label>
     {#if theme.dynamic}
       <h3>Collection, Lists and Build use</h3>
-      {#each NO_DECK as [k, label, sub] (k)}
-        <label class="radio">
-          <input type="radio" name="nodeck" value={k} bind:group={theme.noDeck} />
-          <span><strong>{label}</strong><small>{sub}</small></span>
-        </label>
-      {/each}
+      <div class="options">
+        {#each NO_DECK as [k, label, sub] (k)}
+          <label class="option" class:on={theme.noDeck === k}>
+            <input type="radio" name="nodeck" value={k} bind:group={theme.noDeck} />
+            <span><strong>{label}</strong><small>{sub}</small></span>
+          </label>
+        {/each}
+      </div>
       {#if theme.noDeck === "chosen"}
         <div class="commanders">
           {#each commanders as c (c.art)}
@@ -218,11 +229,12 @@
       {/if}
     {/if}
   </section>
+  </div>
 
-
+  <div class="col">
   {#if sync.enabled}
-    <section>
-      <h2>Sync with flavros</h2>
+    <section class="panel glass">
+      <h2><RefreshCw size={18} /> Sync with flavros</h2>
 
       {#if sync.needsChoice !== null}
         <div class="choice">
@@ -242,15 +254,14 @@
         </div>
       {/if}
 
-      <div class="row">
+      <div class="setting">
+        <span>
+          <strong>{sync.running ? "Syncing…" : "Sync"}</strong>
+          {#if st}<small>Last sync: {when(st.last_sync_at, true)} · {st.pending} change{st.pending === 1 ? "" : "s"} to send</small>{/if}
+        </span>
         <button class="primary" disabled={sync.running || !st?.url || !st?.has_token} onclick={() => sync.run()}>
           {sync.running ? "Syncing…" : "Sync now"}
         </button>
-        {#if st}
-          <span class="hint">
-            Last sync: {when(st.last_sync_at, true)} · {st.pending} change{st.pending === 1 ? "" : "s"} to send
-          </span>
-        {/if}
       </div>
       {#if sync.error}<p class="error">{sync.error}</p>{/if}
       {#if sync.last?.result === "done" && sync.last.skipped.length}
@@ -258,19 +269,21 @@
       {/if}
 
       <h3>Server</h3>
-      <label>Address <input bind:value={url} placeholder="http://10.0.0.1:8787" autocapitalize="off" spellcheck="false" /></label>
-      <label>
-        Token
-        <input
-          type="password"
-          bind:value={token}
-          placeholder={st?.has_token ? "saved (type to replace)" : "from /etc/deckbuilder-sync.env"}
-          autocapitalize="off"
-          spellcheck="false"
-        />
-      </label>
-      <label>This device's name <input bind:value={deviceName} placeholder="Phone" /></label>
-      <div class="row">
+      <div class="fields">
+        <label>Address <input bind:value={url} placeholder="http://10.0.0.1:8787" autocapitalize="off" spellcheck="false" /></label>
+        <label>
+          Token
+          <input
+            type="password"
+            bind:value={token}
+            placeholder={st?.has_token ? "saved (type to replace)" : "from /etc/deckbuilder-sync.env"}
+            autocapitalize="off"
+            spellcheck="false"
+          />
+        </label>
+        <label>This device's name <input bind:value={deviceName} placeholder="Phone" /></label>
+      </div>
+      <div class="buttons">
         <button onclick={save}>Save</button>
         <button disabled={!st?.url || !st?.has_token} onclick={test}>Test connection</button>
       </div>
@@ -290,31 +303,37 @@
     </section>
   {/if}
 
-  <section>
-    <h2>Backup</h2>
-    <p class="hint">
-      One JSON file with every box, deck, copy and decklist. Card data and images are not included: they are
-      downloaded again from Scryfall.
-    </p>
-    <button onclick={doExport}>Export backup</button>
-
-    <h3>Restore</h3>
-    <label class="pick">
-      Choose a backup file…
-      <input type="file" accept=".json,application/json" onchange={pickBackup} disabled={busy} />
-    </label>
+  <section class="panel glass">
+    <h2><Archive size={18} /> Backup</h2>
+    <div class="setting">
+      <span>
+        <strong>Export a backup</strong>
+        <small>One JSON file with every box, deck, copy and decklist. Card data and images are downloaded again from Scryfall.</small>
+      </span>
+      <button onclick={doExport}>Export</button>
+    </div>
+    <div class="setting">
+      <span><strong>Restore a backup</strong><small>Replaces all boxes and decks{#if sync.enabled}, on your other devices too{/if}</small></span>
+      <label class="pick">
+        Choose a file…
+        <input type="file" accept=".json,application/json" onchange={pickBackup} disabled={busy} />
+      </label>
+    </div>
     {#if restoreText !== null}
       <div class="choice">
         <p>
           Restore <strong>{restoreName}</strong>? It <strong>replaces all boxes and decks</strong> on this device{#if sync.enabled}, and on your other devices at the next sync{/if}.
         </p>
-        <button class="danger" disabled={busy} onclick={doRestore}>Replace everything</button>
-        <button disabled={busy} onclick={() => (restoreText = null)}>Cancel</button>
+        <div class="buttons">
+          <button class="danger" disabled={busy} onclick={doRestore}>Replace everything</button>
+          <button disabled={busy} onclick={() => (restoreText = null)}>Cancel</button>
+        </div>
       </div>
     {/if}
     {#if backupMsg}<p class="hint">{backupMsg}</p>{/if}
   </section>
   {#if info}<p class="hint version">Deckbuilder {info.version} · {info.platform} · sync {info.sync_enabled ? "on" : "off"}</p>{/if}
+  </div>
 </div>
 {/if}
 
@@ -324,76 +343,205 @@
     align-items: center;
     gap: 4px;
     margin-bottom: 12px;
+    border-radius: 999px;
+  }
+  .view {
+    max-width: 44rem;
+    margin: 0 auto;
+  }
+  .view.two {
+    max-width: 72rem;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+  .col {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+  .view:not(.two) .col + .col {
+    margin-top: 16px;
+  }
+  .panel {
+    padding: 16px 18px;
+    border-radius: 22px;
+  }
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 10px;
+    font-size: 17px;
+  }
+  h2 :global(svg) {
+    color: var(--a1);
+  }
+  h3 {
+    margin: 16px 0 8px;
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  strong {
+    font-weight: 600;
+  }
+  small,
+  .hint {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .hint {
+    margin: 4px 0 10px;
+  }
+  /* A setting: its text on the left, its control on the right. */
+  .setting {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 10px 0;
+    border-top: 1px solid var(--edge);
+  }
+  h2 + .setting {
+    border-top: none;
+  }
+  .setting > span {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .setting > button,
+  .setting > .pick {
+    flex: none;
   }
   .link-row {
     width: 100%;
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 14px 16px;
+    padding: 12px 14px;
     border-radius: 16px;
     text-align: left;
-    color: var(--text);
-  }
-  .link-row :global(svg:first-child) {
-    color: var(--a1);
   }
   .link-row span {
     flex: 1;
     display: flex;
     flex-direction: column;
   }
-  .link-row small,
-  .switch small,
-  .radio small {
-    color: var(--muted);
-    font-size: 12px;
+  .inline {
+    display: flex;
+    gap: 8px;
+  }
+  .inline input {
+    flex: 1;
+    min-width: 0;
+  }
+  input:not([type="file"], [type="checkbox"], [type="radio"]) {
+    background: var(--surface, rgba(255, 255, 255, 0.04));
+    color: inherit;
+    border: 1px solid var(--edge);
+    border-radius: 12px;
+    padding: 10px 12px;
+    font: inherit;
   }
   .seg {
+    flex: none;
     display: flex;
     gap: 4px;
     padding: 4px;
     border-radius: 999px;
     border: 1px solid var(--edge);
-    max-width: 22rem;
   }
   .seg button {
-    flex: 1;
     border-radius: 999px;
     border: 1px solid transparent;
     background: none;
     color: var(--muted);
+    padding: 6px 14px;
   }
   .seg button.soft {
     color: var(--soft-text, var(--a1));
     border-color: color-mix(in srgb, var(--a1) 55%, transparent);
     background: color-mix(in srgb, var(--a1) 20%, transparent);
   }
-  .switch,
-  .radio {
+  /* A switch drawn from the checkbox. */
+  .toggle {
+    appearance: none;
+    flex: none;
+    width: 46px;
+    height: 28px;
+    margin: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--muted) 35%, transparent);
+    position: relative;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .toggle::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.2s;
+  }
+  .toggle:checked {
+    background: linear-gradient(135deg, var(--a1), var(--a2));
+  }
+  .toggle:checked::after {
+    transform: translateX(18px);
+  }
+  /* Choices as rows: a ring that fills, the text beside it. */
+  .options {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .option {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 10px 0;
+    padding: 10px 12px;
+    border-radius: 14px;
+    border: 1px solid var(--edge);
+    cursor: pointer;
   }
-  .switch {
-    justify-content: space-between;
-    margin-top: 10px;
+  .option.on {
+    border-color: color-mix(in srgb, var(--a1) 60%, transparent);
+    background: color-mix(in srgb, var(--a1) 12%, transparent);
   }
-  .switch span,
-  .radio span {
+  .option span {
     display: flex;
     flex-direction: column;
+    gap: 2px;
   }
-  .switch input {
-    width: 22px;
-    height: 22px;
+  .option input {
+    appearance: none;
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    border-radius: 50%;
+    border: 2px solid var(--muted);
+  }
+  .option input:checked {
+    border-color: var(--a1);
+    background: radial-gradient(circle, var(--a1) 45%, transparent 50%);
   }
   .commanders {
     display: flex;
     gap: 10px;
     overflow-x: auto;
-    padding: 6px 0;
+    padding: 10px 0 2px;
   }
   .cmd {
     flex: none;
@@ -417,79 +565,70 @@
     padding: 6px 8px;
     font-size: 12px;
   }
-  .version {
-    margin-top: 2rem;
-  }
-
-  .view {
-    max-width: 40rem;
-  }
-  section {
-    margin-bottom: 2rem;
-  }
-  h2 {
-    font-size: 1.15rem;
-  }
-  h3 {
-    font-size: 1rem;
-    margin: 1.4rem 0 0.5rem;
-    border-bottom: 1px solid var(--line);
-    padding-bottom: 0.2rem;
-  }
-  label {
+  .fields {
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
-    margin-bottom: 0.6rem;
-    font-size: 0.9rem;
+    gap: 10px;
   }
-  input:not([type="file"]) {
-    background: var(--surface);
-    color: inherit;
-    border: 1px solid var(--line-strong);
-    border-radius: 5px;
-    padding: 0.5rem;
-    font: inherit;
+  .fields label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+    color: var(--muted);
   }
-  .row {
+  .fields input {
+    color: var(--text);
+  }
+  .buttons {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: 0.6rem;
+    gap: 8px;
+    margin-top: 12px;
   }
   button {
-    background: var(--surface-2);
-    color: inherit;
-    border: 1px solid var(--line-strong);
-    border-radius: 5px;
-    padding: 0.5rem 0.9rem;
-    font: inherit;
-    cursor: pointer;
+    border-radius: 999px;
+    padding: 8px 16px;
   }
   button:disabled {
     opacity: 0.5;
-    cursor: default;
   }
   button.primary {
-    background: var(--a1);
+    background: linear-gradient(135deg, var(--a1), var(--a2));
     color: var(--on-accent);
-    border-color: var(--a1);
+    border-color: transparent;
   }
   button.danger {
-    background: #7a2a22;
-    border-color: #a0382d;
+    background: color-mix(in srgb, var(--danger) 25%, transparent);
+    border-color: var(--danger);
+    color: var(--text);
   }
   .choice {
-    border: 1px solid var(--a1);
-    border-radius: 6px;
-    padding: 0.4rem 0.9rem 0.8rem;
-    margin: 0.8rem 0;
+    border: 1px solid color-mix(in srgb, var(--a1) 60%, transparent);
+    background: color-mix(in srgb, var(--a1) 8%, transparent);
+    border-radius: 16px;
+    padding: 4px 14px 14px;
+    margin: 10px 0;
   }
-  .choice button {
-    margin-top: 0.4rem;
+  .choice > button {
+    margin-top: 6px;
   }
   .pick {
-    display: block;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    padding: 8px 16px;
+    border-radius: 999px;
+    border: 1px solid var(--edge);
+    background: var(--glass-strong);
+    cursor: pointer;
+    font-size: 15px;
+  }
+  .pick input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
   }
   .badge {
     background: var(--a1);
@@ -498,25 +637,25 @@
     padding: 0 0.45rem;
     font-size: 0.75rem;
     margin-left: 0.3rem;
+    text-transform: none;
+    letter-spacing: 0;
   }
   .conflicts {
     padding-left: 1.1rem;
-    font-size: 0.9rem;
+    font-size: 14px;
   }
   .conflicts li {
     margin-bottom: 0.4rem;
-    color: var(--text-soft);
+    color: var(--text-soft, var(--muted));
   }
   .conflicts li.new {
     color: inherit;
   }
   .conflicts small {
-    color: var(--muted);
     margin-right: 0.3rem;
   }
-  .hint {
-    color: var(--muted);
-    font-size: 0.85rem;
+  .version {
+    text-align: center;
   }
   .warn {
     color: var(--a1);
