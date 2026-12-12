@@ -17,14 +17,7 @@
   import { relativeDay } from "$lib/when";
   import { transition } from "$lib/transition";
   import { press } from "$lib/press";
-  import Sheet from "$lib/Sheet.svelte";
-  import LogGame from "$lib/LogGame.svelte";
-  import BarChart3 from "@lucide/svelte/icons/chart-column";
-  import Layers from "@lucide/svelte/icons/layers";
-  import Gamepad from "@lucide/svelte/icons/gamepad-2";
-  import Hammer from "@lucide/svelte/icons/hammer";
-  import Trophy from "@lucide/svelte/icons/trophy";
-  import Info from "@lucide/svelte/icons/info";
+  import DeckMenu from "$lib/DeckMenu.svelte";
 
   let { wide = false, go }: { wide?: boolean; go: (tab: "build" | "import") => void } = $props();
 
@@ -48,7 +41,6 @@
 
   // Long press on a deck (right click on the PC): open it straight on a sub-tab, or log a game with it.
   let held = $state<HomeDeck | null>(null);
-  let logFor = $state<number | null>(null);
   function openOn(id: number, sub: string) {
     keep("deckSub", sub);
     held = null;
@@ -255,54 +247,10 @@
 </div>
 
 {#if held}
-  {@const d = held}
-  <Sheet label={d.name} onclose={() => (held = null)}>
-    <div class="held">
-      {#if d.commanders[0]}<img src={cardImage(d.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
-      <span><strong>{d.name}</strong><small class="muted">{d.planned ? "Planned deck" : recordLine(d)}</small></span>
-    </div>
-    <div class="menu">
-      <button onclick={() => openOn(d.id, "cards")}><Layers size={19} /> Cards</button>
-      <button onclick={() => openOn(d.id, "stats")}><BarChart3 size={19} /> Stats</button>
-      <button onclick={() => openOn(d.id, "info")}><Info size={19} /> Info and notes</button>
-      <button onclick={() => openOn(d.id, "play")}><Gamepad size={19} /> Playmat</button>
-      <button onclick={() => openOn(d.id, "build")}><Hammer size={19} /> Build: suggestions</button>
-      {#if !d.planned}<button onclick={() => ((logFor = d.id), (held = null))}><Trophy size={19} /> Log a game with it</button>{/if}
-    </div>
-  </Sheet>
+  <DeckMenu deck={held} onopen={(sub) => openOn(held!.id, sub)} onclose={() => (held = null)} onlogged={load} />
 {/if}
-{#if logFor !== null}<LogGame deck={logFor} onclose={(saved) => ((logFor = null), saved && load())} />{/if}
 
 <style>
-  .held {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    margin: 4px 0 10px;
-  }
-  .held img {
-    width: 72px;
-    height: 52px;
-    object-fit: cover;
-    border-radius: 10px;
-  }
-  .held span {
-    display: flex;
-    flex-direction: column;
-  }
-  .menu {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .menu button {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    text-align: left;
-    padding: 12px 14px;
-    border-radius: 14px;
-  }
   /* Under an open deck: not shown, except while a swipe takes the deck away (then it sits behind,
      from the top of the screen). */
   .list-layer.behind {

@@ -285,7 +285,18 @@
               <div class="content">
                 {#if id === "home"}
                   {#key homeVersion}
-                    <HomeView {go} {wide} live={!!live} onplay={() => (play = live ? "table" : "setup")} />
+                    <HomeView
+                      {go}
+                      {wide}
+                      live={!!live}
+                      onplay={() => (play = live ? "table" : "setup")}
+                      opendeck={(id, sub) => {
+                        keep("openDeck", id);
+                        if (sub) keep("deckSub", sub);
+                        jumpVersion++;
+                        go("decks");
+                      }}
+                    />
                   {/key}
                 {:else if id === "collection"}
                   {#key jumpVersion}<CollectionView />{/key}

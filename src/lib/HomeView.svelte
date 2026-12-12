@@ -20,9 +20,26 @@
   import { RESULT_LABEL, relativeDay } from "$lib/when";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import { pullRefresh, THRESHOLD } from "$lib/pull";
+  import { press } from "$lib/press";
+  import DeckMenu from "$lib/DeckMenu.svelte";
 
   type Tab = "collection" | "decks" | "build" | "lists" | "import" | "settings";
-  let { go, onplay, wide = false, live = false }: { go: (tab: Tab) => void; onplay: () => void; wide?: boolean; live?: boolean } = $props();
+  let {
+    go,
+    onplay,
+    opendeck,
+    wide = false,
+    live = false,
+  }: {
+    go: (tab: Tab) => void;
+    onplay: () => void;
+    /** Opens a deck in the Decks tab (on its sub-tab `sub`, else where it was). */
+    opendeck: (id: number, sub?: string) => void;
+    wide?: boolean;
+    live?: boolean;
+  } = $props();
+  // Long press on a deck (right click on the PC): its menu.
+  let held = $state<HomeDeck | null>(null);
 
   let data = $state<HomeData | null>(null);
   let error = $state("");
@@ -102,9 +119,9 @@
   }
 
   function openDeck(id: number) {
-    keep("openDeck", id);
-    go("decks");
+    opendeck(id);
   }
+
 
   const winRate = (d: HomeDeck) => (d.record.games ? Math.round((100 * d.record.wins) / d.record.games) : null);
   const euros = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 0 }) + " €";
@@ -204,7 +221,7 @@
           <h3 class="label">{data.most_played.length ? "Most played" : "Your decks"}</h3>
           <div class="panels" bind:this={strip} onscroll={onScroll}>
             {#each panels as d, i (d.id)}
-              <button class="panel glass" class:front={i === front} onclick={() => openDeck(d.id)}>
+              <button class="panel glass" class:front={i === front} use:press={() => (held = d)} onclick={() => openDeck(d.id)}>
                 {#if d.commanders[0]}<img src={cardImage(d.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
                 <span class="panel-top">
                   {#if winRate(d) !== null}<span class="pill rate">{winRate(d)}% wins</span>{/if}
@@ -235,7 +252,7 @@
           </div>
           <div class="rows">
             {#each recent as d (d.id)}
-              <button class="row glass" onclick={() => openDeck(d.id)}>
+              <button class="row glass" use:press={() => (held = d)} onclick={() => openDeck(d.id)}>
                 {#if d.commanders[0]}<img src={cardImage(d.commanders[0].scryfall_id, "art_crop")} alt="" loading="lazy" />{/if}
                 <span class="row-text">
                   <strong>{d.name}</strong>
@@ -349,6 +366,9 @@
 {/if}
 
 {#if logging}<LogGame onclose={logged} />{/if}
+{#if held}
+  <DeckMenu deck={held} onopen={(sub) => (opendeck(held!.id, sub), (held = null))} onclose={() => (held = null)} onlogged={load} />
+{/if}
 
 <style>
   /* Pull to refresh: a round button coming down from under the bar, turning with the pull, then spinning. */
