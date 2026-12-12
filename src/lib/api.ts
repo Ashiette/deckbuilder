@@ -302,7 +302,9 @@ export type ShopCard = {
 export type ShoppingList = { cards: ShopCard[]; total_eur: number; unpriced: number };
 /** What the decks need that the collection lacks; `oneEach`: a card several decks use is bought once. */
 export const shoppingList = (decks: number[], oneEach: boolean) => invoke<ShoppingList>("shopping_list", { decks, oneEach });
-export const shoppingToWishlist = (decks: number[], oneEach: boolean) => invoke<number>("shopping_to_wishlist", { decks, oneEach });
+/** `skip`: oracle ids left out of the list (swiped away), not added. */
+export const shoppingToWishlist = (decks: number[], oneEach: boolean, skip: string[] = []) =>
+  invoke<number>("shopping_to_wishlist", { decks, oneEach, skip });
 export const deckView = (deckId: number) => invoke<DeckView>("deck_view", { deckId });
 export const places = () => invoke<Place[]>("places");
 export type Ruling = { source: string; published_at: string; comment: string };

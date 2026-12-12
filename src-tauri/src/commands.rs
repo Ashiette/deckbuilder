@@ -1180,8 +1180,9 @@ pub fn shopping_list(state: AppStateRef<'_>, decks: Vec<i64>, one_each: bool) ->
 }
 
 #[tauri::command]
-pub fn shopping_to_wishlist(state: AppStateRef<'_>, decks: Vec<i64>, one_each: bool) -> Result<i64> {
-    undoable(&state, "Added to the wishlist".into(), |c| crate::wishlist::shopping_to_wishlist(c, &decks, one_each))
+/// `skip`: cards left out of the shopping list on this device (swiped away), not added.
+pub fn shopping_to_wishlist(state: AppStateRef<'_>, decks: Vec<i64>, one_each: bool, skip: Vec<String>) -> Result<i64> {
+    undoable(&state, "Added to the wishlist".into(), |c| crate::wishlist::shopping_to_wishlist(c, &decks, one_each, &skip))
 }
 
 /// Refreshes the wishlist's prices from Scryfall and records today's (once a day unless `force`).

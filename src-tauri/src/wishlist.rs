@@ -283,9 +283,9 @@ pub fn shopping_list(conn: &Connection, decks: &[i64], one_each: bool) -> Result
 }
 
 /// Puts the shopping list's cards that are not on the wishlist yet on it. Returns how many.
-pub fn shopping_to_wishlist(conn: &Connection, decks: &[i64], one_each: bool) -> Result<i64> {
+pub fn shopping_to_wishlist(conn: &Connection, decks: &[i64], one_each: bool, skip: &[String]) -> Result<i64> {
     let mut n = 0;
-    for c in shopping_list(conn, decks, one_each)?.cards.iter().filter(|c| !c.wished) {
+    for c in shopping_list(conn, decks, one_each)?.cards.iter().filter(|c| !c.wished && !skip.contains(&c.oracle_id)) {
         add(conn, &c.oracle_id, c.qty, None, None)?;
         n += 1;
     }
@@ -479,9 +479,11 @@ mod tests {
         assert_eq!(l.cards.iter().map(|c| (c.name.as_str(), c.qty)).collect::<Vec<_>>(), vec![("Mox Orb", 1)]);
         // One deck only.
         assert_eq!(shopping_list(&conn, &[1], false).unwrap().total_eur, 10.0);
-        // To the wishlist, once.
-        assert_eq!(shopping_to_wishlist(&conn, &[1, 2], false).unwrap(), 2);
-        assert_eq!(shopping_to_wishlist(&conn, &[1, 2], false).unwrap(), 0);
+        // To the wishlist, leaving out a card swiped away; then the rest, once.
+        let orb = shopping_list(&conn, &[1, 2], false).unwrap().cards[0].oracle_id.clone();
+        assert_eq!(shopping_to_wishlist(&conn, &[1, 2], false, &[orb]).unwrap(), 1);
+        assert_eq!(shopping_to_wishlist(&conn, &[1, 2], false, &[]).unwrap(), 1);
+        assert_eq!(shopping_to_wishlist(&conn, &[1, 2], false, &[]).unwrap(), 0);
         assert!(shopping_list(&conn, &[1], false).unwrap().cards.iter().all(|c| c.wished));
     }
 }

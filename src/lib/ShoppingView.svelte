@@ -72,7 +72,7 @@
   async function toWishlist() {
     busy = true;
     try {
-      const n = await shoppingToWishlist(chosen, oneEach);
+      const n = await shoppingToWishlist(chosen, oneEach, skipped);
       message = n ? `${n} card${n === 1 ? "" : "s"} added to the wishlist.` : "They are all on the wishlist already.";
       await load();
     } catch (e) {
