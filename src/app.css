@@ -153,6 +153,19 @@ html[data-dir="back"]::view-transition-new(main) {
   animation-duration: 280ms;
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+/* The deck's name, colours and bracket keep their shape while they move: scaled by their height
+   only and anchored left (by default each picture is stretched to the box's width, which squashed
+   them when the two boxes differ in shape). */
+::view-transition-old(deck-hex),
+::view-transition-new(deck-hex),
+::view-transition-old(deck-name),
+::view-transition-new(deck-name),
+::view-transition-old(deck-pips),
+::view-transition-new(deck-pips) {
+  height: 100%;
+  width: auto;
+  inset-inline-start: 0;
+}
 @keyframes slide-to-left {
   to {
     transform: translateX(-12%);

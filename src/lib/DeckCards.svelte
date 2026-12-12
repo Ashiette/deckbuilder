@@ -74,6 +74,7 @@
     notify,
     focused = null,
     onfocus,
+    onorder,
   }: {
     deck: DeckView;
     onlyNotHere?: boolean;
@@ -84,6 +85,8 @@
     /** Two panes: a tap shows the card in the left pane instead of opening it in the list, with the
      *  list's order (for the pane's next / previous). */
     onfocus?: (s: SlotView, order: SlotView[]) => void;
+    /** The list's order (sections, then rows), whenever it changes. */
+    onorder?: (order: SlotView[]) => void;
   } = $props();
 
   let open = $state<number | null>(null); // slot shown in place
@@ -130,6 +133,7 @@
   let instant = $state(false);
   let listEl: HTMLElement | undefined = $state();
   const order = $derived(sections.flatMap((sec) => sec.cards));
+  $effect(() => onorder?.(order));
   const at = $derived(order.findIndex((x) => x.slot_id === open));
   const canStep = (dir: 1 | -1) => at >= 0 && at + dir >= 0 && at + dir < order.length;
   const rowOf = (id: number) => listEl?.querySelector<HTMLElement>(`li[data-slot="${id}"]`) ?? null;

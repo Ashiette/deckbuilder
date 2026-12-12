@@ -97,12 +97,33 @@
   let focusOrder = $state<SlotView[]>([]);
   let fullDetail = $state<string | null>(null);
   const focusSlot = $derived(focusId === null ? null : (deck?.slots.find((x) => x.slot_id === focusId) ?? null));
-  const rightSlot = $derived(focusSlot ?? (pc ? (deck?.slots.find((x) => x.board === "commander") ?? null) : null));
-  const focusAt = $derived(focusOrder.findIndex((x) => x.slot_id === focusId));
+  // PC: the right pane shows the list's first card (after the commander) until a card is clicked.
+  const firstCard = $derived(focusOrder.find((x) => x.board !== "commander") ?? focusOrder[0] ?? null);
+  const rightSlot = $derived(focusSlot ?? (pc ? firstCard : null));
+  const shownId = $derived(pc ? (rightSlot?.slot_id ?? null) : focusId);
+  const focusAt = $derived(focusOrder.findIndex((x) => x.slot_id === shownId));
   const canFocus = (dir: 1 | -1) => focusAt >= 0 && focusAt + dir >= 0 && focusAt + dir < focusOrder.length;
   const stepFocus = (dir: 1 | -1) => {
-    if (canFocus(dir)) focusId = focusOrder[focusAt + dir].slot_id;
+    if (!canFocus(dir)) return;
+    focusId = focusOrder[focusAt + dir].slot_id;
+    // The row follows in the list.
+    tick().then(() => deckEl?.querySelector(`[data-slot="${focusId}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   };
+  // PC and tablet keyboards: ← and → show the previous and next card (on the Cards sub-tab, when
+  // nothing else has the keys: a text field, an open sheet or dialog).
+  function arrows(e: KeyboardEvent) {
+    if (!panes || !active() || sub !== "cards" || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    const t = e.target instanceof Element ? e.target : null;
+    if (t?.closest("input, textarea, select, [contenteditable]") || document.querySelector("[role=dialog], .overlay")) return;
+    e.preventDefault();
+    if (!focusSlot && !pc) {
+      // Tablet with the commander showing: → shows the first card.
+      if (e.key === "ArrowRight" && firstCard) focusId = firstCard.slot_id;
+      return;
+    }
+    stepFocus(e.key === "ArrowRight" ? 1 : -1);
+  }
   let error = $state("");
   // Remembered, so the deck reopens on the same sub-tab (also after the app reloads).
   let sub = $state<Sub>(remember("deckSub", "cards"));
@@ -223,7 +244,8 @@
     }, true);
 
   // Sub-tabs opened so far (and the neighbours of the current one, for a swipe to show).
-  const seenSubs = new SvelteSet<Sub>();
+  // The card list always: the side panes follow its order, whichever sub-tab the deck opens on.
+  const seenSubs = new SvelteSet<Sub>(["cards"]);
   $effect(() => {
     const i = SUBS.indexOf(sub);
     seenSubs.add(sub);
@@ -259,24 +281,31 @@
   onMount(() => onDataChanged(load));
 </script>
 
+<svelte:window onkeydown={arrows} />
+
 {#snippet hero(deck: DeckView)}
   <section class="hero" class:glass={!pc} class:in-pane={panes} class:pc bind:this={panel}>
-          <div class="art" class:pair={deck.commanders.length > 1}>
+          <div class="art" class:pair={deck.commanders.length > 1} class:none={!deck.commanders.length}>
             {#each deck.commanders as c, i (c.oracle_id)}
               <img src={cardImage(c.scryfall_id, "art_crop")} alt={c.name} style:view-transition-name={i === 0 ? "deck-art" : undefined} />
             {/each}
           </div>
           <div class="hero-text">
             {#if pc}
-              {#if deck.name !== deck.commanders[0]?.name}<span class="deck-name">{deck.name}</span>{/if}
+              {#if deck.commanders.length && deck.name !== deck.commanders[0]?.name}<span class="deck-name">{deck.name}</span>{/if}
               <div class="name-row">
                 {#if bracket !== null}<Hex n={bracket} size={46} name="deck-hex" />{/if}
-                <h2 style:view-transition-name="deck-name">{deck.commanders.map((c) => c.name).join(" + ")}</h2>
+                <h2 style:view-transition-name={deck.commanders.length ? undefined : "deck-name"}>
+                  {deck.commanders.length ? deck.commanders.map((c) => c.name).join(" + ") : deck.name}
+                </h2>
               </div>
-              <small class="pips-art"><Pips identity={deck.color_identity} size={16} /> · Art: {deck.commanders.map((c) => c.artist ?? "unknown").join(" · ")}</small>
+              <small class="pips-art">
+                <span style:view-transition-name="deck-pips"><Pips identity={deck.color_identity} size={16} /></span>
+                {#if deck.commanders.length}· Art: {deck.commanders.map((c) => c.artist ?? "unknown").join(" · ")}{:else}· No commander yet{/if}
+              </small>
             {:else}
-            <h2>{deck.commanders.map((c) => c.name).join(" + ")}</h2>
-            <small>Art: {deck.commanders.map((c) => c.artist ?? "unknown").join(" · ")}</small>
+            <h2>{deck.commanders.length ? deck.commanders.map((c) => c.name).join(" + ") : deck.name}</h2>
+            <small>{deck.commanders.length ? `Art: ${deck.commanders.map((c) => c.artist ?? "unknown").join(" · ")}` : "No commander yet"}</small>
             {/if}
             <div class="pills">
               <span class="pill">{counts.cards} cards</span>
@@ -317,7 +346,7 @@
   <GameHistory {wide} deck={deckId} onback={() => ((history = false), load())} />
 {:else}
   <div class="deck" class:panes class:pc bind:this={deckEl}>
-    {#if panes && deck}
+    {#if panes}
       <!-- Two panes (round 37): the commander, or the card tapped in the list; it stays in place. -->
       <!-- A swipe to the right on it goes back to the deck list, like on the list's first sub-tab. -->
       <aside
@@ -340,7 +369,7 @@
             vertical={screen.size === "middle"}
             neighbours={[focusOrder[focusAt - 1], focusOrder[focusAt + 1]].filter((x): x is SlotView => !!x)}
           />
-        {:else if deck.commanders.length}
+        {:else if deck}
           {@render hero(deck)}
         {/if}
       </aside>
@@ -434,8 +463,9 @@
                   {onlyNotHere}
                   onchange={load}
                   notify={(m) => (message = m)}
-                  focused={panes ? focusId : null}
+                  focused={panes ? shownId : null}
                   onfocus={panes ? (sl, order) => ((focusId = sl.slot_id), (focusOrder = order)) : undefined}
+                  onorder={(o) => (focusOrder = o)}
                 />
               {/if}
             {/if}
@@ -448,7 +478,7 @@
       {/if}
     {/if}
     </div>
-    {#if pc && deck}
+    {#if pc}
       <!-- PC: the clicked card (the commander until one is clicked), its art coming in from the right. -->
       <aside class="side right">
         {#if rightSlot}
@@ -968,5 +998,9 @@
     padding: 0;
     background: none;
     border: none;
+  }
+  /* A deck without a commander yet (planned): the pane keeps its place, without art. */
+  .art.none {
+    background: radial-gradient(120% 80% at 30% 20%, color-mix(in srgb, var(--a1) 18%, transparent), transparent 70%);
   }
 </style>
