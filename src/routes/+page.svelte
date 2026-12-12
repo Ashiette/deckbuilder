@@ -7,6 +7,7 @@
   import UndoToast from "$lib/UndoToast.svelte";
   import { backable } from "$lib/back";
   import { onMount } from "svelte";
+  import { watchImages } from "$lib/images";
   import House from "@lucide/svelte/icons/house";
   import LibraryBig from "@lucide/svelte/icons/library-big";
   import Layers from "@lucide/svelte/icons/layers";
@@ -182,19 +183,8 @@
     homeVersion++;
   }
   let error = $state("");
-  // Card pictures fade in once loaded (app.css): marked here, for every picture on every screen.
-  onMount(() => {
-    const shown = (e: Event) => {
-      const t = e.target;
-      if (t instanceof HTMLImageElement) t.classList.add("shown");
-    };
-    document.addEventListener("load", shown, true);
-    document.addEventListener("error", shown, true);
-    return () => {
-      document.removeEventListener("load", shown, true);
-      document.removeEventListener("error", shown, true);
-    };
-  });
+  // Card pictures fade in the first time they load (lib/images.ts, app.css).
+  onMount(watchImages);
   onMount(() => {
     const m = window.matchMedia("(min-width: 900px)");
     wide = m.matches;

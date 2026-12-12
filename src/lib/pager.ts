@@ -296,9 +296,8 @@ export function swipeAside(
     node.style.opacity = fade ? "0" : "";
   };
   let frame = 0;
-  let moving = false;
+  // The blur stays on here (unlike page swipes): only this item moves, inside its own panel.
   const still = () => {
-    if (moving) (moving = false), stopMoving();
     node.style.willChange = "";
   };
   function onStart(e: TouchEvent) {
@@ -327,8 +326,6 @@ export function swipeAside(
       if (Math.abs(x) < Math.abs(y) * 1.2) return (mode = "none");
       mode = "drag";
       start.x = t.clientX;
-      moving = true;
-      startMoving();
     }
     e.preventDefault();
     e.stopPropagation();

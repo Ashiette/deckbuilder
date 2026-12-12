@@ -61,6 +61,7 @@
   import Sheet from "$lib/Sheet.svelte";
   import { press } from "$lib/press";
   import { swipeAside } from "$lib/pager";
+  import { preload } from "$lib/images";
   import { scrollBox } from "$lib/tabs";
   import { tick } from "svelte";
   import RulesText from "$lib/RulesText.svelte";
@@ -181,7 +182,7 @@
     for (const dir of [1, -1] as const) {
       const n = at >= 0 ? order[at + dir] : undefined;
       if (!n) continue;
-      new Image().src = cardImage(n.scryfall_id, "art_crop");
+      preload(cardImage(n.scryfall_id, "art_crop"));
       if (!details[n.oracle_id]) cardDetail(n.oracle_id).then((d) => (details[n.oracle_id] = d)).catch(() => {});
     }
   });
