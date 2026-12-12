@@ -5,6 +5,9 @@
 // Touch events, not pointer events: the web view takes a vertical move for scrolling and cancels the
 // pointer (which is why the card details would not swipe); a touchmove listener that is not passive can
 // keep the move for the sheet.
+//
+// It moves the sheet with the `translate` property, not `transform`: on wide screens the dialog is
+// centred with its own transform, which a drag must not replace (it jumped to the right).
 
 /** Something between the touched element and the sheet is scrolled down (then a downward move scrolls it). */
 function scrolled(from: Element, sheet: HTMLElement): boolean {
@@ -26,8 +29,8 @@ export function dragClose(node: HTMLElement, onclose: () => void) {
       if (start) {
         start = null;
         dragging = false;
-        node.style.transition = "transform 180ms ease";
-        node.style.transform = "";
+        node.style.transition = "translate 180ms ease";
+        node.style.translate = "";
       }
       return;
     }
@@ -57,7 +60,7 @@ export function dragClose(node: HTMLElement, onclose: () => void) {
     }
     e.preventDefault(); // the move is the sheet's, not a scroll
     node.style.transition = "none";
-    node.style.transform = `translateY(${Math.max(0, dy)}px)`;
+    node.style.translate = `0 ${Math.max(0, dy)}px`;
   };
   const end = () => {
     if (!start) return;
@@ -66,16 +69,16 @@ export function dragClose(node: HTMLElement, onclose: () => void) {
     start = null;
     dragging = false;
     if (!wasDragging) return;
-    node.style.transition = "transform 180ms ease";
+    node.style.transition = "translate 180ms ease";
     if (dy > 110 || fast) {
-      node.style.transform = "translateY(100%)";
+      node.style.translate = "0 100vh";
       setTimeout(() => {
         close();
         // Still open (e.g. it asks "Discard?" first): bring it back.
-        setTimeout(() => node.isConnected && (node.style.transform = ""), 50);
+        setTimeout(() => node.isConnected && (node.style.translate = ""), 50);
       }, 170);
     } else {
-      node.style.transform = "";
+      node.style.translate = "";
     }
   };
   node.addEventListener("touchstart", begin, { passive: true });

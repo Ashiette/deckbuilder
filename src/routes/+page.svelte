@@ -462,8 +462,9 @@
   .content {
     padding: 6px 14px calc(100px + env(safe-area-inset-bottom));
   }
+  /* Wide: room for Android's navigation bar and a tablet's rounded corners. */
   .wide .content {
-    padding: 18px 20px 24px;
+    padding: 18px calc(20px + env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
   }
   .pc-top {
     position: fixed;

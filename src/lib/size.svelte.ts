@@ -15,8 +15,12 @@ function measure(): Size {
   return w < 900 ? "middle" : "pc";
 }
 
+// A finger screen (phone, tablet): a tablet held sideways is PC-sized but still needs the swipes.
+const coarse = () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+
 class Screen {
   size = $state<Size>(measure());
+  finger = $state(coarse());
   /** The PC's top bar and wider layouts (middle and PC). */
   get wide() {
     return this.size === "middle" || this.size === "pc";
@@ -25,13 +29,14 @@ class Screen {
   get panes() {
     return this.size !== "phone";
   }
-  /** Finger gestures between tabs (all but the PC). */
+  /** Finger gestures between tabs: every size but the PC's, and any size on a touch screen. */
   get touch() {
-    return this.size !== "pc";
+    return this.size !== "pc" || this.finger;
   }
 }
 export const screen = new Screen();
 
 if (typeof window !== "undefined") {
   window.addEventListener("resize", () => (screen.size = measure()));
+  window.matchMedia("(pointer: coarse)").addEventListener("change", () => (screen.finger = coarse()));
 }

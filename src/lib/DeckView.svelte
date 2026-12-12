@@ -286,7 +286,17 @@
   <div class="deck" class:panes bind:this={deckEl}>
     {#if panes && deck}
       <!-- Two panes (round 37): the commander, or the card tapped in the list; it stays in place. -->
-      <aside class="side">
+      <!-- A swipe to the right on it goes back to the deck list, like on the list's first sub-tab. -->
+      <aside
+        class="side"
+        data-noswipe
+        use:pager={{
+          index: 0,
+          count: 1,
+          onchange: () => {},
+          back: { el: () => deckEl ?? null, under: () => under?.() ?? null, done: () => onback(true) },
+        }}
+      >
         {#if focusSlot}
           <DeckCardPane
             slot={focusSlot}
@@ -727,7 +737,7 @@
   .side {
     position: sticky;
     top: 0;
-    height: calc(100dvh - var(--top-h, 0px) - var(--bottom-h, 0px) - 34px);
+    height: calc(100dvh - var(--top-h, 0px) - var(--bottom-h, 0px) - 40px - env(safe-area-inset-bottom));
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
@@ -755,7 +765,7 @@
   }
   .subs-bottom {
     position: sticky;
-    bottom: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
     z-index: 10;
     display: flex;
     justify-content: space-around;

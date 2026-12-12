@@ -6,7 +6,9 @@
   // 3. Create the deck: only the list is recorded; the deck then shows where each card is,
   //    and "Pull everything from boxes" fills it.
   import { onMount, untrack } from "svelte";
-  import { scrollBox } from "$lib/tabs";
+  import { scrollBox, tabActive } from "$lib/tabs";
+  import { backable } from "$lib/back";
+  import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import {
     buildSuggestions,
     canPair,
@@ -167,7 +169,18 @@
     await loadCards();
   }
 
+  // Back to the list of commanders (‹, or Android's back gesture). Cards already picked are lost,
+  // so that asks first.
+  let leaving = $state(false);
+  const goBack = () => (draft.picked.length ? (leaving = true) : startOver());
+  const active = tabActive();
+  $effect(() => {
+    if (!active() || !draft.commanders.length) return;
+    return untrack(() => backable(() => goBack()));
+  });
+
   function startOver() {
+    leaving = false;
     draft = { ...EMPTY, basics: {} };
     sug = null;
     owned = null;
@@ -295,6 +308,7 @@
 {:else}
   <!-- ---------- Step 2: the cards ---------- -->
   <div class="head">
+    <button class="round back" onclick={goBack} aria-label="Back to the commanders"><ChevronLeft size={20} /></button>
     {#each draft.commanders as c (c.oracle_id)}
       <figure>
         <img src={cardImage(c.scryfall_id, "art_crop")} alt="" />
@@ -306,7 +320,6 @@
       {#if draft.commanders.length === 1}
         <button disabled={busy} onclick={findPartners}>Add a partner or background…</button>
       {/if}
-      <button class="link" onclick={startOver}>Start over</button>
     </div>
   </div>
   {#if partnerFor}
@@ -424,6 +437,17 @@
     <p class="hint">Loading your cards…</p>
   {/if}
   <div class="under-savebar"></div>
+{/if}
+
+{#if leaving}
+  <Sheet label="Leave this deck?" onclose={() => (leaving = false)}>
+    <h3>Back to the commanders?</h3>
+    <p class="muted">The {draft.picked.length} card{draft.picked.length === 1 ? "" : "s"} picked for {draft.commanders.map((c) => c.name).join(" + ")} will be lost.</p>
+    <div class="leave">
+      <button onclick={() => (leaving = false)}>Keep building</button>
+      <button class="primary" onclick={startOver}>Start over</button>
+    </div>
+  </Sheet>
 {/if}
 
 {#if detail}
@@ -557,6 +581,15 @@
   }
   figcaption {
     font-size: 0.85rem;
+  }
+  .back {
+    align-self: flex-start;
+  }
+  .leave {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+    margin-top: 12px;
   }
   .headacts {
     display: flex;
