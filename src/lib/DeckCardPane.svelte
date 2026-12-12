@@ -10,6 +10,7 @@
   import RulesText from "$lib/RulesText.svelte";
   import { slotPill, slotWhere } from "$lib/slots";
   import { preload } from "$lib/images";
+  import { vswipe } from "$lib/vswipe";
 
   let {
     slot,
@@ -55,69 +56,9 @@
     return null;
   });
 
-  // ---- Vertical swipe (tablet) ----
-  let el: HTMLElement | undefined = $state();
-  let start: { x: number; y: number; t: number } | null = null;
-  let mode: "undecided" | "drag" | "none" = "none";
-  let dy = 0;
-  let busy = false;
-  const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
-  const set = (y: number, animate: boolean, fade = false) => {
-    if (!el) return;
-    el.style.transition = animate ? `transform 220ms ${EASE}, opacity 220ms` : "none";
-    el.style.transform = y ? `translate3d(0, ${y}px, 0)` : "";
-    el.style.opacity = fade ? "0" : "";
-  };
-  function down(e: TouchEvent) {
-    mode = "none";
-    if (!vertical || busy || e.touches.length !== 1) return;
-    if ((e.target as Element).closest("button, a, input")) return;
-    start = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: e.timeStamp };
-    mode = "undecided";
-    dy = 0;
-  }
-  function move(e: TouchEvent) {
-    if (mode === "none" || !start) return;
-    const t = e.touches[0];
-    const x = t.clientX - start.x;
-    const y = t.clientY - start.y;
-    if (mode === "undecided") {
-      if (Math.abs(x) < 10 && Math.abs(y) < 10) return;
-      if (Math.abs(y) < Math.abs(x) * 1.2) return (mode = "none");
-      // Only when the pane itself has nothing to scroll that way.
-      const sc = el?.parentElement;
-      if (sc && ((y < 0 && sc.scrollTop + sc.clientHeight < sc.scrollHeight - 2) || (y > 0 && sc.scrollTop > 0))) return (mode = "none");
-      mode = "drag";
-      start.y = t.clientY;
-    }
-    e.preventDefault();
-    const raw = t.clientY - start.y;
-    dy = can(raw < 0 ? 1 : -1) ? raw : raw * 0.3;
-    set(dy, false);
-  }
-  async function up(e: TouchEvent) {
-    if (mode !== "drag" || !start || !el) return (mode = "none");
-    mode = "none";
-    const h = el.clientHeight;
-    const v = dy / Math.max(1, e.timeStamp - start.t);
-    const dir: 1 | -1 = dy < 0 ? 1 : -1;
-    if (!can(dir) || !(Math.abs(dy) > h / 4 || (Math.abs(v) > 0.4 && Math.abs(dy) > 30))) return set(0, true);
-    busy = true;
-    set(-dir * h * 0.5, true, true);
-    await new Promise((r) => setTimeout(r, 200));
-    step(dir);
-    set(dir * h * 0.5, false, true);
-    el.getBoundingClientRect();
-    set(0, true);
-    setTimeout(() => (busy = false), 230);
-  }
-  function nonPassive(node: HTMLElement) {
-    node.addEventListener("touchmove", move, { passive: false });
-    return { destroy: () => node.removeEventListener("touchmove", move) };
-  }
 </script>
 
-<div class="pane" class:bleed role="group" aria-label={slot.name} bind:this={el} use:nonPassive ontouchstart={down} ontouchend={up} ontouchcancel={up}>
+<div class="pane" class:bleed role="group" aria-label={slot.name} use:vswipe={{ enabled: vertical, can, step }}>
   <div class="art">
     <img src={cardImage(slot.scryfall_id, "art_crop")} alt={slot.name} />
     {#if closable}<button class="round close" onclick={onclose} aria-label="Back to the commander"><X size={18} /></button>{/if}

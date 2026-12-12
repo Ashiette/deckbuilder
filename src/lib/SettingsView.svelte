@@ -1,5 +1,6 @@
 <script lang="ts">
   // Settings: import, look (theme and colours), sync with flavros (sync builds only), the full backup.
+  import { prefs } from "$lib/prefs.svelte";
   import { onMount } from "svelte";
   import Download from "@lucide/svelte/icons/download";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
@@ -201,6 +202,10 @@
         {/each}
       </div>
     </div>
+    <label class="setting">
+      <span><strong>Rarity glow</strong><small>Collection: a glow around each card in its rarity's colour</small></span>
+      <input class="toggle" type="checkbox" role="switch" bind:checked={prefs.rarityGlow} />
+    </label>
     <label class="setting">
       <span><strong>Colours from the commander</strong><small>Each deck takes its colours from its commander's art</small></span>
       <input class="toggle" type="checkbox" role="switch" bind:checked={theme.dynamic} />

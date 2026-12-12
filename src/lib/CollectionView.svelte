@@ -1,41 +1,78 @@
 <script lang="ts">
-  // Collection tab: every card in the storage boxes (and in decks, with the toggle),
-  // in collapsible sections: colour group > card type > rarity.
+  // Collection tab (round 38): every card in the storage boxes (and in decks with "Boxes + decks"),
+  // in groups that fold (by colour, or type, set, box) with light dividers by type inside; mythic →
+  // common, then by name. Totals with the colour bar, search, the filters in use as chips (the full
+  // filters in a sheet, or a panel under the PC's Filters button), a colour rail to jump between colours.
+  // Phone: a tap opens the card's details. Tablet, phone sideways and PC: the card shows in a pane
+  // beside the grid; arrow keys move, Enter opens all details, Esc closes, / searches, F filters,
+  // Ctrl + / − (or Ctrl + wheel) changes the size. Pinch sets how many cards across.
   import { onDataChanged } from "$lib/undo.svelte";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { addToProxies, addToWishlist, cardImage, collectionEntries, keep, proxyLang, remember, type CollectionEntry } from "$lib/api";
   import { press } from "$lib/press";
   import { pinch } from "$lib/pinch";
+  import { screen } from "$lib/size.svelte";
+  import { prefs } from "$lib/prefs.svelte";
+  import { scrollBox, tabActive } from "$lib/tabs";
   import Sheet from "$lib/Sheet.svelte";
+  import CardDetailView from "$lib/CardDetailView.svelte";
+  import CollectionCardPane from "$lib/CollectionCardPane.svelte";
+  import CollectionFilters, { NO_FILTERS, manaLabel, type Filters } from "$lib/CollectionFilters.svelte";
+  import ManaCost from "$lib/ManaCost.svelte";
   import Info from "@lucide/svelte/icons/info";
   import Heart from "@lucide/svelte/icons/heart";
   import Printer from "@lucide/svelte/icons/printer";
-  import {
-    COLOR_ORDER,
-    RARITY_ORDER,
-    TYPE_ORDER,
-    capitalise,
-    colorGroups,
-    colorLabel,
-    plural,
-    rarityGroup,
-    typeGroup,
-  } from "$lib/grouping";
-  import ManaCost from "$lib/ManaCost.svelte";
-  import CardDetailView from "$lib/CardDetailView.svelte";
+  import Search from "@lucide/svelte/icons/search";
+  import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
+  import LayoutGrid from "@lucide/svelte/icons/layout-grid";
+  import ListIcon from "@lucide/svelte/icons/list";
+  import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import ArrowUpDown from "@lucide/svelte/icons/arrow-up-down";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import X from "@lucide/svelte/icons/x";
+  import Package from "@lucide/svelte/icons/package";
+  import Layers from "@lucide/svelte/icons/layers";
+  import Sparkles from "@lucide/svelte/icons/sparkles";
+  import Minus from "@lucide/svelte/icons/minus";
+  import Plus from "@lucide/svelte/icons/plus";
+  import { BAR, BAR_NAME, barKey, buildGroups, capitalise, rarityGroup, type GroupBy } from "$lib/grouping";
+
+  const active = tabActive();
+  const pc = $derived(screen.size === "pc");
+  const panes = $derived(screen.panes);
+  const layout = $derived<"card" | "side" | "bleed">(pc ? "bleed" : screen.size === "short" ? "side" : "card");
 
   let entries = $state<CollectionEntry[]>([]);
   let loaded = $state(false);
+  // "Split multicolour": a multicolour card also shows in each of its colours (and still in its own group).
   let split = $state(remember("split", false));
   let includeDecks = $state(remember("includeDecks", false));
   let view = $state<"grid" | "list">(remember("view", "grid"));
+  let groupBy = $state<GroupBy>(remember("collectionGroup", "colour"));
+  // Cards across: pinched on the phone (2–4), per size elsewhere (2–7).
   let cols = $state<number>(remember("collectionCols", 3));
+  let wideCols = $state<Record<string, number>>(remember("collectionColsWide", { middle: 3, short: 4, pc: 6 }));
+  const across = $derived(screen.size === "phone" ? cols : (wideCols[screen.size] ?? 4));
+  function setAcross(n: number) {
+    if (screen.size === "phone") cols = Math.min(4, Math.max(2, n));
+    else wideCols = { ...wideCols, [screen.size]: Math.min(7, Math.max(2, n)) };
+  }
   $effect(() => keep("collectionCols", cols));
+  $effect(() => keep("collectionColsWide", wideCols));
+  $effect(() => keep("split", split));
+  $effect(() => keep("view", view));
+  $effect(() => keep("collectionGroup", groupBy));
   let zoom = $state(1);
   let origin = $state<[number, number]>([0, 0]);
-  let collapsed = $state<Record<string, boolean>>(remember("collapsed", {}));
+  let collapsed = $state<Record<string, boolean>>(remember("collapsedGroups", {}));
+  $effect(() => keep("collapsedGroups", collapsed));
   let search = $state("");
+  let searchEl: HTMLInputElement | undefined = $state();
   let open = $state<string | null>(null);
+  let showFilters = $state(false);
+  let showGroup = $state(false);
+  let showMore = $state(false);
+
   // Long press (right click on the PC): the whole card, big, with quick actions.
   let peek = $state<CollectionEntry | null>(null);
   let peekMsg = $state("");
@@ -49,51 +86,26 @@
   }
 
   // ---------- Filters ----------
-  type Filters = {
-    text: boolean; // search the rules text too
-    colors: string[]; // W U B R G C
-    colorMode: "any" | "all" | "within";
-    type: string;
-    cmcMin: number | null;
-    cmcMax: number | null;
-    rarities: string[];
-    set: string;
-    place: string; // "" | "box:<name>" | "deck:<name>"
-    foil: boolean;
-    proxies: boolean;
-  };
-  const NO_FILTERS: Filters = {
-    text: false,
-    colors: [],
-    colorMode: "any",
-    type: "",
-    cmcMin: null,
-    cmcMax: null,
-    rarities: [],
-    set: "",
-    place: "",
-    foil: false,
-    proxies: false,
-  };
   let f = $state<Filters>({ ...NO_FILTERS, ...remember("filters", {}) });
-  let showFilters = $state(false);
   $effect(() => keep("filters", $state.snapshot(f)));
-  const activeFilters = $derived(
-    (f.colors.length ? 1 : 0) +
-      (f.type ? 1 : 0) +
-      (f.cmcMin != null || f.cmcMax != null ? 1 : 0) +
-      (f.rarities.length ? 1 : 0) +
-      (f.set ? 1 : 0) +
-      (f.place ? 1 : 0) +
-      (f.foil ? 1 : 0) +
-      (f.proxies ? 1 : 0),
-  );
-  const toggleIn = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-  const allSets = $derived(
-    [...new Map(entries.flatMap((e) => e.sets)).entries()].sort((a, b) => a[1].localeCompare(b[1])),
-  );
+  const allSets = $derived([...new Map(entries.flatMap((e) => e.sets)).entries()].sort((a, b) => a[1].localeCompare(b[1])));
   const allBoxes = $derived([...new Set(entries.flatMap((e) => e.boxes))].sort());
   const allDecks = $derived([...new Set(entries.flatMap((e) => e.in_decks.map(([d]) => d)))].sort());
+  const MODE = { any: "Any of", all: "All of", within: "Only" } as const;
+  // The filters in use, as chips (× clears one).
+  const chips = $derived.by(() => {
+    const out: { key: string; label: string; colors?: string[]; clear: () => void }[] = [];
+    if (f.colors.length) out.push({ key: "c", label: MODE[f.colorMode], colors: f.colors, clear: () => (f.colors = []) });
+    if (f.type) out.push({ key: "t", label: f.type, clear: () => (f.type = "") });
+    const mv = manaLabel(f);
+    if (mv) out.push({ key: "mv", label: mv, clear: () => ((f.cmcMin = null), (f.cmcMax = null)) });
+    if (f.rarities.length) out.push({ key: "r", label: f.rarities.map(capitalise).join(", "), clear: () => (f.rarities = []) });
+    if (f.set) out.push({ key: "s", label: allSets.find(([c]) => c === f.set)?.[1] ?? f.set.toUpperCase(), clear: () => (f.set = "") });
+    if (f.place) out.push({ key: "p", label: f.place.replace(/^(box|deck):/, ""), clear: () => (f.place = "") });
+    if (f.foil) out.push({ key: "foil", label: "Foil only", clear: () => (f.foil = false) });
+    if (f.proxies) out.push({ key: "px", label: "With proxies", clear: () => (f.proxies = false) });
+    return out;
+  });
 
   function passes(e: CollectionEntry): boolean {
     if (f.colors.length) {
@@ -120,261 +132,480 @@
     loaded = true;
   }
 
-  $effect(() => keep("split", split));
-  $effect(() => keep("view", view));
-  $effect(() => keep("collapsed", collapsed));
-
   const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-
-  type Rarity = { key: string; cards: CollectionEntry[]; count: number };
-  type Type = { key: string; rarities: Rarity[]; count: number };
-  type Group = { key: string; types: Type[]; count: number };
-
-  const tree = $derived.by<Group[]>(() => {
+  const visible = $derived.by(() => {
     const q = fold(search.trim());
-    const map = new Map<string, Map<string, Map<string, CollectionEntry[]>>>();
-    for (const e of entries) {
-      if (q && !fold(e.name).includes(q) && !(f.text && fold(e.oracle_text).includes(q))) continue;
-      if (!passes(e)) continue;
-      for (const g of colorGroups(e.colors, e.type_line, split)) {
-        const t = typeGroup(e.type_line);
-        const r = rarityGroup(e.rarity);
-        const gm = map.get(g) ?? new Map();
-        const tm = gm.get(t) ?? new Map();
-        tm.set(r, [...(tm.get(r) ?? []), e]);
-        gm.set(t, tm);
-        map.set(g, gm);
+    return entries.filter((e) => (!q || fold(e.name).includes(q) || (f.text && fold(e.oracle_text).includes(q))) && passes(e));
+  });
+  const groups = $derived(buildGroups(visible, groupBy, split));
+  const ck = (key: string) => `${groupBy}:${key}`;
+  // Every card on screen in order (folded groups left out), each with its place: arrows, swipes and the
+  // card details go through them. A card can be there more than once (split multicolour, several sets).
+  const flat = $derived(groups.flatMap((g) => (collapsed[ck(g.key)] ? [] : g.dividers.flatMap((d) => d.cards))));
+  const starts = $derived.by(() => {
+    const m = new Map<string, number>();
+    let n = 0;
+    for (const g of groups) {
+      if (collapsed[ck(g.key)]) continue;
+      for (const d of g.dividers) {
+        m.set(`${g.key}|${d.key}`, n);
+        n += d.cards.length;
       }
     }
-    const sum = (cards: CollectionEntry[]) => cards.reduce((n, c) => n + c.qty, 0);
-    return COLOR_ORDER.filter((g) => map.has(g)).map((g) => {
-      const gm = map.get(g)!;
-      const types = TYPE_ORDER.filter((t) => gm.has(t)).map((t) => {
-        const tm = gm.get(t)!;
-        const rarities = RARITY_ORDER.filter((r) => tm.has(r)).map((r) => {
-          const cards = tm.get(r)!.sort((a, b) => a.name.localeCompare(b.name));
-          return { key: r, cards, count: sum(cards) };
-        });
-        return { key: t, rarities, count: rarities.reduce((n, r) => n + r.count, 0) };
-      });
-      return { key: g, types, count: types.reduce((n, t) => n + t.count, 0) };
-    });
+    return m;
   });
 
   const total = $derived(entries.reduce((n, e) => n + e.qty, 0));
-  // The cards on screen, in order (folded groups left out): card details swipe through them.
-  const shownOrder = $derived(
-    tree.flatMap((g) =>
-      collapsed[g.key]
-        ? []
-        : g.types.flatMap((t) =>
-            collapsed[`${g.key}|${t.key}`]
-              ? []
-              : t.rarities.flatMap((r) => (collapsed[`${g.key}|${t.key}|${r.key}`] ? [] : r.cards.map((c) => c.oracle_id))),
-          ),
-    ),
-  );
-  const shown = $derived(tree.reduce((n, g) => n + g.count, 0));
+  const value = $derived(entries.reduce((n, e) => n + (e.price_eur ?? 0) * e.qty, 0));
+  const shown = $derived(visible.reduce((n, e) => n + e.qty, 0));
+  const filtering = $derived(!!search.trim() || chips.length > 0);
+  const bar = $derived.by(() => {
+    const per: Record<string, number> = {};
+    for (const e of entries) per[barKey(e.colors)] = (per[barKey(e.colors)] ?? 0) + e.qty;
+    return ["W", "U", "B", "R", "G", "M", "C"].filter((k) => per[k]).map((k) => [k, per[k]] as const);
+  });
+  const euros0 = (n: number) => Math.round(n).toLocaleString() + " €";
 
   function toggle(key: string) {
-    collapsed[key] = !collapsed[key];
+    collapsed[ck(key)] = !collapsed[ck(key)];
   }
-  function setAll(value: boolean) {
-    const c: Record<string, boolean> = {};
-    for (const g of tree) {
-      c[g.key] = value;
-      for (const t of g.types) {
-        c[`${g.key}|${t.key}`] = value;
-        for (const r of t.rarities) c[`${g.key}|${t.key}|${r.key}`] = value;
-      }
-    }
+  function setAll(v: boolean) {
+    const c = { ...collapsed };
+    for (const g of groups) c[ck(g.key)] = v;
     collapsed = c;
+    showMore = false;
   }
 
-  // Symbols shown next to a colour group's name.
-  const symbols = (g: string) =>
-    g === "lands" ? ["land"] : g === "colorless" ? ["c"] : g.toLowerCase().split("");
+  // ---------- The card beside the grid ----------
+  let focusId = $state<string | null>(null);
+  let focusHint = $state(-1);
+  const focusAt = $derived(
+    focusId == null ? -1 : flat[focusHint]?.oracle_id === focusId ? focusHint : flat.findIndex((e) => e.oracle_id === focusId),
+  );
+  // Nothing chosen yet: the first card.
+  const paneAt = $derived(focusAt >= 0 ? focusAt : flat.length ? 0 : -1);
+  const paneEntry = $derived(paneAt >= 0 ? flat[paneAt] : null);
+  const canStep = (dir: 1 | -1) => paneAt + dir >= 0 && paneAt + dir < flat.length;
+  let cardsEl: HTMLElement | undefined = $state();
+  async function focusTo(i: number) {
+    if (i < 0 || i >= flat.length) return;
+    focusHint = i;
+    focusId = flat[i].oracle_id;
+    await tick();
+    cardsEl?.querySelector(`[data-i="${i}"]`)?.scrollIntoView({ block: "nearest" });
+  }
+  const step = (dir: 1 | -1) => focusTo(paneAt + dir);
+  function tap(i: number) {
+    if (panes) focusTo(i);
+    else open = flat[i].oracle_id;
+  }
+  // ↑ / ↓ in the grid: the card in the next row nearest to this one's column.
+  function vertical(dir: 1 | -1) {
+    if (view === "list") return step(dir);
+    const tiles = [...(cardsEl?.querySelectorAll<HTMLElement>("[data-i]") ?? [])];
+    const cur = tiles.find((t) => Number(t.dataset.i) === paneAt)?.getBoundingClientRect();
+    if (!cur) return step(dir);
+    const cx = cur.left + cur.width / 2;
+    const rows = tiles
+      .map((t) => ({ i: Number(t.dataset.i), r: t.getBoundingClientRect() }))
+      .filter(({ r }) => (dir > 0 ? r.top > cur.top + cur.height / 2 : r.top < cur.top - cur.height / 2));
+    if (!rows.length) return;
+    const rowTop = dir > 0 ? Math.min(...rows.map((x) => x.r.top)) : Math.max(...rows.map((x) => x.r.top));
+    const row = rows.filter((x) => Math.abs(x.r.top - rowTop) < 4);
+    row.sort((a, b) => Math.abs(a.r.left + a.r.width / 2 - cx) - Math.abs(b.r.left + b.r.width / 2 - cx));
+    focusTo(row[0].i);
+  }
+
+  function keys(e: KeyboardEvent) {
+    if (!active()) return;
+    const t = e.target instanceof Element ? e.target : null;
+    const typing = !!t?.closest("input, textarea, select, [contenteditable]");
+    const dialog = !!document.querySelector("[role=dialog], .overlay");
+    if (e.key === "Escape") {
+      if (showFilters && pc) return void (showFilters = false);
+      if (typing && t === searchEl) return searchEl?.blur();
+      if (!dialog && focusId) focusId = null;
+      return;
+    }
+    if (dialog || typing) return;
+    if ((e.ctrlKey || e.metaKey) && ["+", "=", "-"].includes(e.key)) {
+      e.preventDefault();
+      return setAcross(across + (e.key === "-" ? 1 : -1));
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "/") return void (e.preventDefault(), searchEl?.focus());
+    if (e.key === "f" || e.key === "F") return void (e.preventDefault(), (showFilters = !showFilters));
+    if (!panes || !flat.length) return;
+    const moves: Record<string, () => void> = {
+      ArrowLeft: () => step(-1),
+      ArrowRight: () => (focusAt < 0 ? focusTo(0) : step(1)),
+      ArrowUp: () => vertical(-1),
+      ArrowDown: () => (focusAt < 0 ? focusTo(0) : vertical(1)),
+      Enter: () => paneEntry && (open = paneEntry.oracle_id),
+    };
+    if (moves[e.key]) {
+      e.preventDefault();
+      moves[e.key]();
+    }
+  }
+  // Ctrl + wheel over the cards: the size.
+  function ctrlWheel(node: HTMLElement) {
+    const on = (e: WheelEvent) => {
+      if (!e.ctrlKey || view !== "grid") return;
+      e.preventDefault();
+      setAcross(across + (e.deltaY > 0 ? 1 : -1));
+    };
+    node.addEventListener("wheel", on, { passive: false });
+    return { destroy: () => node.removeEventListener("wheel", on) };
+  }
+
+  // ---------- Colour rail and jumps ----------
+  const multiKey = $derived(groups.find((g) => g.kind === "colour" && /^[WUBRG]{2,}$/.test(g.key))?.key);
+  const rail = $derived(
+    groupBy !== "colour"
+      ? []
+      : (
+          [
+            ["W", "W"],
+            ["U", "U"],
+            ["B", "B"],
+            ["R", "R"],
+            ["G", "G"],
+            ["M", multiKey],
+            ["C", "colorless"],
+            ["L", "lands"],
+          ] as [string, string | undefined][]
+        ).filter(([, k]) => k && groups.some((g) => g.key === k)) as [string, string][],
+  );
+  let current = $state("");
+  async function jump(key: string | undefined) {
+    if (!key) return;
+    if (collapsed[ck(key)]) collapsed[ck(key)] = false;
+    current = key;
+    await tick();
+    cardsEl?.querySelector(`[data-group="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "start" });
+  }
+  const barGroup = (k: string) => (k === "M" ? multiKey : k === "C" ? "colorless" : k);
+  // Slide the thumb along the rail: jump to the colour under it.
+  function railMove(e: TouchEvent) {
+    const p = e.touches[0];
+    const k = (document.elementFromPoint(p.clientX, p.clientY) as HTMLElement | null)?.closest<HTMLElement>("[data-rail]")?.dataset.rail;
+    if (k && k !== current) jump(k);
+  }
+  // The colour in view, lit on the rail.
+  $effect(() => {
+    if (!cardsEl || !rail.length) return;
+    const box = scrollBox(cardsEl);
+    const target = box === document.documentElement ? window : box;
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const top = box === document.documentElement ? 0 : box.getBoundingClientRect().top;
+        let k = "";
+        for (const s of cardsEl?.querySelectorAll<HTMLElement>("[data-group]") ?? []) {
+          if (s.getBoundingClientRect().top - top < 140) k = s.dataset.group ?? "";
+        }
+        current = k || (groups[0]?.key ?? "");
+      });
+    };
+    onScroll();
+    target.addEventListener("scroll", onScroll, { passive: true });
+    return () => target.removeEventListener("scroll", onScroll);
+  });
 
   onMount(load);
   // Undo changed the data: show it again.
   onMount(() => onDataChanged(load));
+  const GROUPS: [GroupBy, string, string][] = [
+    ["colour", "Colour", "White, Blue… then pairs, shards, colourless, lands"],
+    ["type", "Type", "Creatures, Instants, Sorceries…"],
+    ["set", "Set", "By set name"],
+    ["box", "Box", "Each storage box (and deck, with Boxes + decks)"],
+  ];
+  const GROUP_LABEL: Record<GroupBy, string> = { colour: "Colour", type: "Type", set: "Set", box: "Box" };
 </script>
 
-<div class="bar">
-  <input class="search" placeholder="Search a card…" bind:value={search} />
-  <label><input type="checkbox" bind:checked={split} /> Split multicolour</label>
-  <label>
-    <input type="checkbox" bind:checked={includeDecks} onchange={() => (keep("includeDecks", includeDecks), load())} />
-    Include cards in decks
-  </label>
-  <div class="seg">
-    <button class:on={view === "grid"} onclick={() => (view = "grid")}>Grid</button>
-    <button class:on={view === "list"} onclick={() => (view = "list")}>List</button>
+<svelte:window onkeydown={keys} />
+
+{#snippet sourceSwitch()}
+  <div class="seg source" role="group" aria-label="Which cards">
+    <button class:on={!includeDecks} onclick={() => ((includeDecks = false), keep("includeDecks", false), load())}>Boxes</button>
+    <button class:on={includeDecks} onclick={() => ((includeDecks = true), keep("includeDecks", true), load())}>Boxes + decks</button>
   </div>
-  <button class="filters-btn" class:on={activeFilters > 0} onclick={() => (showFilters = !showFilters)}>
-    Filters{activeFilters ? ` (${activeFilters})` : ""}
-  </button>
-  <button class="link" onclick={() => setAll(true)}>Collapse all</button>
-  <button class="link" onclick={() => setAll(false)}>Expand all</button>
-</div>
+{/snippet}
 
-{#if showFilters}
-  <div class="filters">
-    <label><input type="checkbox" bind:checked={f.text} /> Search the rules text too</label>
-    <div class="frow">
-      <span>Colour</span>
-      {#each ["W", "U", "B", "R", "G", "C"] as c}
-        <button class="pip" class:on={f.colors.includes(c)} onclick={() => (f.colors = toggleIn(f.colors, c))} aria-label={c}>
-          <i class="ms ms-{c.toLowerCase()} ms-cost"></i>
-        </button>
-      {/each}
-      <select bind:value={f.colorMode}>
-        <option value="any">any of these</option>
-        <option value="all">all of these</option>
-        <option value="within">only these (fits the deck)</option>
-      </select>
-    </div>
-    <div class="frow">
-      <label>
-        Type
-        <select bind:value={f.type}>
-          <option value="">any</option>
-          {#each [...TYPE_ORDER.filter((t) => t !== "Other"), "Land", "Legendary", "Tribal", "Kindred"] as t}
-            <option value={t}>{t}</option>
-          {/each}
-        </select>
-      </label>
-      <label>
-        Mana value
-        <input type="number" min="0" max="20" class="num" bind:value={f.cmcMin} placeholder="min" />
-        –
-        <input type="number" min="0" max="20" class="num" bind:value={f.cmcMax} placeholder="max" />
-      </label>
-    </div>
-    <div class="frow">
-      <span>Rarity</span>
-      {#each RARITY_ORDER as r}
-        <button class="chip" class:on={f.rarities.includes(r)} onclick={() => (f.rarities = toggleIn(f.rarities, r))}>
-          <span class="rarity {r}">●</span> {capitalise(r)}
-        </button>
-      {/each}
-    </div>
-    <div class="frow">
-      <label>
-        Set
-        <select bind:value={f.set}>
-          <option value="">any</option>
-          {#each allSets as [code, name]}<option value={code}>{name} ({code.toUpperCase()})</option>{/each}
-        </select>
-      </label>
-      <label>
-        Where
-        <select bind:value={f.place}>
-          <option value="">anywhere</option>
-          {#each allBoxes as b}<option value={`box:${b}`}>Box: {b}</option>{/each}
-          {#each allDecks as d}<option value={`deck:${d}`}>Deck: {d}</option>{/each}
-        </select>
-      </label>
-    </div>
-    <div class="frow">
-      <label><input type="checkbox" bind:checked={f.foil} /> Foil only</label>
-      <label><input type="checkbox" bind:checked={f.proxies} /> With proxies</label>
-      <button class="link" onclick={() => (f = { ...NO_FILTERS })}>Clear filters</button>
-    </div>
-    {#if !includeDecks && allDecks.length === 0}<p class="hint">Tick “Include cards in decks” to filter by deck.</p>{/if}
-  </div>
-{/if}
+{#snippet colourBar(small = false)}
+  <span class="cbar" class:small role="group" aria-label="Cards by colour">
+    {#each bar as [k, n] (k)}
+      <button style:flex-grow={n} style:background={BAR[k]} title="{BAR_NAME[k]}: {n}" aria-label="{BAR_NAME[k]}: {n}" onclick={() => (groupBy === "colour" ? jump(barGroup(k)) : null)}></button>
+    {/each}
+  </span>
+{/snippet}
 
-{#if loaded && entries.length === 0}
-  <p class="hint">No cards yet: import a binder CSV from the Import tab.</p>
-{:else if loaded}
-  <p class="hint">
-    {total} cards{search || activeFilters ? ` · ${shown} shown` : ""}{search ? ` · matching “${search}”` : ""}
-  </p>
-{/if}
-
-<!-- Pinch the cards: 2, 3 or 4 across on the phone (remembered). -->
-<div
-  class="cards"
-  style:--cols={cols}
-  style:transform={zoom !== 1 ? `scale(${zoom})` : undefined}
-  style:transform-origin="{origin[0]}px {origin[1]}px"
-  class:settle={zoom === 1}
-  use:pinch={{
-    onmove: (k, x, y) => view === "grid" && ((zoom = Math.min(1.6, Math.max(0.6, k))), (origin = [x, y])),
-    onend: (k) => {
-      if (view === "grid") {
-        if (k > 1.2) cols = Math.max(2, cols - 1);
-        else if (k < 0.83) cols = Math.min(4, cols + 1);
-      }
-      zoom = 1;
-    },
-  }}
->
-{#each tree as g (g.key)}
-  <section class="group">
-    <button class="head h1" onclick={() => toggle(g.key)}>
-      <span class="arrow" class:shut={collapsed[g.key]}>▾</span>
-      <span class="pips">{#each symbols(g.key) as s}<i class="ms ms-{s} ms-cost ms-shadow"></i>{/each}</span>
-      {colorLabel(g.key)} <span class="count">{g.count}</span>
-    </button>
-    {#if !collapsed[g.key]}
-      {#each g.types as t (t.key)}
-        {@const tk = `${g.key}|${t.key}`}
-        <button class="head h2" onclick={() => toggle(tk)}>
-          <span class="arrow" class:shut={collapsed[tk]}>▾</span>
-          {plural(t.key)} <span class="count">{t.count}</span>
+<div class="coll {screen.size}" class:panes class:glow={prefs.rarityGlow}>
+  <div class="main">
+    {#if !panes}
+      <header class="title">
+        <h1>Collection</h1>
+        <button class="round" onclick={() => (view = view === "grid" ? "list" : "grid")} aria-label={view === "grid" ? "Show as a list" : "Show as a grid"}>
+          {#if view === "grid"}<LayoutGrid size={18} />{:else}<ListIcon size={18} />{/if}
         </button>
-        {#if !collapsed[tk]}
-          {#each t.rarities as r (r.key)}
-            {@const rk = `${tk}|${r.key}`}
-            <button class="head h3" onclick={() => toggle(rk)}>
-              <span class="arrow" class:shut={collapsed[rk]}>▾</span>
-              <span class="rarity {r.key}">●</span>
-              {plural(t.key)} – {capitalise(r.key)} <span class="count">{r.count}</span>
-            </button>
-            {#if !collapsed[rk]}
-              {#if view === "grid"}
-                <div class="grid">
-                  {#each r.cards as c (c.oracle_id)}
-                    <button class="tile" use:press={() => ((peek = c), (peekMsg = ""))} onclick={() => (open = c.oracle_id)}>
-                      <img src={cardImage(c.scryfall_id)} alt={c.name} loading="lazy" />
-                      <span class="badges">
-                        {#if c.qty > 1}<span class="badge">×{c.qty}</span>{/if}
-                        {#if c.foil}<span class="badge foil">foil</span>{/if}
-                        {#if c.in_decks.length}<span class="badge deck">deck</span>{/if}
-                      </span>
-                    </button>
-                  {/each}
-                </div>
-              {:else}
-                <ul class="list">
-                  {#each r.cards as c (c.oracle_id)}
-                    <li>
-                      <button use:press={() => ((peek = c), (peekMsg = ""))} onclick={() => (open = c.oracle_id)}>
-                        <img src={cardImage(c.scryfall_id)} alt="" loading="lazy" />
-                        <span class="name">{c.name}</span>
-                        <ManaCost cost={c.mana_cost} />
-                        <span class="qty">{c.qty > 1 ? `×${c.qty}` : ""}</span>
-                      </button>
-                      {#if c.in_decks.length}
-                        <small class="decks">In {c.in_decks.map(([d]) => d).join(", ")}</small>
-                      {/if}
-                    </li>
-                  {/each}
-                </ul>
-              {/if}
-            {/if}
-          {/each}
-        {/if}
-      {/each}
+        <button class="round" onclick={() => (showMore = true)} aria-label="More"><Ellipsis size={18} /></button>
+      </header>
     {/if}
-  </section>
-{/each}
+    {#if !pc && screen.size !== "short" && loaded && total}
+      <div class="summary glass">
+        <span><b>{total.toLocaleString()}</b> cards</span>
+        {@render colourBar()}
+        <span class="muted">{euros0(value)}</span>
+      </div>
+    {/if}
+
+    <div class="searchrow">
+      <label class="search glass">
+        <Search size={18} />
+        <input bind:this={searchEl} placeholder="Search a card…" bind:value={search} enterkeyhint="search" />
+        {#if search}<button class="clear" onclick={() => (search = "")} aria-label="Clear the search"><X size={16} /></button>{/if}
+        {#if pc}<kbd>/</kbd>{/if}
+        {#if !panes}
+          <button class="round small" onclick={() => (showFilters = true)} aria-label="Filters">
+            <SlidersHorizontal size={16} />{#if chips.length}<span class="dot">{chips.length}</span>{/if}
+          </button>
+        {/if}
+      </label>
+      {#if pc}
+        <button class="filters-btn" class:open={showFilters} onclick={() => (showFilters = !showFilters)} aria-expanded={showFilters}>
+          <SlidersHorizontal size={17} /> Filters {#if chips.length}<span class="dot inline">{chips.length}</span>{/if}<kbd>F</kbd>
+        </button>
+      {:else if panes}
+        <button class="round" onclick={() => (showFilters = true)} aria-label="Filters">
+          <SlidersHorizontal size={17} />{#if chips.length}<span class="dot">{chips.length}</span>{/if}
+        </button>
+      {/if}
+      {#if panes}
+        {#if pc}
+          {@render sourceSwitch()}
+          <button class="pill" onclick={() => (showGroup = true)}><ArrowUpDown size={14} /> {GROUP_LABEL[groupBy]} ▾</button>
+          {#if view === "grid"}
+            <span class="size">
+              <button onclick={() => setAcross(across + 1)} aria-label="Smaller"><Minus size={14} /></button>
+              {across} across
+              <button onclick={() => setAcross(across - 1)} aria-label="Bigger"><Plus size={14} /></button>
+            </span>
+          {/if}
+        {/if}
+        <div class="seg view" role="group" aria-label="View">
+          <button class:on={view === "grid"} onclick={() => (view = "grid")} aria-label="Grid"><LayoutGrid size={16} /></button>
+          <button class:on={view === "list"} onclick={() => (view = "list")} aria-label="List"><ListIcon size={16} /></button>
+        </div>
+        <button class="round" onclick={() => (showMore = true)} aria-label="More"><Ellipsis size={17} /></button>
+      {/if}
+    </div>
+
+    <div class="chips">
+      {#if !pc}
+        {@render sourceSwitch()}
+        <button class="pill" onclick={() => (showGroup = true)}><ArrowUpDown size={14} /> {GROUP_LABEL[groupBy]} ▾</button>
+      {/if}
+      {#each chips as c (c.key)}
+        <button class="pill soft" onclick={c.clear} aria-label="Remove the filter {c.label}">
+          {#if c.colors}{#each c.colors as k (k)}<i class="ms ms-{k.toLowerCase()} ms-cost ms-shadow"></i>{/each}{/if}
+          {c.label} <X size={12} />
+        </button>
+      {/each}
+      {#if pc && loaded}
+        <span class="totals">
+          <span>{#if filtering}{shown.toLocaleString()} shown · {/if}<b>{total.toLocaleString()}</b> cards · {euros0(value)}</span>
+          {@render colourBar(true)}
+        </span>
+      {:else if filtering && loaded}
+        <span class="muted shown">{shown.toLocaleString()} shown</span>
+      {/if}
+    </div>
+
+    {#if pc && showFilters}
+      <button class="veil" onclick={() => (showFilters = false)} aria-label="Close the filters"></button>
+      <div class="fpanel glass">
+        <div class="fhead">
+          <strong>Filters</strong>
+          <button class="link" onclick={() => (f = { ...NO_FILTERS })}>Clear all</button>
+          <button class="round small" onclick={() => (showFilters = false)} aria-label="Close"><X size={15} /></button>
+        </div>
+        <CollectionFilters bind:f sets={allSets} boxes={allBoxes} decks={allDecks} panel />
+        <p class="fkeys">The cards update as you choose <span><kbd>F</kbd> open / close · <kbd>Esc</kbd> close</span></p>
+      </div>
+    {/if}
+
+    {#if loaded && entries.length === 0}
+      <p class="hint">No cards yet: import a binder CSV from Settings › Import.</p>
+    {:else if loaded && !groups.length}
+      <p class="hint">No card matches. <button class="link" onclick={() => ((search = ""), (f = { ...NO_FILTERS }))}>Clear the search and filters</button></p>
+    {/if}
+
+    <div class="list-wrap">
+      <div
+        class="cards"
+        bind:this={cardsEl}
+        style:--cols={across}
+        style:transform={zoom !== 1 ? `scale(${zoom})` : undefined}
+        style:transform-origin="{origin[0]}px {origin[1]}px"
+        class:settle={zoom === 1}
+        use:ctrlWheel
+        use:pinch={{
+          onmove: (k, x, y) => view === "grid" && ((zoom = Math.min(1.6, Math.max(0.6, k))), (origin = [x, y])),
+          onend: (k) => {
+            if (view === "grid") {
+              if (k > 1.2) setAcross(across - 1);
+              else if (k < 0.83) setAcross(across + 1);
+            }
+            zoom = 1;
+          },
+        }}
+      >
+        {#each groups as g (g.key)}
+          {@const shut = collapsed[ck(g.key)]}
+          <section class="group" data-group={g.key}>
+            <button class="ghead glass" onclick={() => toggle(g.key)} aria-expanded={!shut}>
+              <span class="gsym">
+                {#each g.symbols as s (s)}
+                  {#if s === "box"}<Package size={18} />{:else if s === "deck"}<Layers size={18} />{:else}<i class="ms ms-{s} ms-cost ms-shadow"></i>{/if}
+                {/each}
+              </span>
+              <span class="gname">{g.label} <small>{g.count.toLocaleString()}</small></span>
+              {#if g.value >= 1}<small class="muted">{euros0(g.value)}</small>{/if}
+              <span class="chev" class:shut><ChevronDown size={18} /></span>
+            </button>
+            {#if !shut}
+              {#each g.dividers as d (d.key)}
+                {@const s0 = starts.get(`${g.key}|${d.key}`) ?? 0}
+                <div class="divider"><b>{d.label}</b><span>{d.count.toLocaleString()}</span><i></i></div>
+                {#if view === "grid"}
+                  <div class="grid">
+                    {#each d.cards as c, j (c.oracle_id)}
+                      <button
+                        class="tile r-{rarityGroup(c.rarity)}"
+                        class:sel={panes && focusAt === s0 + j}
+                        data-i={s0 + j}
+                        use:press={() => ((peek = c), (peekMsg = ""))}
+                        onclick={() => tap(s0 + j)}
+                      >
+                        <img src={cardImage(c.scryfall_id)} alt={c.name} loading="lazy" />
+                        <span class="badges">
+                          {#if c.qty > 1}<span class="b">×{c.qty}</span>{/if}
+                          {#if c.foil}<span class="b foil" title="Foil"><Sparkles size={11} /></span>{/if}
+                          {#if c.in_decks.length}<span class="b" title="In {c.in_decks.map(([n]) => n).join(', ')}"><Layers size={11} />{c.in_decks.length}</span>{/if}
+                        </span>
+                      </button>
+                    {/each}
+                  </div>
+                {:else}
+                  <ul class="rows glass">
+                    {#each d.cards as c, j (c.oracle_id)}
+                      <li>
+                        <button
+                          class:sel={panes && focusAt === s0 + j}
+                          data-i={s0 + j}
+                          use:press={() => ((peek = c), (peekMsg = ""))}
+                          onclick={() => tap(s0 + j)}
+                        >
+                          <img src={cardImage(c.scryfall_id, "art_crop")} alt="" loading="lazy" />
+                          <span class="t">
+                            <span class="n">{c.name}{#if c.qty > 1}<span class="muted qty">×{c.qty}</span>{/if}{#if c.foil}<span class="qty"><Sparkles size={12} /></span>{/if}</span>
+                            <small><span class="gem {rarityGroup(c.rarity)}"></span>{[...c.boxes, ...c.in_decks.map(([n]) => `in ${n}`)].join(" · ")}</small>
+                          </span>
+                          <ManaCost cost={c.mana_cost} />
+                          <span class="price">{c.price_eur != null ? c.price_eur.toFixed(2) + " €" : ""}</span>
+                        </button>
+                      </li>
+                    {/each}
+                  </ul>
+                {/if}
+              {/each}
+            {/if}
+          </section>
+        {/each}
+      </div>
+      {#if rail.length > 1}
+        <nav class="rail" aria-label="Jump to a colour" ontouchmove={railMove}>
+          {#each rail as [sym, key] (sym)}
+            <button data-rail={key} class:on={current === key || (sym === "M" && /^[WUBRG]{2,}$/.test(current))} onclick={() => jump(key)} aria-label={sym === "M" ? "Multicolour" : sym === "L" ? "Lands" : (BAR_NAME[sym] ?? sym)}>
+              {#if sym === "M"}<span class="multi"></span>{:else if sym === "L"}<i class="ms ms-land ms-cost ms-shadow"></i>{:else}<i class="ms ms-{sym.toLowerCase()} ms-cost ms-shadow"></i>{/if}
+            </button>
+          {/each}
+        </nav>
+      {/if}
+    </div>
+  </div>
+
+  {#if panes}
+    <aside class="side" data-noswipe>
+      {#if paneEntry}
+        <CollectionCardPane
+          entry={paneEntry}
+          {layout}
+          closable={focusAt >= 0}
+          onclose={() => (focusId = null)}
+          ondetails={(o) => (open = o)}
+          can={canStep}
+          {step}
+          neighbours={[flat[paneAt - 1], flat[paneAt + 1]].filter((x): x is CollectionEntry => !!x)}
+          keys={pc && !screen.finger}
+        />
+      {/if}
+    </aside>
+  {/if}
 </div>
 
 {#if open}
-  <CardDetailView oracleId={open} list={shownOrder} onclose={() => (open = null)} />
+  <CardDetailView oracleId={open} list={flat.map((e) => e.oracle_id)} onclose={() => (open = null)} />
+{/if}
+
+{#if showFilters && !pc}
+  <Sheet label="Filters" onclose={() => (showFilters = false)} width={560}>
+    <div class="sheet-head">
+      <strong>Filters</strong>
+      <button class="link" onclick={() => (f = { ...NO_FILTERS })}>Clear all</button>
+    </div>
+    <CollectionFilters bind:f sets={allSets} boxes={allBoxes} decks={allDecks} />
+    <div class="sheet-foot">
+      <button class="primary" onclick={() => (showFilters = false)}>Show {shown.toLocaleString()} card{shown === 1 ? "" : "s"}</button>
+    </div>
+  </Sheet>
+{/if}
+
+{#if showGroup}
+  <Sheet label="Group by" onclose={() => (showGroup = false)}>
+    <div class="sheet-head"><strong>Group by</strong></div>
+    <div class="options">
+      {#each GROUPS as [k, label, sub] (k)}
+        <label class="option" class:on={groupBy === k}>
+          <input type="radio" name="groupby" value={k} bind:group={groupBy} />
+          <span><strong>{label}</strong><small>{sub}</small></span>
+        </label>
+      {/each}
+    </div>
+    {#if groupBy === "colour"}
+      <h4 class="sub">Multicolour cards</h4>
+      <div class="seg wide">
+        <button class:on={!split} onclick={() => (split = false)}>Only in their group</button>
+        <button class:on={split} onclick={() => (split = true)}>Also in each colour</button>
+      </div>
+      <p class="example">
+        Teysa Karlov (white and black) shows in
+        {#if split}<b>White</b>, <b>Black</b> and <b>Orzhov</b>{:else}<b>Orzhov</b> only{/if}.
+      </p>
+    {/if}
+  </Sheet>
+{/if}
+
+{#if showMore}
+  <Sheet label="More" onclose={() => (showMore = false)}>
+    <div class="more">
+      <button class="pill" onclick={() => setAll(true)}>Fold every group</button>
+      <button class="pill" onclick={() => setAll(false)}>Unfold every group</button>
+    </div>
+  </Sheet>
 {/if}
 
 {#if peek}
@@ -394,6 +625,645 @@
 {/if}
 
 <style>
+  /* ---------- Layout ---------- */
+  .coll.panes {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .coll.short {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+  .coll.pc {
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+    gap: 20px;
+    margin-right: -20px;
+  }
+  .main {
+    min-width: 0;
+    position: relative;
+  }
+  /* Sticks where it starts, so it stays in place while the cards scroll. */
+  .side {
+    position: sticky;
+    top: var(--content-top, 0px);
+    height: calc(100dvh - var(--top-h, 0px) - var(--bottom-h, 0px) - 40px - env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    border-radius: 22px;
+    background: var(--glass-strong);
+    border: 1px solid var(--edge);
+  }
+  .pc .side {
+    border-radius: 0;
+    background: none;
+    border: none;
+  }
+  :global(section.page:has(.coll.panes)) {
+    overscroll-behavior-y: none;
+  }
+
+  /* ---------- Top ---------- */
+  .title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 4px 0 12px;
+  }
+  .title h1 {
+    flex: 1;
+    margin: 0;
+    font-size: 28px;
+    font-weight: 400;
+  }
+  .summary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    border-radius: 999px;
+    font-size: 14px;
+    margin-bottom: 10px;
+  }
+  .summary b,
+  .totals b {
+    font-weight: 600;
+  }
+  .cbar {
+    flex: 1;
+    display: flex;
+    gap: 4px;
+    min-width: 60px;
+  }
+  .cbar button {
+    height: 9px;
+    min-width: 8px;
+    padding: 0;
+    border: none;
+    border-radius: 5px;
+  }
+  .cbar.small {
+    width: 150px;
+    flex: none;
+  }
+  .searchrow {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .search {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 46px;
+    padding: 0 6px 0 16px;
+    border-radius: 999px;
+    color: var(--muted);
+    background: var(--glass-strong);
+  }
+  .search input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    background: none;
+    outline: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 15px;
+    padding: 0;
+  }
+  .search .clear {
+    border: none;
+    background: none;
+    color: var(--muted);
+    padding: 4px;
+    display: grid;
+  }
+  .search kbd {
+    margin-right: 10px;
+  }
+  .round {
+    position: relative;
+  }
+  .round.small {
+    width: 36px;
+    height: 36px;
+  }
+  .dot {
+    position: absolute;
+    right: -3px;
+    top: -3px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: 9px;
+    font-size: 11px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(135deg, var(--a1), var(--a2));
+    color: var(--on-accent, #fff);
+  }
+  .dot.inline {
+    position: static;
+  }
+  .filters-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 46px;
+    padding: 0 16px;
+    border-radius: 999px;
+    font-size: 15px;
+    font-weight: 600;
+    background: color-mix(in srgb, var(--a1) 20%, transparent);
+    border: 1px solid color-mix(in srgb, var(--a1) 60%, transparent);
+    color: var(--soft-text, var(--a1));
+    flex: none;
+  }
+  .filters-btn.open {
+    background: color-mix(in srgb, var(--a1) 32%, transparent);
+  }
+  kbd {
+    font-family: inherit;
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 6px;
+    border: 1px solid var(--edge);
+    background: var(--glass-strong);
+    color: var(--text);
+    font-weight: 400;
+  }
+  .seg {
+    display: flex;
+    padding: 3px;
+    border-radius: 999px;
+    border: 1px solid var(--edge);
+    background: var(--glass-strong);
+    flex: none;
+  }
+  .seg button {
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: none;
+    background: none;
+    color: var(--muted);
+    font-size: 13px;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+  }
+  .seg button.on {
+    background: color-mix(in srgb, var(--a1) 22%, transparent);
+    color: var(--soft-text, var(--a1));
+    font-weight: 600;
+  }
+  .seg.wide button {
+    flex: 1;
+    justify-content: center;
+    padding: 8px;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    white-space: nowrap;
+  }
+  .pill .ms {
+    font-size: 13px;
+  }
+  .size {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px;
+    border-radius: 999px;
+    border: 1px solid var(--edge);
+    background: var(--glass-strong);
+    font-size: 13px;
+    white-space: nowrap;
+    flex: none;
+  }
+  .size button {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: none;
+    background: none;
+    color: var(--text);
+    display: grid;
+    place-items: center;
+    padding: 0;
+  }
+  .chips {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin: 10px 0 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .totals {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .shown {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .hint {
+    color: var(--muted);
+  }
+  .link {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--muted);
+    text-decoration: underline;
+    font: inherit;
+    font-size: 14px;
+  }
+
+  /* PC filters: a panel under the button. */
+  .veil {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    background: rgba(0, 0, 0, 0.25);
+    border: none;
+    border-radius: 0;
+    padding: 0;
+  }
+  .fpanel {
+    position: absolute;
+    z-index: 31;
+    top: 54px;
+    left: 0;
+    width: min(640px, 100%);
+    padding: 16px 20px;
+    border-radius: 22px;
+    /* Solid: glass over the cards was hard to read. */
+    background: var(--bg2);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+  }
+  .fhead,
+  .sheet-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .fhead strong,
+  .sheet-head strong {
+    flex: 1;
+    font-size: 19px;
+    font-weight: 500;
+  }
+  .fkeys {
+    display: flex;
+    justify-content: space-between;
+    margin: 16px 0 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .sheet-foot {
+    position: sticky;
+    bottom: 0;
+    margin: 16px -4px 0;
+    padding: 10px 4px 4px;
+    background: var(--bg);
+  }
+  .sheet-foot .primary {
+    width: 100%;
+    height: 48px;
+    font-size: 16px;
+  }
+
+  /* ---------- Groups ---------- */
+  .list-wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .cards.settle {
+    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .group {
+    scroll-margin-top: 12px;
+    margin-bottom: 8px;
+  }
+  .ghead {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 18px;
+    font: inherit;
+    font-size: 17px;
+    color: var(--text);
+    text-align: left;
+    background: var(--glass-strong);
+  }
+  .gsym {
+    display: inline-flex;
+    gap: 2px;
+    font-size: 18px;
+    color: var(--a1);
+  }
+  .gname {
+    flex: 1;
+    min-width: 0;
+  }
+  .gname small,
+  .ghead small {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .chev {
+    display: flex;
+    color: var(--muted);
+    transition: transform 0.15s;
+  }
+  .chev.shut {
+    transform: rotate(-90deg);
+  }
+  .divider {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 14px 4px 8px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .divider b {
+    color: var(--text);
+    font-weight: 600;
+    font-size: 15px;
+  }
+  .divider i {
+    flex: 1;
+    height: 1px;
+    background: var(--edge);
+    align-self: center;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+    gap: 8px;
+  }
+  .pc .grid {
+    gap: 12px;
+  }
+  .tile {
+    position: relative;
+    padding: 0;
+    border: none;
+    background: none;
+    border-radius: 4.75% / 3.5%;
+    transition: transform 150ms;
+  }
+  .tile img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 488 / 680;
+    border-radius: 4.75% / 3.5%;
+    background: var(--surface);
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.22);
+  }
+  .tile.sel {
+    transform: scale(1.04);
+    z-index: 1;
+  }
+  .tile.sel img {
+    box-shadow:
+      0 0 0 3px var(--a1),
+      0 0 22px var(--glow);
+  }
+  /* Rarity glow (Settings › Look; off by default). */
+  .glow .tile.r-mythic:not(.sel) img {
+    box-shadow:
+      0 0 0 1.5px #f06a2c,
+      0 0 14px 2px rgba(240, 106, 44, 0.7);
+  }
+  .glow .tile.r-rare:not(.sel) img {
+    box-shadow:
+      0 0 0 1.5px #e0b64a,
+      0 0 14px 2px rgba(224, 182, 74, 0.6);
+  }
+  .glow .tile.r-uncommon:not(.sel) img {
+    box-shadow:
+      0 0 0 1.5px var(--uncommon, #b9c6d4),
+      0 0 12px 1px color-mix(in srgb, var(--uncommon, #b9c6d4) 55%, transparent);
+  }
+  :global([data-theme="light"]) .glow {
+    --uncommon: #7d8a99;
+  }
+  .badges {
+    position: absolute;
+    left: 5px;
+    bottom: 5px;
+    display: flex;
+    gap: 4px;
+  }
+  .b {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: rgba(10, 12, 30, 0.82);
+    color: #fff;
+  }
+  .b.foil {
+    background: linear-gradient(135deg, #ff9ad5, #9ad0ff 50%, #c3ffa8);
+    color: #222;
+  }
+  .rows {
+    list-style: none;
+    margin: 0;
+    padding: 0 12px;
+    border-radius: 18px;
+    background: var(--glass-strong);
+  }
+  .rows li + li {
+    border-top: 1px solid var(--edge);
+  }
+  .rows button {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 7px 4px;
+    border: none;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    border-radius: 12px;
+  }
+  .rows button.sel {
+    outline: 2px solid var(--a1);
+    background: color-mix(in srgb, var(--a1) 10%, transparent);
+  }
+  .rows img {
+    width: 62px;
+    height: 44px;
+    object-fit: cover;
+    border-radius: 9px;
+    flex: none;
+    background: var(--surface);
+  }
+  .rows .t {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .rows .n {
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rows .qty {
+    margin-left: 6px;
+  }
+  .rows small {
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rows .price {
+    width: 58px;
+    text-align: right;
+    font-size: 13px;
+    color: var(--muted);
+    flex: none;
+  }
+  .gem {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 5px;
+  }
+  .gem.mythic {
+    background: #f06a2c;
+  }
+  .gem.rare {
+    background: #e0b64a;
+  }
+  .gem.uncommon {
+    background: #b9c6d4;
+  }
+  .gem.common {
+    background: #555;
+  }
+
+  /* ---------- Colour rail ---------- */
+  .rail {
+    position: sticky;
+    top: 30vh;
+    align-self: start;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 3px;
+    border-radius: 999px;
+    background: var(--glass-strong);
+    border: 1px solid var(--edge);
+    touch-action: none;
+  }
+  .rail button {
+    width: 26px;
+    height: 26px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: none;
+    background: none;
+    border-radius: 50%;
+    font-size: 15px;
+  }
+  .rail button.on {
+    outline: 2px solid var(--a1);
+  }
+  .multi {
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: conic-gradient(#f1e6b8, #3d8fd6, #6b5a75, #d9534a, #3f9e5e, #f1e6b8);
+  }
+
+  /* ---------- Sheets ---------- */
+  .options {
+    display: flex;
+    flex-direction: column;
+    margin-top: 8px;
+  }
+  .option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 2px;
+    border-bottom: 1px solid var(--edge);
+  }
+  .option input {
+    accent-color: var(--a1);
+    width: 20px;
+    height: 20px;
+    order: 2;
+  }
+  .option span {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .option strong {
+    font-weight: 500;
+  }
+  .option small {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .sub {
+    margin: 18px 0 8px;
+    font-weight: 500;
+    font-size: 15px;
+  }
+  .example {
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .example b {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .more {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    padding: 8px 0;
+  }
   .peek-card {
     display: block;
     width: min(300px, 78vw);
@@ -430,262 +1300,5 @@
   .peek-msg {
     text-align: center;
     font-size: 14px;
-  }
-  .filters {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding: 0.6rem;
-    margin-bottom: 0.5rem;
-    border: 1px solid var(--line);
-    border-radius: 0.4rem;
-    background: var(--surface);
-  }
-  .frow {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem 0.8rem;
-  }
-  .filters select,
-  .filters .num {
-    background: var(--surface);
-    color: inherit;
-    border: 1px solid var(--line-strong);
-    border-radius: 0.3rem;
-    padding: 0.2rem;
-  }
-  .filters .num {
-    width: 3.5rem;
-  }
-  .pip,
-  .chip,
-  .filters-btn {
-    background: none;
-    border: 1px solid var(--line-strong);
-    color: inherit;
-    border-radius: 0.3rem;
-    padding: 0.15rem 0.35rem;
-    cursor: pointer;
-    opacity: 0.55;
-  }
-  .filters-btn {
-    opacity: 1;
-  }
-  .pip.on,
-  .chip.on,
-  .filters-btn.on {
-    opacity: 1;
-    border-color: var(--a1);
-    background: var(--line);
-  }
-  .bar {
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem 1rem;
-    align-items: center;
-    padding: 0.5rem 0;
-    background: var(--bg);
-  }
-  .search {
-    flex: 1 1 12rem;
-    background: var(--surface);
-    color: inherit;
-    border: 1px solid var(--line-strong);
-    border-radius: 6px;
-    padding: 0.45rem 0.6rem;
-    font: inherit;
-  }
-  label {
-    display: flex;
-    gap: 0.3rem;
-    align-items: center;
-    white-space: nowrap;
-  }
-  .seg {
-    display: flex;
-  }
-  .seg button {
-    background: var(--surface-2);
-    color: inherit;
-    border: 1px solid var(--line-strong);
-    padding: 0.3rem 0.7rem;
-    font: inherit;
-    cursor: pointer;
-  }
-  .seg button:first-child {
-    border-radius: 5px 0 0 5px;
-  }
-  .seg button:last-child {
-    border-radius: 0 5px 5px 0;
-  }
-  .seg button.on {
-    background: var(--a1);
-    color: var(--on-accent);
-    border-color: var(--a1);
-  }
-  .link {
-    background: none;
-    border: none;
-    color: var(--muted);
-    text-decoration: underline;
-    cursor: pointer;
-    font: inherit;
-    padding: 0;
-  }
-  .hint {
-    color: var(--muted);
-  }
-  .head {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    width: 100%;
-    background: none;
-    border: none;
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-    padding: 0.45rem 0;
-  }
-  .h1 {
-    font-size: 1.15rem;
-    font-weight: 700;
-    border-bottom: 1px solid var(--line);
-    margin-top: 0.6rem;
-  }
-  .h2 {
-    font-weight: 600;
-    padding-left: 0.8rem;
-  }
-  .h3 {
-    font-size: 0.92rem;
-    color: var(--text-soft);
-    padding-left: 1.6rem;
-  }
-  .arrow {
-    display: inline-block;
-    transition: transform 0.15s;
-    color: var(--muted);
-  }
-  .arrow.shut {
-    transform: rotate(-90deg);
-  }
-  .count {
-    color: var(--muted);
-    font-weight: normal;
-    font-size: 0.85em;
-  }
-  .pips {
-    display: inline-flex;
-    gap: 2px;
-  }
-  .rarity.common {
-    color: #c9c9c9;
-  }
-  .rarity.uncommon {
-    color: #9fc3d6;
-  }
-  .rarity.rare {
-    color: #e0c068;
-  }
-  .rarity.mythic {
-    color: #e8743a;
-  }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
-  }
-  /* Phone: the number across chosen by pinching. */
-  @media (max-width: 599px) {
-    .grid {
-      grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
-    }
-  }
-  .cards.settle {
-    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-  .grid {
-    gap: 0.5rem;
-    padding: 0.3rem 0 0.8rem 1.6rem;
-  }
-  .tile {
-    position: relative;
-    padding: 0;
-    border: none;
-    background: none;
-    cursor: pointer;
-  }
-  .tile img {
-    width: 100%;
-    aspect-ratio: 146 / 204;
-    border-radius: 5px;
-    background: var(--surface);
-    display: block;
-  }
-  .badges {
-    position: absolute;
-    left: 4px;
-    bottom: 4px;
-    display: flex;
-    gap: 3px;
-  }
-  .badge {
-    font-size: 0.7rem;
-    font-weight: 700;
-    padding: 0.05rem 0.3rem;
-    border-radius: 3px;
-    background: rgb(0 0 0 / 0.75);
-    color: #fff;
-  }
-  .badge.foil {
-    background: #6c4fb0;
-  }
-  .badge.deck {
-    background: #2d6a4f;
-  }
-  .list {
-    list-style: none;
-    margin: 0;
-    padding: 0 0 0.6rem 1.6rem;
-  }
-  .list li {
-    border-bottom: 1px solid var(--surface);
-  }
-  .list button {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    width: 100%;
-    background: none;
-    border: none;
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    padding: 0.3rem 0;
-    cursor: pointer;
-  }
-  .list img {
-    width: 34px;
-    height: 47px;
-    border-radius: 3px;
-    background: var(--surface);
-  }
-  .list .name {
-    flex: 1;
-  }
-  .list .qty {
-    min-width: 2.2rem;
-    text-align: right;
-    color: var(--text-soft);
-  }
-  .decks {
-    display: block;
-    color: var(--win);
-    padding: 0 0 0.3rem 2.7rem;
   }
 </style>

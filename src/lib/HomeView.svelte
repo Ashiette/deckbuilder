@@ -11,6 +11,7 @@
   import { cardImage, home, keep, openUrl, refreshWishPrices, remember, type HomeData, type HomeDeck } from "$lib/api";
   import TrendingDown from "@lucide/svelte/icons/trending-down";
   import { euros as euros2 } from "$lib/euros";
+  import { BAR, BAR_NAME } from "$lib/grouping";
   import { showCommander, refreshMostPlayed } from "$lib/theme.svelte";
   import { sync } from "$lib/sync.svelte";
   import Hex from "$lib/Hex.svelte";
@@ -131,17 +132,6 @@
   const euros = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 0 }) + " €";
   const count = (n: number) => n.toLocaleString();
 
-  // Collection bar: mana colours, fixed (never themed).
-  const BAR: Record<string, string> = {
-    W: "#f1e6b8",
-    U: "#3d8fd6",
-    B: "#6b5a75",
-    R: "#d9534a",
-    G: "#3f9e5e",
-    M: "#d4ad3c",
-    C: "#a3a6ad",
-  };
-  const BAR_NAME: Record<string, string> = { W: "White", U: "Blue", B: "Black", R: "Red", G: "Green", M: "Multicolour", C: "Colourless" };
 
   // "Last 20 games": a running score (win +1, loss −1), drawn as a smooth line.
   const spark = $derived.by(() => {

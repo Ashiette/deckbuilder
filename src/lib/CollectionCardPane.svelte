@@ -1,0 +1,310 @@
+<script lang="ts">
+  // A Collection card beside the grid (round 38): tablet upright = the whole card (never cropped) over
+  // its details; phone sideways = the card on the left, details on the right; PC = the art coming in
+  // from the window's edge with the details at the bottom (like the deck screen). Your copies and
+  // where they are, the price, Wishlist / Proxy / All details. Swipe up or down on the tablet for the
+  // next or previous card.
+  import X from "@lucide/svelte/icons/x";
+  import Info from "@lucide/svelte/icons/info";
+  import Heart from "@lucide/svelte/icons/heart";
+  import Printer from "@lucide/svelte/icons/printer";
+  import Package from "@lucide/svelte/icons/package";
+  import Layers from "@lucide/svelte/icons/layers";
+  import { addToProxies, addToWishlist, cardDetail, cardImage, proxyLang, type CardDetail, type CollectionEntry } from "$lib/api";
+  import ManaCost from "$lib/ManaCost.svelte";
+  import RulesText from "$lib/RulesText.svelte";
+  import { preload } from "$lib/images";
+  import { vswipe } from "$lib/vswipe";
+  import { capitalise, rarityGroup } from "$lib/grouping";
+  import { euros } from "$lib/euros";
+
+  let {
+    entry,
+    layout,
+    closable,
+    onclose,
+    ondetails,
+    can,
+    step,
+    neighbours = [],
+    keys = false,
+  }: {
+    entry: CollectionEntry;
+    layout: "card" | "side" | "bleed";
+    closable: boolean;
+    onclose: () => void;
+    ondetails: (oracleId: string) => void;
+    can: (dir: 1 | -1) => boolean;
+    step: (dir: 1 | -1) => void;
+    neighbours?: CollectionEntry[];
+    /** Show the keyboard keys under the details (PC with a mouse). */
+    keys?: boolean;
+  } = $props();
+
+  let details = $state<Record<string, CardDetail>>({});
+  const d = $derived(details[entry.oracle_id]);
+  $effect(() => {
+    for (const e of [entry, ...neighbours]) {
+      if (e !== entry) preload(cardImage(e.scryfall_id, layout === "bleed" ? "art_crop" : "normal"));
+      if (!details[e.oracle_id]) cardDetail(e.oracle_id).then((x) => (details[e.oracle_id] = x)).catch(() => {});
+    }
+  });
+  const stats = $derived.by(() => {
+    if (!d) return null;
+    const f = d.faces[0] ?? d;
+    if (d.power !== null || f.power) return `${d.power ?? f.power} / ${d.toughness ?? f.toughness}`;
+    if (d.loyalty ?? f.loyalty) return `Loyalty ${d.loyalty ?? f.loyalty}`;
+    if (d.defense) return `Defence ${d.defense}`;
+    return null;
+  });
+  const copies = $derived(d?.copies ?? []);
+
+  let message = $state("");
+  $effect(() => {
+    void entry.oracle_id;
+    message = "";
+  });
+  async function quick(f: () => Promise<unknown>, done: string) {
+    try {
+      await f();
+      message = done;
+    } catch (e) {
+      message = String(e);
+    }
+  }
+</script>
+
+<div class="pane {layout}" role="group" aria-label={entry.name} use:vswipe={{ enabled: layout === "card", can, step }}>
+  {#if layout === "bleed"}
+    <div class="art"><img src={cardImage(entry.scryfall_id, "art_crop")} alt="" /></div>
+  {:else}
+    <img class="card" src={cardImage(entry.scryfall_id, "normal")} alt={entry.name} />
+  {/if}
+  {#if closable}<button class="round close" onclick={onclose} aria-label="Close"><X size={18} /></button>{/if}
+  <div class="info" class:glass={layout === "bleed"}>
+    <div class="name">
+      <strong>{entry.name}</strong>
+      <ManaCost cost={entry.mana_cost} />
+    </div>
+    <div class="type">
+      <span>{entry.type_line} · {capitalise(rarityGroup(entry.rarity))}</span>
+      {#if stats}<span class="pt">{stats}</span>{/if}
+    </div>
+    {#if d}
+      {#each d.faces.length ? d.faces : [d] as f, fi (fi)}
+        {#if d.faces.length > 1}<p class="face">{f.name}</p>{/if}
+        <RulesText text={f.oracle_text} />
+      {/each}
+    {:else}
+      <RulesText text={entry.oracle_text} />
+    {/if}
+    <div class="copies-head">
+      <span>Your copies</span>
+      <small>{entry.qty}{entry.proxies ? ` + ${entry.proxies} prox${entry.proxies > 1 ? "ies" : "y"}` : ""}{entry.price_eur ? ` · ${euros(entry.price_eur)}` : ""}</small>
+    </div>
+    {#each copies as c (c.copy_id)}
+      <div class="copy">
+        <span class="k">{#if c.location_kind === "deck"}<Layers size={15} />{:else}<Package size={15} />{/if}</span>
+        <span class="where">
+          {c.location_kind === "deck" ? `In ${c.location_name}` : c.location_name}
+          <small>· {c.qty > 1 ? `${c.qty} × ` : ""}{c.set_name}{c.finish !== "normal" ? ` · ${c.finish}` : ""}{c.is_proxy ? " · proxy" : ""}</small>
+        </span>
+      </div>
+    {/each}
+    <div class="acts">
+      <button class="pill" onclick={() => quick(() => addToWishlist(entry.oracle_id), `${entry.name} added to the wishlist.`)}><Heart size={15} /> Wishlist</button>
+      <button class="pill" onclick={() => quick(() => addToProxies("card", entry.scryfall_id, 1, null, proxyLang()), `${entry.name} added to the proxy list.`)}><Printer size={15} /> Proxy</button>
+      <button class="pill" onclick={() => ondetails(entry.oracle_id)}><Info size={15} /> All details</button>
+    </div>
+    {#if message}<p class="msg" role="status">{message}</p>{/if}
+  </div>
+  {#if keys}
+    <p class="keys"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> all details · <kbd>Esc</kbd> close · <kbd>/</kbd> search · <kbd>F</kbd> filters · <kbd>Ctrl</kbd> <kbd>+</kbd> <kbd>−</kbd> size</p>
+  {:else if layout === "card" && (can(1) || can(-1))}
+    <p class="hint">Swipe up or down for the next or previous card</p>
+  {/if}
+</div>
+
+<style>
+  .pane {
+    position: relative;
+    touch-action: pan-y;
+  }
+  .card {
+    display: block;
+    aspect-ratio: 488 / 680;
+    border-radius: 4.75% / 3.5%;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    background: var(--surface);
+  }
+  .pane.card {
+    padding: 16px;
+  }
+  .pane.card .card {
+    width: min(240px, 70%);
+    margin: 0 auto 16px;
+  }
+  .pane.side {
+    display: flex;
+    gap: 12px;
+    padding: 12px;
+    align-items: flex-start;
+  }
+  .pane.side .card {
+    width: 42%;
+    max-width: 170px;
+    flex: none;
+  }
+  .pane.side .info {
+    min-width: 0;
+    font-size: 13px;
+  }
+  .close {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 1;
+  }
+  .side .close {
+    top: 8px;
+    right: 8px;
+    width: 36px;
+    height: 36px;
+  }
+  .name {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+  .name strong {
+    font-size: 21px;
+    font-weight: 600;
+  }
+  .side .name strong {
+    font-size: 18px;
+  }
+  .side .name {
+    padding-right: 40px;
+  }
+  .type {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--muted);
+    margin: 4px 0 8px;
+  }
+  .pt {
+    flex: none;
+    padding: 2px 10px;
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    color: var(--text);
+    font-weight: 600;
+  }
+  .face {
+    font-weight: 600;
+    margin: 8px 0 0;
+  }
+  .copies-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin: 14px 0 4px;
+    font-size: 15px;
+  }
+  .copies-head small,
+  .where small {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .copy {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--edge);
+    font-size: 14px;
+  }
+  .copy:last-of-type {
+    border-bottom: none;
+  }
+  .k {
+    width: 30px;
+    height: 30px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    background: var(--glass-strong);
+    border: 1px solid var(--edge);
+    color: var(--a1);
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .acts .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .msg {
+    font-size: 13px;
+    color: var(--muted);
+    margin: 8px 0 0;
+  }
+  .hint,
+  .keys {
+    margin: 12px 0 0;
+    text-align: center;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 2;
+  }
+  kbd {
+    font-family: inherit;
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 6px;
+    border: 1px solid var(--edge);
+    background: var(--glass-strong);
+    color: var(--text);
+  }
+  /* PC: the art fills the pane from the window's edge, fading down and towards the grid. */
+  .pane.bleed {
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 0 20px 16px 0;
+  }
+  .bleed .art {
+    position: absolute;
+    inset: 0 0 25%;
+  }
+  .bleed .art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    -webkit-mask-image: linear-gradient(180deg, #000 50%, transparent), linear-gradient(90deg, transparent, #000 30%);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(180deg, #000 50%, transparent), linear-gradient(90deg, transparent, #000 30%);
+    mask-composite: intersect;
+  }
+  .bleed .close {
+    right: 30px;
+    background: rgba(0, 0, 0, 0.5);
+    color: #fff;
+    border-color: rgba(255, 255, 255, 0.25);
+  }
+  .bleed .info {
+    position: relative;
+    margin-top: 200px;
+    padding: 14px 16px;
+  }
+</style>

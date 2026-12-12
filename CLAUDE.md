@@ -68,7 +68,7 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src/lib/api.ts` | Typed wrappers around the commands |
 | `src/lib/theme.svelte.ts` | Dark / Light / Auto and the CSS variables from the commander art; `src/app.css` = shared look |
 | `src/lib/transition.ts` | Tab slide and deck-art transitions (View Transitions API) |
-| `src/lib/grouping.ts` | Colour group / type / rarity rules of the Collection screen |
+| `src/lib/grouping.ts` | Collection groups (colour, type, set, box), dividers, order; the collection bar's colours |
 | `src/lib/table.ts` | Play a game rules (life, commander damage, counters, turns, undo, losses), tested by `npm test` |
 | `src/lib/history.ts` | Game history filters and stats (nemesis, by table size, by deck…), tested by `npm test` |
 | `src/lib/playmat.ts` | Playmat game rules (zones, mulligan 7, 7, 6, 5…, tokens), separate from `PlaymatView.svelte` |
@@ -156,5 +156,10 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
       fade in): done. 5. sizes (`lib/size.svelte.ts`: phone, short = phone sideways, middle = tablet, pc),
       Home and Decks list per size, deck screen in two panes (`DeckCardPane.svelte`), phone fixes at 360: done;
       the PC's three-column deck screen (round 23): done.
+    - Collection redesign (round 38, OPEN-QUESTIONS item 23): groups by colour / type / set / box
+      (`grouping.ts buildGroups`, tested), split multicolour = each colour + its own group, Boxes | Boxes + decks,
+      filters sheet / PC panel (`CollectionFilters.svelte`), colour rail, card pane beside the grid
+      (`CollectionCardPane.svelte`, swipe shared with the deck's in `lib/vswipe.ts`), keys, rarity glow
+      in Settings (`lib/prefs.svelte.ts`): done.
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
     both syncing with flavros like the phone.

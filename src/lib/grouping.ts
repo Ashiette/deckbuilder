@@ -1,4 +1,5 @@
-// How the Collection screen sorts cards: colour group, then card type, then rarity.
+// How the Collection screen sorts cards (round 38): groups by colour (or type, set, box), then light
+// dividers by card type (by colour when grouped by type); inside, mythic → common, then by name.
 
 export type Section = { key: string; label: string; colors: string };
 
@@ -33,11 +34,12 @@ export const RARITY_ORDER = ["mythic", "rare", "uncommon", "common"];
 
 const frontType = (typeLine: string) => typeLine.split(" // ")[0];
 
-/** The colour groups a card goes in: one, or one per colour when multicolour cards are split. */
+/** The colour groups a card goes in: its own; with `split`, a multicolour card also goes in each of
+ *  its colours (Teysa Karlov: White, Black and Orzhov). */
 export function colorGroups(colors: string, typeLine: string, split: boolean): string[] {
   if (/\bLand\b/.test(frontType(typeLine))) return ["lands"];
   if (colors === "") return ["colorless"];
-  if (colors.length > 1 && split) return colors.split("");
+  if (colors.length > 1 && split) return [...colors.split(""), colors];
   return [colors];
 }
 
@@ -55,3 +57,105 @@ export const plural = (type: string) =>
   type === "Sorcery" ? "Sorceries" : type === "Other" ? "Other" : `${type}s`;
 
 export const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** A card's type for the dividers: like `typeGroup`, with lands on their own. */
+export function typeKey(typeLine: string): string {
+  const t = typeGroup(typeLine);
+  return t === "Other" && /\bLand\b/.test(frontType(typeLine)) ? "Land" : t;
+}
+const TYPE_KEYS = [...TYPE_ORDER.slice(0, -1), "Land", "Other"];
+
+// Mana colours of the collection bar (Home and Collection), fixed: never themed.
+export const BAR: Record<string, string> = {
+  W: "#f1e6b8",
+  U: "#3d8fd6",
+  B: "#6b5a75",
+  R: "#d9534a",
+  G: "#3f9e5e",
+  M: "#d4ad3c",
+  C: "#a3a6ad",
+};
+export const BAR_NAME: Record<string, string> = { W: "White", U: "Blue", B: "Black", R: "Red", G: "Green", M: "Multicolour", C: "Colourless" };
+/** The bar's key of a card's colours: W U B R G, M for several, C for none. */
+export const barKey = (colors: string) => (colors.length === 0 ? "C" : colors.length > 1 ? "M" : colors);
+
+export type GroupBy = "colour" | "type" | "set" | "box";
+/** What the grouping needs of a collection entry. */
+export type Groupable = {
+  name: string;
+  colors: string;
+  type_line: string;
+  rarity: string;
+  qty: number;
+  price_eur: number | null;
+  sets: [string, string][];
+  boxes: string[];
+  in_decks: [string, number][];
+};
+export type Divider<E> = { key: string; label: string; cards: E[]; count: number };
+export type Group<E> = {
+  key: string;
+  label: string;
+  /** Colour groups: mana symbols (mana font names); "box" / "deck" for places. */
+  symbols: string[];
+  kind: "colour" | "type" | "set" | "box" | "deck";
+  dividers: Divider<E>[];
+  count: number;
+  value: number;
+};
+
+/** Mana-font symbols of a colour group. */
+export const colorSymbols = (g: string) => (g === "lands" ? ["land"] : g === "colorless" ? ["c"] : g.toLowerCase().split(""));
+
+const rank = (r: string) => RARITY_ORDER.indexOf(rarityGroup(r));
+const byRarityName = <E extends Groupable>(a: E, b: E) => rank(a.rarity) - rank(b.rarity) || a.name.localeCompare(b.name);
+
+/** The Collection's groups and dividers. A card can be in several groups (split multicolour, several
+ *  sets or places); `count` adds the copies, `value` their price. */
+export function buildGroups<E extends Groupable>(entries: E[], by: GroupBy, split: boolean): Group<E>[] {
+  const groups = new Map<string, { label: string; kind: Group<E>["kind"]; subs: Map<string, E[]> }>();
+  const add = (g: string, label: string, kind: Group<E>["kind"], sub: string, e: E) => {
+    const x = groups.get(g) ?? { label, kind, subs: new Map() };
+    x.subs.set(sub, [...(x.subs.get(sub) ?? []), e]);
+    groups.set(g, x);
+  };
+  for (const e of entries) {
+    const t = typeKey(e.type_line);
+    if (by === "colour") for (const g of colorGroups(e.colors, e.type_line, split)) add(g, colorLabel(g), "colour", t, e);
+    else if (by === "type") add(t, plural(t), "type", colorGroups(e.colors, e.type_line, false)[0], e);
+    else if (by === "set") for (const [code, name] of e.sets) add(code, name, "set", t, e);
+    else {
+      for (const b of e.boxes) add(`box:${b}`, b, "box", t, e);
+      for (const [d] of e.in_decks) add(`deck:${d}`, d, "deck", t, e);
+    }
+  }
+  const order =
+    by === "colour"
+      ? (a: string, b: string) => COLOR_ORDER.indexOf(a) - COLOR_ORDER.indexOf(b)
+      : by === "type"
+        ? (a: string, b: string) => TYPE_KEYS.indexOf(a) - TYPE_KEYS.indexOf(b)
+        : (a: string, b: string) =>
+            (a.startsWith("deck:") ? 1 : 0) - (b.startsWith("deck:") ? 1 : 0) || groups.get(a)!.label.localeCompare(groups.get(b)!.label);
+  const subOrder =
+    by === "type"
+      ? (a: string, b: string) => COLOR_ORDER.indexOf(a) - COLOR_ORDER.indexOf(b)
+      : (a: string, b: string) => TYPE_KEYS.indexOf(a) - TYPE_KEYS.indexOf(b);
+  const copies = (cards: E[]) => cards.reduce((n, c) => n + c.qty, 0);
+  return [...groups.keys()].sort(order).map((key) => {
+    const g = groups.get(key)!;
+    const dividers = [...g.subs.keys()].sort(subOrder).map((k) => {
+      const cards = g.subs.get(k)!.sort(byRarityName);
+      return { key: k, label: by === "type" ? colorLabel(k) : plural(k), cards, count: copies(cards) };
+    });
+    const all = dividers.flatMap((d) => d.cards);
+    return {
+      key,
+      label: g.label,
+      symbols: g.kind === "colour" ? colorSymbols(key) : g.kind === "box" || g.kind === "deck" ? [g.kind] : [],
+      kind: g.kind,
+      dividers,
+      count: copies(all),
+      value: all.reduce((n, c) => n + (c.price_eur ?? 0) * c.qty, 0),
+    };
+  });
+}
