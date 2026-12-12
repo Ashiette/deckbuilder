@@ -60,6 +60,9 @@
   import RemoveFromDeck from "$lib/RemoveFromDeck.svelte";
   import Sheet from "$lib/Sheet.svelte";
   import { press } from "$lib/press";
+  import { swipeAside } from "$lib/pager";
+  import { scrollBox } from "$lib/tabs";
+  import { tick } from "svelte";
   import RulesText from "$lib/RulesText.svelte";
 
   let {
@@ -138,6 +141,38 @@
     }
   }
 
+  // An open card: a sideways swipe on it opens the previous or next card of the list in its place
+  // (no folding: the new one comes in from the side, at the same spot on the screen).
+  let instant = $state(false);
+  let listEl: HTMLElement | undefined = $state();
+  const order = $derived(sections.flatMap((sec) => sec.cards));
+  const at = $derived(order.findIndex((x) => x.slot_id === open));
+  const canStep = (dir: 1 | -1) => at >= 0 && at + dir >= 0 && at + dir < order.length;
+  const rowOf = (id: number) => listEl?.querySelector<HTMLElement>(`li[data-slot="${id}"]`) ?? null;
+  async function stepOpen(dir: 1 | -1) {
+    if (!canStep(dir) || open === null) return;
+    const next = order[at + dir];
+    const top0 = rowOf(open)?.getBoundingClientRect().top ?? 0;
+    instant = true;
+    closing = null;
+    open = next.slot_id;
+    if (!details[next.oracle_id]) cardDetail(next.oracle_id).then((d) => (details[next.oracle_id] = d)).catch(() => {});
+    await tick();
+    const li = rowOf(next.slot_id);
+    if (li) {
+      // The card that was open becomes a row again a frame later: then keep the new one in its place.
+      requestAnimationFrame(() => requestAnimationFrame(() => scrollBox(li).scrollBy(0, li.getBoundingClientRect().top - top0)));
+      li.querySelector(".detail")?.animate(
+        [
+          { transform: `translateX(${dir * 45}%)`, opacity: 0 },
+          { transform: "none", opacity: 1 },
+        ],
+        { duration: motion(230), easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+      );
+    }
+    instant = false;
+  }
+
   async function toggle(s: SlotView) {
     open = open === s.slot_id ? null : s.slot_id;
     if (open !== null && !details[s.oracle_id]) {
@@ -194,7 +229,7 @@
 </script>
 
 {#snippet row(s: SlotView)}
-  <li class:open={open === s.slot_id || closing === s.slot_id}>
+  <li class:open={open === s.slot_id || closing === s.slot_id} data-slot={s.slot_id}>
     <button
       class="row"
       use:press={() => (menu = s)}
@@ -211,13 +246,14 @@
       {@const d = details[s.oracle_id]}
       <div
         class="detail"
-        in:fold={{ from: 0, duration: motion(260) }}
-        out:fold={{ from: rowH, duration: motion(240) }}
+        in:fold={{ from: 0, duration: instant ? 0 : motion(260) }}
+        out:fold={{ from: rowH, duration: instant ? 0 : motion(240) }}
+        use:swipeAside={{ can: canStep, go: stepOpen }}
         onoutrostart={() => (closing = s.slot_id)}
         onoutroend={() => closing === s.slot_id && (closing = null)}
       >
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <div class="big" onclick={() => (open = null)} in:grow={{ duration: motion(260) }} out:grow={{ duration: motion(240) }}>
+        <div class="big" onclick={() => (open = null)} in:grow={{ duration: instant ? 0 : motion(260) }} out:grow={{ duration: instant ? 0 : motion(240) }}>
           <img src={cardImage(s.scryfall_id, "art_crop")} alt={s.name} />
           <span class="big-name"><strong>{s.name}</strong><ManaCost cost={s.mana_cost} /></span>
         </div>
@@ -241,7 +277,7 @@
   </li>
 {/snippet}
 
-<div class="list glass">
+<div class="list glass" bind:this={listEl}>
   {#if onlyNotHere && sections.length === 0}
     <p class="muted empty">Every card of this deck is here.</p>
   {/if}
