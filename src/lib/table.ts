@@ -45,7 +45,34 @@ export type Table = {
   /** Earlier states for Undo (latest last), each with what the change was. */
   undo: { label: string; state: string }[];
   lastRoll: string | null;
+  /** Every change in order, to check the life totals afterwards (missing in games saved before it). */
+  log?: LogEntry[];
 };
+
+/** One step of the game log. Taps in a row on the same counter (`key`, within a few seconds, same
+ *  turn) are merged into one entry: `n` adds up and `life` keeps the first "from". */
+export type LogEntry = {
+  at: number;
+  turn: number;
+  text: string;
+  /** Life totals that changed: before and after. */
+  life?: { seat: number; from: number; to: number }[];
+  key?: string;
+  n?: number;
+  /** For a merged entry's text: "<who>: <n> <unit>". */
+  who?: string;
+  unit?: string;
+  undone?: boolean;
+  /** A new turn (shown as a separator). */
+  turnStart?: boolean;
+};
+
+const MERGE_MS = 6000;
+let clock = () => Date.now();
+/** Tests: a fake clock. */
+export function setClock(f: () => number) {
+  clock = f;
+}
 
 export const LETHAL_DAMAGE = 21;
 export const LETHAL_POISON = 10;
@@ -66,6 +93,7 @@ export function newTable(seats: Seat[], startLife: number, first: number, now = 
     day: null,
     undo: [],
     lastRoll: null,
+    log: [],
   };
 }
 
@@ -144,30 +172,75 @@ function commanderName(t: Table, seat: number, oracle: string): string {
 
 // ---------- Changes. Each returns a new table with the old state kept for Undo. ----------
 
+// Undo states leave the log out (it would be copied into every one of them); Undo adds an
+// "Undone" entry to the log instead, so the log stays the true order of events.
 function snapshot(t: Table): string {
-  const { undo: _undo, ...rest } = t;
+  const { undo: _undo, log: _log, ...rest } = t;
   return JSON.stringify(rest);
 }
 
-function change(t: Table, label: string, edit: (n: Table) => void): Table {
+/** Life totals that differ between two states. */
+function lifeChanges(a: Table, b: Table): LogEntry["life"] {
+  const l = a.players.map((p, seat) => ({ seat, from: p.life, to: b.players[seat]?.life ?? p.life })).filter((x) => x.from !== x.to);
+  return l.length ? l : undefined;
+}
+
+type Merge = { key: string; n: number; who: string; unit: string };
+const mergedText = (m: { who?: string; n?: number; unit?: string }) => `${m.who}: ${sign(m.n ?? 0)} ${m.unit}`;
+
+/** Adds a change to the log (merged into the last entry when it is the same counter, just now). */
+function logChange(t: Table, next: Table, text: string, merge?: Merge, extra: Partial<LogEntry> = {}): LogEntry[] {
+  const log = [...(t.log ?? [])];
+  const at = clock();
+  const life = lifeChanges(t, next);
+  const last = log[log.length - 1];
+  if (merge && last && !last.undone && last.key === merge.key && last.turn === next.turn && at - last.at < MERGE_MS) {
+    const n = (last.n ?? 0) + merge.n;
+    const merged: LogEntry = { ...last, at, n };
+    merged.text = mergedText(merged);
+    // The first "from" stays; the new "to".
+    const lifeAll = new Map((last.life ?? []).map((x) => [x.seat, { ...x }]));
+    for (const x of life ?? []) {
+      const had = lifeAll.get(x.seat);
+      lifeAll.set(x.seat, had ? { ...had, to: x.to } : x);
+    }
+    const kept = [...lifeAll.values()].filter((x) => x.from !== x.to);
+    merged.life = kept.length ? kept : undefined;
+    if (n === 0 && !merged.life) log.pop();
+    else log[log.length - 1] = merged;
+    return log;
+  }
+  log.push({ at, turn: next.turn, text: merge ? mergedText(merge) : text, life, ...(merge ?? {}), ...extra });
+  return log;
+}
+
+function change(t: Table, label: string, edit: (n: Table) => void, merge?: Merge, extra?: Partial<LogEntry>): Table {
   const next: Table = JSON.parse(JSON.stringify(t));
   edit(next);
   next.undo = [...t.undo, { label, state: snapshot(t) }].slice(-UNDO_DEPTH);
+  next.log = logChange(t, next, label, merge, extra);
   return next;
 }
 
 export function undo(t: Table): Table {
   const last = t.undo[t.undo.length - 1];
   if (!last) return t;
-  return { ...(JSON.parse(last.state) as Omit<Table, "undo">), undo: t.undo.slice(0, -1) };
+  const back: Table = { ...(JSON.parse(last.state) as Omit<Table, "undo" | "log">), undo: t.undo.slice(0, -1) };
+  back.log = [...(t.log ?? []), { at: clock(), turn: back.turn, text: `Undone: ${last.label}`, life: lifeChanges(t, back), undone: true }];
+  return back;
 }
 
 const sign = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
 export function addLife(t: Table, seat: number, n: number): Table {
-  return change(t, `${t.seats[seat].name}: ${sign(n)} life`, (x) => {
-    x.players[seat].life += n;
-  });
+  return change(
+    t,
+    `${t.seats[seat].name}: ${sign(n)} life`,
+    (x) => {
+      x.players[seat].life += n;
+    },
+    { key: `life:${seat}`, n, who: t.seats[seat].name, unit: "life" },
+  );
 }
 
 /** Commander damage: counted against that commander, and the life goes down by the same amount. */
@@ -177,10 +250,15 @@ export function addDamage(t: Table, seat: number, fromSeat: number, oracle: stri
   const real = Math.max(-before, n); // never below 0 taken
   if (real === 0) return t;
   const name = commanderName(t, fromSeat, oracle);
-  return change(t, `${t.seats[seat].name}: ${sign(-real)} life (${name})`, (x) => {
-    x.players[seat].damage[key] = before + real;
-    x.players[seat].life -= real;
-  });
+  return change(
+    t,
+    `${t.seats[seat].name}: ${sign(-real)} life (${name})`,
+    (x) => {
+      x.players[seat].damage[key] = before + real;
+      x.players[seat].life -= real;
+    },
+    { key: `dmg:${seat}:${key}`, n: real, who: t.seats[seat].name, unit: `commander damage from ${name}` },
+  );
 }
 
 export type CounterKind = "poison" | "energy" | "experience" | "rad";
@@ -190,10 +268,15 @@ export function addCounter(t: Table, seat: number, kind: CounterKind | string, n
   const now = other ? (c.other[kind] ?? 0) : c[kind as CounterKind];
   const next = Math.max(0, now + n);
   if (next === now) return t;
-  return change(t, `${t.seats[seat].name}: ${sign(next - now)} ${kind}`, (x) => {
-    if (other) x.players[seat].counters.other[kind] = next;
-    else x.players[seat].counters[kind as CounterKind] = next;
-  });
+  return change(
+    t,
+    `${t.seats[seat].name}: ${sign(next - now)} ${kind}`,
+    (x) => {
+      if (other) x.players[seat].counters.other[kind] = next;
+      else x.players[seat].counters[kind as CounterKind] = next;
+    },
+    { key: `ctr:${seat}:${kind}`, n: next - now, who: t.seats[seat].name, unit: kind },
+  );
 }
 
 export function addCast(t: Table, seat: number, oracle: string, n: number): Table {
@@ -233,10 +316,16 @@ export function nextTurn(t: Table): Table {
     if (i === t.first) wrapped = true;
     if (!lostBecause(t, i)) break;
   }
-  return change(t, `${t.seats[i].name}'s turn`, (x) => {
-    x.active = i;
-    if (wrapped) x.turn += 1;
-  });
+  return change(
+    t,
+    `${t.seats[i].name}'s turn`,
+    (x) => {
+      x.active = i;
+      if (wrapped) x.turn += 1;
+    },
+    undefined,
+    { turnStart: true },
+  );
 }
 
 export function setTurn(t: Table, turn: number): Table {

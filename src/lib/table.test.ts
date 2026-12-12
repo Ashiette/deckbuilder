@@ -14,6 +14,7 @@ import {
   nextTurn,
   outcome,
   restart,
+  setClock,
   setHolder,
   tax,
   undo,
@@ -142,4 +143,54 @@ test("a quick game without commanders still counts commander damage, per player"
   assert.deepEqual(damageTaken(t, 0).map((d) => [d.seat, d.n]), [[2, 9], [1, 6]]);
   t = addDamage(t, 0, 1, UNNAMED, 15);
   assert.equal(lostBecause(t, 0), "21 damage from Player 2's commander");
+});
+
+test("game log: taps in a row merge, other counters and later taps do not", () => {
+  let now = 1_000_000;
+  setClock(() => now);
+  let t = newTable([seat("Me", [], true), seat("Laura")], 40, 0);
+  t = addLife(t, 1, -1);
+  now += 500;
+  t = addLife(t, 1, -1);
+  now += 500;
+  t = addLife(t, 1, -1);
+  assert.equal(t.log.length, 1);
+  assert.equal(t.log[0].text, "Laura: -3 life");
+  assert.deepEqual(t.log[0].life, [{ seat: 1, from: 40, to: 37 }]);
+  // Another player: a new entry.
+  t = addLife(t, 0, 2);
+  assert.equal(t.log.length, 2);
+  // Back to Laura after more than a few seconds: a new entry too.
+  now += 10_000;
+  t = addLife(t, 1, -2);
+  assert.equal(t.log.length, 3);
+  assert.deepEqual(t.log[2].life, [{ seat: 1, from: 37, to: 35 }]);
+  // +1 then -1 at once cancels out: no entry left.
+  now += 10_000;
+  t = addLife(t, 0, 1);
+  t = addLife(t, 0, -1);
+  assert.equal(t.log.length, 3);
+  setClock(() => Date.now());
+});
+
+test("game log: undo adds an entry and leaves the log out of undo states", () => {
+  let t = newTable([seat("Me", [], true), seat("Laura")], 40, 0);
+  t = addLife(t, 1, -5);
+  t = undo(t);
+  assert.equal(t.players[1].life, 40);
+  assert.equal(t.log.length, 2);
+  assert.equal(t.log[1].undone, true);
+  assert.equal(t.log[1].text, "Undone: Laura: -5 life");
+  assert.deepEqual(t.log[1].life, [{ seat: 1, from: 35, to: 40 }]);
+  assert.ok(!t.undo.some((u) => u.state.includes('"log"')));
+});
+
+test("game log: commander damage shows the life lost, a new turn is marked", () => {
+  let t = newTable([seat("Me", ["Ratadrabik"], true), seat("Laura", ["Teysa"])], 40, 0);
+  const teysa = t.seats[1].commanders[0].oracle_id;
+  t = addDamage(t, 0, 1, teysa, 4);
+  assert.match(t.log[0].text, /Me: \+4 commander damage from Teysa/);
+  assert.deepEqual(t.log[0].life, [{ seat: 0, from: 40, to: 36 }]);
+  t = nextTurn(t);
+  assert.equal(t.log[1].turnStart, true);
 });

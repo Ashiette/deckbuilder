@@ -18,6 +18,7 @@
   import Star from "@lucide/svelte/icons/star";
   import Radiation from "@lucide/svelte/icons/radiation";
   import Undo2 from "@lucide/svelte/icons/undo-2";
+  import ScrollText from "@lucide/svelte/icons/scroll-text";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import Flag from "@lucide/svelte/icons/flag";
   import Shuffle from "@lucide/svelte/icons/shuffle";
@@ -37,6 +38,8 @@
   let t = $state<Table>(table);
   let sheet = $state<{ seat: number; focus: "damage" | "counters" } | null>(null);
   let tools = $state(false);
+  // The game log (every change, to check the life totals): newest first.
+  let showLog = $state(false);
   // Back gesture: closes an open sheet first, then leaves the table (the game is kept, as "Leave the table").
   onMount(() =>
     backable(() => {
@@ -157,6 +160,8 @@
     { kind: "rad", label: "Rad", icon: Radiation },
   ];
   const lastChange = $derived(t.undo[t.undo.length - 1]?.label ?? null);
+  const logNewest = $derived([...(t.log ?? [])].reverse());
+  const clockTime = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   const startedAt = $derived(new Date(t.startedAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }));
 </script>
 
@@ -308,6 +313,35 @@
     </div>
   {/if}
 
+  {#if showLog}
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="scrim" onclick={() => (showLog = false)}></div>
+    <div class="sheet" role="dialog" aria-label="Game log">
+      <header>
+        <span class="title"><strong>Game log</strong><small>Newest first · started at {startedAt}</small></span>
+        <button class="round" onclick={() => (showLog = false)} aria-label="Close"><X size={20} /></button>
+      </header>
+      <div class="body">
+        {#if !logNewest.length}
+          <p class="muted">Nothing yet: each change of life, damage, counters and turns is listed here as it happens.</p>
+        {:else}
+          <ol class="log">
+            {#each logNewest as e, k (k)}
+              <li class:undone={e.undone} class:turn={e.turnStart}>
+                <small class="when">{clockTime(e.at)} · T{e.turn}</small>
+                <span class="what">{e.text}</span>
+                {#each e.life ?? [] as l (l.seat)}
+                  {@const named = (e.life?.length ?? 0) > 1 || !e.text.startsWith(t.seats[l.seat]?.name ?? "\u0000")}
+                  <span class="lchange" class:down={l.to < l.from} class:up={l.to > l.from}>{named ? `${t.seats[l.seat]?.name}: ` : ""}{l.from} → {l.to}</span>
+                {/each}
+              </li>
+            {/each}
+          </ol>
+        {/if}
+      </div>
+    </div>
+  {/if}
+
   {#if tools}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="scrim" onclick={() => ((tools = false), (restartAsk = false))}></div>
@@ -328,6 +362,9 @@
         </div>
 
         <h3>Game</h3>
+        <button class="item" onclick={() => ((showLog = true), (tools = false))}>
+          <ScrollText size={20} /><span><strong>Game log</strong><small>{t.log?.length ? `${t.log.length} step${t.log.length === 1 ? "" : "s"}: every change to check the life totals` : "Every change will be listed here"}</small></span>
+        </button>
         <button class="item" disabled={!lastChange} onclick={() => apply(T.undo(t))}>
           <Undo2 size={20} /><span><strong>Undo the last change</strong><small>{lastChange ?? "Nothing to undo"}</small></span>
         </button>
@@ -830,5 +867,84 @@
   .note {
     font-size: 13px;
     margin-top: 14px;
+  }
+  /* The game log: one line per step (time · turn, what happened, life before → after). */
+  .log {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .log li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
+  .log li.turn {
+    border-top: 1px solid rgba(255, 255, 255, 0.25);
+    font-weight: 700;
+  }
+  .log li.undone .what {
+    color: var(--muted);
+    font-style: italic;
+  }
+  .log .when {
+    flex: none;
+    width: 100%;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .log .what {
+    flex: 1;
+    min-width: 0;
+  }
+  .log .lchange {
+    flex: none;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .log .lchange.down {
+    color: #ff8a8a;
+  }
+  .log .lchange.up {
+    color: #5fe0a8;
+  }
+  /* Tablet and PC: the active player stands out more (on a big screen the phone's ring and glow
+     get lost): a thicker ring with a wider glow that breathes, a bigger "Their turn", and the other
+     panels a little dimmer. Taps work the same. */
+  @media (min-width: 600px) {
+    .panel.active {
+      box-shadow:
+        0 0 0 4px var(--a),
+        0 0 46px 8px color-mix(in srgb, var(--a) 65%, transparent);
+      animation: breathe 2.4s ease-in-out infinite;
+    }
+    .panel:not(.active):not(.out)::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.3);
+      pointer-events: none;
+    }
+    .turn-pill {
+      top: 14px;
+      padding: 5px 18px;
+      font-size: 15px;
+      box-shadow: 0 0 18px color-mix(in srgb, var(--a) 70%, transparent);
+    }
+  }
+  @keyframes breathe {
+    50% {
+      box-shadow:
+        0 0 0 4px var(--a),
+        0 0 70px 14px color-mix(in srgb, var(--a) 75%, transparent);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .panel.active {
+      animation: none;
+    }
   }
 </style>
