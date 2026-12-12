@@ -10,6 +10,7 @@
   import { onMount, tick } from "svelte";
   import { addToProxies, addToWishlist, cardImage, collectionEntries, keep, proxyLang, remember, type CollectionEntry } from "$lib/api";
   import { press } from "$lib/press";
+  import { sharpen } from "$lib/images";
   import { pinch } from "$lib/pinch";
   import { screen } from "$lib/size.svelte";
   import { prefs } from "$lib/prefs.svelte";
@@ -88,7 +89,9 @@
   // ---------- Filters ----------
   let f = $state<Filters>({ ...NO_FILTERS, ...remember("filters", {}) });
   $effect(() => keep("filters", $state.snapshot(f)));
-  const allSets = $derived([...new Map(entries.flatMap((e) => e.sets)).entries()].sort((a, b) => a[1].localeCompare(b[1])));
+  const allSets = $derived(
+    [...new Map(entries.flatMap((e) => e.sets.map(([c, n]) => [c, n] as [string, string]))).entries()].sort((a, b) => a[1].localeCompare(b[1])),
+  );
   const allBoxes = $derived([...new Set(entries.flatMap((e) => e.boxes))].sort());
   const allDecks = $derived([...new Set(entries.flatMap((e) => e.in_decks.map(([d]) => d)))].sort());
   const MODE = { any: "Any of", all: "All of", within: "Only" } as const;
@@ -320,7 +323,7 @@
   const GROUPS: [GroupBy, string, string][] = [
     ["colour", "Colour", "White, Blue… then pairs, shards, colourless, lands"],
     ["type", "Type", "Creatures, Instants, Sorceries…"],
-    ["set", "Set", "By set name"],
+    ["set", "Set", "Newest set first"],
     ["box", "Box", "Each storage box (and deck, with Boxes + decks)"],
   ];
   const GROUP_LABEL: Record<GroupBy, string> = { colour: "Colour", type: "Type", set: "Set", box: "Box" };
@@ -472,7 +475,7 @@
                   {#if s === "box"}<Package size={18} />{:else if s === "deck"}<Layers size={18} />{:else}<i class="ms ms-{s} ms-cost ms-shadow"></i>{/if}
                 {/each}
               </span>
-              <span class="gname">{g.label} <small>{g.count.toLocaleString()}</small></span>
+              <span class="gname">{g.label} <small>{g.detail ? `${g.detail} · ` : ""}{g.count.toLocaleString()}</small></span>
               {#if g.value >= 1}<small class="muted">{euros0(g.value)}</small>{/if}
               <span class="chev" class:shut><ChevronDown size={18} /></span>
             </button>
@@ -490,7 +493,7 @@
                         use:press={() => ((peek = c), (peekMsg = ""))}
                         onclick={() => tap(s0 + j)}
                       >
-                        <img src={cardImage(c.scryfall_id)} alt={c.name} loading="lazy" />
+                        <img src={cardImage(c.scryfall_id)} alt={c.name} loading="lazy" use:sharpen={(size) => cardImage(c.scryfall_id, size)} />
                         <span class="badges">
                           {#if c.qty > 1}<span class="b">×{c.qty}</span>{/if}
                           {#if c.foil}<span class="b foil" title="Foil"><Sparkles size={11} /></span>{/if}
@@ -637,7 +640,7 @@
     gap: 10px;
   }
   .coll.pc {
-    grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+    grid-template-columns: minmax(0, 2fr) minmax(380px, 1fr);
     gap: 20px;
     margin-right: -20px;
   }

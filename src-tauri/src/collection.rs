@@ -28,8 +28,8 @@ pub struct CollectionEntry {
     pub price_eur: Option<f64>,
     /// Rules text (every face), for the search.
     pub oracle_text: String,
-    /// Sets of the printings owned: (code, name).
-    pub sets: Vec<(String, String)>,
+    /// Sets of the printings owned: (code, name, release date "YYYY-MM-DD" or empty).
+    pub sets: Vec<(String, String, String)>,
     /// Storage boxes holding real copies.
     pub boxes: Vec<String>,
 }
@@ -50,7 +50,8 @@ pub fn collection(conn: &Connection, include_decks: bool) -> Result<Vec<Collecti
         "SELECT c.oracle_id, c.name, c.mana_cost, c.cmc, c.type_line, c.colors,
                 p.rarity, p.scryfall_id, cp.qty, cp.finish, cp.is_proxy, l.kind, l.name,
                 CASE WHEN cp.finish = 'normal' THEN p.price_eur ELSE COALESCE(p.price_eur_foil, p.price_eur) END,
-                COALESCE(c.oracle_text, ''), c.faces, p.set_code, p.set_name
+                COALESCE(c.oracle_text, ''), c.faces, p.set_code, p.set_name,
+                COALESCE(json_extract(p.raw, '$.released_at'), '')
          FROM copy cp
          JOIN printing p ON p.scryfall_id = cp.scryfall_id
          JOIN card c ON c.oracle_id = p.oracle_id
@@ -78,10 +79,11 @@ pub fn collection(conn: &Connection, include_decks: bool) -> Result<Vec<Collecti
             r.get::<_, String>(15)?,
             r.get::<_, String>(16)?,
             r.get::<_, String>(17)?,
+            r.get::<_, String>(18)?,
         ))
     })?;
     for row in rows {
-        let (oracle, name, mana_cost, cmc, type_line, colors, rarity, sid, qty, finish, proxy, kind, loc, price, text, faces, set, set_name) =
+        let (oracle, name, mana_cost, cmc, type_line, colors, rarity, sid, qty, finish, proxy, kind, loc, price, text, faces, set, set_name, released) =
             row?;
         let (e, per_printing, decks) = map.entry(oracle.clone()).or_insert_with(|| {
             (
@@ -127,8 +129,8 @@ pub fn collection(conn: &Connection, include_decks: bool) -> Result<Vec<Collecti
             e.price_eur = Some(e.price_eur.map_or(p, |old: f64| old.max(p)));
         }
         *per_printing.entry(sid).or_insert(0) += qty;
-        if !e.sets.iter().any(|(c, _)| *c == set) {
-            e.sets.push((set, set_name));
+        if !e.sets.iter().any(|(c, _, _)| *c == set) {
+            e.sets.push((set, set_name, released));
         }
         if kind == "deck" {
             *decks.entry(loc).or_insert(0) += qty;

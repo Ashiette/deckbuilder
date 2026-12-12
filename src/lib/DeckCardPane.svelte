@@ -10,7 +10,7 @@
   import RulesText from "$lib/RulesText.svelte";
   import { slotPill, slotWhere } from "$lib/slots";
   import { preload } from "$lib/images";
-  import { vswipe } from "$lib/vswipe";
+  import { cardSwipe } from "$lib/cardswipe";
 
   let {
     slot,
@@ -58,7 +58,7 @@
 
 </script>
 
-<div class="pane" class:bleed role="group" aria-label={slot.name} use:vswipe={{ enabled: vertical, can, step }}>
+<div class="pane" class:bleed role="group" aria-label={slot.name} use:cardSwipe={{ vertical, can, step }}>
   <div class="art">
     <img src={cardImage(slot.scryfall_id, "art_crop")} alt={slot.name} />
     {#if closable}<button class="round close" onclick={onclose} aria-label="Back to the commander"><X size={18} /></button>{/if}

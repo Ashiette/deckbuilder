@@ -88,7 +88,7 @@ export type Groupable = {
   rarity: string;
   qty: number;
   price_eur: number | null;
-  sets: [string, string][];
+  sets: [string, string, string?][];
   boxes: string[];
   in_decks: [string, number][];
 };
@@ -99,6 +99,8 @@ export type Group<E> = {
   /** Colour groups: mana symbols (mana font names); "box" / "deck" for places. */
   symbols: string[];
   kind: "colour" | "type" | "set" | "box" | "deck";
+  /** Sets: the release year. */
+  detail?: string;
   dividers: Divider<E>[];
   count: number;
   value: number;
@@ -114,6 +116,7 @@ const byRarityName = <E extends Groupable>(a: E, b: E) => rank(a.rarity) - rank(
  *  sets or places); `count` adds the copies, `value` their price. */
 export function buildGroups<E extends Groupable>(entries: E[], by: GroupBy, split: boolean): Group<E>[] {
   const groups = new Map<string, { label: string; kind: Group<E>["kind"]; subs: Map<string, E[]> }>();
+  const dates = new Map<string, string>();
   const add = (g: string, label: string, kind: Group<E>["kind"], sub: string, e: E) => {
     const x = groups.get(g) ?? { label, kind, subs: new Map() };
     x.subs.set(sub, [...(x.subs.get(sub) ?? []), e]);
@@ -123,7 +126,11 @@ export function buildGroups<E extends Groupable>(entries: E[], by: GroupBy, spli
     const t = typeKey(e.type_line);
     if (by === "colour") for (const g of colorGroups(e.colors, e.type_line, split)) add(g, colorLabel(g), "colour", t, e);
     else if (by === "type") add(t, plural(t), "type", colorGroups(e.colors, e.type_line, false)[0], e);
-    else if (by === "set") for (const [code, name] of e.sets) add(code, name, "set", t, e);
+    else if (by === "set")
+      for (const [code, name, date] of e.sets) {
+        if (date) dates.set(code, date);
+        add(code, name, "set", t, e);
+      }
     else {
       for (const b of e.boxes) add(`box:${b}`, b, "box", t, e);
       for (const [d] of e.in_decks) add(`deck:${d}`, d, "deck", t, e);
@@ -134,7 +141,10 @@ export function buildGroups<E extends Groupable>(entries: E[], by: GroupBy, spli
       ? (a: string, b: string) => COLOR_ORDER.indexOf(a) - COLOR_ORDER.indexOf(b)
       : by === "type"
         ? (a: string, b: string) => TYPE_KEYS.indexOf(a) - TYPE_KEYS.indexOf(b)
-        : (a: string, b: string) =>
+        : by === "set"
+          ? // Newest set first; sets without a date at the end.
+            (a: string, b: string) => (dates.get(b) ?? "").localeCompare(dates.get(a) ?? "") || groups.get(a)!.label.localeCompare(groups.get(b)!.label)
+          : (a: string, b: string) =>
             (a.startsWith("deck:") ? 1 : 0) - (b.startsWith("deck:") ? 1 : 0) || groups.get(a)!.label.localeCompare(groups.get(b)!.label);
   const subOrder =
     by === "type"
@@ -153,6 +163,7 @@ export function buildGroups<E extends Groupable>(entries: E[], by: GroupBy, spli
       label: g.label,
       symbols: g.kind === "colour" ? colorSymbols(key) : g.kind === "box" || g.kind === "deck" ? [g.kind] : [],
       kind: g.kind,
+      detail: dates.get(key)?.slice(0, 4),
       dividers,
       count: copies(all),
       value: all.reduce((n, c) => n + (c.price_eur ?? 0) * c.qty, 0),

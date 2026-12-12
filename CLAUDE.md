@@ -159,7 +159,7 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
     - Collection redesign (round 38, OPEN-QUESTIONS item 23): groups by colour / type / set / box
       (`grouping.ts buildGroups`, tested), split multicolour = each colour + its own group, Boxes | Boxes + decks,
       filters sheet / PC panel (`CollectionFilters.svelte`), colour rail, card pane beside the grid
-      (`CollectionCardPane.svelte`, swipe shared with the deck's in `lib/vswipe.ts`), keys, rarity glow
+      (`CollectionCardPane.svelte`, swipes shared with the deck's in `lib/cardswipe.ts`; pictures sharpen when shown bigger, `sharpen` in `lib/images.ts`), keys, rarity glow
       in Settings (`lib/prefs.svelte.ts`): done.
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
     both syncing with flavros like the phone.

@@ -153,7 +153,8 @@ export type CollectionEntry = {
   in_decks: [string, number][];
   price_eur: number | null;
   oracle_text: string;
-  sets: [string, string][];
+  /** (code, name, release date "YYYY-MM-DD" or ""). */
+  sets: [string, string, string][];
   boxes: string[];
 };
 

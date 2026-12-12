@@ -27,6 +27,16 @@ test("inside a type: mythic first, then by name; lands get their own divider", (
   assert.equal(g[1].dividers[0].label, "Lands");
 });
 
+test("by set: newest first, with the year", () => {
+  const g = buildGroups(
+    [card("A", "U", "Instant", "common", { sets: [["lea", "Alpha", "1993-08-05"], ["mh3", "Modern Horizons 3", "2024-06-14"]] }), card("B", "U", "Instant", "common", { sets: [["xxx", "Unknown"]] })],
+    "set",
+    false,
+  );
+  assert.deepEqual(g.map((x) => x.label), ["Modern Horizons 3", "Alpha", "Unknown"]);
+  assert.equal(g[0].detail, "2024");
+});
+
 test("by type: dividers by colour; by box: boxes then decks; count and value", () => {
   const cards = [
     card("Sol Ring", "", "Artifact", "uncommon", { qty: 2, price_eur: 1.5, boxes: [], in_decks: [["Spock", 1], ["Atraxa", 1]] }),

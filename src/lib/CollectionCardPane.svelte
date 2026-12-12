@@ -2,8 +2,8 @@
   // A Collection card beside the grid (round 38): tablet upright = the whole card (never cropped) over
   // its details; phone sideways = the card on the left, details on the right; PC = the art coming in
   // from the window's edge with the details at the bottom (like the deck screen). Your copies and
-  // where they are, the price, Wishlist / Proxy / All details. Swipe up or down on the tablet for the
-  // next or previous card.
+  // where they are, the price, Wishlist / Proxy / All details. Swipe left or right (and up or down on
+  // the tablet) for the next or previous card.
   import X from "@lucide/svelte/icons/x";
   import Info from "@lucide/svelte/icons/info";
   import Heart from "@lucide/svelte/icons/heart";
@@ -14,7 +14,7 @@
   import ManaCost from "$lib/ManaCost.svelte";
   import RulesText from "$lib/RulesText.svelte";
   import { preload } from "$lib/images";
-  import { vswipe } from "$lib/vswipe";
+  import { cardSwipe } from "$lib/cardswipe";
   import { capitalise, rarityGroup } from "$lib/grouping";
   import { euros } from "$lib/euros";
 
@@ -74,7 +74,7 @@
   }
 </script>
 
-<div class="pane {layout}" role="group" aria-label={entry.name} use:vswipe={{ enabled: layout === "card", can, step }}>
+<div class="pane {layout}" role="group" aria-label={entry.name} use:cardSwipe={{ vertical: layout === "card", horizontal: true, can, step }}>
   {#if layout === "bleed"}
     <div class="art"><img src={cardImage(entry.scryfall_id, "art_crop")} alt="" /></div>
   {:else}
@@ -120,8 +120,8 @@
   </div>
   {#if keys}
     <p class="keys"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> all details · <kbd>Esc</kbd> close · <kbd>/</kbd> search · <kbd>F</kbd> filters · <kbd>Ctrl</kbd> <kbd>+</kbd> <kbd>−</kbd> size</p>
-  {:else if layout === "card" && (can(1) || can(-1))}
-    <p class="hint">Swipe up or down for the next or previous card</p>
+  {:else if layout !== "bleed" && (can(1) || can(-1))}
+    <p class="hint">Swipe for the next or previous card</p>
   {/if}
 </div>
 
