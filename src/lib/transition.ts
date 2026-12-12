@@ -1,6 +1,8 @@
 // Animated screen changes (phase 13): the View Transitions API, when the web view has it and the
-// system does not ask for reduced motion. Elsewhere the change simply happens at once.
+// system does not ask for reduced motion, on the phone and the tablet. Elsewhere (and on the PC) the
+// change simply happens at once.
 import { tick } from "svelte";
+import { screen } from "$lib/size.svelte";
 
 type Doc = Document & { startViewTransition?: (cb: () => Promise<void> | void) => unknown };
 
@@ -21,7 +23,8 @@ async function named(name: string, ms: number) {
 export function transition(change: () => void, dir: "forward" | "back" | "none" = "none", waitFor?: string) {
   const doc = document as Doc;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (!doc.startViewTransition || reduced) {
+  // None on the PC: the web view there made closing a deck very slow. Phone and tablet keep them.
+  if (!doc.startViewTransition || reduced || screen.size === "pc") {
     change();
     return;
   }
