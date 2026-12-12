@@ -18,6 +18,7 @@
   import { transition } from "$lib/transition";
   import { press } from "$lib/press";
   import DeckMenu from "$lib/DeckMenu.svelte";
+  import { screen } from "$lib/size.svelte";
 
   let { wide = false, go }: { wide?: boolean; go: (tab: "build" | "import") => void } = $props();
 
@@ -29,6 +30,10 @@
   // The row whose art takes part in the open/close transition (its art grows into the deck screen's).
   let named = $state<number | null>(null);
   let listEl: HTMLElement | undefined = $state();
+  // Tablet: the decks as tall tiles, three across, planned decks under them (round 37).
+  // Phone sideways: the rows two across.
+  const middle = $derived(screen.size === "middle");
+  const short = $derived(screen.size === "short");
 
   type Sort = "played" | "name" | "games" | "bracket";
   const SORTS: Record<Sort, string> = { played: "Last played", name: "Name", games: "Most played", bracket: "Bracket" };
@@ -174,7 +179,7 @@
 {/if}
 <!-- The list stays drawn under an open deck (hidden), so swiping the deck away shows it at once. -->
 <div class="list-layer" class:behind={open !== null} bind:this={listEl}>
-  <div class="decks" class:wide>
+  <div class="decks" class:wide class:tiles={middle} class:short>
     <div class="toolbar">
       <button class="new" onclick={() => (newMenu = !newMenu)} aria-expanded={newMenu}><Plus size={17} /> New deck</button>
       <label class="pill sel">
@@ -238,9 +243,9 @@
               {#if loaded && decks.some((d) => !d.planned)}<p class="muted empty">No deck matches these filters.</p>{/if}
             {/each}
           </div>
-          {#if !wide}{@render plannedList()}{/if}
+          {#if !wide || middle}{@render plannedList()}{/if}
         </div>
-        {#if wide}<aside class="side-col">{@render plannedList()}</aside>{/if}
+        {#if wide && !middle}<aside class="side-col">{@render plannedList()}</aside>{/if}
       </div>
     {/if}
   </div>
@@ -501,5 +506,61 @@
   }
   .error {
     color: var(--danger);
+  }
+  /* Tablet: tall tiles, three across (the art fills the tile, the bracket in its corner, name, colours,
+     record and warnings at the bottom); planned decks under them, two across. */
+  .decks.tiles .body {
+    display: block;
+  }
+  .decks.tiles .main-col .rows {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .decks.tiles .main-col .row.glass {
+    position: relative;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-end;
+    gap: 0;
+    aspect-ratio: 0.76;
+    min-height: 0;
+    padding: 12px 14px;
+    border-radius: 20px;
+  }
+  .decks.tiles .main-col .row.glass .art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .decks.tiles .main-col .row.glass::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, transparent 38%, rgba(5, 8, 20, 0.9) 88%);
+    pointer-events: none;
+  }
+  .decks.tiles .main-col .row.glass .text {
+    position: absolute;
+    z-index: 1;
+    left: 14px;
+    right: 14px;
+    bottom: 12px;
+  }
+  .decks.tiles .main-col .row.glass .hex {
+    position: absolute;
+    z-index: 1;
+    top: 10px;
+    left: 10px;
+    transform: scale(0.62);
+    transform-origin: top left;
+  }
+  .decks.tiles .rows:has(.planned),
+  .decks.short .rows {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .decks.tiles .main-col .row.glass .name strong {
+    font-size: 20px;
   }
 </style>
