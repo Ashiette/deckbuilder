@@ -62,6 +62,7 @@
   import { press } from "$lib/press";
   import { swipeAside } from "$lib/pager";
   import { preload } from "$lib/images";
+  import { slotPill, slotWhere } from "$lib/slots";
   import { scrollBox } from "$lib/tabs";
   import { tick } from "svelte";
   import RulesText from "$lib/RulesText.svelte";
@@ -71,7 +72,19 @@
     onlyNotHere = false,
     onchange,
     notify,
-  }: { deck: DeckView; onlyNotHere?: boolean; onchange: () => Promise<void>; notify: (message: string) => void } = $props();
+    focused = null,
+    onfocus,
+  }: {
+    deck: DeckView;
+    onlyNotHere?: boolean;
+    onchange: () => Promise<void>;
+    notify: (message: string) => void;
+    /** Two panes: the card shown in the left pane (its row is highlighted). */
+    focused?: number | null;
+    /** Two panes: a tap shows the card in the left pane instead of opening it in the list, with the
+     *  list's order (for the pane's next / previous). */
+    onfocus?: (s: SlotView, order: SlotView[]) => void;
+  } = $props();
 
   let open = $state<number | null>(null); // slot shown in place
   // The slot folding back (it keeps its open look until then), and the row's height to fold back to.
@@ -109,38 +122,8 @@
     });
   });
 
-  function pill(s: SlotView): string {
-    switch (s.status) {
-      case "here":
-        return "Here";
-      case "proxy":
-        return "Proxy";
-      case "in_box":
-        return "In a box";
-      case "other_deck":
-        return `In ${s.elsewhere.find((e) => e.kind === "deck")?.name ?? "a deck"}`;
-      case "missing":
-        return "Missing";
-    }
-  }
-
-  function where(s: SlotView): string {
-    const boxes = s.elsewhere.filter((e) => e.kind === "box");
-    const decks = s.elsewhere.filter((e) => e.kind === "deck");
-    const names = (l: typeof s.elsewhere) => l.map((e) => `${e.name}${e.qty > 1 ? ` (${e.qty})` : ""}`).join(", ");
-    switch (s.status) {
-      case "here":
-        return s.qty > 1 ? `All ${s.qty} copies are in this deck` : "Your copy is in this deck";
-      case "proxy":
-        return `A proxy stands in here${boxes.length || decks.length ? ` · real copy in ${names([...boxes, ...decks])}` : ""}`;
-      case "in_box":
-        return `In box ${names(boxes)}${decks.length ? ` · also in ${names(decks)}` : ""}`;
-      case "other_deck":
-        return decks.length === 1 && decks[0].qty === 1 ? `Your only copy is in the ${decks[0].name} deck` : `In ${names(decks)}`;
-      case "missing":
-        return "Not in your collection";
-    }
-  }
+  const pill = slotPill;
+  const where = slotWhere;
 
   // An open card: a sideways swipe on it opens the previous or next card of the list in its place
   // (no folding: the new one comes in from the side, at the same spot on the screen).
@@ -261,11 +244,12 @@
 {/snippet}
 
 {#snippet row(s: SlotView)}
-  <li class:open={open === s.slot_id || closing === s.slot_id} data-slot={s.slot_id}>
+  <li class:open={open === s.slot_id || closing === s.slot_id} class:focused={focused === s.slot_id} data-slot={s.slot_id}>
     <button
       class="row"
       use:press={() => (menu = s)}
       onclick={(e) => {
+        if (onfocus) return onfocus(s, order);
         rowH = e.currentTarget.offsetHeight;
         toggle(s);
       }} ondblclick={() => choosePrinting(s)}>
@@ -515,6 +499,15 @@
   .peek.prev {
     left: auto;
     right: calc(100% + 14px);
+  }
+  /* Two panes: the card shown in the left pane. */
+  li.focused {
+    border: 1px solid var(--a1);
+    border-radius: 14px;
+    box-shadow: 0 0 14px var(--glow);
+    background: color-mix(in srgb, var(--a1) 12%, transparent);
+    margin: 4px -6px;
+    padding: 0 6px;
   }
   li.open {
     border: 1px solid var(--a1);

@@ -40,10 +40,20 @@
   import { SvelteSet } from "svelte/reactivity";
   import { scrollBox, tabActive } from "$lib/tabs";
   import { showCommander } from "$lib/theme.svelte";
+  import { screen } from "$lib/size.svelte";
+  import DeckCardPane from "$lib/DeckCardPane.svelte";
+  import CardDetailView from "$lib/CardDetailView.svelte";
+  import type { SlotView } from "$lib/api";
+  import ListIcon from "@lucide/svelte/icons/list";
+  import ChartColumn from "@lucide/svelte/icons/chart-column";
+  import InfoIcon from "@lucide/svelte/icons/info";
+  import Swords from "@lucide/svelte/icons/swords";
+  import Hammer from "@lucide/svelte/icons/hammer";
 
   const SUBS = ["cards", "stats", "info", "play", "build"] as const;
   type Sub = (typeof SUBS)[number];
   const SUB_LABEL: Record<Sub, string> = { cards: "Cards", stats: "Stats", info: "Info", play: "Play", build: "Build" };
+  const SUB_ICON = { cards: ListIcon, stats: ChartColumn, info: InfoIcon, play: Swords, build: Hammer };
 
   let {
     deckId,
@@ -76,6 +86,19 @@
   });
 
   let deck = $state<DeckView | null>(null);
+  // Two panes (tablet, phone sideways, PC; round 37): the left pane shows the commander, or the card
+  // tapped in the list (with the list's order, for its next / previous).
+  const panes = $derived(screen.panes);
+  const short = $derived(screen.size === "short");
+  let focusId = $state<number | null>(null);
+  let focusOrder = $state<SlotView[]>([]);
+  let fullDetail = $state<string | null>(null);
+  const focusSlot = $derived(focusId === null ? null : (deck?.slots.find((x) => x.slot_id === focusId) ?? null));
+  const focusAt = $derived(focusOrder.findIndex((x) => x.slot_id === focusId));
+  const canFocus = (dir: 1 | -1) => focusAt >= 0 && focusAt + dir >= 0 && focusAt + dir < focusOrder.length;
+  const stepFocus = (dir: 1 | -1) => {
+    if (canFocus(dir)) focusId = focusOrder[focusAt + dir].slot_id;
+  };
   let error = $state("");
   // Remembered, so the deck reopens on the same sub-tab (also after the app reloads).
   let sub = $state<Sub>(remember("deckSub", "cards"));
@@ -148,7 +171,7 @@
   const bracket = $derived(deck?.bracket ?? null);
   // Cards short here with a real copy waiting in a box (proxies count as short: the real card replaces them).
   const pullable = $derived(deck?.slots.filter((s) => s.board !== "maybe" && s.here < s.qty && s.elsewhere.some((e) => e.kind === "box")).length ?? 0);
-  const slim = $derived(sub !== "cards" || scrolled);
+  const slim = $derived(!panes && (sub !== "cards" || scrolled));
 
   let ratadrabik = $state(false);
   $effect(() => {
@@ -232,57 +255,8 @@
   onMount(() => onDataChanged(load));
 </script>
 
-{#if history}
-  <GameHistory {wide} deck={deckId} onback={() => ((history = false), load())} />
-{:else}
-  <div class="deck" bind:this={deckEl}>
-    <header class="head" class:slim>
-      <button class="round" onclick={() => onback()} aria-label="All decks"><ChevronLeft size={20} /></button>
-      {#if deck}
-        {#if slim && deck.commanders[0]}<img class="thumb" src={cardImage(deck.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
-        <span class="title">
-          <strong style:view-transition-name="deck-name">{deck.name}</strong>
-          {#if slim}
-            <small class="muted">{counts.cards} cards{record.games ? ` · ${record.wins}–${record.losses}` : ""}</small>
-          {:else}
-            <span class="pips-wrap" style:view-transition-name="deck-pips"><Pips identity={deck.color_identity} size={15} /></span>
-          {/if}
-        </span>
-        {#if bracket !== null}<Hex n={bracket} size={36} name="deck-hex" />{/if}
-      {/if}
-      <button class="round" onclick={() => (more = true)} aria-label="More"><Ellipsis size={20} /></button>
-    </header>
-
-    {#if error}
-      <p class="error">{error}</p>
-    {:else if !deck}
-      <p class="muted">Loading…</p>
-    {:else}
-      <!-- One bar for every sub-tab, staying in place; its highlight glides to the tab (and follows a swipe). -->
-      <nav class="subs glass" style:--n={SUBS.length} style:--at={at}>
-        <span class="glider" class:dragging aria-hidden="true"></span>
-        {#each SUBS as s (s)}
-          <button class:on={sub === s} onclick={() => goSub(s)}>{SUB_LABEL[s]}</button>
-        {/each}
-      </nav>
-
-      <!-- The sub-tabs' contents side by side, following the finger (lib/pager.ts); each keeps its state once opened. -->
-      <div
-        class="subpages"
-        bind:this={subEl}
-        use:pager={{
-          index: SUBS.indexOf(sub),
-          count: SUBS.length,
-          onchange: (i) => tab(SUBS[i]),
-          onmove: (p) => ((dragging = Math.abs(p - Math.round(p)) > 0.001), (at = p)),
-          back: { el: () => deckEl ?? null, under: () => under?.() ?? null, done: () => onback(true) },
-        }}
-      >
-        {#each SUBS as ps, i (ps)}
-          <div class="subpage" class:on={sub === ps} data-page={i}>
-            {#if seenSubs.has(ps)}
-              {#if ps === "cards" && deck.commanders.length}
-                <section class="hero glass" bind:this={panel}>
+{#snippet hero(deck: DeckView)}
+  <section class="hero glass" class:in-pane={panes} bind:this={panel}>
           <div class="art" class:pair={deck.commanders.length > 1}>
             {#each deck.commanders as c, i (c.oracle_id)}
               <img src={cardImage(c.scryfall_id, "art_crop")} alt={c.name} style:view-transition-name={i === 0 ? "deck-art" : undefined} />
@@ -304,6 +278,89 @@
             </div>
           </div>
         </section>
+{/snippet}
+
+{#if history}
+  <GameHistory {wide} deck={deckId} onback={() => ((history = false), load())} />
+{:else}
+  <div class="deck" class:panes bind:this={deckEl}>
+    {#if panes && deck}
+      <!-- Two panes (round 37): the commander, or the card tapped in the list; it stays in place. -->
+      <aside class="side">
+        {#if focusSlot}
+          <DeckCardPane
+            slot={focusSlot}
+            onclose={() => (focusId = null)}
+            ondetails={(o) => (fullDetail = o)}
+            can={canFocus}
+            step={stepFocus}
+            vertical={screen.size === "middle"}
+            neighbours={[focusOrder[focusAt - 1], focusOrder[focusAt + 1]].filter((x): x is SlotView => !!x)}
+          />
+        {:else if deck.commanders.length}
+          {@render hero(deck)}
+        {/if}
+      </aside>
+    {/if}
+    <div class="main">
+    <header class="head" class:slim>
+      <button class="round" onclick={() => onback()} aria-label="All decks"><ChevronLeft size={20} /></button>
+      {#if deck}
+        {#if slim && deck.commanders[0]}<img class="thumb" src={cardImage(deck.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
+        <span class="title">
+          <strong style:view-transition-name="deck-name">{deck.name}</strong>
+          {#if slim}
+            <small class="muted">{counts.cards} cards{record.games ? ` · ${record.wins}–${record.losses}` : ""}</small>
+          {:else}
+            <span class="pips-wrap" style:view-transition-name="deck-pips"><Pips identity={deck.color_identity} size={15} /></span>
+          {/if}
+        </span>
+        {#if bracket !== null}<Hex n={bracket} size={36} name="deck-hex" />{/if}
+      {/if}
+      {#if short && deck}
+        <!-- Phone sideways: the sub-tabs as icons in the header. -->
+        <nav class="icon-subs">
+          {#each SUBS as s (s)}
+            {@const Icon = SUB_ICON[s]}
+            <button class:on={sub === s} onclick={() => goSub(s)} aria-label={SUB_LABEL[s]} title={SUB_LABEL[s]}><Icon size={20} /></button>
+          {/each}
+        </nav>
+      {/if}
+      <button class="round" onclick={() => (more = true)} aria-label="More"><Ellipsis size={20} /></button>
+    </header>
+
+    {#if error}
+      <p class="error">{error}</p>
+    {:else if !deck}
+      <p class="muted">Loading…</p>
+    {:else}
+      <!-- One bar for every sub-tab, staying in place; its highlight glides to the tab (and follows a swipe). -->
+      {#if !panes}
+      <nav class="subs glass" style:--n={SUBS.length} style:--at={at}>
+        <span class="glider" class:dragging aria-hidden="true"></span>
+        {#each SUBS as s (s)}
+          <button class:on={sub === s} onclick={() => goSub(s)}>{SUB_LABEL[s]}</button>
+        {/each}
+      </nav>
+      {/if}
+
+      <!-- The sub-tabs' contents side by side, following the finger (lib/pager.ts); each keeps its state once opened. -->
+      <div
+        class="subpages"
+        bind:this={subEl}
+        use:pager={{
+          index: SUBS.indexOf(sub),
+          count: SUBS.length,
+          onchange: (i) => tab(SUBS[i]),
+          onmove: (p) => ((dragging = Math.abs(p - Math.round(p)) > 0.001), (at = p)),
+          back: { el: () => deckEl ?? null, under: () => under?.() ?? null, done: () => onback(true) },
+        }}
+      >
+        {#each SUBS as ps, i (ps)}
+          <div class="subpage" class:on={sub === ps} data-page={i}>
+            {#if seenSubs.has(ps)}
+              {#if ps === "cards" && deck.commanders.length && !panes}
+                {@render hero(deck)}
               {/if}
               {#if sub === ps}{#if message}<button class="message glass" onclick={() => (message = "")}>{message}</button>{/if}{/if}
               {#if ps === "stats"}
@@ -326,13 +383,30 @@
                   <button class="pill" disabled={busy || !counts.missing} onclick={missingToProxies}>Missing → proxies</button>
                   <button class="pill" class:on={onlyNotHere} aria-pressed={onlyNotHere} onclick={() => (onlyNotHere = !onlyNotHere)}>Only not here</button>
                 </div>
-                <DeckCards {deck} {onlyNotHere} onchange={load} notify={(m) => (message = m)} />
+                <DeckCards
+                  {deck}
+                  {onlyNotHere}
+                  onchange={load}
+                  notify={(m) => (message = m)}
+                  focused={panes ? focusId : null}
+                  onfocus={panes ? (sl, order) => ((focusId = sl.slot_id), (focusOrder = order)) : undefined}
+                />
               {/if}
             {/if}
           </div>
         {/each}
       </div>
+      {#if panes && !short}
+        <!-- Tablet and PC: the sub-tabs as icons under the list. -->
+        <nav class="subs-bottom glass">
+          {#each SUBS as s (s)}
+            {@const Icon = SUB_ICON[s]}
+            <button class:on={sub === s} onclick={() => goSub(s)}><span class="ic"><Icon size={20} /></span>{SUB_LABEL[s]}</button>
+          {/each}
+        </nav>
+      {/if}
     {/if}
+    </div>
   </div>
 {/if}
 
@@ -349,6 +423,10 @@
       <button onclick={() => ((history = true), (more = false))}>This deck's games</button>
     </div>
   </Sheet>
+{/if}
+
+{#if fullDetail}
+  <CardDetailView oracleId={fullDetail} list={focusOrder.map((x) => x.oracle_id)} onclose={() => (fullDetail = null)} onchange={load} />
 {/if}
 
 {#if readyCheck}
@@ -636,5 +714,97 @@
   }
   .error {
     color: var(--danger);
+  }
+  /* Two panes (tablet, phone sideways, PC; round 37): the side pane stays in place while the list
+     scrolls; the sub-tabs as icons under the list (tablet, PC) or in the header (phone sideways). */
+  .deck.panes {
+    max-width: none;
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .side {
+    position: sticky;
+    top: 0;
+    height: calc(100dvh - var(--top-h, 0px) - var(--bottom-h, 0px) - 34px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    border-radius: 20px;
+  }
+  .main {
+    min-width: 0;
+  }
+  /* In the side pane: the art across the top, fading down into the pane; name, pills and record at
+     the bottom. */
+  .hero.in-pane {
+    min-height: 100%;
+    margin: 0;
+  }
+  .hero.in-pane .art {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 72%;
+    aspect-ratio: auto;
+    -webkit-mask-image: linear-gradient(180deg, #000 60%, transparent);
+    mask-image: linear-gradient(180deg, #000 60%, transparent);
+  }
+  .hero.in-pane::after {
+    inset: 45% 0 0;
+  }
+  .subs-bottom {
+    position: sticky;
+    bottom: 12px;
+    z-index: 10;
+    display: flex;
+    justify-content: space-around;
+    margin-top: 14px;
+    padding: 6px;
+    border-radius: 22px;
+  }
+  .subs-bottom button {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    background: none;
+    border: none;
+    padding: 2px 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .subs-bottom .ic {
+    width: 46px;
+    height: 32px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    transition: background 0.2s;
+  }
+  .subs-bottom button.on {
+    color: var(--text);
+  }
+  .subs-bottom button.on .ic {
+    background: linear-gradient(135deg, var(--a1), var(--a2));
+    color: var(--on-accent);
+    box-shadow: 0 0 14px var(--glow);
+  }
+  .icon-subs {
+    display: flex;
+    gap: 2px;
+    margin-left: auto;
+  }
+  .icon-subs button {
+    background: none;
+    border: none;
+    padding: 8px;
+    border-radius: 12px;
+    color: var(--muted);
+  }
+  .icon-subs button.on {
+    color: var(--a1);
+    background: color-mix(in srgb, var(--a1) 14%, transparent);
   }
 </style>

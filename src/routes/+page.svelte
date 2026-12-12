@@ -252,7 +252,15 @@
   </header>
 {/snippet}
 
-<div class="app" class:wide class:short class:middle={screen.size === "middle"}>
+<!-- The bars' heights, for screens that fill what is left between them (a deck's side pane). -->
+<div
+  class="app"
+  class:wide
+  class:short
+  class:middle={screen.size === "middle"}
+  style:--top-h={wide ? `${topHeight}px` : "0px"}
+  style:--bottom-h={short ? "64px" : wide ? "0px" : "90px"}
+>
   <!-- PC: one top bar that stays; phone: each page has its own app bar (a deck's header replaces it). -->
   {#if wide}<div class="pc-top" bind:clientHeight={topHeight}>{@render appbar()}</div>{/if}
 
