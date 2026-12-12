@@ -169,13 +169,6 @@
     const li = rowOf(next.slot_id);
     if (li) {
       scrollBox(li).scrollBy(0, li.getBoundingClientRect().top - top0);
-      li.querySelector(".detail")?.animate(
-        [
-          { transform: `translateX(${dir * 45}%)`, opacity: 0 },
-          { transform: "none", opacity: 1 },
-        ],
-        { duration: motion(230), easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
-      );
     }
     requestAnimationFrame(() => {
       for (const x of rows) x.style.transition = "";
@@ -248,6 +241,24 @@
   }
 </script>
 
+{#snippet cardText(s: SlotView, d: CardDetail | undefined)}
+  <div class="text">
+    <div class="type">
+      <span>{s.type_line}</span>
+      {#if stats(d)}<span class="pt">{stats(d)}</span>{/if}
+    </div>
+    {#if d}
+      {#each d.faces.length ? d.faces : [d] as f, fi (fi)}
+        {#if d.faces.length > 1}<p class="face">{f.name}{#if f.type_line} · {f.type_line}{/if}</p>{/if}
+        <RulesText text={f.oracle_text} />
+      {/each}
+      {#if d.flavor_text}<p class="flavour">{d.flavor_text}</p>{/if}
+    {/if}
+    <div class="where"><span class="status {s.status}">{pill(s)}</span><small>{where(s)}</small></div>
+    <small class="credit">{s.set_code} #{s.collector_number}{#if s.artist} · Art: {s.artist}{/if}</small>
+  </div>
+{/snippet}
+
 {#snippet row(s: SlotView)}
   <li class:open={open === s.slot_id || closing === s.slot_id} data-slot={s.slot_id}>
     <button
@@ -268,7 +279,7 @@
         class="detail"
         in:fold={{ from: 0, duration: instant ? 0 : motion(260) }}
         out:fold={{ from: rowH, duration: instant ? 0 : motion(240) }}
-        use:swipeAside={{ can: canStep, go: stepOpen }}
+        use:swipeAside={{ can: canStep, go: stepOpen, slide: true }}
         onoutrostart={() => !instant && (closing = s.slot_id)}
         onoutroend={() => closing === s.slot_id && (closing = null)}
       >
@@ -277,21 +288,20 @@
           <img src={cardImage(s.scryfall_id, "art_crop")} alt={s.name} />
           <span class="big-name"><strong>{s.name}</strong><ManaCost cost={s.mana_cost} /></span>
         </div>
-        <div class="text">
-          <div class="type">
-            <span>{s.type_line}</span>
-            {#if stats(d)}<span class="pt">{stats(d)}</span>{/if}
-          </div>
-          {#if d}
-            {#each d.faces.length ? d.faces : [d] as f, fi (fi)}
-              {#if d.faces.length > 1}<p class="face">{f.name}{#if f.type_line} · {f.type_line}{/if}</p>{/if}
-              <RulesText text={f.oracle_text} />
-            {/each}
-            {#if d.flavor_text}<p class="flavour">{d.flavor_text}</p>{/if}
+        {@render cardText(s, d)}
+        <!-- The neighbours, beside it: a swipe reveals them (and slides one in). -->
+        {#each [-1, 1] as dir (dir)}
+          {@const n = at >= 0 ? order[at + dir] : undefined}
+          {#if n}
+            <div class="peek" class:prev={dir === -1} aria-hidden="true">
+              <div class="big">
+                <img src={cardImage(n.scryfall_id, "art_crop")} alt="" />
+                <span class="big-name"><strong>{n.name}</strong><ManaCost cost={n.mana_cost} /></span>
+              </div>
+              {@render cardText(n, details[n.oracle_id])}
+            </div>
           {/if}
-          <div class="where"><span class="status {s.status}">{pill(s)}</span><small>{where(s)}</small></div>
-          <small class="credit">{s.set_code} #{s.collector_number}{#if s.artist} · Art: {s.artist}{/if}</small>
-        </div>
+        {/each}
       </div>
     {/if}
   </li>
@@ -489,6 +499,21 @@
       margin 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
       border-color 240ms,
       box-shadow 240ms;
+  }
+  /* The previous and next cards wait beside the open one (outside the frame, which clips them). */
+  .detail {
+    position: relative;
+  }
+  .peek {
+    position: absolute;
+    top: 0;
+    left: calc(100% + 14px);
+    width: 100%;
+    pointer-events: none;
+  }
+  .peek.prev {
+    left: auto;
+    right: calc(100% + 14px);
   }
   li.open {
     border: 1px solid var(--a1);

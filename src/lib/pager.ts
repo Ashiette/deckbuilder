@@ -277,7 +277,12 @@ export function pager(node: HTMLElement, options: PagerOptions) {
 /** One item that a sideways swipe replaces by the previous or next one (card details): it follows the
  *  finger, and past a third of the width (or a flick) it leaves, `go(dir)` loads the other item, and
  *  the new one comes in from the other side. `can(dir)`: there is one that way. */
-export function swipeAside(node: HTMLElement, opts: { can: (dir: 1 | -1) => boolean; go: (dir: 1 | -1) => Promise<unknown> | void }) {
+/*  `slide`: the neighbours are drawn beside the item (14 px apart), so it slides all the way and the
+ *  neighbour, already in place, simply takes over (no fading). */
+export function swipeAside(
+  node: HTMLElement,
+  opts: { can: (dir: 1 | -1) => boolean; go: (dir: 1 | -1) => Promise<unknown> | void; slide?: boolean },
+) {
   let o = opts;
   let start: { x: number; y: number } | null = null;
   let mode: "undecided" | "drag" | "none" = "none";
@@ -349,6 +354,13 @@ export function swipeAside(node: HTMLElement, opts: { can: (dir: 1 | -1) => bool
       return setTimeout(still, 230);
     }
     busy = true;
+    if (o.slide) {
+      set(-dir * (w + 14), true);
+      await new Promise((r) => setTimeout(r, 220));
+      await o.go(dir);
+      if (node.isConnected) set(0, false);
+      return setTimeout(() => ((busy = false), still()), 30);
+    }
     set(-dir * w * 0.6, true, true);
     await new Promise((r) => setTimeout(r, 200));
     await o.go(dir);
