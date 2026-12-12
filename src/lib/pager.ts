@@ -122,6 +122,12 @@ export function pager(node: HTMLElement, options: PagerOptions) {
   };
 
   function onStart(e: TouchEvent) {
+    if (e.touches.length > 1 && (mode === "page" || mode === "back")) {
+      // A second finger (a pinch): the pages go back in place.
+      pending = 0;
+      trail = [];
+      return onEnd(e);
+    }
     if (o.enabled === false || busy || e.touches.length !== 1) return (mode = "none");
     const t = e.touches[0];
     if (t.clientX < EDGE || t.clientX > window.innerWidth - EDGE || ignored(e.target, node)) return (mode = "none");
@@ -279,11 +285,25 @@ export function swipeAside(node: HTMLElement, opts: { can: (dir: 1 | -1) => bool
   let trail: { x: number; t: number }[] = [];
   let busy = false;
   const set = (x: number, animate: boolean, fade = false) => {
+    node.style.willChange = "transform";
     node.style.transition = animate ? `transform 220ms ${EASE}, opacity 220ms` : "none";
     node.style.transform = x ? `translate3d(${x}px, 0, 0)` : "";
     node.style.opacity = fade ? "0" : "";
   };
+  let frame = 0;
+  let moving = false;
+  const still = () => {
+    if (moving) (moving = false), stopMoving();
+    node.style.willChange = "";
+  };
   function onStart(e: TouchEvent) {
+    if (e.touches.length > 1 && mode === "drag") {
+      // A second finger (a pinch): the drag is off, back in place.
+      mode = "none";
+      cancelAnimationFrame(frame);
+      set(0, true);
+      return setTimeout(still, 230);
+    }
     if (busy || e.touches.length !== 1 || ignored(e.target, node)) return (mode = "none");
     const t = e.touches[0];
     if (t.clientX < EDGE || t.clientX > window.innerWidth - EDGE) return (mode = "none");
@@ -302,6 +322,8 @@ export function swipeAside(node: HTMLElement, opts: { can: (dir: 1 | -1) => bool
       if (Math.abs(x) < Math.abs(y) * 1.2) return (mode = "none");
       mode = "drag";
       start.x = t.clientX;
+      moving = true;
+      startMoving();
     }
     e.preventDefault();
     e.stopPropagation();
@@ -309,25 +331,34 @@ export function swipeAside(node: HTMLElement, opts: { can: (dir: 1 | -1) => bool
     if (trail.length > 6) trail.shift();
     const raw = t.clientX - start.x;
     dx = o.can(raw < 0 ? 1 : -1) ? raw : raw * 0.3;
-    set(dx, false);
+    // Drawn once per screen frame, whatever the number of touch events.
+    if (!frame) frame = requestAnimationFrame(() => ((frame = 0), mode === "drag" && set(dx, false)));
   }
   async function onEnd() {
     if (mode !== "drag") return (mode = "none");
     mode = "none";
+    cancelAnimationFrame(frame);
+    frame = 0;
     const w = node.clientWidth;
     const first = trail[0];
     const last = trail[trail.length - 1];
     const v = last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
     const dir: 1 | -1 = dx < 0 ? 1 : -1;
-    if (!o.can(dir) || !(Math.abs(dx) > w / 3 || (Math.abs(v) > 0.35 && Math.sign(v) === -dir && Math.abs(dx) > 24))) return set(0, true);
+    if (!o.can(dir) || !(Math.abs(dx) > w / 3 || (Math.abs(v) > 0.35 && Math.sign(v) === -dir && Math.abs(dx) > 24))) {
+      set(0, true);
+      return setTimeout(still, 230);
+    }
     busy = true;
     set(-dir * w * 0.6, true, true);
     await new Promise((r) => setTimeout(r, 200));
     await o.go(dir);
-    set(dir * w * 0.6, false, true);
-    node.getBoundingClientRect();
-    set(0, true);
-    setTimeout(() => (busy = false), 230);
+    if (node.isConnected) {
+      // Same element, new content: it comes in from the other side.
+      set(dir * w * 0.6, false, true);
+      node.getBoundingClientRect();
+      set(0, true);
+    }
+    setTimeout(() => ((busy = false), still()), 230);
   }
   node.addEventListener("touchstart", onStart, { passive: true });
   node.addEventListener("touchmove", onMove, { passive: false });

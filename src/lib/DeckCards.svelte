@@ -152,16 +152,23 @@
   async function stepOpen(dir: 1 | -1) {
     if (!canStep(dir) || open === null) return;
     const next = order[at + dir];
-    const top0 = rowOf(open)?.getBoundingClientRect().top ?? 0;
+    const was = open;
+    const top0 = rowOf(was)?.getBoundingClientRect().top ?? 0;
     instant = true;
     closing = null;
+    // Both rows change their outline at once (not eased), or the rows would creep by a few pixels.
+    const rows = [rowOf(was), rowOf(next.slot_id)].filter((x): x is HTMLElement => !!x);
+    for (const x of rows) x.style.transition = "none";
     open = next.slot_id;
     if (!details[next.oracle_id]) cardDetail(next.oracle_id).then((d) => (details[next.oracle_id] = d)).catch(() => {});
     await tick();
+    // The old card's details leave the page at once (Svelte removes them a frame later), so the new
+    // card can be kept at the same spot in this very frame: no rows jumping.
+    const old = rowOf(was)?.querySelector<HTMLElement>(".detail");
+    if (old) old.style.display = "none";
     const li = rowOf(next.slot_id);
     if (li) {
-      // The card that was open becomes a row again a frame later: then keep the new one in its place.
-      requestAnimationFrame(() => requestAnimationFrame(() => scrollBox(li).scrollBy(0, li.getBoundingClientRect().top - top0)));
+      scrollBox(li).scrollBy(0, li.getBoundingClientRect().top - top0);
       li.querySelector(".detail")?.animate(
         [
           { transform: `translateX(${dir * 45}%)`, opacity: 0 },
@@ -170,8 +177,21 @@
         { duration: motion(230), easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
       );
     }
+    requestAnimationFrame(() => {
+      for (const x of rows) x.style.transition = "";
+    });
     instant = false;
   }
+
+  // The neighbours of the open card: their pictures and details fetched ahead, for a swipe.
+  $effect(() => {
+    for (const dir of [1, -1] as const) {
+      const n = at >= 0 ? order[at + dir] : undefined;
+      if (!n) continue;
+      new Image().src = cardImage(n.scryfall_id, "art_crop");
+      if (!details[n.oracle_id]) cardDetail(n.oracle_id).then((d) => (details[n.oracle_id] = d)).catch(() => {});
+    }
+  });
 
   async function toggle(s: SlotView) {
     open = open === s.slot_id ? null : s.slot_id;
@@ -249,7 +269,7 @@
         in:fold={{ from: 0, duration: instant ? 0 : motion(260) }}
         out:fold={{ from: rowH, duration: instant ? 0 : motion(240) }}
         use:swipeAside={{ can: canStep, go: stepOpen }}
-        onoutrostart={() => (closing = s.slot_id)}
+        onoutrostart={() => !instant && (closing = s.slot_id)}
         onoutroend={() => closing === s.slot_id && (closing = null)}
       >
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
