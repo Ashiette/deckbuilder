@@ -423,6 +423,22 @@
   .hero.zooming {
     z-index: 3;
   }
+  /* While pinching, the name and the buttons get out of the way of the art. */
+  .hero .name,
+  .hero .hero-btns {
+    transition: opacity 180ms;
+  }
+  .hero.zooming .name,
+  .hero.zooming .hero-btns {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .hero img {
+    position: relative;
+  }
+  .hero.zooming img {
+    z-index: 3;
+  }
   .hero.zooming img {
     transition: none;
   }
@@ -463,7 +479,7 @@
   .hero:not(.whole) .art + .name::before {
     content: "";
     position: absolute;
-    inset: -80px 0 -12px;
+    inset: -80px -16px -12px; /* the art's whole width, not just the name's */
     z-index: -1;
     background: linear-gradient(180deg, transparent, rgba(5, 8, 20, 0.85));
   }
