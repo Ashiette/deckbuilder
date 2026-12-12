@@ -44,7 +44,11 @@
   $effect(() => {
     for (const s of [slot, ...neighbours]) {
       if (s !== slot) preload(cardImage(s.scryfall_id, "art_crop"));
-      if (!details[s.oracle_id]) cardDetail(s.oracle_id).then((x) => (details[s.oracle_id] = x)).catch(() => {});
+      if (!details[s.oracle_id]) cardDetail(s.oracle_id)
+          .then((x) => {
+            details[s.oracle_id] = x;
+          })
+          .catch(() => {});
     }
   });
   const stats = $derived.by(() => {
