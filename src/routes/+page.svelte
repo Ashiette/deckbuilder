@@ -537,6 +537,10 @@
     padding: 4px 0;
     font-size: 11px;
     color: var(--muted);
+    /* Each tab is its own small layer, painted in one piece. On a tablet the bar's layer is painted
+       as two tiles split at the middle of the window, and the right tile drew the glow of a tab
+       crossing that line about twice as strong (the Collection tab, the only one on the line). */
+    will-change: transform;
   }
   .tab .ic {
     width: 42px;
