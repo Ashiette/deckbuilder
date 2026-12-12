@@ -22,6 +22,7 @@
   import { pullRefresh, THRESHOLD } from "$lib/pull";
   import { press } from "$lib/press";
   import DeckMenu from "$lib/DeckMenu.svelte";
+  import { screen } from "$lib/size.svelte";
 
   type Tab = "collection" | "decks" | "build" | "lists" | "import" | "settings";
   let {
@@ -40,6 +41,9 @@
   } = $props();
   // Long press on a deck (right click on the PC): its menu.
   let held = $state<HomeDeck | null>(null);
+  // Tablet ("middle") and phone sideways ("short") arrange the same parts differently (round 37).
+  const middle = $derived(screen.size === "middle");
+  const short = $derived(screen.size === "short");
 
   let data = $state<HomeData | null>(null);
   let error = $state("");
@@ -89,7 +93,7 @@
     if (!data) return [];
     const played = data.most_played.map(byId).filter((d): d is HomeDeck => !!d);
     const rest = data.decks.filter((d) => !d.planned && !played.includes(d));
-    return [...played, ...rest].slice(0, wide ? 3 : 5);
+    return [...played, ...rest].slice(0, wide || short ? 3 : 5);
   });
   const recent = $derived(
     (data?.recently_played ?? [])
@@ -200,11 +204,11 @@
   <span class="pull-dot"><RefreshCw size={20} /></span>
 </div>
 {#if pullNote}<p class="pull-note" role="status">{pullNote}</p>{/if}
-<div class="home" class:wide class:pulling={pulled > 0} class:back={pulled === 0} style:--d="{pulled}px" use:pullRefresh={{ onpull: (d) => (pulled = d), onrefresh: refresh }}>
+<div class="home" class:wide class:middle class:short class:pulling={pulled > 0} class:back={pulled === 0} style:--d="{pulled}px" use:pullRefresh={{ onpull: (d) => (pulled = d), onrefresh: refresh }}>
   {#if error}<p class="error">{error}</p>{/if}
   {#if data}
     <div class="main-col">
-      <section class="collection">
+      <section class="collection a-coll">
         <button class="title-row" onclick={() => go("collection")}>
           <h2>Collection</h2>
           <span class="muted">{count(data.collection.cards)} cards · {euros(data.collection.value)}</span>
@@ -217,7 +221,7 @@
       </section>
 
       {#if panels.length}
-        <section>
+        <section class="a-most">
           <h3 class="label">{data.most_played.length ? "Most played" : "Your decks"}</h3>
           <div class="panels" bind:this={strip} onscroll={onScroll}>
             {#each panels as d, i (d.id)}
@@ -234,7 +238,7 @@
               </button>
             {/each}
           </div>
-          {#if panels.length > 1 && !wide}
+          {#if panels.length > 1 && !wide && !short}
             <div class="dots">
               {#each panels as d, i (d.id)}<button class:on={i === front} onclick={() => toPanel(i)} aria-label="Show {d.name}"></button>{/each}
             </div>
@@ -245,7 +249,7 @@
       {/if}
 
       {#if recent.length}
-        <section>
+        <section class="a-recent">
           <div class="sec">
             <h2>Recently played</h2>
             <button class="link muted" onclick={() => (history = true)}>All games ›</button>
@@ -270,7 +274,7 @@
     </div>
 
     <div class="side-col">
-      <section class="games glass">
+      <section class="games glass a-games">
         <div class="sec in">
           <h2>Your games</h2>
           <button class="pill" onclick={() => (history = true)}><Trophy size={14} /> {data.games.games} game{data.games.games === 1 ? "" : "s"} ›</button>
@@ -297,7 +301,7 @@
         {/if}
       </section>
 
-      <section class="actions-sec">
+      <section class="actions-sec a-actions">
         <h2 class="sec-title">Quick actions</h2>
         <button class="play primary" onclick={onplay}><Play size={20} /> {live ? "Game in progress · Continue" : "Play a game"}</button>
         <div class="actions">
@@ -308,14 +312,14 @@
           </button>
           <button class="action glass" onclick={() => go("build")}>
             <span class="ic"><Hammer size={40} /></span>
-            <strong>Build a new deck</strong>
+            <strong>{short ? "New deck" : "Build a new deck"}</strong>
             <small class="muted">{data.owned_commanders} commander{data.owned_commanders === 1 ? "" : "s"}</small>
           </button>
           <button class="action glass" onclick={() => go("decks")}>
             <span class="fan">
               {#each data.missing_preview as id, i (id)}<img src={cardImage(id, "small")} alt="" style:--i={i - (data.missing_preview.length - 1) / 2} loading="lazy" />{/each}
             </span>
-            <strong>Cards missing</strong>
+            <strong>{short ? "Missing" : "Cards missing"}</strong>
             <small class="muted">{data.missing_cards ? `${data.missing_cards} in ${data.missing_decks} deck${data.missing_decks === 1 ? "" : "s"}` : "None"}</small>
           </button>
           <button class="action glass" onclick={() => (keep("listsTab", "wishlist"), go("lists"))}>
@@ -329,7 +333,7 @@
       </section>
 
       {#if data.price_drops.length}
-        <section class="pending-sec">
+        <section class="pending-sec a-drops">
           <h2 class="sec-title">Price drops <small class="muted">wishlist</small></h2>
           <div class="drops">
             {#each data.price_drops.slice(0, 4) as d (d.oracle_id)}
@@ -350,7 +354,7 @@
       {/if}
 
       {#if pending.length}
-        <section class="pending-sec">
+        <section class="pending-sec a-pending">
           <h2 class="sec-title">Pending</h2>
           <div class="pending">
             {#each pending as p (p.label)}
@@ -516,6 +520,109 @@
     grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr);
     gap: 24px;
     align-items: start;
+  }
+  /* Tablet and phone sideways (round 37): one grid of the same parts, the columns melted into it. */
+  .home.middle,
+  .home.short {
+    display: grid;
+    gap: 0 16px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .home.middle .main-col,
+  .home.middle .side-col,
+  .home.short:not(.wide) .main-col,
+  .home.short:not(.wide) .side-col {
+    display: contents;
+  }
+  .a-coll {
+    grid-area: coll;
+  }
+  .a-most {
+    grid-area: most;
+  }
+  .a-recent {
+    grid-area: recent;
+  }
+  .a-games {
+    grid-area: games;
+  }
+  .a-actions {
+    grid-area: actions;
+  }
+  .a-drops {
+    grid-area: drops;
+  }
+  .a-pending {
+    grid-area: pending;
+  }
+  /* Tablet: collection, most played 3 across, quick actions in a row, recently played 2 across, then
+     Your games and Pending side by side. */
+  .home.middle {
+    grid-template-areas: "coll coll" "most most" "actions actions" "recent recent" "games pending" "drops drops";
+  }
+  .home.middle .actions,
+  .home.short .actions {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .home.middle .action,
+  .home.short .action {
+    min-height: 120px;
+  }
+  .home.middle .rows {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .home.middle .pending {
+    flex-direction: column;
+  }
+  /* Phone sideways: most played beside recently played, quick actions under it, the rest further down. */
+  .home.short {
+    max-width: none;
+    grid-template-areas: "most recent" "most actions" "games pending" "drops drops" "coll coll";
+  }
+  .home.short .panels {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+  .home.short .panel {
+    width: auto;
+    max-width: none;
+    aspect-ratio: 0.55;
+  }
+  .home.short .rows {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .home.short .a-recent .rows .row:nth-child(n + 4) {
+    display: none;
+  }
+  .home.short .pending {
+    flex-direction: column;
+  }
+  .home.short .a-most,
+  .home.short .a-recent {
+    margin-bottom: 10px;
+  }
+  .home.short .a-actions .sec-title,
+  .home.short .a-most .label {
+    display: none;
+  }
+  .home.short .play {
+    padding: 10px;
+    margin-bottom: 8px;
+  }
+  .home.short .action {
+    min-height: 96px;
+    padding: 10px 6px;
+  }
+  .home.short .fan {
+    min-height: 50px;
+  }
+  .home.short .fan img {
+    width: 36px;
   }
   section {
     margin-bottom: 18px;

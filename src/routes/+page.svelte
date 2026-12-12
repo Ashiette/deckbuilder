@@ -8,6 +8,7 @@
   import { backable } from "$lib/back";
   import { onMount } from "svelte";
   import { watchImages } from "$lib/images";
+  import { screen } from "$lib/size.svelte";
   import House from "@lucide/svelte/icons/house";
   import LibraryBig from "@lucide/svelte/icons/library-big";
   import Layers from "@lucide/svelte/icons/layers";
@@ -109,7 +110,9 @@
   };
 
   // Phone or PC layout: the bar's place follows the window width.
-  let wide = $state(false);
+  // Phone, phone sideways ("short"), middle or PC (lib/size.svelte.ts). Middle and PC: the top bar.
+  const wide = $derived(screen.wide);
+  const short = $derived(screen.size === "short");
   let topHeight = $state(80);
   let notice = $state("");
 
@@ -186,9 +189,6 @@
   // Card pictures fade in the first time they load (lib/images.ts, app.css).
   onMount(watchImages);
   onMount(() => {
-    const m = window.matchMedia("(min-width: 900px)");
-    wide = m.matches;
-    m.addEventListener("change", (e) => (wide = e.matches));
     (async () => {
       // A game still going when the app was closed (or killed): offer it back.
       try {
@@ -252,7 +252,7 @@
   </header>
 {/snippet}
 
-<div class="app" class:wide>
+<div class="app" class:wide class:short class:middle={screen.size === "middle"}>
   <!-- PC: one top bar that stays; phone: each page has its own app bar (a deck's header replaces it). -->
   {#if wide}<div class="pc-top" bind:clientHeight={topHeight}>{@render appbar()}</div>{/if}
 
@@ -263,7 +263,7 @@
     class="pages"
     bind:this={pagesEl}
     style:top={wide ? `${topHeight}px` : undefined}
-    use:pager={{ index: order(tab), count: TABS.length, onchange: (i) => commit(TABS[i].id), enabled: !wide && tab !== "settings" }}
+    use:pager={{ index: order(tab), count: TABS.length, onchange: (i) => commit(TABS[i].id), enabled: screen.touch && tab !== "settings" }}
   >
     <!-- Received sync data or a restored backup: the screens start again from fresh data. -->
     {#key sync.dataVersion}
@@ -271,7 +271,7 @@
         <section class="page {id}" class:on={tab === id} data-page={i}>
           {#if mounted.has(id)}
             <TabScope active={tab === id}>
-              {#if !wide}{@render appbar()}{/if}
+              {#if !wide && !short}{@render appbar()}{/if}
               <div class="content">
                 {#if id === "home"}
                   {#key homeVersion}
@@ -307,7 +307,16 @@
     {/key}
   </div>
 
-  {#if !wide}<nav class="bar glass">{@render tabs()}</nav>{/if}
+  {#if short}
+    <!-- Phone sideways: the bottom bar in one row, search and settings at its ends (no app bar). -->
+    <nav class="bar glass">
+      <button class="round" onclick={() => (searching = true)} aria-label="Search"><SearchIcon size={20} /></button>
+      <span class="row-tabs">{@render tabs()}</span>
+      <button class="round" class:on={tab === "settings"} onclick={() => go("settings")} aria-label="Settings"><Settings size={20} /></button>
+    </nav>
+  {:else if !wide}
+    <nav class="bar glass">{@render tabs()}</nav>
+  {/if}
 </div>
 
 <svelte:window
@@ -521,6 +530,73 @@
     background: linear-gradient(135deg, var(--a1), var(--a2));
     color: var(--on-accent);
     box-shadow: 0 0 16px var(--glow);
+  }
+
+  /* Middle (tablet): the PC's top bar, narrower: the logo without the name, tighter tabs. */
+  .middle .brand {
+    width: auto;
+  }
+  .middle .brand .name {
+    display: none;
+  }
+  .middle .tabs {
+    gap: 2px;
+  }
+  .middle .tab {
+    padding: 8px 12px;
+    font-size: 14px;
+  }
+  .middle .content {
+    padding: 16px 16px 24px;
+  }
+
+  /* Phone sideways: one low row, icon and label side by side, search and settings at the ends. */
+  .short .bar {
+    height: 52px;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    left: calc(10px + env(safe-area-inset-left));
+    right: calc(10px + env(safe-area-inset-right));
+    justify-content: space-between;
+    padding: 0 8px;
+    gap: 8px;
+  }
+  .row-tabs {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    gap: 4px;
+  }
+  .short .tab {
+    flex: none;
+    flex-direction: row;
+    gap: 8px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 14px;
+  }
+  .short .tab .ic {
+    width: auto;
+    height: auto;
+    background: none !important;
+    box-shadow: none !important;
+    color: inherit;
+  }
+  .short .tab.on {
+    background: linear-gradient(135deg, var(--a1), var(--a2));
+    color: var(--on-accent);
+    box-shadow: 0 0 14px var(--glow);
+  }
+  .short .bar .round {
+    width: 40px;
+    height: 40px;
+  }
+  .short .bar .round.on {
+    color: var(--a1);
+    border-color: var(--a1);
+  }
+  .short .content {
+    padding: calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(76px + env(safe-area-inset-bottom))
+      calc(16px + env(safe-area-inset-left));
   }
 
   /* PC: the same tabs in the top bar, icon and label side by side. */
