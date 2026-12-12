@@ -734,9 +734,10 @@
     gap: 16px;
     align-items: start;
   }
+  /* Sticks where it starts, so it does not move at all when the list scrolls. */
   .side {
     position: sticky;
-    top: 0;
+    top: var(--content-top, 0px);
     height: calc(100dvh - var(--top-h, 0px) - var(--bottom-h, 0px) - 40px - env(safe-area-inset-bottom));
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -763,7 +764,11 @@
   .hero.in-pane::after {
     inset: 45% 0 0;
   }
+  /* Solid: the list scrolling under it must not make the labels hard to read. */
   .subs-bottom {
+    background: var(--bg2);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     position: sticky;
     bottom: calc(12px + env(safe-area-inset-bottom));
     z-index: 10;
@@ -816,5 +821,9 @@
   .icon-subs button.on {
     color: var(--a1);
     background: color-mix(in srgb, var(--a1) 14%, transparent);
+  }
+  /* No stretch at the ends of the list (Android): it would move the side pane too. */
+  :global(section.page:has(.deck.panes)) {
+    overscroll-behavior-y: none;
   }
 </style>

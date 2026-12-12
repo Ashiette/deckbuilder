@@ -463,7 +463,9 @@
     padding: 6px 14px calc(100px + env(safe-area-inset-bottom));
   }
   /* Wide: room for Android's navigation bar and a tablet's rounded corners. */
+  /* --content-top: where the page's content starts (a deck's side pane stays at that height). */
   .wide .content {
+    --content-top: 18px;
     padding: 18px calc(20px + env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
   }
   .pc-top {
@@ -604,6 +606,7 @@
     border-color: var(--a1);
   }
   .short .content {
+    --content-top: calc(10px + env(safe-area-inset-top));
     padding: calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(76px + env(safe-area-inset-bottom))
       calc(16px + env(safe-area-inset-left));
   }
