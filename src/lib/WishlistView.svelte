@@ -248,7 +248,7 @@
         <button class="dchip" class:on={!someHidden} onclick={() => (hidden = [])}>All</button>
         {#each chips as c (c.key)}
           <button class="dchip" class:on={someHidden && !hidden.includes(c.key)} class:off={hidden.includes(c.key)} onclick={() => toggleChip(c.key)}>
-            {#if c.art}<img src={c.art} alt="" />{/if}{c.name}
+            {#if c.art}<img decoding="async" src={c.art} alt="" />{/if}{c.name}
           </button>
         {/each}
       </div>
@@ -280,7 +280,7 @@
       <div class="lpanel" class:gold={s.kind === "buy"}>
         <div class="lhead">
           <span class="lic" class:gold-ic={s.kind === "buy"}>
-            {#if s.kind === "buy"}<Star size={20} />{:else if art}<img src={art} alt="" />{:else}<List size={18} />{/if}
+            {#if s.kind === "buy"}<Star size={20} />{:else if art}<img decoding="async" src={art} alt="" />{:else}<List size={18} />{/if}
           </span>
           <button class="ltt plain" onclick={() => fold(s.key)}>
             <b>{s.name}</b>

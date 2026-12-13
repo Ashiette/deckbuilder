@@ -31,10 +31,8 @@
   import DeckCards from "$lib/DeckCards.svelte";
   import DeckStatsView from "$lib/DeckStatsView.svelte";
   import DeckInfoView from "$lib/DeckInfoView.svelte";
-  import PlaymatView from "$lib/PlaymatView.svelte";
   import DeckBuildView from "$lib/DeckBuildView.svelte";
   import DeckImport from "$lib/DeckImport.svelte";
-  import GameHistory from "$lib/GameHistory.svelte";
   import DeckColours from "$lib/DeckColours.svelte";
   import { pager, slide } from "$lib/pager";
   import { SvelteSet } from "svelte/reactivity";
@@ -350,7 +348,7 @@
 {/snippet}
 
 {#if history}
-  <GameHistory {wide} deck={deckId} onback={() => ((history = false), load())} />
+  {#await import("$lib/GameHistory.svelte") then { default: GameHistory }}<GameHistory {wide} deck={deckId} onback={() => ((history = false), load())} />{/await}
 {:else}
   <div class="deck" class:panes class:pc bind:this={deckEl}>
     {#if panes}
@@ -540,7 +538,8 @@
   <CardDetailView page="decks" oracleId={fullDetail} list={focusOrder.map((x) => x.oracle_id)} onclose={() => (fullDetail = null)} onchange={load} />
 {/if}
 
-{#if mat}<PlaymatView {deckId} fresh={mat === "new"} onclose={() => (mat = null)} />{/if}
+<!-- Screens used now and then load the first time they open (a lighter start). -->
+{#if mat}{#await import("$lib/PlaymatView.svelte") then { default: PlaymatView }}<PlaymatView {deckId} fresh={mat === "new"} onclose={() => (mat = null)} />{/await}{/if}
 {#if readyCheck}
   <ReadyCheck {deckId} onclose={() => (readyCheck = false)} onchange={load} />
 {/if}

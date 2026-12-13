@@ -1988,30 +1988,6 @@
   .budget .seg {
     flex: 1;
   }
-  .seg {
-    display: flex;
-    padding: 3px;
-    border-radius: 999px;
-    border: 1px solid var(--edge);
-    background: var(--glass);
-  }
-  .seg button {
-    flex: 1;
-    padding: 7px 10px;
-    border-radius: 999px;
-    border: none;
-    background: none;
-    color: var(--muted);
-    font: inherit;
-    font-size: 13.5px;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-  .seg button.soft {
-    background: color-mix(in srgb, var(--a1) 22%, transparent);
-    color: var(--a1);
-    font-weight: 600;
-  }
   .scry {
     display: flex;
     flex-direction: column;

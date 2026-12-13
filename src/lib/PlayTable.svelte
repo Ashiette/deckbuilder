@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { buzz, prefs } from "$lib/prefs.svelte";
+  import { keepScreenOn } from "$lib/wakelock";
+  import { buzz } from "$lib/prefs.svelte";
   // Play a game, the table (rounds 34-35): always dark, the phone lying flat with the top row turned,
   // each panel tinted by its commander, − / + halves, chips, Damage and Counters buttons; the player
   // whose turn it is glows. Centre: tap = tools, hold = next turn. Saved after every change.
@@ -94,19 +95,7 @@
   });
 
   // The screen stays on while the table is open (unless Settings says otherwise).
-  onMount(() => {
-    let lock: { release: () => Promise<void> } | null = null;
-    const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } };
-    // Settings › Play a game › Keep the screen on.
-    const take = () => prefs.keepAwake && nav.wakeLock?.request("screen").then((l) => (lock = l)).catch(() => {});
-    take();
-    const again = () => document.visibilityState === "visible" && take();
-    document.addEventListener("visibilitychange", again);
-    return () => {
-      document.removeEventListener("visibilitychange", again);
-      lock?.release().catch(() => {});
-    };
-  });
+  onMount(keepScreenOn);
 
   // − / + halves: tap for 1; hold to keep counting (every 120 ms after 450 ms).
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -256,7 +245,7 @@
         {#each T.opposingCommanders(t, i) as { seat: from, commander: c } (from + c.oracle_id)}
           {@const n = p.damage[T.damageKey(from, c.oracle_id)] ?? 0}
           <div class="line">
-            {#if c.scryfall_id}<img src={cardImage(c.scryfall_id, "art_crop")} alt="" />{:else}<span class="noart" style:background="hsl({hues[from]?.accent ?? SEAT_HUES[from]}, 45%, 30%)">{from + 1}</span>{/if}
+            {#if c.scryfall_id}<img decoding="async" src={cardImage(c.scryfall_id, "art_crop")} alt="" />{:else}<span class="noart" style:background="hsl({hues[from]?.accent ?? SEAT_HUES[from]}, 45%, 30%)">{from + 1}</span>{/if}
             <span class="what">
               <span>{c.name}</span>
               <small>{t.seats[from].name}{t.seats[from].commanders.length > 1 ? " · partner" : ""}</small>

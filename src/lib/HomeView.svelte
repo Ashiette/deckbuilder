@@ -16,8 +16,6 @@
   import { sync } from "$lib/sync.svelte";
   import Hex from "$lib/Hex.svelte";
   import Pips from "$lib/Pips.svelte";
-  import LogGame from "$lib/LogGame.svelte";
-  import GameHistory from "$lib/GameHistory.svelte";
   import { RESULT_LABEL, relativeDay } from "$lib/when";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import { pullRefresh, THRESHOLD } from "$lib/pull";
@@ -182,7 +180,7 @@
 </script>
 
 {#if history}
-  <GameHistory {wide} onback={() => ((history = false), load())} />
+  {#await import("$lib/GameHistory.svelte") then { default: GameHistory }}<GameHistory {wide} onback={() => ((history = false), load())} />{/await}
 {:else}
 {#if frontDeck?.commanders[0]}
   <div class="backdrop" aria-hidden="true">
@@ -359,7 +357,7 @@
 
 {/if}
 
-{#if logging}<LogGame onclose={logged} />{/if}
+{#if logging}{#await import("$lib/LogGame.svelte") then { default: LogGame }}<LogGame onclose={logged} />{/await}{/if}
 {#if held}
   <DeckMenu deck={held} onopen={(sub) => (opendeck(held!.id, sub), (held = null))} onclose={() => (held = null)} onlogged={load} />
 {/if}

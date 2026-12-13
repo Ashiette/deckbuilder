@@ -31,7 +31,6 @@
     type ProxyEntry,
     type Sheet,
   } from "$lib/api";
-  import { drawTokenCard, footerFor, toPng } from "$lib/tokenCard";
   import { onDataChanged } from "$lib/undo.svelte";
   import { swipeAway } from "$lib/swipeaway";
   import { screen } from "$lib/size.svelte";
@@ -65,7 +64,8 @@
     const key = keyOf(e);
     if (!drawings.has(key)) {
       const p = (async () => {
-        const data = await tokenCardData(e.kind, e.scryfall_id);
+        // The token painter (and its fonts) loads the first time a copy token is drawn.
+        const [{ drawTokenCard, footerFor, toPng }, data] = await Promise.all([import("$lib/tokenCard"), tokenCardData(e.kind, e.scryfall_id)]);
         const canvas = await drawTokenCard(data, cardImage(e.scryfall_id, "art_crop"), footerFor(e.kind === "zombie_copy"));
         return toPng(canvas);
       })();
@@ -293,7 +293,7 @@
           </button>
           {#if isDrawn(e)}
             <button class="thumb" onclick={() => (big = flat.indexOf(e))} aria-label="Show the token">
-              <img src={previews[keyOf(e)] ?? cardImage(e.scryfall_id, "art_crop")} alt="" />
+              <img loading="lazy" decoding="async" src={previews[keyOf(e)] ?? cardImage(e.scryfall_id, "art_crop")} alt="" />
             </button>
           {:else}
             <button class="thumb" onclick={() => (big = flat.indexOf(e))} aria-label="Show the card">

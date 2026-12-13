@@ -29,8 +29,10 @@
   import { cardImage, keep, playDeck, remember, type PlayDeck } from "$lib/api";
   import { backable } from "$lib/back";
   import { dragClose } from "$lib/dragclose";
+  import { portal } from "$lib/portal";
+  import { keepScreenOn } from "$lib/wakelock";
   import CardDetailView from "$lib/CardDetailView.svelte";
-  import { buzz, prefs } from "$lib/prefs.svelte";
+  import { buzz } from "$lib/prefs.svelte";
   import { screen } from "$lib/size.svelte";
   import {
     ZONE_NAMES,
@@ -87,25 +89,7 @@
   $effect(() => (more ? backable(() => void (more = false)) : undefined));
 
   // Keep the screen on, like Play a game.
-  $effect(() => {
-    if (!prefs.keepAwake) return;
-    const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } };
-    let lock: { release: () => Promise<void> } | null = null;
-    const take = () => nav.wakeLock?.request("screen").then((l) => (lock = l)).catch(() => {});
-    take();
-    const again = () => document.visibilityState === "visible" && take();
-    document.addEventListener("visibilitychange", again);
-    return () => {
-      document.removeEventListener("visibilitychange", again);
-      lock?.release().catch(() => {});
-    };
-  });
-
-  /** Puts the screen at the end of the page, above the tab bar and out of the deck's sliding pages. */
-  function portal(node: HTMLElement) {
-    document.body.appendChild(node);
-    return { destroy: () => node.remove() };
-  }
+  $effect(keepScreenOn);
 
   $effect(() => {
     void deckId;
@@ -375,7 +359,7 @@
 <svelte:window onkeydown={key} />
 
 {#snippet face(c: PCard, size: "small" | "normal" = "small")}
-  <img src={img(c, size)} alt={c.name} draggable="false" />
+  <img decoding="async" src={img(c, size)} alt={c.name} draggable="false" />
   {#if c.zombie}<span class="zmark">Zombie 2/2</span>{:else if c.token}<span class="zmark tok">Token</span>{/if}
   {#if c.counters}<span class="ct" class:neg={c.counters < 0}>{c.counters > 0 ? `+${c.counters}` : c.counters}</span>{/if}
 {/snippet}
@@ -631,7 +615,7 @@
             <div class="bgrid">
               {#each deck.tokens as [id, name, type] (id)}
                 <button class="pick" onclick={() => (act((g) => createToken(g, { scryfallId: id, name, typeLine: type ?? "Token" })), (browse = null))}>
-                  <img src={cardImage(id)} alt={name} />
+                  <img loading="lazy" decoding="async" src={cardImage(id)} alt={name} />
                   <span>{name}</span>
                 </button>
               {/each}
@@ -659,7 +643,7 @@
           {/if}
           <div class="bgrid">
             {#each browsed as c (c.id)}
-              <button class="pick" onclick={() => (menuFor = c.id)} title={c.name}><img src={img(c)} alt={c.name} /></button>
+              <button class="pick" onclick={() => (menuFor = c.id)} title={c.name}><img loading="lazy" decoding="async" src={img(c)} alt={c.name} /></button>
             {:else}
               <p class="hint">Empty.</p>
             {/each}

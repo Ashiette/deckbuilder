@@ -159,7 +159,7 @@
     {@const c = paneCard}
     <div class="pane" use:cardSwipe={{ vertical: false, horizontal: true, can, step }}>
       {#if focusId}<button class="round x" onclick={() => (focusId = null)} aria-label="Close"><X size={18} /></button>{/if}
-      {#if c.scryfall_id}<img class="card" src={cardImage(c.scryfall_id, "normal")} alt={c.name} />{/if}
+      {#if c.scryfall_id}<img loading="lazy" decoding="async" class="card" src={cardImage(c.scryfall_id, "normal")} alt={c.name} />{/if}
       <h3>{c.qty > 1 ? `${c.qty}× ` : ""}{c.name}</h3>
       <b class="price">{c.price != null ? euros(c.price * c.qty) : "No price"}</b>
       <small class="muted">{c.qty > 1 && c.price != null ? `${euros(c.price)} each, ` : ""}cheapest printing (Cardmarket trend)</small>
@@ -194,7 +194,7 @@
     <div class="dchips wrap">
       {#each decks as d (d.id)}
         <button class="dchip" class:on={!off.includes(d.id)} class:off={off.includes(d.id)} onclick={() => toggle(d.id)}>
-          {#if d.commanders[0]?.scryfall_id}<img src={cardImage(d.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
+          {#if d.commanders[0]?.scryfall_id}<img decoding="async" src={cardImage(d.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
           {d.name}{d.planned ? " · planned" : ""}
         </button>
       {/each}

@@ -149,7 +149,7 @@
         </span>
         <span class="foot">
           <span class="arts">
-            {#each arts as x (x.oracle_id)}<img src={cardImage(x.scryfall_id!, "art_crop")} alt={x.name} />{:else}<small class="muted">No commander yet</small>{/each}
+            {#each arts as x (x.oracle_id)}<img loading="lazy" decoding="async" src={cardImage(x.scryfall_id!, "art_crop")} alt={x.name} />{:else}<small class="muted">No commander yet</small>{/each}
           </span>
           {#if r != null}<span class="rate" class:good={r >= 50}>{r}% wins</span>{/if}
         </span>

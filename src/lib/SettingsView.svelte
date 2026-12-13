@@ -788,26 +788,6 @@
     padding: 10px 12px;
     font: inherit;
   }
-  .seg {
-    flex: none;
-    display: flex;
-    gap: 4px;
-    padding: 4px;
-    border-radius: 999px;
-    border: 1px solid var(--edge);
-  }
-  .seg button {
-    border-radius: 999px;
-    border: 1px solid transparent;
-    background: none;
-    color: var(--muted);
-    padding: 6px 14px;
-  }
-  .seg button.soft {
-    color: var(--soft-text, var(--a1));
-    border-color: color-mix(in srgb, var(--a1) 55%, transparent);
-    background: color-mix(in srgb, var(--a1) 20%, transparent);
-  }
   /* A switch drawn from the checkbox. */
   .toggle {
     appearance: none;

@@ -519,3 +519,35 @@ html.still *::after {
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
 }
+
+/* Segmented choice (Boxes | Boxes + decks, Colour | Type…), shared by Build, Collection, its filters,
+   Stats and Settings. The chosen one is tinted ("on" or "soft"), never filled: only main buttons are. */
+.seg {
+  display: flex;
+  flex: none;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--edge);
+  background: var(--glass-strong, var(--glass));
+}
+.seg button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.seg button.on,
+.seg button.soft {
+  background: color-mix(in srgb, var(--a1) 22%, transparent);
+  color: var(--soft-text, var(--a1));
+  font-weight: 600;
+}

@@ -12,7 +12,6 @@
   import { cardImage, deleteGame, games as loadGames, type Game } from "$lib/api";
   import Hex from "$lib/Hex.svelte";
   import Pips from "$lib/Pips.svelte";
-  import LogGame from "$lib/LogGame.svelte";
   import { markdown, markdownLine } from "$lib/markdown";
   import { RESULT_LABEL } from "$lib/when";
   import * as H from "$lib/history";
@@ -302,8 +301,8 @@
   {/if}
 </div>
 
-{#if editing}<LogGame initial={toInitial(editing)} onclose={edited} />{/if}
-{#if adding}<LogGame onclose={edited} />{/if}
+{#if editing}{#await import("$lib/LogGame.svelte") then { default: LogGame }}<LogGame initial={toInitial(editing)} onclose={edited} />{/await}{/if}
+{#if adding}{#await import("$lib/LogGame.svelte") then { default: LogGame }}<LogGame onclose={edited} />{/await}{/if}
 
 <style>
   .history {

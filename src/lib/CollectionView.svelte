@@ -844,30 +844,6 @@
     color: var(--text);
     font-weight: 400;
   }
-  .seg {
-    display: flex;
-    padding: 3px;
-    border-radius: 999px;
-    border: 1px solid var(--edge);
-    background: var(--glass-strong);
-    flex: none;
-  }
-  .seg button {
-    padding: 5px 11px;
-    border-radius: 999px;
-    border: none;
-    background: none;
-    color: var(--muted);
-    font-size: 13px;
-    white-space: nowrap;
-    display: inline-flex;
-    align-items: center;
-  }
-  .seg button.on {
-    background: color-mix(in srgb, var(--a1) 22%, transparent);
-    color: var(--soft-text, var(--a1));
-    font-weight: 600;
-  }
   .seg.wide button {
     flex: 1;
     justify-content: center;

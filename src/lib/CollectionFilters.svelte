@@ -187,28 +187,6 @@
     border: 2px solid var(--a1);
     box-shadow: 0 0 14px var(--glow);
   }
-  .seg {
-    display: flex;
-    padding: 3px;
-    border-radius: 999px;
-    border: 1px solid var(--edge);
-    background: var(--glass-strong);
-  }
-  .seg button {
-    flex: 1;
-    padding: 6px 8px;
-    border-radius: 999px;
-    border: none;
-    background: none;
-    color: var(--muted);
-    font-size: 13px;
-    white-space: nowrap;
-  }
-  .seg button.on {
-    background: color-mix(in srgb, var(--a1) 22%, transparent);
-    color: var(--soft-text, var(--a1));
-    font-weight: 600;
-  }
   .mv button {
     padding: 6px 0;
   }

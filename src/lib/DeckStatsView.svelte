@@ -298,25 +298,6 @@
     margin-bottom: 12px;
     font-size: 14px;
   }
-  .seg {
-    display: flex;
-    flex: none;
-    padding: 3px;
-    border-radius: 999px;
-    border: 1px solid var(--edge);
-  }
-  .seg button {
-    border: none;
-    background: none;
-    border-radius: 999px;
-    padding: 5px 11px;
-    font-size: 14px;
-    color: var(--muted);
-  }
-  .seg button.on {
-    background: linear-gradient(135deg, var(--a1), var(--a2));
-    color: var(--on-accent);
-  }
   .colour {
     margin-bottom: 10px;
   }

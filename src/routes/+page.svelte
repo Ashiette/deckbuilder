@@ -30,13 +30,9 @@
   import HomeView from "$lib/HomeView.svelte";
   import CollectionView from "$lib/CollectionView.svelte";
   import DecksView from "$lib/DecksView.svelte";
-  import SettingsView from "$lib/SettingsView.svelte";
   import ListsView from "$lib/ListsView.svelte";
   import BuildView from "$lib/BuildView.svelte";
-  import PlaySetup from "$lib/PlaySetup.svelte";
-  import PlayTable from "$lib/PlayTable.svelte";
   import ResumeGame from "$lib/ResumeGame.svelte";
-  import LogGame from "$lib/LogGame.svelte";
   import { outcome, type Table } from "$lib/table";
 
   startTheme();
@@ -331,7 +327,8 @@
                 {:else if id === "lists"}
                   {#key jumpVersion}<ListsView onplay={(uid) => ((playWith = uid), (play = live ? "table" : "setup"))} />{/key}
                 {:else}
-                  <SettingsView bind:page={settingsPage} />
+                  <!-- Settings, Play a game and Log a game load the first time they open (a lighter start). -->
+                  {#await import("$lib/SettingsView.svelte") then { default: SettingsView }}<SettingsView bind:page={settingsPage} />{/await}
                 {/if}
               </div>
             </TabScope>
@@ -366,14 +363,16 @@
 
 {#if play === "setup"}
   <div class="play-setup">
-    <PlaySetup opponent={playWith} onstart={(t) => ((playWith = null), startGame(t))} oncancel={() => ((playWith = null), (play = null))} />
+    {#await import("$lib/PlaySetup.svelte") then { default: PlaySetup }}<PlaySetup opponent={playWith} onstart={(t) => ((playWith = null), startGame(t))} oncancel={() => ((playWith = null), (play = null))} />{/await}
   </div>
 {:else if play === "table" && live}
-  <PlayTable
-    table={live.table}
-    onleave={(t) => ((live = { table: t, savedAt: Date.now() / 1000 }), (play = null), homeVersion++)}
-    onend={endGame}
-  />
+  {#await import("$lib/PlayTable.svelte") then { default: PlayTable }}
+    <PlayTable
+      table={live.table}
+      onleave={(t) => ((live = { table: t, savedAt: Date.now() / 1000 }), (play = null), homeVersion++)}
+      onend={endGame}
+    />
+  {/await}
 {/if}
 {#if resumeAsk && live && !play}
   <ResumeGame
@@ -385,7 +384,7 @@
     onlater={() => (resumeAsk = false)}
   />
 {/if}
-{#if logFrom}<LogGame initial={logFrom} onclose={gameLogged} />{/if}
+{#if logFrom}{#await import("$lib/LogGame.svelte") then { default: LogGame }}<LogGame initial={logFrom} onclose={gameLogged} />{/await}{/if}
 
 <UndoToast />
 

@@ -2,7 +2,6 @@
   // A deck's long-press menu (Decks tab, Home; right click on the PC): open it straight on a sub-tab,
   // or log a game with it.
   import Sheet from "$lib/Sheet.svelte";
-  import LogGame from "$lib/LogGame.svelte";
   import BarChart3 from "@lucide/svelte/icons/chart-column";
   import Layers from "@lucide/svelte/icons/layers";
   import Gamepad from "@lucide/svelte/icons/gamepad-2";
@@ -36,7 +35,7 @@
 </script>
 
 {#if logging}
-  <LogGame deck={deck.id} onclose={(saved) => (saved && onlogged?.(), onclose())} />
+  {#await import("$lib/LogGame.svelte") then { default: LogGame }}<LogGame deck={deck.id} onclose={(saved) => (saved && onlogged?.(), onclose())} />{/await}
 {:else}
   <Sheet label={deck.name} {onclose}>
     <div class="held">
