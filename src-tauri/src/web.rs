@@ -42,16 +42,22 @@ pub fn keep(conn: &Connection, key: &str, body: &str) -> Result<()> {
 pub fn edhrec_slug(names: &[String]) -> String {
     let one = |n: &str| {
         let front = n.split(" // ").next().unwrap_or(n);
+        // Lower case first (all of Unicode), so capitals with accents (Éomer) fold too.
         let folded: String = front
             .chars()
-            .map(|c| match c {
-                'á' | 'à' | 'â' | 'ä' | 'ã' => 'a',
-                'é' | 'è' | 'ê' | 'ë' => 'e',
-                'í' | 'ì' | 'î' | 'ï' => 'i',
-                'ó' | 'ò' | 'ô' | 'ö' | 'õ' => 'o',
-                'ú' | 'ù' | 'û' | 'ü' => 'u',
-                'ñ' => 'n',
-                c => c.to_ascii_lowercase(),
+            .flat_map(char::to_lowercase)
+            .flat_map(|c| -> Vec<char> {
+                match c {
+                    'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' => vec!['a'],
+                    'é' | 'è' | 'ê' | 'ë' => vec!['e'],
+                    'í' | 'ì' | 'î' | 'ï' => vec!['i'],
+                    'ó' | 'ò' | 'ô' | 'ö' | 'õ' | 'ø' => vec!['o'],
+                    'ú' | 'ù' | 'û' | 'ü' => vec!['u'],
+                    'ñ' => vec!['n'],
+                    'ç' => vec!['c'],
+                    'æ' => vec!['a', 'e'],
+                    c => vec![c],
+                }
             })
             .filter(|c| *c != '\'' && *c != ',' && *c != '.')
             .collect();
@@ -449,6 +455,9 @@ mod tests {
         assert_eq!(edhrec_slug(&["Atraxa, Praetors' Voice".into()]), "atraxa-praetors-voice");
         assert_eq!(edhrec_slug(&["Tymna the Weaver".into(), "Kraum, Ludevic's Opus".into()]), "kraum-ludevics-opus-tymna-the-weaver");
         assert_eq!(edhrec_slug(&["Séance Board".into()]), "seance-board");
+        assert_eq!(edhrec_slug(&["Éomer of the Riddermark".into()]), "eomer-of-the-riddermark");
+        assert_eq!(edhrec_slug(&["Æther Vial".into()]), "aether-vial");
+        assert_eq!(edhrec_slug(&["Lim-Dûl the Necromancer".into()]), "lim-dul-the-necromancer");
         assert_eq!(edhrec_slug(&["Esika, God of the Tree // The Prismatic Bridge".into()]), "esika-god-of-the-tree");
     }
 
