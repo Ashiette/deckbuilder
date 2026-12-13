@@ -28,8 +28,12 @@
     list = [],
     printingFor,
     action,
+    picture = null,
   }: {
     oracleId: string;
+    /** Only this picture, in the same sheet (pinch, swipe down, Back), with no text: e.g. a proxy
+     *  list's drawn copy token. Nothing is loaded then. */
+    picture?: string | null;
     onclose: () => void;
     onchange?: () => void;
     /** A printing to show when no copy is owned (e.g. an EDHREC suggestion). */
@@ -134,6 +138,7 @@
   }
 
   async function load() {
+    if (picture) return;
     d = await cardDetail(current);
     if (!d.copies.some((c) => c.scryfall_id === shown)) {
       shown = d.copies.find((c) => !c.is_proxy)?.scryfall_id ?? d.copies[0]?.scryfall_id ?? fallback ?? d.prices[0]?.scryfall_id ?? "";
@@ -142,7 +147,7 @@
 
   onMount(async () => {
     try {
-      await Promise.all([load(), places().then((p) => (where = p))]);
+      if (!picture) await Promise.all([load(), places().then((p) => (where = p))]);
     } catch (e) {
       error = String(e);
     }
@@ -251,7 +256,12 @@
 <Sheet label={d?.name ?? "Card"} {onclose} width={620}>
   <!-- Swipe sideways: the previous or next card of the list this was opened from. -->
   <div class="aside" use:swipeAside={{ can, go: step }}>
-  {#if error}
+  {#if picture}
+    <div class="hero whole" bind:this={heroEl} use:pinch={{ onmove: paper, onend: letGo }} class:zooming={lifted !== null}>
+      <img class="card" src={picture} alt="" />
+      <span class="hero-btns"><button class="round" onclick={onclose} aria-label="Close"><X size={18} /></button></span>
+    </div>
+  {:else if error}
     <p class="error">{error}</p>
   {:else if d}
     <!-- Pinch the picture to look closer; it goes back when the fingers lift. -->

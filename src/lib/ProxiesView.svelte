@@ -37,6 +37,7 @@
   import { tabActive } from "$lib/tabs";
   import { forList, reveal, stepIn } from "$lib/listkeys";
   import ListPanes from "$lib/ListPanes.svelte";
+  import CardDetailView from "$lib/CardDetailView.svelte";
 
   let { shown = true, oncount }: { shown?: boolean; oncount?: (n: number) => void } = $props();
   const active = tabActive();
@@ -185,8 +186,7 @@
   function keys(e: KeyboardEvent) {
     if (!shown || !active()) return;
     if (e.key === "Escape") {
-      if (big) big = null;
-      else if (!document.querySelector("[role=dialog]")) focusId = null;
+      if (!big && !document.querySelector("[role=dialog]")) focusId = null;
       return;
     }
     if (!forList(e)) return;
@@ -288,11 +288,13 @@
             {#if e.selected}<Check size={16} />{/if}
           </button>
           {#if isDrawn(e)}
-            <button class="thumb" onclick={() => (big = previews[keyOf(e)] ?? null)} aria-label="Show the token">
+            <button class="thumb" onclick={() => (big = previews[keyOf(e)] ?? cardImage(e.scryfall_id, "large"))} aria-label="Show the token">
               <img src={previews[keyOf(e)] ?? cardImage(e.scryfall_id, "art_crop")} alt="" />
             </button>
           {:else}
-            <span class="thumb"><img src={cardImage(e.scryfall_id, "small")} alt="" loading="lazy" /></span>
+            <button class="thumb" onclick={() => (big = cardImage(e.scryfall_id, "large"))} aria-label="Show the card">
+              <img src={cardImage(e.scryfall_id, "small")} alt="" loading="lazy" />
+            </button>
           {/if}
           <span class="lt"><span>{e.name}</span><small>{sub(e)}</small></span>
           {#if e.kind === "card"}
@@ -322,12 +324,7 @@
 
 <ListPanes {list} {pane} />
 
-{#if big}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="overlay" onclick={() => (big = null)}>
-    <img src={big} alt="Token preview" />
-  </div>
-{/if}
+{#if big}<CardDetailView oracleId="" picture={big} onclose={() => (big = null)} />{/if}
 
 <style>
   .top {
@@ -508,18 +505,5 @@
     justify-content: center;
     padding: 9px 14px;
     font-size: 14px;
-  }
-  .overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.8);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 20;
-  }
-  .overlay img {
-    max-width: 92vw;
-    max-height: 92vh;
   }
 </style>

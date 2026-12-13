@@ -30,6 +30,12 @@ const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matc
 
 /** Areas that may take a sideways drag before the pager around them: `can(dir)` with dir 1 = next. */
 const inner = new WeakMap<Element, (dir: 1 | -1) => boolean>();
+/** Every pager on the page: an inner one at its first or last page leaves the drag to the one around it. */
+const pagers = new WeakSet<Element>();
+const insidePager = (node: Element) => {
+  for (let el = node.parentElement; el; el = el.parentElement) if (pagers.has(el)) return true;
+  return false;
+};
 /** The element that took the current drag. */
 let owner: Element | null = null;
 if (typeof document !== "undefined") document.addEventListener("touchstart", () => (owner = null), { capture: true, passive: true });
@@ -108,6 +114,7 @@ export function slide(node: HTMLElement, from: number, to: number, done: () => v
 
 export function pager(node: HTMLElement, options: PagerOptions) {
   let o = options;
+  pagers.add(node);
   let start: { x: number; y: number; t: number } | null = null;
   let mode: "undecided" | "page" | "back" | "none" = "none";
   let dx = 0;
@@ -149,7 +156,13 @@ export function pager(node: HTMLElement, options: PagerOptions) {
         mode = "none";
         return;
       }
-      mode = dir === -1 && o.index === 0 && o.back ? "back" : "page";
+      const back = dir === -1 && o.index === 0 && !!o.back;
+      // No page that way: a pager inside another (Lists in the tabs) lets the outer one take the drag.
+      if (!back && !neighbour(dir) && insidePager(node)) {
+        mode = "none";
+        return;
+      }
+      mode = back ? "back" : "page";
       owner = node;
       width = node.clientWidth;
       startMoving();
