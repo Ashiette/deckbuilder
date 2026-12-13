@@ -671,8 +671,12 @@ export type Candidate = {
   edhrec_rank: number | null;
   /** Newest copy's id: higher = added more recently. */
   added_at: number;
+  /** Only in Build › All commanders, before the card is fetched. */
+  not_owned?: boolean;
 };
 export const commanderCandidates = () => invoke<Candidate[]>("commander_candidates");
+/** A commander from the list of every commander, its card fetched from Scryfall if not stored yet. */
+export const onlineCommander = (oracleId: string, scryfallId: string) => invoke<Candidate>("online_commander", { oracleId, scryfallId });
 export const buildSuggestions = (commanders: string[], filter: EdhrecFilter | null = null) =>
   invoke<Suggestions>("build_suggestions", { commanders, filter });
 export const averageDecklist = (commanders: string[], filter: EdhrecFilter | null) => invoke<Decklist>("average_decklist", { commanders, filter });

@@ -506,20 +506,37 @@ pub struct Candidate {
 
 /// Cards owned (real copies) that can lead a deck (`Tags::can_lead`).
 pub fn commander_candidates(conn: &Connection) -> Result<Vec<Candidate>> {
+    candidates(conn, None)
+}
+
+/// One commander, owned or not (Build › All commanders), once its card is stored.
+pub fn commander_candidate(conn: &Connection, oracle_id: &str) -> Result<Option<Candidate>> {
+    Ok(candidates(conn, Some(oracle_id))?.into_iter().next())
+}
+
+/// `only`: that card, owned or not (its picture: an owned copy's, else the printing kept); none:
+/// every owned card that can lead a deck.
+fn candidates(conn: &Connection, only: Option<&str>) -> Result<Vec<Candidate>> {
     let tags = Tags::load(conn)?;
-    let mut st = conn.prepare(
+    let which = if only.is_some() {
+        "c.oracle_id = ?1"
+    } else {
+        "?1 IS NULL AND EXISTS (SELECT 1 FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+                       WHERE p.oracle_id = c.oracle_id AND NOT cp.is_proxy)"
+    };
+    let mut st = conn.prepare(&format!(
         "SELECT c.oracle_id, c.name, c.color_identity, c.type_line || char(10) || COALESCE(c.oracle_text, '') || ' ' || c.faces,
-                (SELECT cp.scryfall_id FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+                COALESCE((SELECT cp.scryfall_id FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
                  WHERE p.oracle_id = c.oracle_id AND NOT cp.is_proxy ORDER BY cp.id LIMIT 1),
+                 (SELECT p.scryfall_id FROM printing p WHERE p.oracle_id = c.oracle_id LIMIT 1)),
                 (SELECT MIN(json_extract(p.raw, '$.edhrec_rank')) FROM printing p WHERE p.oracle_id = c.oracle_id),
                 (SELECT MAX(cp.id) FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id WHERE p.oracle_id = c.oracle_id)
          FROM card c
-         WHERE EXISTS (SELECT 1 FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
-                       WHERE p.oracle_id = c.oracle_id AND NOT cp.is_proxy)
-         ORDER BY c.name",
-    )?;
+         WHERE {which}
+         ORDER BY c.name"
+    ))?;
     let rows = st
-        .query_map([], |r| {
+        .query_map([only], |r| {
             Ok((
                 (r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?),
                 (r.get::<_, Option<i64>>(5)?, r.get::<_, Option<i64>>(6)?),
@@ -530,7 +547,7 @@ pub fn commander_candidates(conn: &Connection) -> Result<Vec<Candidate>> {
     for ((oracle, name, identity, type_and_text, sid), (edhrec_rank, added_at)) in rows {
         let (type_line, text) = type_and_text.split_once('\n').unwrap_or((&type_and_text, ""));
         let type_line = type_line.to_string();
-        if !tags.can_lead(&oracle, &type_line, text) {
+        if only.is_none() && !tags.can_lead(&oracle, &type_line, text) {
             continue;
         }
         let leads: Vec<String> = conn

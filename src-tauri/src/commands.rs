@@ -794,6 +794,20 @@ pub fn commander_candidates(state: AppStateRef<'_>) -> Result<Vec<crate::advice:
     crate::advice::commander_candidates(&*lock(&state)?)
 }
 
+/// A commander from the list of every commander (Build › All commanders): its card is fetched from
+/// Scryfall and stored the first time, so EDHREC, its text and the new deck work as for an owned one.
+#[tauri::command]
+pub async fn online_commander(state: AppStateRef<'_>, oracle_id: String, scryfall_id: String) -> Result<crate::advice::Candidate> {
+    let known = crate::advice::commander_candidate(&*lock(&state)?, &oracle_id)?;
+    if let Some(c) = known {
+        return Ok(c);
+    }
+    let lookup = state.scryfall.collection(&[Identifier::Id { id: scryfall_id }]).await?;
+    db::store_cards(&mut *lock(&state)?, &lookup.cards)?;
+    crate::advice::commander_candidate(&*lock(&state)?, &oracle_id)?
+        .ok_or_else(|| Error::Other("Scryfall doesn't know this card".into()))
+}
+
 /// EDHREC's suggestions for one or two commanders (by oracle ID), not tied to a deck.
 #[tauri::command]
 pub async fn build_suggestions(

@@ -69,3 +69,26 @@ async fn new_deck_from_an_owned_commander() {
     assert!(v.slots.iter().filter(|s| s.name != "Swamp").all(|s| s.status == decks::Status::InBox), "a plan: the cards stay in the box");
     assert!(advice::create_deck(&state, "Zombies", &["rata".into()], &[], &[]).await.is_err(), "name taken");
 }
+
+#[tokio::test]
+async fn new_deck_from_a_commander_not_owned() {
+    let state = AppState {
+        db: Mutex::new(db::open_in_memory().unwrap()),
+        scryfall: Scryfall::new().unwrap(),
+        images: ImageCache::new(std::env::temp_dir().join("deckbuilder-test-images")),
+    };
+    {
+        let conn = state.db.lock().unwrap();
+        // Stored as online_commander stores it: the card is known, no copy owned.
+        card(&conn, "teysa", "Teysa Karlov", "Legendary Creature — Human Advisor", "WB");
+        card(&conn, "swamp", "Swamp", "Basic Land — Swamp", "B");
+    }
+    assert!(advice::commander_candidates(&state.db.lock().unwrap()).unwrap().is_empty(), "not owned: not in Mine");
+    let c = advice::commander_candidate(&state.db.lock().unwrap(), "teysa").unwrap().expect("known card");
+    assert_eq!((c.name.as_str(), c.scryfall_id.as_str(), c.in_boxes), ("Teysa Karlov", "p-teysa", 0));
+    assert!(advice::commander_candidate(&state.db.lock().unwrap(), "nobody").unwrap().is_none());
+
+    let deck = advice::create_deck(&state, "Teysa", &["teysa".into()], &[], &[("Swamp".into(), 10)]).await.unwrap();
+    let v = decks::deck_view(&state.db.lock().unwrap(), deck).unwrap();
+    assert_eq!(v.commanders[0].name, "Teysa Karlov");
+}

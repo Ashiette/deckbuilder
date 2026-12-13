@@ -50,6 +50,8 @@
     cardMarket,
     checkDecklist,
     commanderCandidates,
+    findCommanders,
+    onlineCommander,
     commanderPreview,
     createPlannedDeck,
     keep,
@@ -115,6 +117,46 @@
   $effect(() => keep("buildOrder", order));
   const ORDERS: Record<Order, string> = { edhrec: "Most EDHREC decks", name: "Name", recent: "Recently added" };
   let showColours = $state(false);
+  // Mine: commanders owned. All commanders: every card that can lead a deck (the offline list kept by
+  // the weekly refresh), owned or not, to build a deck before owning its cards.
+  type Scope = "mine" | "all";
+  let scope = $state<Scope>(remember("buildScope", "mine"));
+  $effect(() => keep("buildScope", scope));
+  let online = $state<Candidate[]>([]);
+  let onlineBusy = $state(false);
+  $effect(() => {
+    const q = search.trim();
+    if (scope !== "all" || q.length < 2) return void (online = []);
+    onlineBusy = true;
+    const t = setTimeout(async () => {
+      const list = await findCommanders(q).catch(() => []);
+      if (search.trim() !== q) return;
+      online = list.map(
+        (o) =>
+          candidates.find((c) => c.oracle_id === o.oracle_id) ?? {
+            oracle_id: o.oracle_id,
+            name: o.name,
+            scryfall_id: o.scryfall_id,
+            color_identity: o.color_identity,
+            type_line: "",
+            leads: [],
+            in_boxes: 0,
+            edhrec_rank: null,
+            added_at: 0,
+            not_owned: true,
+          },
+      );
+      onlineBusy = false;
+    }, 200);
+    return () => clearTimeout(t);
+  });
+  // `owns`: its card is stored (not still a row of the offline list). `unowned`: no copy at all (also
+  // once fetched: no copy has an id, so added_at stays 0).
+  const owns = (c: Candidate) => !c.not_owned;
+  const unowned = (c: Candidate) => !!c.not_owned || c.added_at === 0;
+  const shownOnline = $derived(
+    online.filter((c) => !colours.length || colours.every((k) => (k === "C" ? !c.color_identity : c.color_identity.includes(k)))),
+  );
   const shownCandidates = $derived(
     candidates
       .filter((c) => !search.trim() || c.name.toLowerCase().includes(search.trim().toLowerCase()))
@@ -128,10 +170,11 @@
             : (a.edhrec_rank ?? 1e9) - (b.edhrec_rank ?? 1e9),
       ),
   );
-  const whereOf = (c: Candidate) => (c.leads.length ? `Leads ${c.leads.join(", ")}` : c.in_boxes ? "In a box" : "In a deck");
+  const shown = $derived(scope === "all" ? shownOnline : shownCandidates);
+  const whereOf = (c: Candidate) => (unowned(c) ? "Not owned" : c.leads.length ? `Leads ${c.leads.join(", ")}` : c.in_boxes ? "In a box" : "In a deck");
   // PC: the commander chosen with a click or the arrows, previewed on the right.
   let focusCand = $state<string | null>(null);
-  const focused = $derived(candidates.find((c) => c.oracle_id === focusCand) ?? null);
+  const focused = $derived(shown.find((c) => c.oracle_id === focusCand) ?? null);
   let preview = $state<CommanderPreview | null>(null);
   let previewError = $state("");
   $effect(() => {
@@ -139,7 +182,13 @@
     preview = null;
     previewError = "";
     if (!c || !pc) return;
-    const t = setTimeout(() => {
+    const t = setTimeout(async () => {
+      if (!owns(c)) {
+        const d = await ensure(c);
+        if (!d || focusCand !== c.oracle_id) return;
+        online = online.map((x) => (x.oracle_id === d.oracle_id ? d : x));
+        return;
+      }
       commanderPreview([c.oracle_id])
         .then((p) => focusCand === c.oracle_id && (preview = p))
         .catch((e) => (previewError = String(e)));
@@ -261,7 +310,23 @@
     loadEdhrec();
   }
 
-  function choose(c: Candidate) {
+  // A commander not owned: its card is fetched from Scryfall and stored first (once).
+  let fetching = $state<string | null>(null);
+  async function ensure(c: Candidate): Promise<Candidate | null> {
+    if (owns(c)) return c;
+    fetching = c.oracle_id;
+    try {
+      return await onlineCommander(c.oracle_id, c.scryfall_id);
+    } catch (e) {
+      error = String(e);
+      return null;
+    } finally {
+      fetching = null;
+    }
+  }
+  async function choose(picked: Candidate) {
+    const c = await ensure(picked);
+    if (!c) return;
     if (draft.commanders.length && draft.commanders[0].oracle_id === c.oracle_id) return carryOn();
     if (draft.picked.length) return void (leaving = { replace: c });
     start(c);
@@ -549,7 +614,7 @@
   function onkey(e: KeyboardEvent) {
     if (!active() || !forList(e)) return;
     if (!building) {
-      const ids = shownCandidates.map((c) => c.oracle_id);
+      const ids = shown.map((c) => c.oracle_id);
       const across = pc ? 4 : phone ? 2 : 3;
       const move = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: across, ArrowUp: -across }[e.key];
       if (move) {
@@ -601,7 +666,7 @@
   $effect(() => {
     const o = focusCand;
     peekText = null;
-    if (o && pc) cardDetail(o).then((d) => focusCand === o && (peekText = d)).catch(() => {});
+    if (o && pc && focused && owns(focused)) cardDetail(o).then((d) => focusCand === o && (peekText = d)).catch(() => {});
   });
   const pips = (ci: string) => (ci ? ci.toLowerCase().split("") : ["c"]);
   const names = $derived(draft.commanders.map((c) => c.name).join(" + "));
@@ -898,14 +963,16 @@
               </button>
             {/each}
           </div>
-          <h4>Where the card is</h4>
-          {@render boxesSeg()}
-          <h4>Order</h4>
-          <div class="vnav">
-            {#each Object.entries(ORDERS) as [k, l] (k)}
-              <button class:on={order === k} onclick={() => (order = k as Order)}>{l}</button>
-            {/each}
-          </div>
+          {#if scope === "mine"}
+            <h4>Where the card is</h4>
+            {@render boxesSeg()}
+            <h4>Order</h4>
+            <div class="vnav">
+              {#each Object.entries(ORDERS) as [k, l] (k)}
+                <button class:on={order === k} onclick={() => (order = k as Order)}>{l}</button>
+              {/each}
+            </div>
+          {/if}
           <div class="keys">
             <span><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> move</span>
             <span><kbd>Enter</kbd> start a deck</span>
@@ -922,30 +989,42 @@
             <button class="lrb" onclick={() => (draft.picked.length ? (leaving = "drop") : drop())} aria-label="Drop it"><X size={15} /></button>
           </div>
         {/if}
+        <div class="seg scope" role="group" aria-label="Which commanders">
+          <button class:soft={scope === "mine"} onclick={() => (scope = "mine")}>Mine</button>
+          <button class:soft={scope === "all"} onclick={() => (scope = "all")}>All commanders</button>
+        </div>
         <label class="find csearch">
           <SearchIcon size={18} />
-          <input type="search" bind:value={search} placeholder="Search your commanders" />
-          {#if colours.length || boxesOnly}<small class="muted">{shownCandidates.length} of {candidates.length}</small>{/if}
+          <input type="search" bind:value={search} placeholder={scope === "all" ? "Any commander's name" : "Search your commanders"} />
+          {#if scope === "mine" && (colours.length || boxesOnly)}<small class="muted">{shownCandidates.length} of {candidates.length}</small>{/if}
         </label>
         {#if !pc}
-          {@render boxesSeg()}
+          {#if scope === "mine"}{@render boxesSeg()}{/if}
           <div class="chips">
             <button class="pill" class:soft={colours.length > 0} onclick={() => (showColours = true)}>
               {#if colours.length}{#each colours as k (k)}<i class="ms ms-{k.toLowerCase()} ms-cost"></i>{/each}{:else}All colours{/if} ▾
             </button>
-            <button class="pill" onclick={() => (order = order === "edhrec" ? "name" : order === "name" ? "recent" : "edhrec")}><ArrowUpDown size={13} /> {ORDERS[order]}</button>
+            {#if scope === "mine"}<button class="pill" onclick={() => (order = order === "edhrec" ? "name" : order === "name" ? "recent" : "edhrec")}><ArrowUpDown size={13} /> {ORDERS[order]}</button>{/if}
           </div>
         {/if}
         <p class="hint">
+          {#if scope === "all"}
+            {#if search.trim().length < 2}Type a commander's name: every card that can lead a deck, owned or not.
+            {:else if onlineBusy}Searching…
+            {:else}{shownOnline.length} found{#if shownOnline.some(unowned)}{" · "}{shownOnline.filter(unowned).length} not owned: EDHREC's picks show what to buy{/if}{/if}
+          {:else}
           {candidates.length} commander{candidates.length === 1 ? "" : "s"} you own{#if candidates.some((c) => c.leads.length)}{" · "}{candidates.filter((c) => c.leads.length).length} already lead a deck{/if}
+          {/if}
         </p>
         <div class="ctiles">
-          {#each shownCandidates as c (c.oracle_id)}
+          {#each shown as c (c.oracle_id)}
             <button
               class="ctile"
+              class:busy={fetching === c.oracle_id}
+              class:unowned={unowned(c)}
               class:sel={pc && focusCand === c.oracle_id}
               data-oracle={c.oracle_id}
-              use:press={() => (peek = c.oracle_id)}
+              use:press={() => ensure(c).then((d) => d && (peek = d.oracle_id))}
               onclick={() => (pc ? (focusCand === c.oracle_id ? choose(c) : (focusCand = c.oracle_id)) : choose(c))}
               ondblclick={() => choose(c)}
             >
@@ -956,7 +1035,8 @@
               </span>
             </button>
           {:else}
-            <p class="hint">{candidates.length ? "No commander matches." : "No card you own can lead a deck yet."}</p>
+            {#if scope === "mine"}<p class="hint">{candidates.length ? "No commander matches." : "No card you own can lead a deck yet."}</p>
+            {:else if search.trim().length >= 2 && !onlineBusy}<p class="hint">No commander matches.</p>{/if}
           {/each}
         </div>
       </div>
@@ -1231,7 +1311,7 @@
 {/snippet}
 
 {#if peek}
-  <CardDetailView oracleId={peek} scryfallId={candidates.find((c) => c.oracle_id === peek)?.scryfall_id ?? null} onclose={() => (peek = null)} />
+  <CardDetailView oracleId={peek} scryfallId={shown.find((c) => c.oracle_id === peek)?.scryfall_id ?? null} onclose={() => (peek = null)} />
 {/if}
 
 {#if detail}
@@ -2165,6 +2245,16 @@
   .stats small {
     color: var(--muted);
     font-size: 12px;
+  }
+  .seg.scope {
+    align-self: stretch;
+  }
+  .ctile.unowned img {
+    filter: saturate(0.75);
+  }
+  .ctile.busy {
+    opacity: 0.6;
+    pointer-events: none;
   }
   .seg.boxes {
     align-self: flex-start;

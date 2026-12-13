@@ -137,6 +137,7 @@ macro_rules! all_handlers {
             commands::preview_add_to_deck,
             commands::apply_add_to_deck,
             commands::commander_candidates,
+            commands::online_commander,
             commands::build_suggestions,
             commands::average_decklist,
             commands::check_decklist,
