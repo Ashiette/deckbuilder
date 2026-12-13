@@ -28,12 +28,15 @@
     list = [],
     printingFor,
     action,
-    picture = null,
+    pictures = null,
+    start = 0,
   }: {
     oracleId: string;
-    /** Only this picture, in the same sheet (pinch, swipe down, Back), with no text: e.g. a proxy
-     *  list's drawn copy token. Nothing is loaded then. */
-    picture?: string | null;
+    /** Only pictures, in the same sheet (pinch, swipe down, Back; sideways or ← → for the previous or
+     *  next), with no text: the proxy list. Nothing is loaded then. */
+    pictures?: string[] | null;
+    /** The picture shown first. */
+    start?: number;
     onclose: () => void;
     onchange?: () => void;
     /** A printing to show when no copy is owned (e.g. an EDHREC suggestion). */
@@ -50,10 +53,14 @@
   let current = $state(untrack(() => oracleId));
   const act0 = $derived(action?.(current) ?? null);
   const at = $derived(list.indexOf(current));
-  const can = (dir: 1 | -1) => at >= 0 && at + dir >= 0 && at + dir < list.length;
+  let pic = $state(untrack(() => start));
+  const picture = $derived(pictures ? (pictures[pic] ?? null) : null);
+  const can = (dir: 1 | -1) =>
+    pictures ? pic + dir >= 0 && pic + dir < pictures.length : at >= 0 && at + dir >= 0 && at + dir < list.length;
   let fallback = $state(untrack(() => scryfallId));
   async function step(dir: 1 | -1) {
     if (!can(dir)) return;
+    if (pictures) return void (pic += dir);
     const next = list[at + dir];
     try {
       const nd = await cardDetail(next);
@@ -253,6 +260,15 @@
     style:transform={paperAt ?? "none"}
   />
 {/if}
+<svelte:window
+  onkeydown={(e) => {
+    // ← → : the previous or next card of the list (not while typing).
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    if (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]")) return;
+    const dir = e.key === "ArrowRight" ? 1 : -1;
+    if (can(dir)) (e.preventDefault(), step(dir));
+  }}
+/>
 <Sheet label={d?.name ?? "Card"} {onclose} width={620}>
   <!-- Swipe sideways: the previous or next card of the list this was opened from. -->
   <div class="aside" use:swipeAside={{ can, go: step }}>

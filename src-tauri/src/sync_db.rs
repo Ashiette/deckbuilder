@@ -1015,6 +1015,43 @@ mod tests {
     }
 
     #[test]
+    fn printing_chosen_in_a_deck_travels() {
+        let mut server = Store::new();
+        let mut phone = device();
+        let mut pc = device();
+        start_tracking(&phone).unwrap();
+        start_tracking(&pc).unwrap();
+        let line = DeckLine { line: 1, qty: 1, name: "Sheoldred".into(), set: None, collector_number: None, finish: "normal".into(), board: Board::Commander };
+        let deck = library::replace_deck(&mut phone, "Rata", &[(line, "p-sheo".into())]).unwrap();
+        sync(&mut phone, &mut server, "Phone");
+        sync(&mut pc, &mut server, "PC");
+
+        // An older printing chosen on the phone (fetched from Scryfall there; the PC has never seen it).
+        phone
+            .execute(
+                "INSERT INTO printing (scryfall_id, oracle_id, set_code, set_name, collector_number, rarity, lang, raw, updated_at)
+                 VALUES ('p-sheo-old', 'o-sheo', 'NPH', 'New Phyrexia', '73', 'mythic', 'en', '{}', 0)",
+                [],
+            )
+            .unwrap();
+        let slot: i64 = phone.query_row("SELECT id FROM deck_slot", [], |r| r.get(0)).unwrap();
+        decks::set_slot_printing(&phone, deck, slot, Some("p-sheo-old")).unwrap();
+        let (changes, _) = pending(&phone).unwrap();
+        // The PC is told which printing to fetch before applying the record.
+        assert_eq!(missing_scryfall(&pc, &changes).unwrap().0, vec!["p-sheo-old".to_string()]);
+        pc.execute(
+            "INSERT INTO printing (scryfall_id, oracle_id, set_code, set_name, collector_number, rarity, lang, raw, updated_at)
+             VALUES ('p-sheo-old', 'o-sheo', 'NPH', 'New Phyrexia', '73', 'mythic', 'en', '{}', 0)",
+            [],
+        )
+        .unwrap();
+        sync(&mut phone, &mut server, "Phone");
+        sync(&mut pc, &mut server, "PC");
+        let chosen: Option<String> = pc.query_row("SELECT preferred_printing FROM deck_slot", [], |r| r.get(0)).unwrap();
+        assert_eq!(chosen.as_deref(), Some("p-sheo-old"));
+    }
+
+    #[test]
     fn two_devices_end_up_the_same() {
         let mut server = Store::new();
         let mut phone = device();

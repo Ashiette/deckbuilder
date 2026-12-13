@@ -2,7 +2,7 @@
   // Lists › Proxies (round 39): the proxy list in panels (Cards, Tokens, Copies, Ratadrabik copies), each
   // with a box ticking or unticking the whole panel. Make the PDF prints the ticked entries on A4 (9 cards
   // a page, 63 × 88 mm, cut marks); the others wait in the list. Beside the list (tablet, PC): the sheet as
-  // it will print, page by page. Keys: ↑ ↓ entry, Space tick, + − how many, Del remove, P make the PDF, Esc.
+  // it will print, page by page. Keys: ↑ ↓ entry, Enter its picture (← → the others), Space tick, + − how many, Del remove, P make the PDF, Esc.
   import { onMount } from "svelte";
   import Printer from "@lucide/svelte/icons/printer";
   import Trash from "@lucide/svelte/icons/trash-2";
@@ -56,7 +56,9 @@
   const keyOf = (e: ProxyEntry) => `${e.kind}/${e.scryfall_id}`;
   const drawings = new Map<string, Promise<Blob>>();
   let previews = $state<Record<string, string>>({});
-  let big = $state<string | null>(null);
+  // The picture sheet: the entry opened (its place in the list); swipe or ← → for the others.
+  let big = $state<number | null>(null);
+  const pictureOf = (e: ProxyEntry) => (isDrawn(e) ? (previews[keyOf(e)] ?? cardImage(e.scryfall_id, "large")) : cardImage(e.scryfall_id, "large"));
 
   function drawing(e: ProxyEntry): Promise<Blob> {
     const key = keyOf(e);
@@ -186,7 +188,7 @@
   function keys(e: KeyboardEvent) {
     if (!shown || !active()) return;
     if (e.key === "Escape") {
-      if (!big && !document.querySelector("[role=dialog]")) focusId = null;
+      if (big === null && !document.querySelector("[role=dialog]")) focusId = null;
       return;
     }
     if (!forList(e)) return;
@@ -197,6 +199,7 @@
     } else if (e.key.toLowerCase() === "p") print();
     else if (!focus) return;
     else if (e.key === " ") (e.preventDefault(), change(focus, { selected: !focus.selected }));
+    else if (e.key === "Enter") big = flat.indexOf(focus);
     else if (e.key === "+" || e.key === "=") change(focus, { qty: focus.qty + 1 });
     else if ((e.key === "-" || e.key === "_") && focus.qty > 1) change(focus, { qty: focus.qty - 1 });
     else if (e.key === "Delete" || e.key === "Backspace") remove(focus);
@@ -288,11 +291,11 @@
             {#if e.selected}<Check size={16} />{/if}
           </button>
           {#if isDrawn(e)}
-            <button class="thumb" onclick={() => (big = previews[keyOf(e)] ?? cardImage(e.scryfall_id, "large"))} aria-label="Show the token">
+            <button class="thumb" onclick={() => (big = flat.indexOf(e))} aria-label="Show the token">
               <img src={previews[keyOf(e)] ?? cardImage(e.scryfall_id, "art_crop")} alt="" />
             </button>
           {:else}
-            <button class="thumb" onclick={() => (big = cardImage(e.scryfall_id, "large"))} aria-label="Show the card">
+            <button class="thumb" onclick={() => (big = flat.indexOf(e))} aria-label="Show the card">
               <img src={cardImage(e.scryfall_id, "small")} alt="" loading="lazy" />
             </button>
           {/if}
@@ -324,7 +327,7 @@
 
 <ListPanes {list} {pane} />
 
-{#if big}<CardDetailView oracleId="" picture={big} onclose={() => (big = null)} />{/if}
+{#if big !== null}<CardDetailView oracleId="" pictures={flat.map(pictureOf)} start={big} onclose={() => (big = null)} />{/if}
 
 <style>
   .top {
