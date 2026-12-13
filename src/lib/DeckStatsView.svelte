@@ -5,14 +5,13 @@
   import CircleX from "@lucide/svelte/icons/circle-x";
   import CircleHelp from "@lucide/svelte/icons/circle-help";
   import Plus from "@lucide/svelte/icons/plus";
-  import { addTokenToProxies, deckStats, keep, remember, MANA_COLOURS, MANA_NAMES, type DeckStats } from "$lib/api";
+  import { addTokenToProxies, deckStats, MANA_COLOURS, MANA_NAMES, type DeckStats } from "$lib/api";
   import ManaCurve from "$lib/ManaCurve.svelte";
 
   let { deckId, version }: { deckId: number; version: number } = $props();
 
   let s = $state<DeckStats | null>(null);
   let error = $state("");
-  let weight = $state<number>(remember("pipWeight", 0.5));
   let tokenMsg = $state("");
   async function tokenToProxies(id: string, name: string) {
     tokenMsg = "";
@@ -25,21 +24,16 @@
   }
 
   $effect(() => {
-    // Reloads when the deck, the weighting or the deck's contents (version) change.
-    const w = weight;
+    // Reloads when the deck or its contents (version) change. Pips on cheap spells count a bit more
+    // (weight 0.5: a one-drop's pip weighs about 1.8 times a six-drop's), the usual Commander advice.
     void version;
-    keep("pipWeight", w);
-    deckStats(deckId, w)
+    deckStats(deckId, PIP_WEIGHT)
       .then((r) => ((s = r), (error = "")))
       .catch((e) => (error = String(e)));
   });
 
   const pct = (x: number) => `${Math.round(x * 100)}%`;
-  const WEIGHTS: [number, string][] = [
-    [0, "No"],
-    [0.5, "A bit"],
-    [1, "A lot"],
-  ];
+  const PIP_WEIGHT = 0.5;
   const LANDS: Record<string, string> = { W: "Plains", U: "Island", B: "Swamp", R: "Mountain", G: "Forest" };
   let allPrices = $state(false);
   let allBuy = $state(false);
@@ -113,14 +107,6 @@
   {#if s.mana.colours.length}
     <section class="card glass">
       <h3>Colours: pips and land sources</h3>
-      <div class="weight">
-        <span class="muted">Weigh cheap spells' pips more</span>
-        <div class="seg">
-          {#each WEIGHTS as [w, label] (w)}
-            <button class:on={weight === w} onclick={() => (weight = w)} aria-pressed={weight === w}>{label}</button>
-          {/each}
-        </div>
-      </div>
       {#each s.mana.colours as c (c.colour)}
         <div class="colour">
           <span class="name"><i class="ms ms-{c.colour.toLowerCase()} ms-cost ms-shadow"></i> {MANA_NAMES[c.colour]}</span>
@@ -137,7 +123,7 @@
         </div>
       {/each}
       <p class="sub">
-        Pips: share of coloured mana symbols in the spells{weight ? ", cheap spells counting more" : ""}. Lands (hatched): share of
+        Pips: share of coloured mana symbols in the spells, cheap spells counting a little more (they are cast early). Lands (hatched): share of
         coloured land sources (a dual land counts for both colours; fetch lands for what they can find).
         {#if s.mana.colours.some((c) => c.other_sources)}
           Other cards making mana: {s.mana.colours
@@ -289,14 +275,6 @@
   .num {
     text-align: right;
     white-space: nowrap;
-  }
-  .weight {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 12px;
-    font-size: 14px;
   }
   .colour {
     margin-bottom: 10px;
