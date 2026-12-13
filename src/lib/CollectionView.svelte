@@ -75,7 +75,11 @@
     if (pinchBase === 1 && pinchLog === 0) console.log(`[pinch] start across=${across}`);
     if (++pinchLog % 10 === 0) console.log(`[pinch] move k=${k.toFixed(2)} base=${pinchBase.toFixed(2)} across=${across}`);
     const r = k / pinchBase;
-    const next = r > 1.2 ? across - 1 : r < 0.83 ? across + 1 : across;
+    const max = screen.size === "phone" ? 4 : 7;
+    const next = Math.min(max, Math.max(2, r > 1.2 ? across - 1 : r < 0.83 ? across + 1 : across));
+    // At 2 or at the most across, opening or closing further does nothing (the fingers' distance
+    // there becomes the new start, so turning back steps at once).
+    if (next === across && (r > 1.2 || r < 0.83)) pinchBase = k;
     if (next !== across) {
       const before = across;
       // The card under the fingers, and where it is on the screen now.
