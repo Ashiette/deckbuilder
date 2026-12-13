@@ -5,6 +5,8 @@
   // card of the list: it follows the finger, then the next card comes in from the other side.
   import X from "@lucide/svelte/icons/x";
   import Info from "@lucide/svelte/icons/info";
+  import ImageIcon from "@lucide/svelte/icons/image";
+  import { prefs } from "$lib/prefs.svelte";
   import { cardDetail, cardImage, type CardDetail, type SlotView } from "$lib/api";
   import ManaCost from "$lib/ManaCost.svelte";
   import RulesText from "$lib/RulesText.svelte";
@@ -43,7 +45,7 @@
   const d = $derived(details[slot.oracle_id]);
   $effect(() => {
     for (const s of [slot, ...neighbours]) {
-      if (s !== slot) preload(cardImage(s.scryfall_id, "art_crop"));
+      if (s !== slot) preload(cardImage(s.scryfall_id, whole ? "normal" : "art_crop"));
       if (!details[s.oracle_id]) cardDetail(s.oracle_id)
           .then((x) => {
             details[s.oracle_id] = x;
@@ -51,6 +53,9 @@
           .catch(() => {});
     }
   });
+  // Settings › Cards (Decks): the art or the whole card; all the details or only the picture.
+  const look = $derived(prefs.card("decks"));
+  const whole = $derived(look.picture === "card");
   const stats = $derived.by(() => {
     if (!d) return null;
     const f = d.faces[0] ?? d;
@@ -63,9 +68,16 @@
 </script>
 
 <div class="pane" class:bleed role="group" aria-label={slot.name} use:cardSwipe={{ vertical, can, step }}>
-  <div class="art">
-    <img src={cardImage(slot.scryfall_id, "art_crop")} alt={slot.name} />
-    {#if closable}<button class="round close" onclick={onclose} aria-label="Back to the commander"><X size={18} /></button>{/if}
+  <div class="art" class:whole>
+    {#if whole}
+      <img src={cardImage(slot.scryfall_id, "normal")} alt={slot.name} />
+    {:else}
+      <img src={cardImage(slot.scryfall_id, "art_crop")} alt={slot.name} />
+    {/if}
+    <div class="tools">
+      <button class="round" onclick={() => prefs.setCard("decks", { picture: whole ? "art" : "card" })} aria-label={whole ? "Show the art" : "Show the whole card"} title={whole ? "The art" : "The whole card"}><ImageIcon size={18} /></button>
+      {#if closable}<button class="round" onclick={onclose} aria-label="Back to the commander"><X size={18} /></button>{/if}
+    </div>
   </div>
   <div class="panel glass">
     <div class="name">
@@ -76,7 +88,7 @@
       <span>{slot.type_line}</span>
       {#if stats}<span class="pt">{stats}</span>{/if}
     </div>
-    {#if d}
+    {#if d && look.details === "all"}
       {#each d.faces.length ? d.faces : [d] as f, fi (fi)}
         {#if d.faces.length > 1}<p class="face">{f.name}{#if f.type_line} · {f.type_line}{/if}</p>{/if}
         <RulesText text={f.oracle_text} />
@@ -116,10 +128,34 @@
     -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent);
     mask-image: linear-gradient(180deg, #000 55%, transparent);
   }
-  .close {
+  /* The whole card: never cropped, at its own shape, above the panel. */
+  .art.whole {
+    flex: 0 0 auto;
+    min-height: 0;
+    margin: 0 0 10px;
+    padding: 12px 56px 0;
+    display: flex;
+    justify-content: center;
+  }
+  .art.whole img {
+    position: static;
+    width: auto;
+    max-width: 100%;
+    max-height: 62vh;
+    aspect-ratio: 63 / 88;
+    border-radius: 4.75% / 3.4%;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .tools {
     position: absolute;
     top: 10px;
     right: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .tools .round {
     background: rgba(0, 0, 0, 0.5);
     color: #fff;
     border-color: rgba(255, 255, 255, 0.25);

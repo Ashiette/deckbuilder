@@ -1,7 +1,8 @@
 <script lang="ts">
   import { cubicOut } from "svelte/easing";
+  import { stillMotion } from "$lib/prefs.svelte";
   // Opening a card in the list: its details slide open and the art grows from the row's thumbnail.
-  const motion = (ms: number) => (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ms);
+  const motion = (ms: number) => (typeof window !== "undefined" && stillMotion() ? 0 : ms);
   // Folding a card's details: between their full height and `from` (0 when opening; the row's height
   // when closing, so the row takes their place without a jump).
   function fold(node: Element, { from, duration }: { from: number; duration: number }) {
@@ -391,6 +392,7 @@
 
 {#if fullDetail}
   <CardDetailView
+    page="decks"
     oracleId={fullDetail}
     list={[...new Set(sections.flatMap((sec) => sec.cards.map((c) => c.oracle_id)))]}
     onclose={() => (fullDetail = null)}

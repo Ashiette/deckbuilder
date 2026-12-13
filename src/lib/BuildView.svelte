@@ -23,7 +23,6 @@
   import { pager } from "$lib/pager";
   import { swipeAway } from "$lib/swipeaway";
   import { screen } from "$lib/size.svelte";
-  import { prefs } from "$lib/prefs.svelte";
   import { showCommander } from "$lib/theme.svelte";
   import { offerLocalUndo } from "$lib/undo.svelte";
   import { forList, stepIn, reveal } from "$lib/listkeys";
@@ -1311,7 +1310,7 @@
 {/snippet}
 
 {#if peek}
-  <CardDetailView oracleId={peek} scryfallId={shown.find((c) => c.oracle_id === peek)?.scryfall_id ?? null} onclose={() => (peek = null)} />
+  <CardDetailView page="build" oracleId={peek} scryfallId={shown.find((c) => c.oracle_id === peek)?.scryfall_id ?? null} onclose={() => (peek = null)} />
 {/if}
 
 {#if detail}
@@ -1320,7 +1319,7 @@
     scryfallId={printingFor(detail)}
     list={detailList}
     {printingFor}
-    brief={prefs.buildCard === "picture"}
+    page="build"
     context={forDeck}
     action={(o) => {
       if (draft.commanders.some((c) => c.oracle_id === o)) return null;

@@ -74,6 +74,7 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src/lib/playmat.ts` | Playmat game rules (zones, mulligan 7, 7, 6, 5…, tokens), separate from `PlaymatView.svelte` |
 | `src/lib/markdown.ts` | Small Markdown renderer for deck notes (escapes everything first) |
 | `src/lib/back.ts` | Android back gesture: open screens and sheets register a close handler (one history entry each) |
+| `src/lib/prefs.svelte.ts` | Settings' preferences (how cards open per page, size, animations, vibration…) |
 | `src/lib/undo.svelte.ts` | Undo toast; `UNDOABLE` lists the commands recorded as an undoable step |
 | `src/lib/lands.ts`, `swaps.ts` | Land count from the curve (Karsten), swaps to consider in a deck; tested by `npm test` |
 | `.github/workflows/build.yml` | Android APK (Linux AppImage only when asked) |
@@ -169,5 +170,9 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
     - Build redesign (round 40, OPEN-QUESTIONS item 25): commander tiles with "Carry on", EDHREC theme /
       bracket / budget (`web::EdhrecFilter`), + Decklist (average deck, paste, file), finish sheet, Picked pane
       on tablet and PC, card sheet in Details or Picture mode (Settings): done.
+    - Settings redesign (OPEN-QUESTIONS item 26, no mock-ups): sections list + section page (phone) or two
+      columns; preferences in `lib/prefs.svelte.ts` (cards per page: art / whole card, all details / picture
+      only; interface size; animations `stillMotion()`; vibration `buzz()`; open on; starting life; keep
+      screen on; proxy language); Data and storage (`storage_info`, `clear_cache`): done.
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
     both syncing with flavros like the phone.

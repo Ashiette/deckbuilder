@@ -510,3 +510,12 @@ button:active:not(:disabled):not(.shade) {
   text-decoration: underline;
   font-size: inherit;
 }
+
+/* Settings › Animations › Off: nothing moves (also what the system's reduced motion does where screens ask). */
+html.still *,
+html.still *::before,
+html.still *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}

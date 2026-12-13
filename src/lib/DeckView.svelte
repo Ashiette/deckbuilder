@@ -514,7 +514,7 @@
 {/if}
 
 {#if fullDetail}
-  <CardDetailView oracleId={fullDetail} list={focusOrder.map((x) => x.oracle_id)} onclose={() => (fullDetail = null)} onchange={load} />
+  <CardDetailView page="decks" oracleId={fullDetail} list={focusOrder.map((x) => x.oracle_id)} onclose={() => (fullDetail = null)} onchange={load} />
 {/if}
 
 {#if readyCheck}

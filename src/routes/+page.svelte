@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { prefs } from "$lib/prefs.svelte";
   // App shell (phase 13): Home, Collection, Decks, Build, Lists, with Settings (and Import) behind the gear.
   // Icon bar at the bottom on the phone, at the top on the PC. Tab changes slide (lib/transition.ts).
   import Search, { type Hit } from "$lib/Search.svelte";
@@ -51,7 +52,8 @@
   const order = (t: Tab) => (t === "settings" ? TABS.length : TABS.findIndex((x) => x.id === t));
 
   // Remembered, so the app comes back to the same tab after a restart. Import now lives in Settings.
-  const saved = remember<string>("tab", "home");
+  // Settings › Open on: Home every time, or the tab left last time.
+  const saved = prefs.openOn === "home" ? "home" : remember<string>("tab", "home");
   let tab = $state<Tab>(saved === "import" ? "settings" : order(saved as Tab) >= 0 ? (saved as Tab) : "home");
   let settingsPage = $state<"main" | "import">(saved === "import" ? "import" : "main");
   $effect(() => keep("tab", tab));
@@ -198,6 +200,12 @@
   let error = $state("");
   // Card pictures fade in the first time they load (lib/images.ts, app.css).
   onMount(watchImages);
+  // Settings › Interface size and Animations, on the whole page.
+  $effect(() => {
+    const html = document.documentElement;
+    html.style.setProperty("zoom", prefs.uiScale === 1 ? "" : String(prefs.uiScale));
+    html.classList.toggle("still", prefs.motion === "off");
+  });
   // The app has started: app.html stops showing start-up errors on screen.
   onMount(() => void ((window as unknown as { __appStarted: boolean }).__appStarted = true));
   onMount(() => {
@@ -354,7 +362,7 @@
   }}
 />
 {#if searching}<Search onclose={() => (searching = false)} onopen={openHit} />{/if}
-{#if searchCard}<CardDetailView oracleId={searchCard} onclose={() => (searchCard = null)} />{/if}
+{#if searchCard}<CardDetailView page="search" oracleId={searchCard} onclose={() => (searchCard = null)} />{/if}
 
 {#if play === "setup"}
   <div class="play-setup">

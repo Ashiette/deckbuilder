@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { prefs } from "$lib/prefs.svelte";
   // Lists › Proxies (round 39): the proxy list in panels (Cards, Tokens, Copies, Ratadrabik copies), each
   // with a box ticking or unticking the whole panel. Make the PDF prints the ticked entries on A4 (9 cards
   // a page, 63 × 88 mm, cut marks); the others wait in the list. Beside the list (tablet, PC): the sheet as
@@ -48,8 +49,8 @@
   let busy = $state(false);
   let message = $state("");
   let printed = $state<Sheet | null>(null);
-  let lang = $state<string>(remember("proxyLang", "en"));
-  $effect(() => keep("proxyLang", lang));
+  // The language for new proxies: Settings › Proxies, also changed here.
+  const lang = $derived(prefs.proxyLang);
 
   // Copy tokens are drawn here (tokenCard.ts): picture per entry kind + card, as a PNG.
   const isDrawn = (e: ProxyEntry) => e.kind === "zombie_copy" || e.kind === "copy_token";
@@ -248,7 +249,7 @@
   <div class="top">
     <label class="lang">
       <Languages size={15} /> New proxies in
-      <select bind:value={lang}>
+      <select bind:value={prefs.proxyLang}>
         {#each PROXY_LANGS as l}<option value={l}>{l.toUpperCase()}</option>{/each}
       </select>
     </label>

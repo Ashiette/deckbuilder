@@ -2,6 +2,7 @@
   // Full view of one card, in a sheet (phone; a dialog on the PC): its art with name and cost, the whole
   // card on demand, rules text, flavour, the copies owned and where they are, and the decks whose list asks
   // for it. A copy row shows that printing; once chosen it can be made a proxy (or real) or moved.
+  import { prefs, type CardPage } from "$lib/prefs.svelte";
   import { onDataChanged } from "$lib/undo.svelte";
   import { onMount, untrack, type Snippet } from "svelte";
   import { swipeAside } from "$lib/pager";
@@ -30,12 +31,12 @@
     action,
     pictures = null,
     start = 0,
-    brief = false,
+    page = "lists",
     context,
   }: {
-    /** Only the whole card, the context panel and the name, with "All the details" for the rest
-     *  (Build, when Settings › Build shows the card picture). */
-    brief?: boolean;
+    /** The page it opened from: Settings › Cards says how a card shows there (the art or the whole
+     *  card; all the details, or only the picture with "All the details" for the rest). */
+    page?: CardPage;
     /** A panel under the picture about the card shown (Build: how EDHREC decks use it, where it is). */
     context?: Snippet<[string]>;
     oracleId: string;
@@ -76,7 +77,7 @@
       d = nd;
       shown = nd.copies.find((c) => !c.is_proxy)?.scryfall_id ?? nd.copies[0]?.scryfall_id ?? fallback ?? nd.prices[0]?.scryfall_id ?? "";
       back = false;
-      whole = short;
+      whole = startWhole();
       allPrintings = false;
       rulings = null;
       rulingsOpen = false;
@@ -86,8 +87,15 @@
       error = String(e);
     }
   }
-  let short = $state(untrack(() => brief));
-  let whole = $state(untrack(() => brief)); // the whole card instead of the art
+  const look = () => prefs.card(page);
+  let short = $state(untrack(() => look().details === "brief"));
+  const startWhole = () => look().picture === "card" || short;
+  let whole = $state(untrack(startWhole)); // the whole card instead of the art
+  // The picture button: switches now, and is remembered (for this page, or every page; Settings › Cards).
+  function flipPicture() {
+    whole = !whole;
+    prefs.setCard(page, { picture: whole ? "card" : "art" });
+  }
   // Pinching the picture handles it like paper: the spot under the fingers stays under them, so it
   // grows, shrinks and moves with them; it goes back in place when they lift.
   let paperAt = $state<string | null>(null);
@@ -307,7 +315,7 @@
         <span class="name plain"><strong>{d.name}</strong><ManaCost cost={d.mana_cost} /></span>
       {/if}
       <span class="hero-btns">
-        {#if shown}<button class="round" onclick={() => (whole = !whole)} aria-label={whole ? "Show the art" : "Show the whole card"} title={whole ? "The art" : "The whole card"}><Image size={18} /></button>{/if}
+        {#if shown}<button class="round" onclick={flipPicture} aria-label={whole ? "Show the art" : "Show the whole card"} title={whole ? "The art" : "The whole card"}><Image size={18} /></button>{/if}
         {#if shown && hasBack}<button class="round" onclick={() => (back = !back)} aria-label="Turn over" title="Turn over"><RotateCw size={18} /></button>{/if}
         <button class="round" onclick={onclose} aria-label="Close"><X size={18} /></button>
       </span>
@@ -318,7 +326,7 @@
       <div class="brief">
         <strong>{d.name}</strong>
         <small class="muted">{d.type_line}</small>
-        <button class="link" onclick={() => ((short = false), (whole = false))}>All the details</button>
+        <button class="link" onclick={() => ((short = false), (whole = look().picture === "card"))}>All the details</button>
       </div>
     {:else}
     <div class="text">

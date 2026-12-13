@@ -335,6 +335,7 @@
 
 {#if detail}
   <CardDetailView
+    page="lists"
     oracleId={detail}
     list={[...new Set(flat.map((e) => e.oracle_id))]}
     printingFor={(o) => entries.find((e) => e.oracle_id === o)?.scryfall_id ?? null}

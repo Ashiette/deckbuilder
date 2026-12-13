@@ -23,10 +23,12 @@ export type PagerOptions = {
   back?: { el: () => HTMLElement | null; under: () => HTMLElement | null; done: () => void };
 };
 
+import { stillMotion } from "$lib/prefs.svelte";
+
 const EDGE = 24; // px from the screen edge left to the system
 const DECIDE = 10; // px of movement before deciding between scrolling and paging
 export const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
-const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reduced = stillMotion;
 
 /** Areas that may take a sideways drag before the pager around them: `can(dir)` with dir 1 = next. */
 const inner = new WeakMap<Element, (dir: 1 | -1) => boolean>();

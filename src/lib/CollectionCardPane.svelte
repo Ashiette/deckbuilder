@@ -6,6 +6,8 @@
   // the tablet) for the next or previous card.
   import X from "@lucide/svelte/icons/x";
   import Info from "@lucide/svelte/icons/info";
+  import ImageIcon from "@lucide/svelte/icons/image";
+  import { prefs } from "$lib/prefs.svelte";
   import Heart from "@lucide/svelte/icons/heart";
   import Printer from "@lucide/svelte/icons/printer";
   import Package from "@lucide/svelte/icons/package";
@@ -40,12 +42,16 @@
     /** Show the keyboard keys under the details (PC with a mouse). */
     keys?: boolean;
   } = $props();
+  // Settings › Cards (Collection): on the PC the art comes in from the edge, or the whole card shows
+  // as on the tablet; the tablet and the phone sideways always show the whole card (round 38).
+  const look = $derived(prefs.card("collection"));
+  const shape = $derived(layout === "bleed" && look.picture === "card" ? "card" : layout);
 
   let details = $state<Record<string, CardDetail>>({});
   const d = $derived(details[entry.oracle_id]);
   $effect(() => {
     for (const e of [entry, ...neighbours]) {
-      if (e !== entry) preload(cardImage(e.scryfall_id, layout === "bleed" ? "art_crop" : "normal"));
+      if (e !== entry) preload(cardImage(e.scryfall_id, shape === "bleed" ? "art_crop" : "normal"));
       if (!details[e.oracle_id]) cardDetail(e.oracle_id)
           .then((x) => {
             details[e.oracle_id] = x;
@@ -78,14 +84,19 @@
   }
 </script>
 
-<div class="pane {layout}" role="group" aria-label={entry.name} use:cardSwipe={{ vertical: layout === "card", horizontal: true, can, step }}>
-  {#if layout === "bleed"}
+<div class="pane {shape}" role="group" aria-label={entry.name} use:cardSwipe={{ vertical: layout === "card", horizontal: true, can, step }}>
+  {#if shape === "bleed"}
     <div class="art"><img src={cardImage(entry.scryfall_id, "art_crop")} alt="" /></div>
   {:else}
     <img class="card" src={cardImage(entry.scryfall_id, "normal")} alt={entry.name} />
   {/if}
-  {#if closable}<button class="round close" onclick={onclose} aria-label="Close"><X size={18} /></button>{/if}
-  <div class="info" class:glass={layout === "bleed"}>
+  <div class="tools">
+    {#if layout === "bleed"}
+      <button class="round" onclick={() => prefs.setCard("collection", { picture: shape === "bleed" ? "card" : "art" })} aria-label={shape === "bleed" ? "Show the whole card" : "Show the art"} title={shape === "bleed" ? "The whole card" : "The art"}><ImageIcon size={18} /></button>
+    {/if}
+    {#if closable}<button class="round" onclick={onclose} aria-label="Close"><X size={18} /></button>{/if}
+  </div>
+  <div class="info" class:glass={shape === "bleed"}>
     <div class="name">
       <strong>{entry.name}</strong>
       <ManaCost cost={entry.mana_cost} />
@@ -94,7 +105,9 @@
       <span>{entry.type_line} · {capitalise(rarityGroup(entry.rarity))}</span>
       {#if stats}<span class="pt">{stats}</span>{/if}
     </div>
-    {#if d}
+    {#if look.details === "brief"}
+      <!-- Settings › Cards: only the picture; the text is in All details. -->
+    {:else if d}
       {#each d.faces.length ? d.faces : [d] as f, fi (fi)}
         {#if d.faces.length > 1}<p class="face">{f.name}</p>{/if}
         <RulesText text={f.oracle_text} />
@@ -124,7 +137,7 @@
   </div>
   {#if keys}
     <p class="keys"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> all details · <kbd>Esc</kbd> close · <kbd>/</kbd> search · <kbd>F</kbd> filters · <kbd>Ctrl</kbd> <kbd>+</kbd> <kbd>−</kbd> size</p>
-  {:else if layout !== "bleed" && (can(1) || can(-1))}
+  {:else if shape !== "bleed" && (can(1) || can(-1))}
     <p class="hint">Swipe for the next or previous card</p>
   {/if}
 </div>
@@ -163,15 +176,20 @@
     min-width: 0;
     font-size: 13px;
   }
-  .close {
+  .tools {
     position: absolute;
     top: 10px;
     right: 10px;
     z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
-  .side .close {
+  .side .tools {
     top: 8px;
     right: 8px;
+  }
+  .side .tools .round {
     width: 36px;
     height: 36px;
   }
@@ -300,8 +318,10 @@
     mask-image: linear-gradient(180deg, #000 50%, transparent), linear-gradient(90deg, transparent, #000 30%);
     mask-composite: intersect;
   }
-  .bleed .close {
+  .bleed .tools {
     right: 30px;
+  }
+  .bleed .tools .round {
     background: rgba(0, 0, 0, 0.5);
     color: #fff;
     border-color: rgba(255, 255, 255, 0.25);

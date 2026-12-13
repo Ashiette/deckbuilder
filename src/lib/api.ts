@@ -32,6 +32,19 @@ export type RefreshResult = { checked: number; updated: number; not_found: numbe
 export const appInfo = () => invoke<AppInfo>("app_info");
 export const lookupCards = (lines: string[]) => invoke<LookupResult>("lookup_cards", { lines });
 export const libraryStats = () => invoke<LibraryStats>("library_stats");
+/** Settings › Data and storage. `lists_at`: seconds; null when a card list was never downloaded. */
+export type StorageInfo = {
+  cards: number;
+  printings: number;
+  image_files: number;
+  image_megabytes: number;
+  web_entries: number;
+  web_megabytes: number;
+  lists_at: number | null;
+};
+export const storageInfo = () => invoke<StorageInfo>("storage_info");
+/** Empties the downloaded pictures ("images") or the EDHREC / Spellbook answers ("web"). */
+export const clearCache = (what: "images" | "web") => invoke<number>("clear_cache", { what });
 
 /** Theme colours of an art crop, as HSL hues (phase 13; computed once in Rust, then kept). */
 export type Palette = { tint: number; accent: number; light: boolean };
@@ -471,7 +484,7 @@ export async function saveTokenImage(kind: ProxyKind, scryfallId: string, png: B
 }
 /** Languages Scryfall prints cards in. */
 export const PROXY_LANGS = ["en", "fr", "de", "it", "es", "pt", "ja", "ko", "ru", "zhs", "zht"];
-/** The language chosen in the Proxies tab for new cards. */
+/** Settings › Proxies (prefs.proxyLang), read where proxies are added. */
 export const proxyLang = () => remember("proxyLang", "en");
 
 // The commands below exist only in sync builds (AppInfo.sync_enabled).

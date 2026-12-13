@@ -2,6 +2,7 @@
 // its width (or a flick) it slides out, its height folds, then `onaway()` runs (the screen removes it
 // and offers Undo). Otherwise it springs back. The tab pager around leaves these drags to the row.
 import { claimable, EASE, ignored } from "$lib/pager";
+import { buzz } from "$lib/prefs.svelte";
 
 export function swipeAway(node: HTMLElement, onaway: () => unknown) {
   let away = onaway;
@@ -50,7 +51,7 @@ export function swipeAway(node: HTMLElement, onaway: () => unknown) {
     const last = trail[trail.length - 1];
     const v = last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
     if (!(Math.abs(dx) > w * 0.4 || (Math.abs(v) > 0.5 && Math.sign(v) === Math.sign(dx) && Math.abs(dx) > 30))) return set(0, true);
-    navigator.vibrate?.(10);
+    buzz(10);
     const h = node.offsetHeight;
     node.style.transition = `transform 200ms ${EASE}, opacity 200ms`;
     node.style.transform = `translate3d(${Math.sign(dx) * w}px, 0, 0)`;

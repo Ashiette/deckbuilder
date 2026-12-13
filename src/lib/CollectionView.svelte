@@ -590,7 +590,7 @@
 </div>
 
 {#if open}
-  <CardDetailView oracleId={open} list={flat.map((e) => e.oracle_id)} onclose={() => (open = null)} />
+  <CardDetailView page="collection" oracleId={open} list={flat.map((e) => e.oracle_id)} onclose={() => (open = null)} />
 {/if}
 
 {#if showFilters && !pc}

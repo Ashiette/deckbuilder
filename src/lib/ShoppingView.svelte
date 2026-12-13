@@ -257,7 +257,7 @@
 
 <ListPanes list={body} {pane} />
 
-{#if detail}<CardDetailView oracleId={detail} list={cards.map((c) => c.oracle_id)} onclose={() => (detail = null)} />{/if}
+{#if detail}<CardDetailView page="lists" oracleId={detail} list={cards.map((c) => c.oracle_id)} onclose={() => (detail = null)} />{/if}
 
 <style>
   .first {

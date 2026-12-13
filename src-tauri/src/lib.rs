@@ -66,6 +66,8 @@ macro_rules! all_handlers {
             commands::app_info,
             commands::lookup_cards,
             commands::library_stats,
+            commands::storage_info,
+            commands::clear_cache,
             commands::art_palette,
             commands::home,
             commands::profiles,

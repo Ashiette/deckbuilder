@@ -36,6 +36,25 @@ impl ImageCache {
         self.root.join("tokens").join(format!("{kind}-{id}.png"))
     }
 
+    /// Deletes the downloaded pictures (Settings › Data): they come back from Scryfall when shown.
+    /// Copy tokens drawn by the app are kept (they can't be downloaded again).
+    pub fn clear(&self) -> u64 {
+        let mut n = 0;
+        if let Ok(dirs) = std::fs::read_dir(&self.root) {
+            for dir in dirs.flatten() {
+                if dir.file_name() == "tokens" {
+                    continue;
+                }
+                for f in std::fs::read_dir(dir.path()).into_iter().flatten().flatten() {
+                    if std::fs::remove_file(f.path()).is_ok() {
+                        n += 1;
+                    }
+                }
+            }
+        }
+        n
+    }
+
     /// Size on disk and number of files.
     pub fn usage(&self) -> (u64, u64) {
         let (mut bytes, mut files) = (0, 0);

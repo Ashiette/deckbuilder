@@ -112,6 +112,65 @@ pub fn library_stats(state: AppStateRef<'_>) -> Result<LibraryStats> {
     })
 }
 
+/// Settings › Data and storage: what the app keeps on this device.
+#[derive(Serialize)]
+pub struct StorageInfo {
+    cards: i64,
+    printings: i64,
+    image_files: u64,
+    image_megabytes: f64,
+    /// EDHREC and Commander Spellbook answers kept (web_cache).
+    web_entries: i64,
+    web_megabytes: f64,
+    /// When the oldest of the Scryfall lists (commanders, mass land denial, extra turns) was downloaded
+    /// (seconds), none when one was never downloaded.
+    lists_at: Option<i64>,
+}
+
+#[tauri::command]
+pub fn storage_info(state: AppStateRef<'_>) -> Result<StorageInfo> {
+    let conn = lock(&state)?;
+    let counts = db::counts(&conn)?;
+    let (web_entries, web_bytes): (i64, i64) =
+        conn.query_row("SELECT COUNT(*), COALESCE(SUM(length(body)), 0) FROM web_cache", [], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let mut lists_at: Option<i64> = None;
+    for (tag, _) in tags::SEARCHES {
+        let at: Option<i64> = conn
+            .query_row("SELECT updated_at FROM cache_meta WHERE key = ?1", [format!("tag:{tag}")], |r| r.get(0))
+            .ok();
+        match at {
+            None => {
+                lists_at = None;
+                break;
+            }
+            Some(t) => lists_at = Some(lists_at.map_or(t, |l: i64| l.min(t))),
+        }
+    }
+    drop(conn);
+    let (bytes, files) = state.images.usage();
+    let mb = |b: f64| (b / 1_048_576.0 * 10.0).round() / 10.0;
+    Ok(StorageInfo {
+        cards: counts.cards as i64,
+        printings: counts.printings as i64,
+        image_files: files,
+        image_megabytes: mb(bytes as f64),
+        web_entries,
+        web_megabytes: mb(web_bytes as f64),
+        lists_at,
+    })
+}
+
+/// Empties a cache: "images" (downloaded pictures) or "web" (EDHREC and Commander Spellbook answers).
+/// Both fill again when needed; nothing of the collection is touched.
+#[tauri::command]
+pub fn clear_cache(state: AppStateRef<'_>, what: String) -> Result<u64> {
+    match what.as_str() {
+        "images" => Ok(state.images.clear()),
+        "web" => Ok(lock(&state)?.execute("DELETE FROM web_cache", [])? as u64),
+        _ => Err(Error::Other(format!("unknown cache {what}"))),
+    }
+}
+
 #[derive(Serialize)]
 pub struct RefreshResult {
     checked: usize,

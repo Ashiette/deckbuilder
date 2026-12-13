@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { prefs } from "$lib/prefs.svelte";
   // Play a game, set-up (rounds 35-36): players 2-6, starting life, seats in table order (you with your
   // deck; others "Player N" until a profile is loaded; commanders optional, two for partners), the
   // table preview (tap two seats to swap them), who starts.
@@ -25,7 +26,7 @@
   let decks = $state<HomeDeck[]>([]);
   let people = $state<Profile[]>([]);
   let seats = $state<SetupSeat[]>([]);
-  let life = $state(40);
+  let life = $state(prefs.startLife);
   let otherLife = $state(false);
   let starter = $state<"random" | number>("random");
   let choosing = $state(false); // "I'll choose": the next tap on the preview picks who starts

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { buzz } from "$lib/prefs.svelte";
   // Playmat: a solo table to try a deck. Touch a card on the battlefield to tap or untap it;
   // hold a card (or right-click it) for its actions. On a computer, cards can also be dragged
   // between zones.
@@ -97,7 +98,7 @@
     holdTimer = setTimeout(() => {
       held = true;
       menuFor = c.id;
-      navigator.vibrate?.(20);
+      buzz(20);
     }, 450);
   }
   let swiping = false;

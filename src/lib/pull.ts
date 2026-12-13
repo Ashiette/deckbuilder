@@ -3,6 +3,7 @@
 // indicator held at THRESHOLD until it is done. Sideways drags are left to the pager.
 import { ignored } from "$lib/pager";
 import { scrollBox } from "$lib/tabs";
+import { buzz } from "$lib/prefs.svelte";
 
 export const THRESHOLD = 64;
 const MAX = 110;
@@ -43,7 +44,7 @@ export function pullRefresh(node: HTMLElement, opts: { onpull: (d: number) => vo
     mode = "none";
     if (d < THRESHOLD * 0.92) return o.onpull((d = 0));
     busy = true;
-    navigator.vibrate?.(12);
+    buzz(12);
     o.onpull(THRESHOLD);
     try {
       await o.onrefresh();

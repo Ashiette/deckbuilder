@@ -3,6 +3,7 @@
 // change simply happens at once.
 import { tick } from "svelte";
 import { screen } from "$lib/size.svelte";
+import { stillMotion } from "$lib/prefs.svelte";
 
 type Doc = Document & { startViewTransition?: (cb: () => Promise<void> | void) => unknown };
 
@@ -22,7 +23,7 @@ async function named(name: string, ms: number) {
  *  `waitFor`: an element name the new screen shows once its data has loaded (e.g. the deck's art). */
 export function transition(change: () => void, dir: "forward" | "back" | "none" = "none", waitFor?: string) {
   const doc = document as Doc;
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduced = stillMotion();
   // None on the PC: the web view there made closing a deck very slow. Phone and tablet keep them.
   if (!doc.startViewTransition || reduced || screen.size === "pc") {
     change();

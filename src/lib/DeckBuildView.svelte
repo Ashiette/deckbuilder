@@ -301,6 +301,7 @@
 
 {#if detail}
   <CardDetailView
+    page="decks"
     oracleId={detail}
     scryfallId={sug?.cards.find((c) => c.oracle_id === detail)?.scryfall_id ?? null}
     list={detailList}

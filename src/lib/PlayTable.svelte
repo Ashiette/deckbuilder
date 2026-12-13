@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { buzz, prefs } from "$lib/prefs.svelte";
   // Play a game, the table (rounds 34-35): always dark, the phone lying flat with the top row turned,
   // each panel tinted by its commander, − / + halves, chips, Damage and Counters buttons; the player
   // whose turn it is glows. Centre: tap = tools, hold = next turn. Saved after every change.
@@ -92,11 +93,12 @@
     });
   });
 
-  // The screen stays on while the table is open.
+  // The screen stays on while the table is open (unless Settings says otherwise).
   onMount(() => {
     let lock: { release: () => Promise<void> } | null = null;
     const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } };
-    const take = () => nav.wakeLock?.request("screen").then((l) => (lock = l)).catch(() => {});
+    // Settings › Play a game › Keep the screen on.
+    const take = () => prefs.keepAwake && nav.wakeLock?.request("screen").then((l) => (lock = l)).catch(() => {});
     take();
     const again = () => document.visibilityState === "visible" && take();
     document.addEventListener("visibilitychange", again);
@@ -128,7 +130,7 @@
     hold = setTimeout(() => {
       held = true;
       apply(T.nextTurn(t));
-      navigator.vibrate?.(30);
+      buzz(30);
     }, 500);
   }
   function centreUp() {

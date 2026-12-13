@@ -1,6 +1,8 @@
 // Long press (phone) and right click (PC) on an element: calls `onpress`, and swallows the click that
 // follows a long press so the element's tap action does not run too. Cancelled if the finger moves
 // (a scroll) or lifts before 500 ms.
+import { buzz } from "$lib/prefs.svelte";
+
 export function press(node: HTMLElement, onpress: () => void) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let start: { x: number; y: number } | null = null;
@@ -18,7 +20,7 @@ export function press(node: HTMLElement, onpress: () => void) {
     timer = setTimeout(() => {
       fired = true;
       start = null;
-      navigator.vibrate?.(15);
+      buzz(15);
       handler();
     }, 500);
   };
