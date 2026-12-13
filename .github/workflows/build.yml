@@ -1,6 +1,7 @@
-# Builds the Linux AppImage and the Android APK.
-# Runs only when started by hand (Actions tab > Build > Run workflow) or when a tag like v0.2.0 is pushed,
-# so the free monthly minutes are not spent on every commit.
+# Builds the Android APK, and when asked the Linux AppImage and the Windows installer.
+# Runs only when started by hand (Actions tab > Build > Run workflow) or when a tag like v0.2.0 is pushed
+# (a tag builds all three), so the free monthly minutes are not spent on every commit.
+# Windows minutes count double on GitHub's free plan: tick Windows only when you need it.
 
 name: Build
 
@@ -19,6 +20,10 @@ on:
         description: "Also build the Linux AppImage"
         type: boolean
         default: false
+      windows:
+        description: "Also build the Windows installer"
+        type: boolean
+        default: false
   push:
     tags: ["v*"]
 
@@ -29,8 +34,8 @@ env:
 
 jobs:
   linux:
-    # Android only for now: Linux is built only when its box is ticked.
-    if: ${{ inputs.linux }}
+    # Built when its box is ticked, and for tags.
+    if: ${{ inputs.linux || github.event_name == 'push' }}
     runs-on: ubuntu-24.04
     steps:
       # This repository uses SHA-256 commit IDs, which actions/checkout does not support yet,
@@ -67,6 +72,45 @@ jobs:
         with:
           name: khonsu-linux-${{ env.SUFFIX }}
           path: src-tauri/target/release/bundle/appimage/*.AppImage
+          retention-days: 5
+
+  windows:
+    # Built when its box is ticked, and for tags. An installer (NSIS) for the current user, no admin
+    # rights needed; it fetches Microsoft's WebView2 if the PC lacks it (Windows 10 and 11 have it).
+    # Not code-signed: Windows SmartScreen warns the first time ("More info" > "Run anyway").
+    if: ${{ inputs.windows || github.event_name == 'push' }}
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          git fetch -q --depth 1 origin "${{ github.ref }}"
+          git checkout -q FETCH_HEAD
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - run: npm ci
+
+      - name: Build installer
+        run: npx tauri build --bundles nsis $FEATURES
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: khonsu-windows-${{ env.SUFFIX }}
+          path: src-tauri/target/release/bundle/nsis/*.exe
           retention-days: 5
 
   android:

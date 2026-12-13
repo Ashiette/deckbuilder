@@ -7,6 +7,17 @@
     <title>Khonsu : MTG Commander Deckbuilder</title>
     %sveltekit.head%
     <script>
+      // Paint the page in the theme's background before the app loads, so the window does not flash white
+      // (dark by default; light when Settings says Light, or Auto with a light system).
+      (function () {
+        var m = "dark";
+        try { m = JSON.parse(localStorage.getItem("deckbuilder.theme.mode")) || "dark"; } catch (e) {}
+        var light = m === "light" || (m === "auto" && matchMedia("(prefers-color-scheme: light)").matches);
+        document.documentElement.style.background = light ? "#eef0f6" : "#0a0b14";
+        document.documentElement.style.colorScheme = light ? "light" : "dark";
+      })();
+    </script>
+    <script>
       // A script error that stops the app from starting shows on screen (no developer tools needed);
       // once the main page has mounted (+page.svelte sets __appStarted) the screens report their own errors.
       (function () {

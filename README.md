@@ -1,6 +1,6 @@
 # Khonsu : MTG Commander Deckbuilder
 
-A Magic: The Gathering collection and Commander deck manager for Linux and Android
+A Magic: The Gathering collection and Commander deck manager for Android, Linux and Windows
 (internal name and app identifier: `deckbuilder`, `fr.madwar.deckbuilder`).
 Card data and images come from [Scryfall](https://scryfall.com).
 
@@ -13,14 +13,16 @@ Builds are made by GitHub Actions, so nothing needs installing on your PC.
 1. Open the repository on GitHub, then **Actions → Build → Run workflow**.
 2. Leave **Include flavros sync** ticked for your own build. Untick it for a build to share with colleagues.
    **Sign with my own key** is ticked by default, so each new APK installs over the previous one.
-   Tick **Also build the Linux AppImage** only when you need it (Android is built every time).
+   Tick **Also build the Linux AppImage** or **Also build the Windows installer** only when you need them
+   (Android is built every time; Windows minutes count double on GitHub's free plan).
 3. When the run finishes (about 20–30 minutes), download the files under **Artifacts** at the bottom of the run page:
    - `khonsu-linux-…`: a zip holding the AppImage
    - `khonsu-android-…`: a zip holding the APK
+   - `khonsu-windows-…`: a zip holding the installer (`Khonsu_…_x64-setup.exe`)
 
 Artifacts are deleted after 5 days to stay within the free storage.
 
-Pushing a tag such as `v0.2.0` also starts a build, with sync included.
+Pushing a tag such as `v0.2.0` also starts a build of all three, with sync included.
 
 ### Linux
 
@@ -29,6 +31,18 @@ unzip khonsu-linux-sync.zip
 chmod +x Khonsu_*.AppImage
 ./Khonsu_*.AppImage
 ```
+
+The Linux version can also be built on your own PC (`docs/LOCAL_BUILD.md`), which is quicker.
+
+### Windows
+
+Unzip and run `Khonsu_…_x64-setup.exe`. It installs for your Windows account only (no administrator
+rights) and adds Khonsu to the Start menu; updates install over it and keep your data.
+The installer is not code-signed, so the first time Windows SmartScreen says it "protected your PC":
+click **More info**, then **Run anyway**.
+
+Your data lives in `%APPDATA%\fr.madwar.deckbuilder` (Linux: `~/.local/share/fr.madwar.deckbuilder`).
+To get your collection there, sync with flavros from Settings (sync builds), or restore a JSON backup.
 
 ### Android
 
