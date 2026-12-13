@@ -84,6 +84,7 @@
   $effect(() => (menuFor != null ? backable(() => void (menuFor = null)) : undefined));
   $effect(() => (browse ? backable(() => void (browse = null)) : undefined));
   $effect(() => (more ? backable(() => void (more = false)) : undefined));
+  $effect(() => (look != null ? backable(() => void (look = null)) : undefined));
 
   // Keep the screen on, like Play a game.
   $effect(() => {
@@ -162,24 +163,48 @@
   let swiping = false;
   let startXY = [0, 0];
   let lifted = $state<number | null>(null); // the hand's card under the finger
+  // A hand card being swiped: it follows the finger; far enough up, the battlefield glows ("armed").
+  let pull = $state<{ id: number; dx: number; dy: number } | null>(null);
+  const armed = $derived(!!pull && pull.dy < -50 && Math.abs(pull.dy) > 1.5 * Math.abs(pull.dx));
+  // A tap is acted on in the click that follows it, not on pointerup: an overlay opened on pointerup
+  // would get that click on whatever button it put under the finger (a hand card went to the library).
+  let tapped: number | null = null;
+  let look = $state<number | null>(null); // a hand card shown big, to read it
 
   function down(e: PointerEvent, c: PCard, zone: Zone) {
     if (e.button !== 0) return;
     held = false;
     swiping = false;
+    tapped = null;
     startXY = [e.clientX, e.clientY];
-    if (zone === "hand") lifted = c.id;
+    if (zone === "hand") {
+      lifted = c.id;
+      // The card keeps getting the finger's moves while it is swiped beyond its own edges.
+      try {
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      } catch {
+        // not a live pointer (synthetic events)
+      }
+    }
     holdTimer = setTimeout(() => {
       held = true;
       lifted = null;
+      pull = null;
       menuFor = c.id;
       buzz(20);
     }, 450);
   }
-  function moved(e: PointerEvent) {
-    if (Math.hypot(e.clientX - startXY[0], e.clientY - startXY[1]) > 10) {
+  function moved(e: PointerEvent, c: PCard, zone: Zone) {
+    const dx = e.clientX - startXY[0];
+    const dy = e.clientY - startXY[1];
+    if (Math.hypot(dx, dy) > 10) {
       if (holdTimer) swiping = true;
       cancelHold();
+    }
+    if (swiping && zone === "hand" && !held) {
+      const was = armed;
+      pull = { id: c.id, dx, dy: Math.min(dy, 0) };
+      if (armed && !was) buzz(8);
     }
   }
   function cancelHold() {
@@ -191,9 +216,9 @@
     // Swipe a card of the hand upwards: play it.
     if (swiping) {
       swiping = false;
-      const dx = e.clientX - startXY[0];
-      const dy = e.clientY - startXY[1];
-      if (zone === "hand" && dy < -50 && Math.abs(dy) > 1.5 * Math.abs(dx)) {
+      const play_ = zone === "hand" && armed;
+      pull = null;
+      if (play_) {
         act((g) => play(g, c.id));
         buzz(10);
       }
@@ -201,8 +226,16 @@
     }
     if (!holdTimer) return; // already held
     cancelHold();
-    if (held) return;
+    if (!held) tapped = c.id;
+  }
+  /** The click after a tap (or Enter on a focused card): tap a permanent, show a hand card big,
+   *  open the actions of any other card. */
+  function clicked(e: MouseEvent, c: PCard, zone: Zone) {
+    const keyboard = e.detail === 0;
+    if (tapped !== c.id && !keyboard) return;
+    tapped = null;
     if (zone === "battlefield") act((g) => toggleTap(g, c.id));
+    else if (zone === "hand") look = c.id;
     else menuFor = c.id;
   }
   function context(e: MouseEvent, c: PCard) {
@@ -238,7 +271,8 @@
     if (e.key === "Escape") {
       if (detail) return;
       e.preventDefault();
-      if (menuFor != null) menuFor = null;
+      if (look != null) look = null;
+      else if (menuFor != null) menuFor = null;
       else if (browse) browse = null;
       else if (more) more = false;
       else onclose();
@@ -248,7 +282,7 @@
       e.preventDefault();
       return undo();
     }
-    if (e.ctrlKey || e.metaKey || e.altKey || menuFor != null || browse || more || detail) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || menuFor != null || look != null || browse || more || detail) return;
     const k = e.key.toLowerCase();
     if (k === "d") act((g) => draw(g));
     else if (k === "n") act(nextTurn);
@@ -302,6 +336,7 @@
     browse = "library";
   }
 
+  const spell = (c: PCard) => /\b(Instant|Sorcery)\b/.test(c.typeLine.split(" // ")[0]) && !c.flipped;
   const img = (c: PCard, size: "small" | "normal" = "small") => cardImage(c.scryfallId, size, c.flipped);
 
   /** Moves the open card and closes its menu; a card taken from a library search shuffles it.
@@ -355,9 +390,10 @@
     draggable="true"
     ondragstart={() => ((dragging = c.id), cancelHold())}
     onpointerdown={(e) => down(e, c, zone)}
-    onpointermove={moved}
+    onpointermove={(e) => moved(e, c, zone)}
     onpointerup={(e) => up(e, c, zone)}
-    onpointercancel={() => (cancelHold(), (swiping = false), (lifted = null))}
+    onpointercancel={() => (cancelHold(), (swiping = false), (lifted = null), (pull = null))}
+    onclick={(e) => clicked(e, c, zone)}
     onpointerenter={() => (hovered = c.id)}
     onpointerleave={() => hovered === c.id && (hovered = null)}
     oncontextmenu={(e) => context(e, c)}
@@ -435,7 +471,8 @@
 {/snippet}
 
 {#snippet battlefield()}
-  <div class="field" {...dropZone("battlefield")} class:over={over === "battlefield"}>
+  <div class="field" {...dropZone("battlefield")} class:over={over === "battlefield"} class:armed>
+    {#if pull}<div class="playhere" class:on={armed}>{armed ? "Let go to play it" : "Swipe up to play"}</div>{/if}
     {#if !g!.zones.battlefield.length}
       <p class="hint">Swipe a card of your hand up to play it. Touch a permanent to tap it; hold it for more.</p>
     {/if}
@@ -450,7 +487,16 @@
     <div class="hhead"><span class="zl">Hand · {g!.zones.hand.length}</span>{#if screen.touch}<span class="hint small">Swipe a card up to play it</span>{/if}</div>
     <div class="fan" bind:clientWidth={handWidth} style:--hw="{handCard}px">
       {#each g!.zones.hand as c, i (c.id)}
-        <div class="fc" class:lift={lifted === c.id} style={fanAt(i, g!.zones.hand.length)}>{@render cardView(c, "hand")}</div>
+        <div
+          class="fc"
+          class:lift={lifted === c.id}
+          class:pulled={pull?.id === c.id}
+          class:armed={pull?.id === c.id && armed}
+          style={fanAt(i, g!.zones.hand.length)}
+          style:translate={pull?.id === c.id ? `${pull.dx}px ${pull.dy}px` : undefined}
+        >
+          {@render cardView(c, "hand")}
+        </div>
       {/each}
     </div>
   </div>
@@ -627,6 +673,22 @@
         {/if}
       </div>
     </div>
+  {/if}
+
+  <!-- ---------- A hand card, big, to read it ---------- -->
+  {#if look != null && g}
+    {@const c = cardIn(g, look)}
+    {#if c}
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <div class="dim lookat" onclick={() => (look = null)}>
+        <div class="lookcard">{@render face(c, "normal")}</div>
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <div class="lookbtns" onclick={(e) => e.stopPropagation()}>
+          <button class="btn acc" onclick={() => (act((g) => play(g, c.id)), (look = null))}><Play size={16} />{spell(c) ? "Cast it" : "Play it"}</button>
+          <button class="btn" onclick={() => ((menuFor = c.id), (look = null))}><Ellipsis size={16} />More</button>
+        </div>
+      </div>
+    {/if}
   {/if}
 
   <!-- ---------- One card's actions ---------- -->
@@ -1074,6 +1136,96 @@
   .fc.lift {
     z-index: 2;
     translate: 0 -18px;
+  }
+  .fc.pulled {
+    z-index: 3;
+    transition: none;
+  }
+  .fc.armed :global(.pc) {
+    box-shadow:
+      0 0 0 2px var(--a1),
+      0 0 26px var(--glow);
+  }
+  .field {
+    position: relative;
+    transition:
+      box-shadow 180ms,
+      background 180ms;
+  }
+  .field.armed {
+    background: color-mix(in srgb, var(--a1) 8%, transparent);
+    box-shadow:
+      inset 0 0 0 2px var(--a1),
+      0 0 30px var(--glow);
+    animation: glow 900ms ease-in-out infinite alternate;
+  }
+  @keyframes glow {
+    from {
+      box-shadow:
+        inset 0 0 0 2px color-mix(in srgb, var(--a1) 60%, transparent),
+        0 0 14px var(--glow);
+    }
+    to {
+      box-shadow:
+        inset 0 0 0 2px var(--a1),
+        0 0 34px var(--glow);
+    }
+  }
+  .playhere {
+    position: absolute;
+    left: 50%;
+    top: 10px;
+    translate: -50% 0;
+    z-index: 1;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    background: rgba(12, 10, 18, 0.85);
+    border: 1px dashed rgba(255, 255, 255, 0.35);
+    color: var(--dimtext);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .playhere.on {
+    border: 1px solid var(--a1);
+    color: #fff;
+    box-shadow: 0 0 18px var(--glow);
+  }
+  .lookat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    padding: 20px;
+    z-index: 15;
+  }
+  .lookcard {
+    position: relative;
+    width: min(86vw, 380px, calc((100vh - 140px) * 63 / 88));
+    --cw: 100%;
+    border-radius: 4.75% / 3.4%;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+  }
+  .lookcard img {
+    display: block;
+    width: 100%;
+    border-radius: 4.75% / 3.4%;
+  }
+  .lookcard .zmark {
+    font-size: 1.05rem;
+  }
+  .lookbtns {
+    display: flex;
+    gap: 10px;
+    width: min(86vw, 380px);
+  }
+  .lookbtns .btn {
+    height: 48px;
+    font-size: 0.95rem;
+  }
+  .lookbtns .acc {
+    flex: 1;
   }
 
   /* ---------- buttons ---------- */
@@ -1643,6 +1795,9 @@
     border: 1px solid var(--line);
     box-shadow: 0 0 30px var(--glow);
     pointer-events: none;
+  }
+  :global(html.still) .field.armed {
+    animation: none;
   }
   :global(html.still) .pc,
   :global(html.still) .fc,
