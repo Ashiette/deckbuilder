@@ -1,6 +1,7 @@
-# Deckbuilder
+# Khonsu : MTG Commander Deckbuilder
 
-A Magic: The Gathering collection and Commander deck manager for Linux and Android.
+A Magic: The Gathering collection and Commander deck manager for Linux and Android
+(internal name and app identifier: `deckbuilder`, `fr.madwar.deckbuilder`).
 Card data and images come from [Scryfall](https://scryfall.com).
 
 Built with Tauri 2 (Rust) and SvelteKit (TypeScript).
@@ -14,8 +15,8 @@ Builds are made by GitHub Actions, so nothing needs installing on your PC.
    **Sign with my own key** is ticked by default, so each new APK installs over the previous one.
    Tick **Also build the Linux AppImage** only when you need it (Android is built every time).
 3. When the run finishes (about 20–30 minutes), download the files under **Artifacts** at the bottom of the run page:
-   - `deckbuilder-linux-…`: a zip holding the AppImage
-   - `deckbuilder-android-…`: a zip holding the APK
+   - `khonsu-linux-…`: a zip holding the AppImage
+   - `khonsu-android-…`: a zip holding the APK
 
 Artifacts are deleted after 5 days to stay within the free storage.
 
@@ -24,9 +25,9 @@ Pushing a tag such as `v0.2.0` also starts a build, with sync included.
 ### Linux
 
 ```sh
-unzip deckbuilder-linux-sync.zip
-chmod +x Deckbuilder_*.AppImage
-./Deckbuilder_*.AppImage
+unzip khonsu-linux-sync.zip
+chmod +x Khonsu_*.AppImage
+./Khonsu_*.AppImage
 ```
 
 ### Android

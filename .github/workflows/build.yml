@@ -65,7 +65,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: deckbuilder-linux-${{ env.SUFFIX }}
+          name: khonsu-linux-${{ env.SUFFIX }}
           path: src-tauri/target/release/bundle/appimage/*.AppImage
           retention-days: 5
 
@@ -152,17 +152,17 @@ jobs:
             KEYSTORE_PASSWORD=throwaway
             KEY_ALIAS=throwaway
             keytool -genkeypair -keystore release.jks -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" \
-              -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Deckbuilder"
+              -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Khonsu"
           fi
           echo "Signed with own key: $USE_OWN_KEY"
           "$BT/zipalign" -f -p 4 "$UNSIGNED" aligned.apk
           mkdir -p out
           "$BT/apksigner" sign --ks release.jks --ks-pass "pass:$KEYSTORE_PASSWORD" --ks-key-alias "$KEY_ALIAS" \
-            --out "out/Deckbuilder_${SUFFIX}.apk" aligned.apk
+            --out "out/Khonsu_${SUFFIX}.apk" aligned.apk
           rm release.jks
 
       - uses: actions/upload-artifact@v4
         with:
-          name: deckbuilder-android-${{ env.SUFFIX }}
+          name: khonsu-android-${{ env.SUFFIX }}
           path: out/*.apk
           retention-days: 5

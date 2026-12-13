@@ -715,9 +715,9 @@ pub fn backup(conn: &Connection) -> Result<Backup> {
 }
 
 pub fn read_backup(text: &str) -> Result<Backup> {
-    let b: Backup = serde_json::from_str(text).map_err(|e| Error::Other(format!("not a Deckbuilder backup: {e}")))?;
+    let b: Backup = serde_json::from_str(text).map_err(|e| Error::Other(format!("not a Khonsu backup: {e}")))?;
     if b.format != BACKUP_FORMAT || b.version != 1 {
-        return Err(Error::Other("not a Deckbuilder backup (or one from a newer version)".into()));
+        return Err(Error::Other("not a Khonsu backup (or one from a newer version)".into()));
     }
     Ok(b)
 }

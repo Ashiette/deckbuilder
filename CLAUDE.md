@@ -1,6 +1,8 @@
 # Deckbuilder: notes for Claude
 
 Warren's own Magic: The Gathering collection and Commander deck manager, replacing ManaBox.
+Public name: "Khonsu : MTG Commander Deckbuilder" (productName "Khonsu": no ":" in file names); the internal name
+("deckbuilder", crates, folders, the sync server) and the identifier `fr.madwar.deckbuilder` stay.
 Android first (his phone, Android 15; minimum Android 12 so colleagues can use it), Linux later.
 Warren reviews and builds; Claude writes the code. Explain things in English, plainly.
 

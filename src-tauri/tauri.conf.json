@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Deckbuilder",
+  "productName": "Khonsu",
   "version": "0.1.0",
   "identifier": "fr.madwar.deckbuilder",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Deckbuilder",
+        "title": "Khonsu : MTG Commander Deckbuilder",
         "width": 1200,
         "height": 800,
         "minWidth": 360,

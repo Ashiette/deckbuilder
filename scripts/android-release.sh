@@ -37,7 +37,7 @@ npm run tauri android build -- "${ARGS[@]}"
 
 UNSIGNED=$(ls -t $(find src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk') | head -1)
 BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
-OUT="Deckbuilder${FEATURES:+_$FEATURES}.apk"
+OUT="Khonsu${FEATURES:+_$FEATURES}.apk"
 "$BT/zipalign" -f -p 4 "$UNSIGNED" /tmp/deckbuilder-aligned.apk
 PASS_ARGS=()
 if [ -n "${KEYSTORE_PASSWORD:-}" ]; then

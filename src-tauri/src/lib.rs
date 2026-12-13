@@ -1,4 +1,4 @@
-//! Deckbuilder: Magic: The Gathering collection and Commander deck manager.
+//! Khonsu : MTG Commander Deckbuilder (internally "deckbuilder"): Magic: The Gathering collection and Commander deck manager.
 //!
 //! The Rust side owns the database, network calls and files.
 //! The Svelte interface only calls the commands registered in `run()`,

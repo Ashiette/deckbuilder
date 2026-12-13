@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
 const API: &str = "https://api.scryfall.com";
-const USER_AGENT: &str = concat!("Deckbuilder/", env!("CARGO_PKG_VERSION"), " (github.com/Ashiette/deckbuilder)");
+const USER_AGENT: &str = concat!("Khonsu/", env!("CARGO_PKG_VERSION"), " (github.com/Ashiette/deckbuilder)");
 
 /// Scryfall asks for 50–100 ms between calls in general...
 const MIN_GAP: Duration = Duration::from_millis(100);

@@ -256,7 +256,7 @@
     <button class="brand" onclick={() => go("home")}>
       <span class="logo"><Layers size={20} /></span>
       <span class="name">
-        <strong>Deckbuilder</strong>
+        <strong>Khonsu</strong>
         {#if sync.enabled && sync.label}
           <small class:bad={!!sync.error}>{sync.label}{#if sync.conflicts} · {sync.conflicts} to check{/if}</small>
         {/if}
