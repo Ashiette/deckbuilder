@@ -1,15 +1,43 @@
 <script lang="ts">
-  import { buzz } from "$lib/prefs.svelte";
-  // Playmat: a solo table to try a deck. Touch a card on the battlefield to tap or untap it;
-  // hold a card (or right-click it) for its actions. On a computer, cards can also be dragged
-  // between zones.
+  // Playmat (round 41): a solo table to try a deck, full screen and always dark, the commander's art as
+  // the mat. Touch a card on the battlefield to tap it; hold it (or right-click) for its actions; swipe
+  // a card of the hand up to play it. The battlefield sorts itself (creatures, other permanents, lands
+  // and mana rocks, same lands stacked). On a computer, cards drag between zones and keys work.
+  // The game rules are in lib/playmat.ts (plain data, so a later online mode can share them).
+  import ArrowDownToLine from "@lucide/svelte/icons/arrow-down-to-line";
+  import ArrowUpToLine from "@lucide/svelte/icons/arrow-up-to-line";
+  import BookOpen from "@lucide/svelte/icons/book-open";
+  import ChevronLeft from "@lucide/svelte/icons/chevron-left";
+  import Copy from "@lucide/svelte/icons/copy";
+  import Crown from "@lucide/svelte/icons/crown";
+  import Dices from "@lucide/svelte/icons/dices";
+  import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import Hand from "@lucide/svelte/icons/hand";
+  import Heart from "@lucide/svelte/icons/heart";
+  import Layers from "@lucide/svelte/icons/layers";
+  import Minus from "@lucide/svelte/icons/minus";
+  import Play from "@lucide/svelte/icons/play";
+  import Plus from "@lucide/svelte/icons/plus";
+  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
+  import RotateCw from "@lucide/svelte/icons/rotate-cw";
+  import Search from "@lucide/svelte/icons/search";
+  import Shuffle from "@lucide/svelte/icons/shuffle";
+  import Skull from "@lucide/svelte/icons/skull";
+  import Sparkles from "@lucide/svelte/icons/sparkles";
+  import Undo2 from "@lucide/svelte/icons/undo-2";
+  import X from "@lucide/svelte/icons/x";
   import { cardImage, keep, playDeck, remember, type PlayDeck } from "$lib/api";
+  import { backable } from "$lib/back";
+  import CardDetailView from "$lib/CardDetailView.svelte";
+  import { buzz, prefs } from "$lib/prefs.svelte";
+  import { screen } from "$lib/size.svelte";
   import {
     ZONE_NAMES,
     copyOf,
     createToken,
     draw,
     find,
+    handFacts,
     isCreature,
     isLand,
     keepHand,
@@ -19,26 +47,64 @@
     mulliganSize,
     newGame,
     nextTurn,
+    play,
+    roll,
+    rows,
     shuffleLibrary,
+    tax,
     toggleTap,
     untapAll,
     card as cardIn,
     type Game,
     type PCard,
+    type Pile,
     type Zone,
   } from "$lib/playmat";
 
-  let { deckId }: { deckId: number } = $props();
+  let { deckId, fresh = false, onclose }: { deckId: number; fresh?: boolean; onclose: () => void } = $props();
 
   let deck = $state<PlayDeck | null>(null);
   let g = $state<Game | null>(null);
   let history = $state<string[]>([]);
   let error = $state("");
   let menuFor = $state<number | null>(null); // card whose actions are open
-  let browse = $state<Zone | "top" | "tokens" | null>(null); // zone list shown in the overlay
+  let browse = $state<Zone | "top" | "tokens" | "log" | null>(null);
   let topCount = $state(3);
   let searchText = $state("");
-  let showLog = $state(false);
+  let kind = $state<string | null>(null); // library search chip
+  let more = $state(false); // the ... menu
+  let detail = $state<string | null>(null); // Card details (oracle id)
+  let toast = $state("");
+
+  const wide = $derived(screen.size !== "phone");
+  const side = $derived(screen.size === "short"); // phone held sideways: no room for the log
+  const pc = $derived(screen.size === "pc");
+
+  $effect(() => backable(() => onclose()));
+  $effect(() => (menuFor != null ? backable(() => void (menuFor = null)) : undefined));
+  $effect(() => (browse ? backable(() => void (browse = null)) : undefined));
+  $effect(() => (more ? backable(() => void (more = false)) : undefined));
+
+  // Keep the screen on, like Play a game.
+  $effect(() => {
+    if (!prefs.keepAwake) return;
+    const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } };
+    let lock: { release: () => Promise<void> } | null = null;
+    const take = () => nav.wakeLock?.request("screen").then((l) => (lock = l)).catch(() => {});
+    take();
+    const again = () => document.visibilityState === "visible" && take();
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      document.removeEventListener("visibilitychange", again);
+      lock?.release().catch(() => {});
+    };
+  });
+
+  /** Puts the screen at the end of the page, above the tab bar and out of the deck's sliding pages. */
+  function portal(node: HTMLElement) {
+    document.body.appendChild(node);
+    return { destroy: () => node.remove() };
+  }
 
   $effect(() => {
     void deckId;
@@ -50,7 +116,7 @@
       deck = await playDeck(deckId);
       // The game in progress survives the app reloading, as long as the decklist is unchanged.
       const saved = remember<{ list: string; game: Game } | null>(`game.${deckId}`, null);
-      if (saved && saved.list === listKey()) {
+      if (!fresh && saved && saved.list === listKey()) {
         history = [];
         g = saved.game;
       } else start();
@@ -70,6 +136,7 @@
     g = newGame(deck.cards);
     menuFor = null;
     browse = null;
+    more = false;
   }
 
   /** Runs a change on the game, keeping the state before it for Undo. */
@@ -84,24 +151,31 @@
     if (last) g = JSON.parse(last);
     menuFor = null;
   }
+  function say(m: string) {
+    toast = m;
+    setTimeout(() => toast === m && (toast = ""), 2500);
+  }
 
   // ---------- Touch, hold, right-click, drag ----------
   let holdTimer: ReturnType<typeof setTimeout> | null = null;
   let held = false;
+  let swiping = false;
   let startXY = [0, 0];
+  let lifted = $state<number | null>(null); // the hand's card under the finger
 
-  function down(e: PointerEvent, c: PCard) {
+  function down(e: PointerEvent, c: PCard, zone: Zone) {
     if (e.button !== 0) return;
     held = false;
-    startXY = [e.clientX, e.clientY];
     swiping = false;
+    startXY = [e.clientX, e.clientY];
+    if (zone === "hand") lifted = c.id;
     holdTimer = setTimeout(() => {
       held = true;
+      lifted = null;
       menuFor = c.id;
       buzz(20);
     }, 450);
   }
-  let swiping = false;
   function moved(e: PointerEvent) {
     if (Math.hypot(e.clientX - startXY[0], e.clientY - startXY[1]) > 10) {
       if (holdTimer) swiping = true;
@@ -113,12 +187,16 @@
     holdTimer = null;
   }
   function up(e: PointerEvent, c: PCard, zone: Zone) {
+    lifted = null;
     // Swipe a card of the hand upwards: play it.
     if (swiping) {
       swiping = false;
       const dx = e.clientX - startXY[0];
       const dy = e.clientY - startXY[1];
-      if (zone === "hand" && dy < -50 && Math.abs(dy) > 1.5 * Math.abs(dx)) act((g) => move(g, c.id, "battlefield"));
+      if (zone === "hand" && dy < -50 && Math.abs(dy) > 1.5 * Math.abs(dx)) {
+        act((g) => play(g, c.id));
+        buzz(10);
+      }
       return;
     }
     if (!holdTimer) return; // already held
@@ -140,7 +218,7 @@
     over = null;
     if (dragging != null) {
       const id = dragging;
-      act((g) => move(g, id, zone));
+      if (find(g!, id)?.[0] !== zone) act((g) => move(g, id, zone));
     }
     dragging = null;
   }
@@ -153,163 +231,363 @@
     ondrop: (e: DragEvent) => drop(e, zone),
   });
 
-  // ---------- The hand, fanned out to fit the screen ----------
-  let handWidth = $state(0);
-  const handStyle = $derived.by(() => {
-    const n = g?.zones.hand.length ?? 0;
-    const card = 87; // px, the width of a card in the hand (5.4rem)
-    if (n < 2 || !handWidth || n * (card + 4) <= handWidth) return "";
-    // Overlap so every card fits, keeping at least 26 px of each one visible (beyond that it scrolls).
-    const step = Math.max(26, (handWidth - card - 4) / (n - 1));
-    return `margin-right: ${step - card}px`;
-  });
+  // ---------- Keys (computer) ----------
+  let hovered: number | null = null;
+  function key(e: KeyboardEvent) {
+    if (!g || e.target instanceof HTMLInputElement) return;
+    if (e.key === "Escape") {
+      if (detail) return;
+      e.preventDefault();
+      if (menuFor != null) menuFor = null;
+      else if (browse) browse = null;
+      else if (more) more = false;
+      else onclose();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      return undo();
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey || menuFor != null || browse || more || detail) return;
+    const k = e.key.toLowerCase();
+    if (k === "d") act((g) => draw(g));
+    else if (k === "n") act(nextTurn);
+    else if (k === "u") act(untapAll);
+    else if (k === "s") openSearch();
+    else if (k === "t") browse = "tokens";
+    else if (k === " " && hovered != null && find(g, hovered)?.[0] === "battlefield") {
+      const id = hovered;
+      act((g) => toggleTap(g, id));
+    } else return;
+    e.preventDefault();
+  }
 
   // ---------- What the screen shows ----------
-  const lands = $derived(g?.zones.battlefield.filter(isLand) ?? []);
-  const others = $derived(g?.zones.battlefield.filter((c) => !isLand(c)) ?? []);
+  const field = $derived(g ? rows(g) : { creatures: [], others: [], mana: [] });
   const menuCard = $derived(g && menuFor != null ? cardIn(g, menuFor) : null);
   const menuZone = $derived(g && menuFor != null ? (find(g, menuFor)?.[0] ?? null) : null);
+  const commanderArt = $derived.by(() => {
+    const c = deck?.cards.find((c) => c.commander);
+    return c ? cardImage(c.scryfall_id, "art_crop") : null;
+  });
+  const lands = $derived(g?.zones.battlefield.filter(isLand).length ?? 0);
+  const untappedLands = $derived(g?.zones.battlefield.filter((c) => isLand(c) && !c.tapped).length ?? 0);
+  const facts = $derived(g ? handFacts(g.zones.hand) : null);
+
+  const KINDS: [string, RegExp][] = [
+    ["Lands", /\bLand\b/],
+    ["Creatures", /\bCreature\b/],
+    ["Instants", /\bInstant\b/],
+    ["Sorceries", /\bSorcery\b/],
+    ["Artifacts", /\bArtifact\b/],
+    ["Enchantments", /\bEnchantment\b/],
+    ["Planeswalkers", /\bPlaneswalker\b/],
+  ];
   const browsed = $derived.by(() => {
-    if (!g || !browse || browse === "tokens") return [];
+    if (!g || !browse || browse === "tokens" || browse === "log") return [];
     if (browse === "top") return g.zones.library.slice(0, topCount);
     if (browse === "library") {
       const q = searchText.trim().toLowerCase();
+      const re = KINDS.find(([k]) => k === kind)?.[1];
       return [...g.zones.library]
         .filter((c) => !q || c.name.toLowerCase().includes(q) || c.typeLine.toLowerCase().includes(q))
+        .filter((c) => !re || re.test(c.typeLine))
         .sort((a, b) => a.name.localeCompare(b.name));
     }
     return [...g.zones[browse]].reverse();
   });
+  function openSearch() {
+    searchText = "";
+    kind = null;
+    browse = "library";
+  }
 
   const img = (c: PCard, size: "small" | "normal" = "small") => cardImage(c.scryfallId, size, c.flipped);
 
-  /** Moves the open card and closes its menu; a card taken from a library search shuffles it. */
+  /** Moves the open card and closes its menu; a card taken from a library search shuffles it.
+   *  "Play it" from the hand or the command zone casts instants and sorceries into the graveyard. */
   function send(to: Zone, bottom = false) {
     const id = menuFor;
     if (id == null) return;
     const searching = browse === "library";
+    const casting = to === "battlefield" && (menuZone === "hand" || menuZone === "command");
     act((g) => {
-      move(g, id, to, bottom);
+      if (casting) play(g, id);
+      else move(g, id, to, bottom);
       if (searching && to !== "library") shuffleLibrary(g);
     });
     menuFor = null;
     if (searching) browse = null;
   }
+  function rolled(sides: number) {
+    let n = 0;
+    act((g) => (n = roll(g, sides)));
+    more = false;
+    say(sides === 2 ? (n === 1 ? "Heads" : "Tails") : `d${sides}: ${n}`);
+  }
+
+  // ---------- The hand, fanned out to fit ----------
+  let handWidth = $state(0);
+  const handCard = $derived(pc ? 128 : wide ? 118 : 112);
+  function fanAt(i: number, n: number) {
+    const w = handCard;
+    const step = n < 2 ? 0 : Math.min(w * 0.78, (handWidth - w - 8) / (n - 1));
+    const left = (handWidth - (w + step * (n - 1))) / 2 + i * step;
+    const mid = (n - 1) / 2;
+    const turn = n < 2 ? 0 : (i - mid) * Math.min(3, 18 / n);
+    const drop = Math.abs(i - mid) ** 2 * Math.min(2, 12 / n);
+    return `left:${left}px;transform:translateY(${drop}px) rotate(${turn}deg)`;
+  }
 </script>
 
-{#snippet cardView(c: PCard, zone: Zone)}
+<svelte:window onkeydown={key} />
+
+{#snippet face(c: PCard, size: "small" | "normal" = "small")}
+  <img src={img(c, size)} alt={c.name} draggable="false" />
+  {#if c.zombie}<span class="zmark">Zombie 2/2</span>{:else if c.token}<span class="zmark tok">Token</span>{/if}
+  {#if c.counters}<span class="ct" class:neg={c.counters < 0}>{c.counters > 0 ? `+${c.counters}` : c.counters}</span>{/if}
+{/snippet}
+
+{#snippet cardView(c: PCard, zone: Zone, n = 1)}
   <button
-    class="card"
+    class="pc"
     class:tapped={c.tapped}
-    class:zombie={c.zombie}
     draggable="true"
     ondragstart={() => ((dragging = c.id), cancelHold())}
-    onpointerdown={(e) => down(e, c)}
+    onpointerdown={(e) => down(e, c, zone)}
     onpointermove={moved}
     onpointerup={(e) => up(e, c, zone)}
-    onpointercancel={() => (cancelHold(), (swiping = false))}
-    style={zone === "hand" ? handStyle : ""}
+    onpointercancel={() => (cancelHold(), (swiping = false), (lifted = null))}
+    onpointerenter={() => (hovered = c.id)}
+    onpointerleave={() => hovered === c.id && (hovered = null)}
     oncontextmenu={(e) => context(e, c)}
     title={c.name}
   >
-    <img src={img(c)} alt={c.name} draggable="false" />
-    {#if c.token}<span class="mark">{c.zombie ? "Zombie 2/2" : "Token"}</span>{/if}
-    {#if c.counters}<span class="counters">{c.counters > 0 ? `+${c.counters}` : c.counters}</span>{/if}
+    {@render face(c)}
+    {#if n > 1}<span class="many">×{n}</span>{/if}
   </button>
 {/snippet}
 
-{#if error}
-  <p class="error">{error}</p>
-{:else if !g}
-  <p class="hint">Shuffling…</p>
-{:else}
-  <div class="mat" data-noswipe>
-    <div class="top">
-      <span class="life">
-        <button onclick={() => act((g) => (g.life -= 1))}>−</button>
-        <strong>{g.life}</strong>
-        <button onclick={() => act((g) => (g.life += 1))}>+</button>
-      </span>
-      <span>Turn {g.turn}</span>
-      <button onclick={() => act(nextTurn)}>Next turn</button>
-      <button onclick={() => act(untapAll)}>Untap all</button>
-      <button disabled={!history.length} onclick={undo}>Undo</button>
-      <button onclick={start}>New game</button>
+{#snippet pile(p: Pile)}
+  <div class="slot" class:t={p.cards[0].tapped}>{@render cardView(p.cards[0], "battlefield", p.cards.length)}</div>
+{/snippet}
+
+{#snippet back(count: number)}
+  <span class="back"><i><Layers size={16} /></i><b>{count}</b></span>
+{/snippet}
+
+{#snippet piles()}
+  <div class="piles">
+    <div class="z cmd" {...dropZone("command")} class:over={over === "command"}>
+      <div class="zl">Command</div>
+      <div class="zrow">
+        {#each g!.zones.command as c (c.id)}{@render cardView(c, "command")}{:else}<span class="empty">—</span>{/each}
+      </div>
+      {#each g!.zones.command.filter((c) => c.casts) as c (c.id)}
+        <small class="tax"><Crown size={12} /> Tax +{tax(c)}{g!.zones.command.length > 1 ? ` · ${c.name.split(",")[0]}` : ""}</small>
+      {/each}
     </div>
-
-    {#if !g.kept}
-      <div class="mull">
-        <span>Opening hand: {g.zones.hand.length} cards{g.mulligans ? ` · ${g.mulligans} mulligan${g.mulligans > 1 ? "s" : ""}` : ""}</span>
-        <button class="primary" onclick={() => act(keepHand)}>Keep</button>
-        <button disabled={mulliganSize(g.mulligans) === 0} onclick={() => act(mulligan)}>
-          Mulligan (new hand of {mulliganSize(g.mulligans)})
-        </button>
-      </div>
-    {/if}
-
-    <div class="piles">
-      <button onclick={() => act((g) => draw(g))} {...dropZone("library")} class:over={over === "library"}>
-        Library <strong>{g.zones.library.length}</strong> · Draw
-      </button>
-      <button onclick={() => ((searchText = ""), (browse = "library"))}>Search</button>
-      <button onclick={() => (browse = "top")}>Look at top…</button>
-      <button onclick={() => act((g) => mill(g, 1))}>Mill 1</button>
-      <button onclick={() => act(shuffleLibrary)}>Shuffle</button>
-      <button onclick={() => (browse = "graveyard")} {...dropZone("graveyard")} class:over={over === "graveyard"}>
-        Graveyard <strong>{g.zones.graveyard.length}</strong>
-      </button>
-      <button onclick={() => (browse = "exile")} {...dropZone("exile")} class:over={over === "exile"}>
-        Exile <strong>{g.zones.exile.length}</strong>
-      </button>
-      <button onclick={() => (browse = "tokens")}>Tokens…</button>
-    </div>
-
-    {#if g.zones.command.length}
-      <section class="zone command" {...dropZone("command")} class:over={over === "command"}>
-        <h4>Command zone</h4>
-        <div class="row">{#each g.zones.command as c (c.id)}{@render cardView(c, "command")}{/each}</div>
-      </section>
-    {/if}
-
-    <section class="zone battlefield" {...dropZone("battlefield")} class:over={over === "battlefield"}>
-      <h4>Battlefield</h4>
-      <div class="row">
-        {#each others as c (c.id)}{@render cardView(c, "battlefield")}{/each}
-      </div>
-      <div class="row lands">
-        {#each lands as c (c.id)}{@render cardView(c, "battlefield")}{/each}
-      </div>
-      {#if !g.zones.battlefield.length}<p class="hint">Touch a card in your hand to play it. Touch a permanent to tap it; hold it for more.</p>{/if}
-    </section>
-
-    <section class="zone hand" {...dropZone("hand")} class:over={over === "hand"}>
-      <h4>Hand <span class="count">{g.zones.hand.length}</span></h4>
-      <div class="row scroll fan" bind:clientWidth={handWidth}>{#each g.zones.hand as c (c.id)}{@render cardView(c, "hand")}{/each}</div>
-      <p class="hint small">Swipe a card up to play it; touch it for more.</p>
-    </section>
-
-    <button class="link" onclick={() => (showLog = !showLog)}>{showLog ? "Hide" : "Show"} what happened</button>
-    {#if showLog}
-      <ol class="log">{#each g.log as l}<li>{l}</li>{/each}</ol>
-    {/if}
+    <button class="z" onclick={() => act((g) => draw(g))} {...dropZone("library")} class:over={over === "library"} title="Draw a card">
+      <span class="zl">Library</span>{@render back(g!.zones.library.length)}
+    </button>
+    <button class="z" onclick={() => (browse = "graveyard")} {...dropZone("graveyard")} class:over={over === "graveyard"}>
+      <span class="zl">Graveyard</span>
+      {#if g!.zones.graveyard.length}
+        {@const top = g!.zones.graveyard[g!.zones.graveyard.length - 1]}
+        <span class="ztop"><img src={img(top)} alt={top.name} draggable="false" /><b class="many">{g!.zones.graveyard.length}</b></span>
+      {:else}<span class="dash">0</span>{/if}
+    </button>
+    <button class="z" onclick={() => (browse = "exile")} {...dropZone("exile")} class:over={over === "exile"}>
+      <span class="zl">Exile</span>
+      {#if g!.zones.exile.length}
+        {@const top = g!.zones.exile[g!.zones.exile.length - 1]}
+        <span class="ztop"><img src={img(top)} alt={top.name} draggable="false" /><b class="many">{g!.zones.exile.length}</b></span>
+      {:else}<span class="dash">0</span>{/if}
+    </button>
   </div>
+{/snippet}
 
-  <!-- ---------- A zone's cards (search, graveyard, exile, top of library, tokens) ---------- -->
-  {#if browse}
+{#snippet life()}
+  <div class="life">
+    <button onclick={() => act((g) => (g.life -= 1))} aria-label="Lose 1 life"><Minus size={17} /></button>
+    <b><Heart size={15} />{g!.life}</b>
+    <button onclick={() => act((g) => (g.life += 1))} aria-label="Gain 1 life"><Plus size={17} /></button>
+  </div>
+{/snippet}
+
+{#snippet actions(column = false)}
+  <div class="acts" class:column>
+    <button class="btn" onclick={() => act((g) => draw(g))}><Plus size={16} />Draw</button>
+    <button class="btn" onclick={openSearch}><Search size={16} />Search</button>
+    <button class="btn" onclick={() => (browse = "tokens")}><Sparkles size={16} />Tokens</button>
+    {#if column}<button class="btn" onclick={() => rolled(6)}><Dices size={16} />Dice</button>{/if}
+    <button class="btn acc" onclick={() => (act(nextTurn), buzz(10))}><RefreshCw size={16} />Next turn{column && !side ? " · untap, draw" : ""}</button>
+  </div>
+{/snippet}
+
+{#snippet logList()}
+  <ol class="log">
+    {#each g!.log as l, i (i)}
+      {@const m = /^T(\d+) · (.*)$/.exec(l)}
+      <li>{#if m}<small>T{m[1]}</small>{m[2]}{:else}{l}{/if}</li>
+    {/each}
+  </ol>
+{/snippet}
+
+{#snippet battlefield()}
+  <div class="field" {...dropZone("battlefield")} class:over={over === "battlefield"}>
+    {#if !g!.zones.battlefield.length}
+      <p class="hint">Swipe a card of your hand up to play it. Touch a permanent to tap it; hold it for more.</p>
+    {/if}
+    {#if field.creatures.length}<div class="frow big">{#each field.creatures as p (p.key)}{@render pile(p)}{/each}</div>{/if}
+    {#if field.others.length}<div class="frow mid">{#each field.others as p (p.key)}{@render pile(p)}{/each}</div>{/if}
+    {#if field.mana.length}<div class="frow small">{#each field.mana as p (p.key)}{@render pile(p)}{/each}</div>{/if}
+  </div>
+{/snippet}
+
+{#snippet hand()}
+  <div class="handzone" {...dropZone("hand")} class:over={over === "hand"}>
+    <div class="hhead"><span class="zl">Hand · {g!.zones.hand.length}</span>{#if screen.touch}<span class="hint small">Swipe a card up to play it</span>{/if}</div>
+    <div class="fan" bind:clientWidth={handWidth} style:--hw="{handCard}px">
+      {#each g!.zones.hand as c, i (c.id)}
+        <div class="fc" class:lift={lifted === c.id} style={fanAt(i, g!.zones.hand.length)}>{@render cardView(c, "hand")}</div>
+      {/each}
+    </div>
+  </div>
+{/snippet}
+
+<div class="mat" class:wide class:side class:pcsize={pc} use:portal data-noswipe>
+  {#if commanderArt}<div class="art" style:background-image="url({commanderArt})"></div>{/if}
+  <div class="shade"></div>
+
+  {#if error}
+    <div class="center"><p>{error}</p><button class="btn" onclick={onclose}>Back</button></div>
+  {:else if !g}
+    <div class="center"><p class="hint">Shuffling…</p></div>
+  {:else if !wide}
+    <!-- ---------- Phone upright ---------- -->
+    <div class="phone">
+      <div class="top">
+        <button class="rb" onclick={onclose} aria-label="Back"><ChevronLeft size={20} /></button>
+        <div class="ttl"><b>Turn {g.turn}</b><small>{lands} land{lands === 1 ? "" : "s"}, {untappedLands} open</small></div>
+        {@render life()}
+        <button class="rb" disabled={!history.length} onclick={undo} aria-label="Undo"><Undo2 size={18} /></button>
+        <button class="rb" onclick={() => (more = true)} aria-label="More"><Ellipsis size={18} /></button>
+      </div>
+      {@render piles()}
+      {@render battlefield()}
+      {@render hand()}
+      {@render actions()}
+    </div>
+  {:else}
+    <!-- ---------- Sideways phone, tablet, computer: three columns ---------- -->
+    <div class="cols">
+      <aside class="left">
+        <div class="lhead">
+          <button class="rb" onclick={onclose} aria-label="Back"><ChevronLeft size={20} /></button>
+          <div class="ttl"><b>Turn {g.turn}</b><small>{lands} land{lands === 1 ? "" : "s"}, {untappedLands} open</small></div>
+        </div>
+        {@render life()}
+        {@render piles()}
+      </aside>
+      <main class="middle">
+        {@render battlefield()}
+        {@render hand()}
+      </main>
+      <aside class="right glass">
+        <div class="rhead">
+          <button class="rb" disabled={!history.length} onclick={undo} aria-label="Undo"><Undo2 size={18} /></button>
+          <button class="rb" onclick={() => (more = true)} aria-label="More"><Ellipsis size={18} /></button>
+        </div>
+        {@render actions(true)}
+        {#if !side}
+          <div class="zl lh">What happened</div>
+          {@render logList()}
+          {#if pc}
+            <div class="keys">
+              <span><kbd>D</kbd>draw</span><span><kbd>N</kbd>next turn</span><span><kbd>U</kbd>untap all</span>
+              <span><kbd>Space</kbd>tap the card under the mouse</span><span><kbd>S</kbd>search · <kbd>T</kbd>tokens</span>
+              <span><kbd>Ctrl Z</kbd>undo · <kbd>Esc</kbd>back</span>
+            </div>
+          {/if}
+        {/if}
+      </aside>
+    </div>
+  {/if}
+
+  <!-- ---------- Opening hand ---------- -->
+  {#if g && !g.kept}
+    <div class="opening">
+      <button class="rb oback" onclick={onclose} aria-label="Back"><ChevronLeft size={20} /></button>
+      <div class="otitle">
+        <h2>Opening hand</h2>
+        <p>
+          {g.zones.hand.length} cards · {facts?.lands} land{facts?.lands === 1 ? "" : "s"}{facts?.rocks ? `, ${facts.rocks} mana rock${facts.rocks === 1 ? "" : "s"}` : ""}
+          {#if g.mulligans}· {g.mulligans} mulligan{g.mulligans > 1 ? "s" : ""}{:else}· your first mulligan is free{/if}
+        </p>
+      </div>
+      <div class="ohand">
+        {#each g.zones.hand as c (c.id)}
+          <button class="pc" onclick={() => (menuFor = c.id)} title={c.name}>{@render face(c)}</button>
+        {/each}
+      </div>
+      <div class="ofacts">
+        <div><span>Lands</span><b>{facts?.lands}</b></div>
+        <div><span>Spells</span><b>{facts?.spells}</b></div>
+        {#if facts?.cheap.length}<div><span>Cheapest spells (mana value)</span><b>{facts.cheap.join(" · ")}</b></div>{/if}
+      </div>
+      <div class="obtns">
+        <button class="btn acc big" onclick={() => act(keepHand)}>Keep these {g.zones.hand.length}</button>
+        <button class="btn" disabled={mulliganSize(g.mulligans) === 0} onclick={() => act(mulligan)}>
+          <Shuffle size={16} />Mulligan · a new hand of {mulliganSize(g.mulligans)}
+        </button>
+        <small class="hint">Then 7, 6, 5…; the cards put back are shuffled into the library</small>
+      </div>
+    </div>
+  {/if}
+
+  <!-- ---------- The ... menu ---------- -->
+  {#if more && g}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="overlay" onclick={() => (browse = null)}>
+    <div class="dim" onclick={() => (more = false)}>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="panel" onclick={(e) => e.stopPropagation()}>
-        <button class="close" onclick={() => (browse = null)} aria-label="Close">×</button>
-        {#if browse === "tokens"}
-          <h3>Tokens</h3>
+      <div class="menu" onclick={(e) => e.stopPropagation()}>
+        <button onclick={() => (act(untapAll), (more = false))}><RotateCw size={17} />Untap all</button>
+        <button onclick={() => ((browse = "top"), (more = false))}><Search size={17} />Look at the top cards…</button>
+        <button onclick={() => (act((g) => mill(g, 1)), (more = false))}><Skull size={17} />Mill 1</button>
+        <button onclick={() => (act(shuffleLibrary), (more = false), say("Library shuffled"))}><Shuffle size={17} />Shuffle the library</button>
+        <div class="mrow">
+          <button onclick={() => rolled(6)}><Dices size={17} />d6</button>
+          <button onclick={() => rolled(20)}>d20</button>
+          <button onclick={() => rolled(2)}>Coin</button>
+        </div>
+        {#if !wide || side}<button onclick={() => ((browse = "log"), (more = false))}><BookOpen size={17} />What happened</button>{/if}
+        <button class="danger" onclick={start}><RefreshCw size={17} />New game</button>
+      </div>
+    </div>
+  {/if}
+
+  <!-- ---------- A zone's cards (search, graveyard, exile, top of library, tokens, log) ---------- -->
+  {#if browse && g}
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="dim" onclick={() => (browse = null)}>
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <div class="sheet tall" onclick={(e) => e.stopPropagation()}>
+        <div class="handle"></div>
+        <div class="shead">
+          <h3>
+            {#if browse === "tokens"}Tokens{:else if browse === "log"}What happened{:else if browse === "top"}Top of the library{:else}{ZONE_NAMES[browse]}{/if}
+            {#if browse !== "tokens" && browse !== "log"}<small>{browse === "library" ? `${g.zones.library.length} cards` : browsed.length}</small>{/if}
+          </h3>
+          <button class="rb" onclick={() => (browse = null)} aria-label="Close"><X size={17} /></button>
+        </div>
+        {#if browse === "log"}
+          {@render logList()}
+        {:else if browse === "tokens"}
           {#if deck?.tokens.length}
-            <div class="grid">
+            <div class="bgrid">
               {#each deck.tokens as [id, name, type] (id)}
-                <button
-                  class="pick"
-                  onclick={() => (act((g) => createToken(g, { scryfallId: id, name, typeLine: type ?? "Token" })), (browse = null))}
-                >
+                <button class="pick" onclick={() => (act((g) => createToken(g, { scryfallId: id, name, typeLine: type ?? "Token" })), (browse = null))}>
                   <img src={cardImage(id)} alt={name} />
                   <span>{name}</span>
                 </button>
@@ -318,33 +596,33 @@
           {:else}
             <p class="hint">This deck's cards make no tokens Scryfall knows of.</p>
           {/if}
-          <p class="hint">Copies of a card (and Ratadrabik's Zombie copies): hold the card on the battlefield or in a graveyard.</p>
+          <p class="hint">Copies of a card (and Ratadrabik's Zombie copies): hold the card on the battlefield or in the graveyard.</p>
         {:else}
-          <h3>
-            {browse === "top" ? "Top of the library" : ZONE_NAMES[browse]}
-            <span class="count">{browsed.length}</span>
-          </h3>
           {#if browse === "top"}
-            <label>
-              How many
-              <input type="number" min="1" max={g.zones.library.length} bind:value={topCount} class="num" />
-            </label>
-            <p class="hint">In order, the top card first. Hold or touch a card to move it.</p>
+            <div class="stepper">
+              <span>How many</span>
+              <button onclick={() => (topCount = Math.max(1, topCount - 1))} aria-label="Fewer"><Minus size={15} /></button>
+              <b>{topCount}</b>
+              <button onclick={() => (topCount = Math.min(g!.zones.library.length, topCount + 1))} aria-label="More"><Plus size={15} /></button>
+            </div>
+            <p class="hint">In order, the top card first. Touch a card to move it.</p>
           {:else if browse === "library"}
-            <input class="find" placeholder="Name or type (e.g. Swamp, Creature)…" bind:value={searchText} />
-            <p class="hint">Sorted by name. Taking a card out shuffles the library.</p>
+            <label class="find"><Search size={17} /><input placeholder="Name or type…" bind:value={searchText} /><small>{browsed.length} found</small></label>
+            <div class="chips">
+              {#each KINDS as [k] (k)}
+                <button class="chip" class:on={kind === k} onclick={() => (kind = kind === k ? null : k)}>{k}</button>
+              {/each}
+            </div>
           {/if}
-          <div class="grid">
+          <div class="bgrid">
             {#each browsed as c (c.id)}
-              <button class="pick" onclick={() => (menuFor = c.id)}>
-                <img src={img(c)} alt={c.name} />
-              </button>
+              <button class="pick" onclick={() => (menuFor = c.id)} title={c.name}><img src={img(c)} alt={c.name} /></button>
             {:else}
               <p class="hint">Empty.</p>
             {/each}
           </div>
           {#if browse === "library"}
-            <button onclick={() => (act(shuffleLibrary), (browse = null))}>Done (shuffle)</button>
+            <button class="btn wide-btn" onclick={() => (act(shuffleLibrary), (browse = null))}>Done · shuffle</button>
           {/if}
         {/if}
       </div>
@@ -355,290 +633,1020 @@
   {#if menuCard && menuZone}
     {@const c = menuCard}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="overlay top-layer" onclick={() => (menuFor = null)}>
+    <div class="dim top-layer" onclick={() => (menuFor = null)}>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="panel actions" onclick={(e) => e.stopPropagation()}>
-        <img class="big" class:tapped={c.tapped} src={img(c, "normal")} alt={c.name} />
-        <div class="buttons">
-          <strong>{c.name}</strong>
-          <small>{ZONE_NAMES[menuZone]}{c.token ? " · token" : ""}</small>
-          {#if menuZone === "battlefield"}
-            <button onclick={() => (act((g) => toggleTap(g, c.id)), (menuFor = null))}>{c.tapped ? "Untap" : "Tap"}</button>
-            <span class="pair">
-              <button onclick={() => act((g) => (cardIn(g, c.id)!.counters -= 1))}>−1 counter</button>
-              <button onclick={() => act((g) => (cardIn(g, c.id)!.counters += 1))}>+1 counter</button>
-            </span>
-          {:else if menuZone !== "hand"}
-            <button onclick={() => send("hand")}>To hand</button>
-          {/if}
-          {#if menuZone !== "battlefield"}
-            <button class="primary" onclick={() => send("battlefield")}>{menuZone === "hand" || menuZone === "command" ? "Play it" : "To the battlefield"}</button>
-          {/if}
-          {#if c.hasBack}
-            <button onclick={() => act((g) => (cardIn(g, c.id)!.flipped = !c.flipped))}>Turn over</button>
-          {/if}
-          {#if menuZone === "battlefield"}<button onclick={() => send("hand")}>Back to hand</button>{/if}
-          {#if menuZone !== "graveyard"}<button onclick={() => send("graveyard")}>To graveyard</button>{/if}
-          {#if menuZone !== "exile"}<button onclick={() => send("exile")}>Exile</button>{/if}
-          {#if c.commander && menuZone !== "command"}<button onclick={() => send("command")}>To the command zone</button>{/if}
-          {#if !c.token}
-            <span class="pair">
-              <button onclick={() => send("library")}>Library top</button>
-              <button onclick={() => send("library", true)}>Library bottom</button>
-            </span>
-          {/if}
-          {#if (menuZone === "battlefield" || menuZone === "graveyard") && !c.zombie}
-            <button onclick={() => (act((g) => copyOf(g, c.id, false)), (menuFor = null))}>Make a token copy</button>
-            {#if isCreature(c)}
-              <button onclick={() => (act((g) => copyOf(g, c.id, true)), (menuFor = null))}>Zombie copy (Ratadrabik)</button>
+      <div class="cardsheet" onclick={(e) => e.stopPropagation()}>
+        <div class="bigcard" class:tapped={c.tapped}>{@render face(c, "normal")}</div>
+        <div class="sheet">
+          <div class="handle"></div>
+          <div class="shead">
+            <div class="cname">
+              <b>{c.name}</b>
+              <small>{ZONE_NAMES[menuZone]}{c.tapped ? " · tapped" : ""}{c.zombie ? " · 2/2 black Zombie token" : c.token ? " · token" : ""}{c.commander && c.casts ? ` · tax +${tax(c)}` : ""}</small>
+            </div>
+            {#if menuZone === "battlefield"}
+              <div class="stepper">
+                <button onclick={() => act((g) => (cardIn(g, c.id)!.counters -= 1))} aria-label="−1 counter"><Minus size={15} /></button>
+                <b>{c.counters > 0 ? `+${c.counters}` : c.counters}</b>
+                <button onclick={() => act((g) => (cardIn(g, c.id)!.counters += 1))} aria-label="+1 counter"><Plus size={15} /></button>
+              </div>
             {/if}
+          </div>
+          <div class="agrid">
+            {#if menuZone === "battlefield"}
+              <button onclick={() => (act((g) => toggleTap(g, c.id)), (menuFor = null))}><RotateCw size={18} />{c.tapped ? "Untap" : "Tap"}</button>
+            {:else}
+              <button class="acc" onclick={() => send("battlefield")}><Play size={18} />{menuZone === "hand" || menuZone === "command" ? "Play it" : "Battlefield"}</button>
+            {/if}
+            {#if menuZone !== "hand"}<button onclick={() => send("hand")}><Hand size={18} />{menuZone === "battlefield" ? "Back to hand" : "To hand"}</button>{/if}
+            {#if menuZone !== "graveyard"}<button onclick={() => send("graveyard")}><Skull size={18} />Graveyard</button>{/if}
+            {#if menuZone !== "exile"}<button onclick={() => send("exile")}><X size={18} />Exile</button>{/if}
+            {#if c.commander && menuZone !== "command"}<button onclick={() => send("command")}><Crown size={18} />Command zone</button>{/if}
+            {#if !c.token}
+              {#if menuZone !== "library"}<button onclick={() => send("library")}><ArrowUpToLine size={18} />Library top</button>{/if}
+              <button onclick={() => send("library", true)}><ArrowDownToLine size={18} />Library bottom</button>
+            {/if}
+            {#if c.hasBack}
+              <button onclick={() => act((g) => (cardIn(g, c.id)!.flipped = !c.flipped))}><RefreshCw size={18} />Turn over</button>
+            {/if}
+            {#if (menuZone === "battlefield" || menuZone === "graveyard") && !c.zombie}
+              <button onclick={() => (act((g) => copyOf(g, c.id, false)), (menuFor = null))}><Copy size={18} />Token copy</button>
+            {/if}
+          </div>
+          <div class="arow">
+            {#if (menuZone === "battlefield" || menuZone === "graveyard") && !c.zombie && isCreature(c)}
+              <button onclick={() => (act((g) => copyOf(g, c.id, true)), (menuFor = null))}><Skull size={16} />Zombie copy (Ratadrabik)</button>
+            {/if}
+            {#if c.oracleId}<button onclick={() => (detail = c.oracleId!)}><BookOpen size={16} />Card details</button>{/if}
+          </div>
+          {#if !c.token || menuZone === "battlefield"}
+            <p class="hint small">{screen.touch ? "Touch a permanent to tap it · hold a card for this" : "Click a permanent to tap it · right-click a card for this · drag it to a pile"}</p>
           {/if}
-          <button class="link" onclick={() => (menuFor = null)}>Close</button>
         </div>
       </div>
     </div>
   {/if}
-{/if}
+
+  {#if toast}<div class="toast">{toast}</div>{/if}
+</div>
+
+{#if detail}<CardDetailView page="decks" oracleId={detail} onclose={() => (detail = null)} />{/if}
 
 <style>
   .mat {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-  .top,
-  .piles,
-  .mull {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    align-items: center;
-  }
-  .mull {
-    padding: 0.4rem;
-    border: 1px solid var(--a1);
-    border-radius: 0.4rem;
-  }
-  .life {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    font-size: 1.2rem;
-  }
-  button {
-    background: var(--surface-2);
-    color: inherit;
-    border: 1px solid var(--line-strong);
-    border-radius: 0.3rem;
-    padding: 0.3rem 0.5rem;
-    cursor: pointer;
-    font: inherit;
-    font-size: 0.9rem;
-  }
-  button:disabled {
-    opacity: 0.4;
-  }
-  button.primary {
-    border-color: var(--a1);
-  }
-  .over {
-    outline: 2px dashed var(--a1);
-  }
-  .zone {
-    border: 1px solid var(--line);
-    border-radius: 0.4rem;
-    padding: 0.3rem;
-    min-height: 3rem;
-  }
-  .zone h4 {
-    margin: 0 0 0.3rem;
-    font-size: 0.8rem;
-    opacity: 0.7;
-  }
-  .battlefield {
-    min-height: 12rem;
-    background: #1b1f1b;
-  }
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem;
-    align-items: flex-start;
-  }
-  .row.lands {
-    margin-top: 0.4rem;
-  }
-  .row.scroll {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding-bottom: 0.3rem;
-  }
-  .card {
-    position: relative;
-    padding: 0;
-    border: none;
-    background: none;
-    width: 4.6rem;
-    flex: none;
-    transition: transform 0.15s;
-    touch-action: pan-y;
-  }
-  .zone.hand {
-    position: sticky;
-    bottom: 0;
-    z-index: 5;
-    background: var(--bg);
-  }
-  .row.fan {
-    gap: 0;
-  }
-  .hand .card {
-    touch-action: pan-x;
-    width: 5.4rem;
-  }
-  .card img {
-    width: 100%;
-    border-radius: 4px;
-    display: block;
-    pointer-events: none;
-  }
-  .card.tapped {
-    transform: rotate(90deg) scale(0.85);
-    margin: 0 0.6rem;
-  }
-  .card.zombie img {
-    filter: grayscale(0.6) brightness(0.75);
-  }
-  .mark,
-  .counters {
-    position: absolute;
-    left: 2px;
-    bottom: 2px;
-    font-size: 0.65rem;
-    background: #000c;
-    color: #fff;
-    padding: 0 0.25rem;
-    border-radius: 3px;
-  }
-  .counters {
-    left: auto;
-    right: 2px;
-    top: 2px;
-    bottom: auto;
-    background: #2a6;
-    font-size: 0.8rem;
-  }
-  .count {
-    opacity: 0.6;
-    font-weight: normal;
-  }
-  .overlay {
     position: fixed;
     inset: 0;
-    background: #000a;
-    z-index: 30;
+    z-index: 60;
+    overflow: hidden;
+    background: #07070c;
+    color: #fff;
+    user-select: none;
+    -webkit-user-select: none;
+    --line: rgba(255, 255, 255, 0.14);
+    --chip: rgba(20, 18, 30, 0.66);
+    --dimtext: rgba(255, 255, 255, 0.62);
+  }
+  .art {
+    position: absolute;
+    inset: -30px;
+    background-size: cover;
+    background-position: 50% 25%;
+    filter: blur(18px) saturate(1.1);
+    opacity: 0.55;
+  }
+  .shade {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 40%, rgba(8, 7, 14, 0.35), rgba(8, 7, 14, 0.88) 75%);
+  }
+  .center {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    gap: 12px;
+    text-align: center;
+    padding: 20px;
+  }
+  .hint {
+    color: var(--dimtext);
+    font-size: 0.82rem;
+    margin: 0;
+  }
+  .hint.small {
+    font-size: 0.75rem;
+  }
+  button {
+    font: inherit;
+    color: inherit;
+  }
+  .rb {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    flex: none;
+    display: grid;
+    place-items: center;
+    background: var(--chip);
+    border: 1px solid var(--line);
+    padding: 0;
+    backdrop-filter: blur(10px);
+  }
+  .rb:disabled {
+    opacity: 0.4;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--chip);
+    font-size: 0.86rem;
+    white-space: nowrap;
+    backdrop-filter: blur(10px);
+  }
+  .btn.acc,
+  .agrid button.acc {
+    background: linear-gradient(135deg, var(--a1), var(--a2));
+    border-color: transparent;
+    color: var(--on-accent, #fff);
+    box-shadow: 0 0 18px var(--glow);
+  }
+  .btn:disabled {
+    opacity: 0.45;
+  }
+  .ttl {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.2;
+  }
+  .ttl b {
+    display: block;
+    font-size: 1.05rem;
+    font-weight: 600;
+  }
+  .ttl small {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ttl small,
+  .zl {
+    font-size: 0.75rem;
+    color: var(--dimtext);
+  }
+  .zl {
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-size: 0.68rem;
+  }
+  .life {
+    display: flex;
+    align-items: center;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--chip);
+    border: 1px solid var(--line);
+    backdrop-filter: blur(10px);
+  }
+  .life button {
+    width: 34px;
+    height: 34px;
+    border: none;
+    background: none;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+  }
+  .life b {
+    flex: 1;
+    min-width: 54px;
     display: flex;
     align-items: center;
     justify-content: center;
+    gap: 4px;
+    font-size: 1.45rem;
+    font-weight: 700;
   }
-  .overlay.top-layer {
-    z-index: 40;
-  }
-  .panel {
+
+  /* ---------- cards ---------- */
+  .pc {
     position: relative;
-    background: var(--surface);
-    border: 1px solid var(--line-strong);
-    border-radius: 0.5rem;
-    padding: 0.8rem;
-    max-width: min(46rem, 96vw);
-    max-height: 90vh;
-    overflow-y: auto;
-  }
-  .close {
-    position: absolute;
-    right: 0.4rem;
-    top: 0.4rem;
-  }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
-    gap: 0.4rem;
-    margin: 0.5rem 0;
-  }
-  .pick {
+    display: block;
+    width: var(--cw, 60px);
     padding: 0;
-    background: none;
     border: none;
+    background: none;
+    border-radius: 4.75% / 3.4%;
+    box-shadow:
+      0 0 0 1px rgba(0, 0, 0, 0.6),
+      0 6px 14px rgba(0, 0, 0, 0.45);
+    touch-action: none;
+    transition: transform 160ms;
+    flex: none;
+  }
+  .pc img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 63 / 88;
+    border-radius: 4.75% / 3.4%;
+    object-fit: cover;
+  }
+  .pc.tapped {
+    transform: rotate(90deg);
+  }
+  .slot {
+    flex: none;
+    display: grid;
+    place-items: center;
+  }
+  .slot.t {
+    width: calc(var(--cw) * 88 / 63);
+    height: calc(var(--cw) * 88 / 63);
+  }
+  .ct {
+    position: absolute;
+    right: -6px;
+    top: -6px;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 5px;
+    border-radius: 11px;
+    display: grid;
+    place-items: center;
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: #06210f;
+    background: #3ddc97;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  }
+  .ct.neg {
+    background: #ff6b74;
+    color: #2a0508;
+  }
+  .many {
+    position: absolute;
+    left: 50%;
+    bottom: -8px;
+    transform: translateX(-50%);
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: rgba(10, 10, 20, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    white-space: nowrap;
+  }
+  /* A Ratadrabik copy keeps the card's own picture, marked as a 2/2 black Zombie. */
+  .zmark {
+    position: absolute;
+    left: 4%;
+    right: 4%;
+    bottom: 6%;
+    padding: 2px 4px;
+    border-radius: 6px;
+    text-align: center;
+    font-size: clamp(0.5rem, calc(var(--cw, 60px) * 0.15), 0.78rem);
+    font-weight: 800;
+    color: #fff;
+    background: rgba(12, 10, 16, 0.86);
+    border: 1px solid rgba(160, 255, 170, 0.45);
+    box-shadow: 0 0 10px rgba(60, 220, 120, 0.35);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .zmark.tok {
+    border-color: rgba(255, 255, 255, 0.3);
+    box-shadow: none;
+  }
+  .bigcard .zmark {
+    font-size: 1.05rem;
+    bottom: 8%;
+    padding: 5px;
+    border-radius: 10px;
+  }
+  .bigcard .ct {
+    min-width: 34px;
+    height: 34px;
+    border-radius: 17px;
+    font-size: 1rem;
+  }
+
+  /* ---------- piles ---------- */
+  .piles {
+    display: grid;
+    grid-template-columns: auto 1fr 1fr 1fr;
+    gap: 10px;
+    align-items: start;
+  }
+  .z {
     display: flex;
     flex-direction: column;
     align-items: center;
+    gap: 5px;
+    padding: 0;
+    border: none;
+    background: none;
+    min-width: 0;
+    border-radius: 12px;
+  }
+  .z.cmd {
+    align-items: flex-start;
+    --cw: 56px;
+  }
+  .zrow {
+    display: flex;
+    gap: 6px;
+  }
+  .tax {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 0.72rem;
+    color: var(--dimtext);
+  }
+  .back,
+  .ztop,
+  .dash {
+    position: relative;
+    width: 56px;
+    aspect-ratio: 63 / 88;
+    border-radius: 4.75% / 3.4%;
+    display: grid;
+    place-items: center;
+  }
+  .back {
+    background:
+      radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--a1) 55%, transparent), transparent 46%),
+      repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.05) 0 6px, transparent 6px 12px),
+      linear-gradient(160deg, color-mix(in srgb, var(--a2) 40%, #222), #0d0b10);
+    border: 3px solid #15120c;
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.12),
+      2px 2px 0 #0b0a08,
+      4px 4px 0 #15120c,
+      5px 5px 10px rgba(0, 0, 0, 0.5);
+  }
+  .back i {
+    display: none;
+  }
+  .back b {
+    font-size: 1.35rem;
+    font-weight: 800;
+    text-shadow: 0 2px 6px #000;
+  }
+  .ztop img {
+    width: 100%;
+    border-radius: 4.75% / 3.4%;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+  }
+  .dash {
+    border: 1px dashed rgba(255, 255, 255, 0.28);
+    background: rgba(255, 255, 255, 0.04);
+    font-weight: 700;
+    color: var(--dimtext);
+  }
+  .empty {
+    color: var(--dimtext);
+  }
+  .over {
+    outline: 2px dashed var(--a1);
+    outline-offset: 4px;
+    box-shadow: 0 0 24px var(--glow);
+  }
+
+  /* ---------- battlefield ---------- */
+  .field {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 6px 2px 10px;
+    border-radius: 14px;
+  }
+  .frow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 10px;
+  }
+  .frow.big {
+    --cw: 70px;
+  }
+  .frow.mid {
+    --cw: 56px;
+  }
+  .frow.small {
+    --cw: 44px;
+    gap: 12px 10px;
+  }
+
+  /* ---------- hand ---------- */
+  .handzone {
+    flex: none;
+    border-radius: 14px;
+  }
+  .hhead {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 0 4px 6px;
+  }
+  .fan {
+    position: relative;
+    height: calc(var(--hw) * 88 / 63 * 0.92);
+    --cw: var(--hw);
+  }
+  .fc {
+    position: absolute;
+    top: 6px;
+    transform-origin: 50% 120%;
+    transition:
+      transform 160ms,
+      left 200ms;
+  }
+  .fc.lift {
+    z-index: 2;
+    translate: 0 -18px;
+  }
+
+  /* ---------- buttons ---------- */
+  .acts {
+    display: flex;
+    gap: 7px;
+  }
+  .acts .btn {
+    flex: none;
+  }
+  .acts .btn.acc {
+    flex: 1;
+  }
+  .acts.column {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .acts.column .btn.acc {
+    grid-column: 1 / -1;
+    height: 50px;
+    font-size: 0.95rem;
+  }
+
+  /* ---------- phone upright ---------- */
+  .phone {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: calc(10px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .phone .acts .btn {
+    padding: 11px 11px;
+    font-size: 0.84rem;
+  }
+
+  /* ---------- three columns ---------- */
+  .cols {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: 210px 1fr 260px;
+    gap: 16px;
+    padding: calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));
+  }
+  .side .cols {
+    grid-template-columns: 150px 1fr 112px;
+    gap: 10px;
+    padding: 8px 10px;
+  }
+  .left {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .lhead,
+  .rhead {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .left .piles {
+    grid-template-columns: 1fr 1fr;
+  }
+  .left .z.cmd {
+    grid-column: 1 / -1;
+    --cw: 96px;
+  }
+  .left .back,
+  .left .ztop,
+  .left .dash {
+    width: 86px;
+  }
+  .side .left .z.cmd {
+    --cw: 56px;
+  }
+  .side .left .back,
+  .side .left .ztop,
+  .side .left .dash {
+    width: 56px;
+  }
+  .side .ttl small {
+    display: none;
+  }
+  .middle {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    gap: 6px;
+  }
+  .wide .frow.big {
+    --cw: 96px;
+  }
+  .wide .frow.mid {
+    --cw: 78px;
+  }
+  .wide .frow.small {
+    --cw: 66px;
+  }
+  .pcsize .frow.big {
+    --cw: 124px;
+  }
+  .pcsize .frow.mid {
+    --cw: 100px;
+  }
+  .pcsize .frow.small {
+    --cw: 84px;
+  }
+  .side .frow.big {
+    --cw: 62px;
+  }
+  .side .frow.mid {
+    --cw: 50px;
+  }
+  .side .frow.small {
+    --cw: 44px;
+  }
+  .side .fan {
+    height: calc(var(--hw) * 88 / 63 * 0.45);
+  }
+  .side .handzone .hhead {
+    display: none;
+  }
+  .right {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    padding: 14px;
+    border-radius: 22px;
+    background: rgba(20, 18, 30, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+  }
+  .side .right {
+    padding: 0;
+    background: none;
+    border: none;
+    gap: 8px;
+  }
+  .side .rhead {
+    justify-content: flex-end;
+  }
+  .side .acts.column {
+    grid-template-columns: 1fr;
+    flex: 1;
+    align-content: start;
+  }
+  .side .acts.column .btn.acc {
+    margin-top: auto;
+  }
+  .lh {
+    margin-top: 6px;
+  }
+  .log {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.85rem;
+  }
+  .log li {
+    padding: 6px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .log small {
+    color: rgba(255, 255, 255, 0.5);
+    margin-right: 6px;
+  }
+  .keys {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 0.76rem;
+    color: var(--dimtext);
+  }
+  kbd {
+    font-family: inherit;
+    font-size: 0.7rem;
+    padding: 1px 6px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--chip);
+    color: #fff;
+    margin-right: 4px;
+  }
+
+  /* ---------- opening hand ---------- */
+  .opening {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    padding: calc(64px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));
+    background: rgba(6, 5, 10, 0.9);
+    backdrop-filter: blur(8px);
+    overflow-y: auto;
+  }
+  .oback {
+    position: absolute;
+    left: 12px;
+    top: calc(10px + env(safe-area-inset-top));
+  }
+  .otitle {
+    text-align: center;
+  }
+  .otitle h2 {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 600;
+  }
+  .otitle p {
+    margin: 4px 0 0;
+    color: var(--dimtext);
+    font-size: 0.88rem;
+  }
+  .ohand {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    max-width: 760px;
+    --cw: min(88px, 21vw);
+  }
+  .wide .ohand {
+    --cw: 128px;
+  }
+  .side .ohand {
+    --cw: 84px;
+    max-width: none;
+    flex-wrap: nowrap;
+  }
+  .ofacts {
+    width: min(100%, 520px);
+    padding: 12px 16px;
+    border-radius: 20px;
+    background: var(--chip);
+    border: 1px solid var(--line);
+    font-size: 0.9rem;
+  }
+  .ofacts div {
+    display: flex;
+    justify-content: space-between;
+    padding: 3px 0;
+  }
+  .obtns {
+    width: min(100%, 520px);
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    text-align: center;
+  }
+  .obtns .btn {
+    height: 50px;
+    font-size: 0.95rem;
+  }
+  .obtns .btn.big {
+    height: 54px;
+    font-size: 1.05rem;
+    font-weight: 600;
+  }
+
+  /* ---------- overlays ---------- */
+  .dim {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    background: rgba(4, 4, 8, 0.66);
+    backdrop-filter: blur(3px);
+  }
+  .dim.top-layer {
+    z-index: 20;
+  }
+  .menu {
+    position: absolute;
+    top: calc(58px + env(safe-area-inset-top));
+    right: 12px;
+    width: 250px;
+    padding: 6px;
+    border-radius: 18px;
+    background: hsla(250, 20%, 12%, 0.97);
+    border: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+  }
+  .menu button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 12px;
+    border: none;
+    background: none;
+    border-radius: 12px;
+    text-align: left;
+    font-size: 0.92rem;
+  }
+  .menu .mrow {
+    display: flex;
+  }
+  .menu .mrow button {
+    flex: 1;
+    justify-content: center;
+  }
+  .menu .danger {
+    color: #ff8a92;
+  }
+  .sheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-height: 62%;
+    overflow-y: auto;
+    padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+    background: hsla(250, 20%, 10%, 0.97);
+    border-top: 1px solid var(--line);
+    border-radius: 26px 26px 0 0;
+    box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.5);
+  }
+  .sheet.tall {
+    top: calc(90px + env(safe-area-inset-top));
+    max-height: none;
+  }
+  .wide .sheet {
+    left: 50%;
+    width: min(640px, 100%);
+    translate: -50% 0;
+  }
+  .handle {
+    width: 44px;
+    height: 5px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.3);
+    margin: 10px auto 8px;
+  }
+  .shead {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .shead h3 {
+    flex: 1;
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 600;
+  }
+  .shead h3 small {
+    font-weight: 400;
+    font-size: 0.85rem;
+    color: var(--dimtext);
+    margin-left: 6px;
+  }
+  .cname {
+    flex: 1;
+    min-width: 0;
+  }
+  .cname b {
+    display: block;
+    font-size: 1.1rem;
+    font-weight: 600;
+  }
+  .cname small {
+    font-size: 0.78rem;
+    color: var(--dimtext);
+  }
+  .stepper {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+  }
+  .stepper > span {
+    padding: 0 8px;
+    font-size: 0.85rem;
+    color: var(--dimtext);
+  }
+  .stepper button {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255, 255, 255, 0.08);
+    display: grid;
+    place-items: center;
+  }
+  .stepper b {
+    min-width: 30px;
+    text-align: center;
+    font-size: 1.05rem;
+  }
+  .agrid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .agrid button,
+  .arow button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding: 11px 4px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    font-size: 0.8rem;
+    text-align: center;
+  }
+  .arow {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .arow button {
+    flex: 1;
+    flex-direction: row;
+    justify-content: center;
+  }
+  .arow:empty {
+    display: none;
+  }
+  .cardsheet .hint {
+    text-align: center;
+    margin-top: 12px;
+  }
+  .bigcard {
+    position: absolute;
+    left: 50%;
+    top: calc(16px + env(safe-area-inset-top));
+    translate: -50% 0;
+    width: min(236px, 58vw);
+    --cw: 100%;
+    border-radius: 4.75% / 3.4%;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+    transition: transform 200ms;
+  }
+  .bigcard img {
+    display: block;
+    width: 100%;
+    border-radius: 4.75% / 3.4%;
+  }
+  .bigcard.tapped {
+    transform: rotate(90deg) scale(0.8);
+  }
+  .wide .bigcard {
+    left: calc(50% - 330px);
+    top: 50%;
+    translate: -100% -50%;
+    width: min(300px, 26vw);
+  }
+  .wide .cardsheet .sheet {
+    top: 50%;
+    bottom: auto;
+    translate: -50% -50%;
+    border-radius: 26px;
+    border: 1px solid var(--line);
+    width: min(520px, 100%);
+  }
+  .side .bigcard {
+    left: 24px;
+    top: 50%;
+    translate: 0 -50%;
+    width: 200px;
+  }
+  .side .cardsheet .sheet {
+    left: 250px;
+    right: 12px;
+    width: auto;
+    translate: 0 -50%;
+    max-height: 94%;
+  }
+  .find {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 46px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+  }
+  .find input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    background: none;
+    color: #fff;
+    font: inherit;
+    outline: none;
+  }
+  .find small {
+    color: var(--dimtext);
+  }
+  .chips {
+    display: flex;
+    gap: 7px;
+    overflow-x: auto;
+    margin: 10px 0 12px;
+    scrollbar-width: none;
+  }
+  .chip {
+    flex: none;
+    padding: 6px 13px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.06);
+    font-size: 0.82rem;
+  }
+  .chip.on {
+    background: color-mix(in srgb, var(--a1) 22%, transparent);
+    border-color: color-mix(in srgb, var(--a1) 55%, transparent);
+    color: var(--a1);
+  }
+  .bgrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: 10px 8px;
+    margin: 10px 0;
+  }
+  .pick {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 0;
+    border: none;
+    background: none;
     font-size: 0.75rem;
+    text-align: center;
   }
   .pick img {
     width: 100%;
-    border-radius: 4px;
+    border-radius: 4.75% / 3.4%;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
   }
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.8rem;
-  }
-  .big {
-    width: min(16rem, 70vw);
-    border-radius: 0.6rem;
-    transition: transform 0.15s;
-  }
-  .big.tapped {
-    transform: rotate(90deg) scale(0.75);
-  }
-  .buttons {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    min-width: 12rem;
-  }
-  .pair {
-    display: flex;
-    gap: 0.35rem;
-  }
-  .pair button {
-    flex: 1;
-  }
-  .link {
-    background: none;
-    border: none;
-    color: var(--info);
-    align-self: flex-start;
-    padding: 0;
-  }
-  .find {
+  .wide-btn {
     width: 100%;
-    box-sizing: border-box;
-    padding: 0.4rem;
-    background: var(--surface);
-    color: inherit;
-    border: 1px solid var(--line-strong);
-    border-radius: 0.3rem;
+    height: 48px;
   }
-  .num {
-    width: 4rem;
+  .toast {
+    position: absolute;
+    left: 50%;
+    top: 40%;
+    translate: -50% 0;
+    z-index: 30;
+    padding: 12px 22px;
+    border-radius: 999px;
+    font-size: 1.3rem;
+    font-weight: 700;
+    background: rgba(12, 10, 18, 0.92);
+    border: 1px solid var(--line);
+    box-shadow: 0 0 30px var(--glow);
+    pointer-events: none;
   }
-  .log {
-    font-size: 0.8rem;
-    opacity: 0.8;
-    margin: 0;
-  }
-  .hint {
-    opacity: 0.7;
-    font-size: 0.85rem;
-  }
-  .hint.small {
-    margin: 0.2rem 0 0;
-    font-size: 0.75rem;
-  }
-  .error {
-    color: var(--danger);
+  :global(html.still) .pc,
+  :global(html.still) .fc,
+  :global(html.still) .bigcard {
+    transition: none;
   }
 </style>

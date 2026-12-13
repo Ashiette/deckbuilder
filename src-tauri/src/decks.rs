@@ -833,12 +833,17 @@ pub fn merge_into_list(conn: &mut Connection, deck: i64, items: &[(String, i64, 
 
 #[derive(Debug, Serialize)]
 pub struct PlayCard {
+    pub oracle_id: String,
     pub scryfall_id: String,
     pub name: String,
     pub type_line: String,
     pub has_back: bool,
     pub commander: bool,
     pub qty: i64,
+    pub cmc: f64,
+    pub mana_cost: Option<String>,
+    /// Makes mana (Scryfall's produced_mana): a non-land one sits with the lands on the playmat.
+    pub makes_mana: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -852,9 +857,14 @@ pub struct PlayDeck {
 pub fn play_deck(conn: &Connection, deck: i64) -> Result<PlayDeck> {
     let view = deck_view(conn, deck)?;
     let mut back = conn.prepare("SELECT back_normal IS NOT NULL OR back_small IS NOT NULL FROM printing WHERE scryfall_id = ?1")?;
+    let mut mana = conn.prepare("SELECT produced_mana <> '' AND produced_mana <> '[]' FROM card WHERE oracle_id = ?1")?;
     let mut cards = Vec::new();
     for s in view.slots.iter().filter(|s| s.board != "maybe") {
         cards.push(PlayCard {
+            makes_mana: mana.query_row([&s.oracle_id], |r| r.get::<_, Option<bool>>(0)).optional()?.flatten().unwrap_or(false),
+            cmc: s.cmc,
+            mana_cost: s.mana_cost.clone(),
+            oracle_id: s.oracle_id.clone(),
             has_back: back.query_row([&s.scryfall_id], |r| r.get(0)).optional()?.unwrap_or(false),
             scryfall_id: s.scryfall_id.clone(),
             name: s.name.clone(),

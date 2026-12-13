@@ -147,8 +147,7 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
       2. data (migration 10: profiles, game log, deck accent, Buy first, commander list, game in progress;
       flavour text and defence read from the printing's JSON; feature `ratadrabik`): done;
       3. screens: Home, Log a game, Play a game, Game history, Decks (list, deck screen, colours) done;
-      Search done (no Scryfall in it; the Build tab searches Scryfall); the deck's Playmat, Collection,
-      Lists, Build (redesign with Warren), Settings to do; 4. PC layouts.
+      Search done (no Scryfall in it; the Build tab searches Scryfall); Collection, Lists, Build, Settings, Playmat done (below); 4. PC layouts.
     - Since: prices (Scryfall's euros = Cardmarket's), deck "To buy", Lists › Shopping, wishlist price
       drops on Home (migration 11 price_history, synced by migration 12; uid = "oracle|pinned|day"), Undo, "Ready to play?", rulings, swaps.
     - Responsiveness (round 37, OPEN-QUESTIONS item 21): 1. tabs stay open, 2. swipes follow the finger
@@ -174,5 +173,9 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
       columns; preferences in `lib/prefs.svelte.ts` (cards per page: art / whole card, all details / picture
       only; interface size; animations `stillMotion()`; vibration `buzz()`; open on; starting life; keep
       screen on; proxy language); Data and storage (`storage_info`, `clear_cache`): done.
+    - Playmat restyle (round 41, OPEN-QUESTIONS item 27): full screen, always dark, the commander's art as the mat;
+      battlefield sorted (creatures / other permanents / lands and mana rocks, same lands stacked), commander tax,
+      opening hand screen, card actions sheet, library search chips, instants and sorceries cast to the graveyard,
+      three columns on tablet and PC (drag and drop, keys); the deck's Play tab opens it: done.
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
     both syncing with flavros like the phone.

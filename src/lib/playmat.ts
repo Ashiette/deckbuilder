@@ -27,6 +27,14 @@ export type PCard = {
   /** Showing its back face. */
   flipped: boolean;
   counters: number;
+  /** Mana value and cost (games saved before the restyle lack them). */
+  oracleId?: string;
+  cmc?: number;
+  manaCost?: string | null;
+  /** Makes mana: a non-land one sits in the lands' row. */
+  makesMana?: boolean;
+  /** Times cast from the command zone (commander tax = 2 each). */
+  casts?: number;
 };
 
 export type Game = {
@@ -47,6 +55,10 @@ export type DeckCard = {
   has_back: boolean;
   commander: boolean;
   qty: number;
+  oracle_id?: string;
+  cmc?: number;
+  mana_cost?: string | null;
+  makes_mana?: boolean;
 };
 
 /** Random integer in [0, n), from the system's secure generator. */
@@ -69,7 +81,7 @@ export const isLand = (c: PCard) => /\bLand\b/.test(front(c.typeLine)) && !c.fli
 export const isCreature = (c: PCard) => /\bCreature\b/.test(front(c.typeLine));
 
 function log(g: Game, line: string) {
-  g.log.unshift(line);
+  g.log.unshift(`T${g.turn} · ${line}`);
   if (g.log.length > 50) g.log.length = 50;
 }
 
@@ -98,6 +110,11 @@ export function newGame(cards: DeckCard[]): Game {
         tapped: false,
         flipped: false,
         counters: 0,
+        oracleId: c.oracle_id,
+        cmc: c.cmc,
+        manaCost: c.mana_cost ?? null,
+        makesMana: c.makes_mana ?? false,
+        casts: 0,
       };
       (c.commander ? g.zones.command : g.zones.library).push(card);
     }
@@ -156,6 +173,7 @@ export function move(g: Game, id: number, to: Zone, bottom = false) {
   if (!at) return;
   const [from, i] = at;
   const [c] = g.zones[from].splice(i, 1);
+  if (from === "command" && (to === "battlefield" || to === "hand")) c.casts = (c.casts ?? 0) + 1;
   if (from === "battlefield" && to !== "battlefield") {
     c.tapped = false;
     c.flipped = false;
@@ -173,6 +191,20 @@ export function move(g: Game, id: number, to: Zone, bottom = false) {
   }
   const where = to === "library" ? (bottom ? "the bottom of the library" : "the top of the library") : ZONE_NAMES[to].toLowerCase();
   log(g, `${c.name}: ${ZONE_NAMES[from].toLowerCase()} → ${where}.`);
+}
+
+/** Plays a card: permanents go onto the battlefield; instants and sorceries are cast and go to the
+ *  graveyard once resolved. */
+export function play(g: Game, id: number) {
+  const c = card(g, id);
+  if (!c) return;
+  if (/\b(Instant|Sorcery)\b/.test(front(c.typeLine)) && !c.flipped) {
+    const at = find(g, id)!;
+    g.zones[at[0]].splice(at[1], 1);
+    if (at[0] === "command") c.casts = (c.casts ?? 0) + 1;
+    g.zones.graveyard.push(c);
+    log(g, `Cast ${c.name}.`);
+  } else move(g, id, "battlefield");
 }
 
 export function toggleTap(g: Game, id: number) {
@@ -203,10 +235,68 @@ export function mill(g: Game, n = 1) {
   log(g, `Milled ${cards.length}: ${cards.map((c) => c.name).join(", ")}.`);
 }
 
+/** Commander tax: 2 more for each earlier cast from the command zone. */
+export const tax = (c: PCard) => 2 * (c.casts ?? 0);
+
+/** The battlefield in three rows: creatures (tokens included), other permanents, then mana: lands
+ *  and what makes mana (rocks, not creatures). Same untapped/tapped lands without counters are
+ *  stacked into one pile. */
+export type Pile = { cards: PCard[]; key: string };
+export function rows(g: Game): { creatures: Pile[]; others: Pile[]; mana: Pile[] } {
+  const creatures: Pile[] = [];
+  const others: Pile[] = [];
+  const mana: Pile[] = [];
+  const stacks = new Map<string, Pile>();
+  for (const c of g.zones.battlefield) {
+    const one = { cards: [c], key: String(c.id) };
+    if (c.zombie || (isCreature(c) && !c.flipped)) creatures.push(one);
+    else if (isLand(c)) {
+      if (c.counters || c.token) {
+        mana.push(one);
+        continue;
+      }
+      const k = `${c.scryfallId}|${c.tapped}`;
+      const pile = stacks.get(k);
+      if (pile) pile.cards.push(c);
+      else {
+        const p = { cards: [c], key: `land-${k}` };
+        stacks.set(k, p);
+        mana.push(p);
+      }
+    } else if (c.makesMana && !isCreature(c)) mana.push(one);
+    else others.push(one);
+  }
+  // Lands first (a card's untapped pile just before its tapped one, so tapping does not move it
+  // around), then the rocks.
+  const first = new Map<string, number>();
+  g.zones.battlefield.forEach((c, i) => first.has(c.scryfallId) || first.set(c.scryfallId, i));
+  const at = (p: Pile) => [Number(!isLand(p.cards[0])), first.get(p.cards[0].scryfallId)!, Number(p.cards[0].tapped)];
+  mana.sort((a, b) => {
+    const [x, y] = [at(a), at(b)];
+    return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+  });
+  return { creatures, others, mana };
+}
+
+/** Opening-hand figures: lands, and the hand's spells by mana value. */
+export function handFacts(hand: PCard[]) {
+  const lands = hand.filter(isLand).length;
+  const rocks = hand.filter((c) => !isLand(c) && c.makesMana && (c.cmc ?? 9) <= 3).length;
+  const cheap = hand.filter((c) => !isLand(c) && c.cmc != null).map((c) => c.cmc!).sort((a, b) => a - b);
+  return { lands, rocks, cheap: cheap.slice(0, 3), spells: hand.length - lands };
+}
+
+/** A die (or a coin with 2 sides), told in the log. */
+export function roll(g: Game, sides: number): number {
+  const n = random(sides) + 1;
+  log(g, sides === 2 ? `Coin: ${n === 1 ? "heads" : "tails"}.` : `Rolled a d${sides}: ${n}.`);
+  return n;
+}
+
 /** A token onto the battlefield: an official token, or a copy of a card (Zombie for Ratadrabik). */
 export function createToken(
   g: Game,
-  t: { scryfallId: string; name: string; typeLine: string; hasBack?: boolean },
+  t: { scryfallId: string; name: string; typeLine: string; hasBack?: boolean; cmc?: number; makesMana?: boolean; oracleId?: string },
   zombie = false,
 ) {
   g.zones.battlefield.push({
@@ -216,6 +306,9 @@ export function createToken(
     typeLine: t.typeLine,
     hasBack: t.hasBack ?? false,
     commander: false,
+    oracleId: t.oracleId,
+    cmc: t.cmc,
+    makesMana: t.makesMana,
     token: true,
     zombie,
     tapped: false,
@@ -227,5 +320,5 @@ export function createToken(
 
 export function copyOf(g: Game, id: number, zombie: boolean) {
   const c = card(g, id);
-  if (c) createToken(g, { scryfallId: c.scryfallId, name: c.name.replace(/ \(Zombie copy\)$/, ""), typeLine: c.typeLine, hasBack: c.hasBack }, zombie);
+  if (c) createToken(g, { scryfallId: c.scryfallId, name: c.name.replace(/ \(Zombie copy\)$/, ""), typeLine: c.typeLine, hasBack: c.hasBack, cmc: c.cmc, makesMana: c.makesMana, oracleId: c.oracleId }, zombie);
 }

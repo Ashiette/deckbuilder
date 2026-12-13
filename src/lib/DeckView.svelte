@@ -132,6 +132,13 @@
   let importing = $state(false);
   let more = $state(false);
   let readyCheck = $state(false);
+  // The full-screen Playmat: "carry" goes on with the saved game, "new" deals a new one.
+  let mat = $state<"carry" | "new" | null>(null);
+  /** The saved Playmat game, read again whenever the Play page shows or the Playmat closes. */
+  function matSaved(_again: boolean): { turn: number; life: number } | null {
+    const s = remember<{ game: { turn: number; life: number; kept: boolean } } | null>(`game.${deckId}`, null);
+    return s && (s.game.kept || s.game.turn > 1) ? { turn: s.game.turn, life: s.game.life } : null;
+  }
   let history = $state(false);
   let colours = $state(false);
   let message = $state("");
@@ -453,7 +460,23 @@
                 <button class="ready glass" class:ok={!away} onclick={() => (readyCheck = true)}>
                   {#if away}<strong>{away} card{away === 1 ? "" : "s"} not in the deck</strong> · check before playing ›{:else}Everything is in the deck ✓{/if}
                 </button>
-                <PlaymatView {deckId} />
+                {@const saved = matSaved(sub === "play" || mat !== null)}
+                <div class="matlaunch glass">
+                  {#if deck.commanders[0]}<img src={cardImage(deck.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
+                  <div class="mlt">
+                    <strong>Playmat</strong>
+                    <span>Try the deck alone: opening hand, mulligans, draws and turns, on a full-screen table.</span>
+                    {#if saved}<span class="muted">A game is in progress: turn {saved.turn}, {saved.life} life.</span>{/if}
+                  </div>
+                  <div class="mlb">
+                    {#if saved}
+                      <button class="primary" onclick={() => (mat = "carry")}>Carry on · turn {saved.turn}</button>
+                      <button onclick={() => (mat = "new")}>New game</button>
+                    {:else}
+                      <button class="primary" onclick={() => (mat = "new")}>Play</button>
+                    {/if}
+                  </div>
+                </div>
               {:else if ps === "build"}
                 <DeckBuildView {deckId} onchange={load} slots={deck.slots} />
               {:else}
@@ -517,6 +540,7 @@
   <CardDetailView page="decks" oracleId={fullDetail} list={focusOrder.map((x) => x.oracle_id)} onclose={() => (fullDetail = null)} onchange={load} />
 {/if}
 
+{#if mat}<PlaymatView {deckId} fresh={mat === "new"} onclose={() => (mat = null)} />{/if}
 {#if readyCheck}
   <ReadyCheck {deckId} onclose={() => (readyCheck = false)} onchange={load} />
 {/if}
@@ -785,6 +809,42 @@
   }
   .ready.ok {
     color: var(--muted);
+  }
+  .matlaunch {
+    position: relative;
+    overflow: hidden;
+    border-radius: 22px;
+    padding: 0 0 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .matlaunch img {
+    width: 100%;
+    height: 170px;
+    object-fit: cover;
+    object-position: 50% 25%;
+    -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent);
+    mask-image: linear-gradient(180deg, #000 55%, transparent);
+  }
+  .mlt,
+  .mlb {
+    padding: 0 16px;
+  }
+  .mlt {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .mlt strong {
+    font-size: 1.2rem;
+  }
+  .mlb {
+    display: flex;
+    gap: 8px;
+  }
+  .mlb .primary {
+    flex: 1;
   }
   .menu {
     display: grid;
