@@ -198,6 +198,8 @@
   let error = $state("");
   // Card pictures fade in the first time they load (lib/images.ts, app.css).
   onMount(watchImages);
+  // The app has started: app.html stops showing start-up errors on screen.
+  onMount(() => void ((window as unknown as { __appStarted: boolean }).__appStarted = true));
   onMount(() => {
     (async () => {
       // A game still going when the app was closed (or killed): offer it back.

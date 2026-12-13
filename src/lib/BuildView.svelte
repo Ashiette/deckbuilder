@@ -43,7 +43,10 @@
     averageDecklist,
     buildSuggestions,
     canPair,
+    cardDetail,
     cardImage,
+    type CardDetail,
+    type Face,
     cardMarket,
     checkDecklist,
     commanderCandidates,
@@ -69,6 +72,9 @@
   import Sheet from "$lib/Sheet.svelte";
   import { euros } from "$lib/euros";
   import { landCount } from "$lib/lands";
+  import { press } from "$lib/press";
+  import RulesText from "$lib/RulesText.svelte";
+  import ManaCost from "$lib/ManaCost.svelte";
 
   let { opendeck }: { opendeck?: (id: number) => void } = $props();
 
@@ -99,11 +105,13 @@
   let candidates = $state<Candidate[]>([]);
   let search = $state("");
   let colours = $state<string[]>(remember("buildColours", []));
-  let freeOnly = $state<boolean>(remember("buildFree", false));
+  // Boxes: only cards with a copy in a storage box (not one already used in a deck); Boxes + decks: all.
+  // Shared by the commanders and the All I own list.
+  let boxesOnly = $state<boolean>(remember("buildBoxesOnly", true));
   type Order = "edhrec" | "name" | "recent";
   let order = $state<Order>(remember("buildOrder", "edhrec"));
   $effect(() => keep("buildColours", colours));
-  $effect(() => keep("buildFree", freeOnly));
+  $effect(() => keep("buildBoxesOnly", boxesOnly));
   $effect(() => keep("buildOrder", order));
   const ORDERS: Record<Order, string> = { edhrec: "Most EDHREC decks", name: "Name", recent: "Recently added" };
   let showColours = $state(false);
@@ -111,7 +119,7 @@
     candidates
       .filter((c) => !search.trim() || c.name.toLowerCase().includes(search.trim().toLowerCase()))
       .filter((c) => !colours.length || colours.every((k) => (k === "C" ? !c.color_identity : c.color_identity.includes(k))))
-      .filter((c) => !freeOnly || !c.leads.length)
+      .filter((c) => !boxesOnly || c.in_boxes > 0)
       .sort((a, b) =>
         order === "name"
           ? a.name.localeCompare(b.name)
@@ -572,12 +580,64 @@
     } else if (e.key === "Escape") goBack();
   }
 
+  // The commanders' own text, always at hand while building (Warren: the choice depends on it).
+  let cmdCards = $state<CardDetail[]>([]);
+  let textShut = $state<boolean>(remember("buildTextShut", false));
+  $effect(() => keep("buildTextShut", textShut));
+  const cmdKey = $derived(building ? draft.commanders.map((c) => c.oracle_id).join(",") : "");
+  $effect(() => {
+    const ids = cmdKey ? cmdKey.split(",") : [];
+    Promise.all(ids.map((o) => cardDetail(o)))
+      .then((d) => (cmdCards = d))
+      .catch(() => (cmdCards = []));
+  });
+  const facesOf = (d: CardDetail): Face[] =>
+    d.faces.length
+      ? d.faces
+      : [{ name: d.name, mana_cost: d.mana_cost, type_line: d.type_line, oracle_text: d.oracle_text, power: d.power, toughness: d.toughness, loyalty: d.loyalty }];
+  // Step 1: a long press (or the preview on the PC) shows a commander's whole card and text.
+  let peek = $state<string | null>(null);
+  let peekText = $state<CardDetail | null>(null);
+  $effect(() => {
+    const o = focusCand;
+    peekText = null;
+    if (o && pc) cardDetail(o).then((d) => focusCand === o && (peekText = d)).catch(() => {});
+  });
   const pips = (ci: string) => (ci ? ci.toLowerCase().split("") : ["c"]);
   const names = $derived(draft.commanders.map((c) => c.name).join(" + "));
   const shortType = (t: string) => front(t).split(" — ")[0].replace(/^(Legendary|Basic|Snow) /g, "");
 </script>
 
 <svelte:window onkeydown={onkey} />
+
+{#snippet boxesSeg()}
+  <div class="seg boxes" role="group" aria-label="Where the card is">
+    <button class:soft={boxesOnly} onclick={() => (boxesOnly = true)}>Boxes</button>
+    <button class:soft={!boxesOnly} onclick={() => (boxesOnly = false)}>Boxes + decks</button>
+  </div>
+{/snippet}
+
+{#snippet cmdText()}
+  {#if cmdCards.length}
+    <section class="lpanel ctext">
+      <button class="lhead fold" onclick={() => (textShut = !textShut)} aria-expanded={!textShut}>
+        <span class="ltt"><b>{cmdCards.length > 1 ? "What they do" : "What it does"}</b></span>
+        <span class="chev" class:shut={textShut}><ChevronDown size={18} /></span>
+      </button>
+      {#if !textShut}
+        {#each cmdCards as d (d.oracle_id)}
+          {#each facesOf(d) as f, i (i)}
+            <div class="face">
+              <div class="fname"><b>{f.name}</b><ManaCost cost={f.mana_cost} /></div>
+              <small class="muted">{f.type_line}{#if f.power != null}{` · ${f.power}/${f.toughness}`}{:else if f.loyalty != null}{` · Loyalty ${f.loyalty}`}{/if}</small>
+              <RulesText text={f.oracle_text} />
+            </div>
+          {/each}
+        {/each}
+      {/if}
+    </section>
+  {/if}
+{/snippet}
 
 {#snippet tallyPanel()}
   <div class="lpanel tally">
@@ -701,7 +761,7 @@
       <nav class="subtabs" aria-label="Lists">
         {#each lists as l (l)}
           <button class:on={list === l} onclick={() => (list = l)}>
-            {LIST_NAMES[l]}{#if l === "owned" && owned}<sup>{owned.length}</sup>{:else if l === "picked"}<sup>{draft.picked.length}</sup>{/if}
+            {LIST_NAMES[l]}{#if l === "owned" && owned}<sup>{boxesOnly ? owned.filter((c) => c.in_boxes > 0).length : owned.length}</sup>{:else if l === "picked"}<sup>{draft.picked.length}</sup>{/if}
           </button>
         {/each}
       </nav>
@@ -714,7 +774,16 @@
       </nav>
     {/if}
   </div>
-  <div class="pages" use:pager={{ index: lists.indexOf(list), count: lists.length, onchange: (i) => (list = lists[i]), enabled: screen.touch }}>
+  <div
+    class="pages"
+    use:pager={{
+      index: lists.indexOf(list),
+      count: lists.length,
+      onchange: (i) => (list = lists[i]),
+      enabled: screen.touch,
+      back: { el: () => root ?? null, under: () => null, done: goBack },
+    }}
+  >
     {#each lists as l, i (l)}
       <div class="blist" class:on={list === l} data-page={i}>
         {#if l === "edhrec"}
@@ -740,9 +809,10 @@
           {/if}
         {:else if l === "owned"}
           {#if owned}
+            {@render boxesSeg()}
             <SuggestionList
               panels
-              cards={owned}
+              cards={boxesOnly ? owned.filter((c) => c.in_boxes > 0) : owned}
               actionLabel="Pick"
               doneText="picked"
               onaction={togglePick}
@@ -814,7 +884,8 @@
               </button>
             {/each}
           </div>
-          <label class="trow"><span>Not in a deck</span><input class="toggle" type="checkbox" role="switch" bind:checked={freeOnly} /></label>
+          <h4>Where the card is</h4>
+          {@render boxesSeg()}
           <h4>Order</h4>
           <div class="vnav">
             {#each Object.entries(ORDERS) as [k, l] (k)}
@@ -840,14 +911,14 @@
         <label class="find csearch">
           <SearchIcon size={18} />
           <input type="search" bind:value={search} placeholder="Search your commanders" />
-          {#if colours.length || freeOnly}<small class="muted">{shownCandidates.length} of {candidates.length}</small>{/if}
+          {#if colours.length || boxesOnly}<small class="muted">{shownCandidates.length} of {candidates.length}</small>{/if}
         </label>
         {#if !pc}
+          {@render boxesSeg()}
           <div class="chips">
             <button class="pill" class:soft={colours.length > 0} onclick={() => (showColours = true)}>
               {#if colours.length}{#each colours as k (k)}<i class="ms ms-{k.toLowerCase()} ms-cost"></i>{/each}{:else}All colours{/if} ▾
             </button>
-            <button class="pill" class:soft={freeOnly} onclick={() => (freeOnly = !freeOnly)}>Not in a deck</button>
             <button class="pill" onclick={() => (order = order === "edhrec" ? "name" : order === "name" ? "recent" : "edhrec")}><ArrowUpDown size={13} /> {ORDERS[order]}</button>
           </div>
         {/if}
@@ -860,6 +931,7 @@
               class="ctile"
               class:sel={pc && focusCand === c.oracle_id}
               data-oracle={c.oracle_id}
+              use:press={() => (peek = c.oracle_id)}
               onclick={() => (pc ? (focusCand === c.oracle_id ? choose(c) : (focusCand = c.oracle_id)) : choose(c))}
               ondblclick={() => choose(c)}
             >
@@ -881,6 +953,16 @@
             <div class="pbody">
               <h2>{focused.name}</h2>
               <small class="muted"><span>{#each pips(focused.color_identity) as p}<i class="ms ms-{p} ms-cost ms-shadow"></i>{/each}</span> {front(focused.type_line)} · {whereOf(focused).toLowerCase()}</small>
+              {#if peekText}
+                <div class="lpanel ptext">
+                  {#each facesOf(peekText) as f, i (i)}
+                    <div class="face">
+                      {#if facesOf(peekText).length > 1}<div class="fname"><b>{f.name}</b><ManaCost cost={f.mana_cost} /></div>{/if}
+                      <RulesText text={f.oracle_text} />
+                    </div>
+                  {/each}
+                </div>
+              {/if}
               <div class="lpanel">
                 {#if preview}
                   <div class="prow1"><span>On EDHREC</span><span class="muted">{preview.num_decks.toLocaleString()} decks</span></div>
@@ -916,14 +998,14 @@
     <!-- ---------- Step 2: the cards ---------- -->
     {#if pc}
       <div class="step2 three">
-        <aside class="lpanel side">
-          <div class="sart" style:background-image="url({cardImage(draft.commanders[0].scryfall_id, 'art_crop')})"></div>
+        <aside class="lpanel side" style:--art="url({cardImage(draft.commanders[0].scryfall_id, 'art_crop')})">
           <button class="lrb back" onclick={goBack} aria-label="Back to the commanders"><ChevronLeft size={20} /></button>
           <div class="sbody">
             <h2>{names}</h2>
             <small class="muted"><span>{#each pips(identity) as p}<i class="ms ms-{p} ms-cost ms-shadow"></i>{/each}</span> {sug ? `${sug.num_decks.toLocaleString()} decks on EDHREC` : ""}</small>
             {@render actions(false)}
             {@render tallyPanel()}
+            {@render cmdText()}
             <div class="keys">
               <span><kbd>1</kbd>–<kbd>{lists.length}</kbd> lists</span><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Space</kbd> pick</span>
               <span><kbd>Enter</kbd> card details</span><span><kbd>/</kbd> find</span><span><kbd>Esc</kbd> back</span>
@@ -949,6 +1031,7 @@
         {#if !phone}<div class="htally">{@render tallyPanel()}</div>{/if}
       </header>
       {#if phone}{@render tallyPanel()}{/if}
+      {@render cmdText()}
       {#if phone}
         {@render listBody()}
         <button class="primary finish floating" onclick={openFinish}>Finish · {total} card{total === 1 ? "" : "s"}</button>
@@ -1132,6 +1215,10 @@
     </div>
   {/if}
 {/snippet}
+
+{#if peek}
+  <CardDetailView oracleId={peek} scryfallId={candidates.find((c) => c.oracle_id === peek)?.scryfall_id ?? null} onclose={() => (peek = null)} />
+{/if}
 
 {#if detail}
   <CardDetailView
@@ -1904,17 +1991,20 @@
     display: flex;
     flex-direction: column;
   }
-  .sart {
-    position: absolute;
-    inset: 0;
-    background-size: cover;
-    background-position: 40% 20%;
+  /* The art stays put while what is under it scrolls (a tablet held sideways is short). */
+  .side {
+    overflow-y: auto;
+    scrollbar-width: none;
+    background:
+      linear-gradient(180deg, transparent 20%, var(--bg) 75%),
+      var(--art) 40% 20% / cover no-repeat;
   }
-  .sart::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(180deg, transparent 25%, var(--bg) 80%);
+  .side .back {
+    position: sticky;
+    top: 14px;
+    left: 14px;
+    flex: none;
+    margin: 14px 0 0 14px;
   }
   .sbody {
     position: relative;
@@ -2061,6 +2151,31 @@
   .stats small {
     color: var(--muted);
     font-size: 12px;
+  }
+  .seg.boxes {
+    align-self: flex-start;
+  }
+  .ctext .face,
+  .ptext .face {
+    margin-top: 10px;
+  }
+  .ptext .face:first-child {
+    margin-top: 0;
+  }
+  .fname {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .fname b {
+    font-weight: 500;
+  }
+  .ctext :global(p),
+  .ptext :global(p) {
+    margin: 6px 0 0;
+    font-size: 14px;
+    line-height: 1.45;
   }
   .fordeck {
     margin: 12px 0 4px;

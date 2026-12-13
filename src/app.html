@@ -6,6 +6,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Deckbuilder</title>
     %sveltekit.head%
+    <script>
+      // A script error that stops the app from starting shows on screen (no developer tools needed);
+      // once the main page has mounted (+page.svelte sets __appStarted) the screens report their own errors.
+      (function () {
+        var shown = 0;
+        function show(msg) {
+          if (window.__appStarted || shown++ > 4) return;
+          var d = document.createElement("pre");
+          d.style.cssText = "position:fixed;z-index:9999;left:8px;right:8px;bottom:" + (8 + (shown - 1) * 70) + "px;margin:0;padding:8px 10px;border-radius:10px;background:#5a1020;color:#fff;font:12px monospace;white-space:pre-wrap;max-height:64px;overflow:auto";
+          d.textContent = "Error: " + msg;
+          d.onclick = function () { d.remove(); };
+          (document.body || document.documentElement).appendChild(d);
+        }
+        window.addEventListener("error", function (e) { if (e.message) show(e.message + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : "")); });
+        window.addEventListener("unhandledrejection", function (e) { var r = e.reason; if (r && (r.stack || r.message)) show(String(r.message || r) + "\n" + String(r.stack || "").split("\n").slice(0, 2).join("\n")); });
+      })();
+    </script>
   </head>
   <body data-sveltekit-preload-data="hover">
     <div style="display: contents">%sveltekit.body%</div>
