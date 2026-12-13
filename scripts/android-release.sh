@@ -30,6 +30,8 @@ FEATURES="${FEATURES-sync}"
 
 [ -d node_modules ] || npm install
 [ -d src-tauri/gen/android ] || npm run tauri android init
+# The app icon (Khonsu): the generated project starts with Tauri's; ours are in src-tauri/icons/android.
+cp -r src-tauri/icons/android/. src-tauri/gen/android/app/src/main/res/
 
 ARGS=(--apk --target aarch64)
 [ -n "$FEATURES" ] && ARGS+=(--features "$FEATURES")

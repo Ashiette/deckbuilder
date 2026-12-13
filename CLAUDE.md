@@ -102,6 +102,7 @@ scripts/android-dev.sh                     # live on the phone, signed with Warr
 scripts/android-release.sh                 # signed APK, installed with adb
 scripts/test-sync.sh                       # app sync code against a local server
 scripts/build-server.sh                    # server for flavros (aarch64, static)
+scripts/make-icons.sh                      # every app icon from src-tauri/icons/source/*.svg (needs resvg)
 ```
 
 Sync: migration 5 adds `uid` to location/copy/deck_slot, `change_log` (filled by triggers while

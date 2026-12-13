@@ -250,7 +250,7 @@
 {#snippet appbar()}
   <header class="top" class:glass={wide}>
     <button class="brand" onclick={() => go("home")}>
-      <span class="logo"><Layers size={20} /></span>
+      <img class="logo" src="/logo.png" alt="" />
       <span class="name">
         <strong>Khonsu</strong>
         {#if sync.enabled && sync.label}
@@ -441,10 +441,6 @@
     width: 40px;
     height: 40px;
     border-radius: 50%;
-    display: grid;
-    place-items: center;
-    color: var(--on-accent);
-    background: linear-gradient(135deg, var(--a1), var(--a2));
     box-shadow: 0 0 14px var(--glow);
     flex: none;
   }

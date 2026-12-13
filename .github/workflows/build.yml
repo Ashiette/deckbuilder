@@ -113,7 +113,10 @@ jobs:
 
       # The Android project (src-tauri/gen/android) is generated here, not stored in the repository.
       - name: Generate the Android project
-        run: npx tauri android init --ci
+        run: |
+          npx tauri android init --ci
+          # The app icon (Khonsu) instead of Tauri's.
+          cp -r src-tauri/icons/android/. src-tauri/gen/android/app/src/main/res/
 
       # Only 64-bit ARM: every phone from the last several years uses it.
       - name: Build APK
