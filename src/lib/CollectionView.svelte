@@ -65,44 +65,53 @@
   $effect(() => keep("collectionGroup", groupBy));
   let zoom = $state(1);
   let origin = $state<[number, number]>([0, 0]);
-  // Pinch (grid): the number across changes while the fingers move, one step each time they open or
-  // close by a fifth more since the last step; the card under the fingers stays where it is. Between
-  // steps the grid follows the fingers a little (at most ±8 %) so the pinch feels held.
-  let pinchBase = 1;
+  // Pinch (grid), like a photo gallery: the cards grow and shrink with the fingers all along (the
+  // grid is scaled), and the number across changes whenever another count fits the size the fingers
+  // ask for better; the scale is then worked out again for it, so the size on screen does not jump.
+  // The card under the fingers stays where it is.
+  let pinch0: { w: number; across: number } | null = null;
   let pinchLog = 0;
+  let pinching = $state(false); // the grid eases back to its size only once the fingers lift
+  const gapPx = () => (screen.size === "pc" ? 12 : 8);
+  const widthAt = (n: number, w: number) => (w - gapPx() * (n - 1)) / n;
   function pinchMove(k: number, x: number, y: number) {
     if (view !== "grid" || !cardsEl) return;
-    if (pinchBase === 1 && pinchLog === 0) console.log(`[pinch] start across=${across}`);
-    if (++pinchLog % 10 === 0) console.log(`[pinch] move k=${k.toFixed(2)} base=${pinchBase.toFixed(2)} across=${across}`);
-    const r = k / pinchBase;
+    const W = cardsEl.clientWidth;
+    if (!pinch0) {
+      pinch0 = { w: widthAt(across, W), across };
+      pinching = true;
+      console.log(`[pinch] start across=${across}`);
+    }
+    pinchLog++;
+    const target = pinch0.w * k;
     const max = screen.size === "phone" ? 4 : 7;
-    const next = Math.min(max, Math.max(2, r > 1.2 ? across - 1 : r < 0.83 ? across + 1 : across));
-    // At 2 or at the most across, opening or closing further does nothing (the fingers' distance
-    // there becomes the new start, so turning back steps at once).
-    if (next === across && (r > 1.2 || r < 0.83)) pinchBase = k;
-    if (next !== across) {
+    // The count whose cards are nearest that size; the current one wins near the middle (4 %), so it
+    // does not flicker between two.
+    let best = across;
+    let bestErr = Math.abs(Math.log(widthAt(across, W) / target)) - 0.04;
+    for (let n = 2; n <= max; n++) {
+      const err = Math.abs(Math.log(widthAt(n, W) / target));
+      if (err < bestErr) [best, bestErr] = [n, err];
+    }
+    if (best !== across) {
       const before = across;
-      // The card under the fingers, and where it is on the screen now.
       const box = cardsEl.getBoundingClientRect();
       const under = document.elementFromPoint(box.left + x, box.top + y)?.closest<HTMLElement>("[data-card]");
       const top = under?.getBoundingClientRect().top;
-      setAcross(next);
-      pinchBase = k;
-      zoom = 1;
-      console.log(`[pinch] step ${before} -> ${across} (k=${k.toFixed(2)})`);
+      setAcross(best);
+      console.log(`[pinch] step ${before} -> ${best} (k=${k.toFixed(2)})`);
       if (under && top != null)
         tick().then(() => {
-          const scroller = scrollBox(cardsEl);
-          scroller.scrollTop += under.getBoundingClientRect().top - top;
+          scrollBox(cardsEl).scrollTop += under.getBoundingClientRect().top - top;
         });
-      return;
     }
-    zoom = Math.min(1.08, Math.max(0.92, r));
+    zoom = Math.min(1.35, Math.max(0.75, target / widthAt(best, W)));
     origin = [x, y];
   }
   function pinchEnd(k: number) {
     console.log(`[pinch] end k=${k.toFixed(2)} across=${across} moves=${pinchLog}`);
-    pinchBase = 1;
+    pinch0 = null;
+    pinching = false;
     pinchLog = 0;
     zoom = 1;
   }
@@ -494,7 +503,7 @@
         style:--cols={across}
         style:transform={zoom !== 1 ? `scale(${zoom})` : undefined}
         style:transform-origin="{origin[0]}px {origin[1]}px"
-        class:settle={zoom === 1}
+        class:settle={!pinching}
         use:ctrlWheel
         use:pinch={{ onmove: pinchMove, onend: pinchEnd }}
       >
