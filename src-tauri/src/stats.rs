@@ -496,42 +496,82 @@ fn pairings(text: &str) -> Vec<Pairing> {
 /// True when the two printings' cards can lead a deck together (Partner, Friends forever,
 /// Choose a Background, Doctor's companion...).
 pub fn can_pair(conn: &Connection, a: &str, b: &str) -> Result<bool> {
-    let load = |id: &str| -> Result<DeckCard> {
-        Ok(conn.query_row(
-            "SELECT c.oracle_id, c.name, c.layout, c.type_line, COALESCE(c.oracle_text, ''), c.faces
-             FROM printing p JOIN card c ON c.oracle_id = p.oracle_id WHERE p.scryfall_id = ?1",
-            [id],
-            |r| {
-                let faces: String = r.get(5)?;
-                let mut text: String = r.get(4)?;
-                if text.is_empty() {
-                    let f: Vec<crate::scryfall::model::Face> = serde_json::from_str(&faces).unwrap_or_default();
-                    text = f.iter().filter_map(|f| f.oracle_text.clone()).collect::<Vec<_>>().join("\n");
-                }
-                Ok(DeckCard {
-                    oracle_id: r.get(0)?,
-                    name: r.get(1)?,
-                    qty: 1,
-                    board: "commander".into(),
-                    layout: r.get(2)?,
-                    mana_cost: None,
-                    cmc: 0.0,
-                    type_line: r.get(3)?,
-                    oracle_text: text,
-                    colors: String::new(),
-                    color_identity: String::new(),
-                    produced_mana: String::new(),
-                    game_changer: false,
-                    commander_legality: None,
-                    tokens: Vec::new(),
-                    price: None,
-                    owned: 0,
-                    cheapest: None,
-                })
-            },
-        )?)
-    };
-    Ok(valid_pair(&load(a)?, &load(b)?))
+    let sql = "SELECT c.oracle_id, c.name, c.layout, c.type_line, COALESCE(c.oracle_text, ''), c.faces
+             FROM printing p JOIN card c ON c.oracle_id = p.oracle_id WHERE p.scryfall_id = ?1";
+    Ok(valid_pair(&pair_card(conn, sql, a)?, &pair_card(conn, sql, b)?))
+}
+
+/// The same, for two cards by oracle ID (both stored).
+pub fn can_pair_cards(conn: &Connection, a: &str, b: &str) -> Result<bool> {
+    let sql = "SELECT c.oracle_id, c.name, c.layout, c.type_line, COALESCE(c.oracle_text, ''), c.faces
+             FROM card c WHERE c.oracle_id = ?1";
+    Ok(valid_pair(&pair_card(conn, sql, a)?, &pair_card(conn, sql, b)?))
+}
+
+/// A Scryfall search for the cards that might lead a deck together with this one (by oracle ID):
+/// each result still has to pass `can_pair_cards`. None when it pairs with nothing.
+pub fn partner_search(conn: &Connection, oracle_id: &str) -> Result<Option<String>> {
+    let sql = "SELECT c.oracle_id, c.name, c.layout, c.type_line, COALESCE(c.oracle_text, ''), c.faces
+             FROM card c WHERE c.oracle_id = ?1";
+    let me = pair_card(conn, sql, oracle_id)?;
+    let quote = |t: &str| t.replace('"', "");
+    let mut parts: Vec<String> = Vec::new();
+    for p in pairings(&me.oracle_text) {
+        parts.push(match p {
+            Pairing::Partner => "keyword:partner".into(),
+            Pairing::PartnerWith(n) => format!("!\"{}\"", quote(&n)),
+            Pairing::PartnerGroup(g) => format!("o:\"{}\"", quote(&g)),
+            Pairing::FriendsForever => "o:\"friends forever\"".into(),
+            Pairing::ChooseBackground => "(t:background t:enchantment)".into(),
+            Pairing::DoctorsCompanion => "(t:time t:lord t:doctor)".into(),
+        });
+    }
+    let ty = me.front_type();
+    if ty.contains("Background") {
+        parts.push("o:\"choose a background\"".into());
+    }
+    if ty.contains("Time Lord Doctor") {
+        parts.push("keyword:\"doctor's companion\"".into());
+    }
+    if parts.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(format!("({}) legal:commander", parts.join(" or "))))
+}
+
+fn pair_card(conn: &Connection, sql: &str, id: &str) -> Result<DeckCard> {
+    Ok(conn.query_row(
+        sql,
+        [id],
+        |r| {
+            let faces: String = r.get(5)?;
+            let mut text: String = r.get(4)?;
+            if text.is_empty() {
+                let f: Vec<crate::scryfall::model::Face> = serde_json::from_str(&faces).unwrap_or_default();
+                text = f.iter().filter_map(|f| f.oracle_text.clone()).collect::<Vec<_>>().join("\n");
+            }
+            Ok(DeckCard {
+                oracle_id: r.get(0)?,
+                name: r.get(1)?,
+                qty: 1,
+                board: "commander".into(),
+                layout: r.get(2)?,
+                mana_cost: None,
+                cmc: 0.0,
+                type_line: r.get(3)?,
+                oracle_text: text,
+                colors: String::new(),
+                color_identity: String::new(),
+                produced_mana: String::new(),
+                game_changer: false,
+                commander_legality: None,
+                tokens: Vec::new(),
+                price: None,
+                owned: 0,
+                cheapest: None,
+            })
+        },
+    )?)
 }
 
 fn valid_pair(a: &DeckCard, b: &DeckCard) -> bool {
@@ -1052,5 +1092,32 @@ mod tests {
         let v = deck_stats(&conn, deck, 0.0).unwrap().value;
         assert_eq!(v.to_buy_eur, 31.0);
         assert_eq!((v.to_buy[0].name.as_str(), v.to_buy[1].qty), ("Demonic Tutor", 2));
+    }
+
+    #[test]
+    fn partner_searches() {
+        let conn = db::open_in_memory().unwrap();
+        let card = |o: &str, name: &str, ty: &str, text: &str| {
+            conn.execute(
+                "INSERT INTO card (oracle_id, name, layout, cmc, type_line, oracle_text, colors, color_identity, produced_mana,
+                    keywords, game_changer, faces, tokens, updated_at)
+                 VALUES (?1, ?2, 'normal', 3, ?3, ?4, '', '', '', '[]', 0, '[]', '[]', 0)",
+                rusqlite::params![o, name, ty, text],
+            )
+            .unwrap();
+        };
+        card("tymna", "Tymna the Weaver", "Legendary Creature — Human Cleric", "Lifelink\nPartner (You can have two commanders if both have partner.)");
+        card("pir", "Pir, Imaginative Rascal", "Legendary Creature — Human", "Partner with Toothy, Imaginary Friend (When this creature enters…)");
+        card("wilson", "Wilson, Refined Grizzly", "Legendary Creature — Bear Warrior", "Choose a Background (You can have a Background as a second commander.)");
+        card("bg", "Raised by Giants", "Legendary Enchantment — Background", "Commander creatures you own have base power and toughness 10/10.");
+        card("ayara", "Ayara, First of Locthwain", "Legendary Creature — Elf Noble", "Whenever Ayara…");
+        let q = |o: &str| partner_search(&conn, o).unwrap();
+        assert_eq!(q("tymna").as_deref(), Some("(keyword:partner) legal:commander"));
+        assert_eq!(q("pir").as_deref(), Some("(!\"Toothy, Imaginary Friend\") legal:commander"));
+        assert_eq!(q("wilson").as_deref(), Some("((t:background t:enchantment)) legal:commander"));
+        assert_eq!(q("bg").as_deref(), Some("(o:\"choose a background\") legal:commander"));
+        assert_eq!(q("ayara"), None, "pairs with nothing");
+        assert!(can_pair_cards(&conn, "wilson", "bg").unwrap());
+        assert!(!can_pair_cards(&conn, "tymna", "bg").unwrap());
     }
 }

@@ -853,6 +853,42 @@ pub fn commander_candidates(state: AppStateRef<'_>) -> Result<Vec<crate::advice:
     crate::advice::commander_candidates(&*lock(&state)?)
 }
 
+/// Every card that can lead a deck together with this commander (Build › + Partner), owned or not:
+/// a Scryfall search (Partner, Partner with, Friends forever, Backgrounds, Doctor's companion),
+/// the cards stored, then checked one by one. Owned ones first, then the most played on EDHREC.
+/// Without the network: the owned ones only.
+#[tauri::command]
+pub async fn partner_options(state: AppStateRef<'_>, oracle_id: String) -> Result<Vec<crate::advice::Candidate>> {
+    let query = crate::stats::partner_search(&*lock(&state)?, &oracle_id)?;
+    let Some(query) = query else { return Ok(Vec::new()) };
+    let mut order: Vec<String> = Vec::new();
+    match state.scryfall.search(&query).await {
+        Ok(found) => {
+            order = found.cards.iter().filter_map(|(c, _)| c.oracle_id()).collect();
+            db::store_cards(&mut *lock(&state)?, &found.cards)?;
+        }
+        Err(_) => {}
+    }
+    let conn = lock(&state)?;
+    for c in crate::advice::commander_candidates(&conn)? {
+        if !order.contains(&c.oracle_id) {
+            order.push(c.oracle_id);
+        }
+    }
+    let mut out = Vec::new();
+    for o in order {
+        if o == oracle_id || !crate::stats::can_pair_cards(&conn, &oracle_id, &o).unwrap_or(false) {
+            continue;
+        }
+        if let Some(c) = crate::advice::commander_candidate(&conn, &o)? {
+            out.push(c);
+        }
+    }
+    // Owned first (stable: EDHREC order kept within each part).
+    out.sort_by_key(|c| c.added_at == 0);
+    Ok(out)
+}
+
 /// A commander from the list of every commander (Build › All commanders): its card is fetched from
 /// Scryfall and stored the first time, so EDHREC, its text and the new deck work as for an owned one.
 #[tauri::command]

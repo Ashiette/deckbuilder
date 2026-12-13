@@ -51,6 +51,7 @@
     commanderCandidates,
     findCommanders,
     onlineCommander,
+    partnerOptions,
     commanderPreview,
     createPlannedDeck,
     keep,
@@ -226,6 +227,10 @@
   const LIST_NAMES: Record<List, string> = { edhrec: "EDHREC picks", owned: "All I own", picked: "Picked", search: "Search" };
 
   let partnerFor = $state<Candidate[] | null>(null);
+  let partnerFind = $state("");
+  const partnersShown = $derived(
+    (partnerFor ?? []).filter((c) => !partnerFind.trim() || c.name.toLowerCase().includes(partnerFind.trim().toLowerCase())),
+  );
   let query = $state("");
   let searching = $state(false);
   let sug = $state<Suggestions | null>(null);
@@ -351,11 +356,18 @@
     const first = draft.commanders[0];
     busy = true;
     showMenu = false;
-    const out: Candidate[] = [];
-    for (const c of candidates) {
-      if (c.oracle_id !== first.oracle_id && (await canPair(first.scryfall_id, c.scryfall_id).catch(() => false))) out.push(c);
+    // Every card that can share the command zone with it, owned or not (owned first); without the
+    // network, the owned ones only.
+    try {
+      partnerFind = "";
+      partnerFor = await partnerOptions(first.oracle_id);
+    } catch {
+      const out: Candidate[] = [];
+      for (const c of candidates) {
+        if (c.oracle_id !== first.oracle_id && (await canPair(first.scryfall_id, c.scryfall_id).catch(() => false))) out.push(c);
+      }
+      partnerFor = out;
     }
-    partnerFor = out;
     busy = false;
   }
   async function addPartner(c: Candidate) {
@@ -1176,16 +1188,20 @@
   <Sheet label="Partner" onclose={() => (partnerFor = null)}>
     <h3>Together with {draft.commanders[0].name}</h3>
     {#if partnerFor.length}
+      <p class="muted">{partnerFor.filter((c) => !unowned(c)).length} you own{partnerFor.some(unowned) ? ` · ${partnerFor.filter(unowned).length} not owned` : ""}</p>
+      {#if partnerFor.length > 8}
+        <label class="find"><SearchIcon size={18} /><input type="search" bind:value={partnerFind} placeholder="Find a partner" /></label>
+      {/if}
       <div class="ctiles small">
-        {#each partnerFor as c (c.oracle_id)}
-          <button class="ctile" onclick={() => addPartner(c)}>
+        {#each partnersShown as c (c.oracle_id)}
+          <button class="ctile" class:unowned={unowned(c)} onclick={() => addPartner(c)}>
             <img src={cardImage(c.scryfall_id, "art_crop")} alt="" />
             <span class="f"><b>{c.name}</b><span class="fl"><small>{whereOf(c)}</small></span></span>
           </button>
         {/each}
       </div>
     {:else}
-      <p class="muted">No card you own can lead together with {draft.commanders[0].name}.</p>
+      <p class="muted">No card can lead together with {draft.commanders[0].name}: it has no Partner, Friends forever, Background or Doctor's companion.</p>
     {/if}
   </Sheet>
 {/if}

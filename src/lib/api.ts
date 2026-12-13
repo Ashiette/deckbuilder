@@ -689,6 +689,8 @@ export type Candidate = {
 };
 export const commanderCandidates = () => invoke<Candidate[]>("commander_candidates");
 /** A commander from the list of every commander, its card fetched from Scryfall if not stored yet. */
+/** Build › + Partner: every card that can lead together with this one, owned first (Scryfall search). */
+export const partnerOptions = (oracleId: string) => invoke<Candidate[]>("partner_options", { oracleId });
 export const onlineCommander = (oracleId: string, scryfallId: string) => invoke<Candidate>("online_commander", { oracleId, scryfallId });
 export const buildSuggestions = (commanders: string[], filter: EdhrecFilter | null = null) =>
   invoke<Suggestions>("build_suggestions", { commanders, filter });
