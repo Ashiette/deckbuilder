@@ -29,7 +29,7 @@ async fn suggestions_and_combos() {
         .collect();
     let deck = library::replace_deck(&mut state.db.lock().unwrap(), "Rata", &lines).unwrap();
 
-    let s = advice::suggestions(&state, &["Ratadrabik of Urborg".into()], Some(deck)).await.unwrap();
+    let s = advice::suggestions(&state, &["Ratadrabik of Urborg".into()], Some(deck), &Default::default()).await.unwrap();
     assert!(s.num_decks > 100, "{}", s.num_decks);
     assert!(s.cards.len() > 150, "{}", s.cards.len());
     let known = s.cards.iter().filter(|c| c.oracle_id.is_some()).count();

@@ -311,7 +311,13 @@
                 {:else if id === "decks"}
                   {#key jumpVersion}<DecksView {wide} {go} />{/key}
                 {:else if id === "build"}
-                  <BuildView />
+                  <BuildView
+                    opendeck={(id) => {
+                      keep("openDeck", id);
+                      jumpVersion++;
+                      go("decks");
+                    }}
+                  />
                 {:else if id === "lists"}
                   {#key jumpVersion}<ListsView onplay={(uid) => ((playWith = uid), (play = live ? "table" : "setup"))} />{/key}
                 {:else}
@@ -392,6 +398,10 @@
   }
   /* A deck's own header takes the app bar's place on the phone (DeckView.svelte). */
   :global(body.in-deck) .app:not(.wide) .page.decks .top {
+    display: none;
+  }
+  /* Build, step 2 on the phone: the commander's art header replaces the app bar, as a deck's does. */
+  .app:not(.wide) .page.build:has(:global(.bhero:not(.card))) .top {
     display: none;
   }
   .wide .top {

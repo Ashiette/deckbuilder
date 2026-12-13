@@ -4,6 +4,9 @@
   import { euros } from "$lib/euros";
   import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
   import SearchIcon from "@lucide/svelte/icons/search";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import Check from "@lucide/svelte/icons/check";
+  import Plus from "@lucide/svelte/icons/plus";
   import Sheet from "$lib/Sheet.svelte";
   import { addToWishlist, cardImage, keep, remember, ROLE_NAMES, type Suggestion } from "$lib/api";
 
@@ -17,7 +20,17 @@
     onopen,
     unpick = false,
     sectionNames = $bindable([]),
+    panels = false,
+    sel = null,
+    visible = $bindable([]),
   }: {
+    /** Round 40's look (Build tab): each type a glass panel, rows with where the card is and a pick
+     *  button; "which cards" and the order move into the Filters sheet. */
+    panels?: boolean;
+    /** The row chosen with the keys (an oracle ID). */
+    sel?: string | null;
+    /** The cards shown, in order (for the keys). */
+    visible?: string[];
     cards: Suggestion[];
     actionLabel: string;
     doneText?: string;
@@ -95,6 +108,17 @@
     sectionNames = sections.map(([name]) => name);
   });
   const order = $derived(sections.flatMap(([, l]) => l.map((s) => s.oracle_id).filter((o): o is string => !!o)));
+  $effect(() => {
+    visible = order;
+  });
+  let folded = $state<Record<string, boolean>>({});
+  const kind = (t: string) => frontType(t).split(" — ")[0].replace(/^(Legendary|Basic|Snow) /g, "");
+  const status = (s: Suggestion): [string, string] =>
+    s.owned === 0
+      ? ["buy", `Not owned${s.price_eur != null ? ` · ${euros(s.price_eur)}` : ""}`]
+      : s.in_boxes > 0
+        ? ["box", s.in_boxes > 1 ? `${s.in_boxes} in boxes` : "In a box"]
+        : ["deck", `In ${s.in_decks.join(", ")}`];
 
   const where = (s: Suggestion) =>
     s.owned === 0
@@ -118,10 +142,23 @@
   }
 </script>
 
+{#if panels}
+  <div class="ptools">
+    <label class="find pfind">
+      <SearchIcon size={16} />
+      <input type="search" bind:value={find} placeholder="Find in this list" aria-label="Find in this list" data-find />
+    </label>
+    <button class="pill" class:soft={active > 0 || show !== "all" || sort !== "owned"} onclick={() => (filtersOpen = true)}>
+      <SlidersHorizontal size={15} /> Filters{active ? ` · ${active}` : ""}
+    </button>
+  </div>
+{:else}
 <label class="find">
   <SearchIcon size={16} />
   <input type="search" bind:value={find} placeholder="Find in this list" aria-label="Find in this list" />
 </label>
+{/if}
+{#if !panels}
 <div class="filters">
   <select bind:value={show} aria-label="Which cards">
     <option value="all">All cards</option>
@@ -140,15 +177,32 @@
     <SlidersHorizontal size={16} /> Filters{active ? ` · ${active}` : ""}
   </button>
 </div>
+{/if}
 {#if message}<button class="toast glass" onclick={() => (message = "")}>{message}</button>{/if}
+{#if !panels || active || findWords.length}
 <p class="hint">
   {shown.length} card{shown.length === 1 ? "" : "s"} shown.
   {#if active}<button class="link" onclick={reset}>Clear the filters</button>{/if}
 </p>
+{/if}
 
 {#if filtersOpen}
   <Sheet label="Filters" onclose={() => (filtersOpen = false)}>
     <h3 class="f-title">Filters</h3>
+    {#if panels}
+      <h4 class="f-h">Which cards</h4>
+      <div class="chips">
+        {#each [["all", "All"], ["owned", "Cards I own"], ["free", "In my boxes"], ["buy", "To buy"]] as [k, v] (k)}
+          <button class="pill" class:sel={show === k} onclick={() => (show = k as Show)}>{v}</button>
+        {/each}
+      </div>
+      <h4 class="f-h">Order</h4>
+      <div class="chips">
+        {#each [["owned", "Owned first"], ["inclusion", "Most played"], ["synergy", "Most synergy"], ["cheap", "Cheapest"], ["mv", "Mana value"]] as [k, v] (k)}
+          <button class="pill" class:sel={sort === k} onclick={() => (sort = k as Sort)}>{v}</button>
+        {/each}
+      </div>
+    {/if}
     <h4 class="f-h">Role</h4>
     <div class="chips">
       {#each Object.entries(ROLE_NAMES) as [k, v] (k)}
@@ -182,6 +236,45 @@
   </Sheet>
 {/if}
 
+{#if panels}
+  {#each sections as [section, list] (section)}
+    <section class="lpanel bpanel" data-section={section}>
+      <button class="lhead" onclick={() => (folded[section] = !folded[section])} aria-expanded={!folded[section]}>
+        <span class="ltt"><b>{section} <small>{list.length}</small></b></span>
+        <span class="chev" class:shut={folded[section]}><ChevronDown size={18} /></span>
+      </button>
+      {#if !folded[section]}
+        {#each list as s (s.name)}
+          {@const [st, where_] = status(s)}
+          <div class="lrow brow" class:sel={sel === s.oracle_id} data-oracle={s.oracle_id}>
+            <button class="bopen" onclick={() => onopen?.(s, order)}>
+              {#if s.scryfall_id}<img class="lth" src={cardImage(s.scryfall_id, "art_crop")} alt="" loading="lazy" />{:else}<span class="lth"></span>{/if}
+              <span class="lt">
+                <span>{s.name}</span>
+                <small>
+                  {s.cmc} · {kind(s.type_line)}{#if s.inclusion}{" · "}{Math.round(s.inclusion)}% of decks · <span class="syn" class:low={s.synergy < 0.03}>{s.synergy >= 0 ? "+" : ""}{Math.round(s.synergy * 100)}%</span>{/if}
+                </small>
+                <span class="btags"><span class="btag {st}">{where_}</span>{#each s.roles as r (r)}<span class="btag role">{ROLE_NAMES[r] ?? r}</span>{/each}</span>
+              </span>
+            </button>
+            <button
+              class="bpick"
+              class:on={picked(s)}
+              disabled={busy || (picked(s) && !unpick)}
+              onclick={() => run(() => onaction(s), picked(s) ? `${s.name}: removed from the picks.` : `${s.name}: ${doneText}.`)}
+              aria-label={picked(s) ? `${pickedLabel}: tap to undo` : actionLabel}
+              title={picked(s) ? pickedLabel : actionLabel}
+            >
+              {#if picked(s)}<Check size={19} />{:else}<Plus size={19} />{/if}
+            </button>
+          </div>
+        {/each}
+      {/if}
+    </section>
+  {:else}
+    <p class="hint">Nothing matches these filters.</p>
+  {/each}
+{:else}
 {#each sections as [section, list] (section)}
   <h4 data-section={section}>{section} <span class="count">{list.length}</span></h4>
   <ul>
@@ -220,8 +313,119 @@
 {:else}
   <p class="hint">Nothing matches these filters.</p>
 {/each}
+{/if}
 
 <style>
+  .ptools {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-top: 10px;
+  }
+  .ptools .pfind {
+    flex: 1;
+    margin: 0;
+    border-radius: 999px;
+    background: var(--glass-strong);
+  }
+  .ptools .pill {
+    cursor: pointer;
+    height: 38px;
+  }
+  .bpanel .lhead {
+    width: 100%;
+    background: none;
+    border: none;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .bpanel .ltt small {
+    display: inline;
+    font-size: 13px;
+    margin-left: 4px;
+  }
+  .chev {
+    display: flex;
+    color: var(--muted);
+    transition: transform 0.2s;
+  }
+  .chev.shut {
+    transform: rotate(-90deg);
+  }
+  .brow {
+    gap: 8px;
+  }
+  .bopen {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: none;
+    border: none;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    text-align: left;
+  }
+  .bopen span.lth {
+    background: var(--glass);
+  }
+  .syn {
+    color: var(--win);
+  }
+  .syn.low {
+    color: var(--muted);
+  }
+  .btags {
+    display: flex !important;
+    gap: 4px;
+    margin-top: 4px;
+    overflow: hidden;
+  }
+  .btag {
+    font-size: 11px;
+    padding: 0 7px;
+    border-radius: 999px;
+    border: 1px solid var(--edge);
+    color: var(--muted);
+    white-space: nowrap;
+    flex: none;
+  }
+  .btag.box {
+    color: var(--win);
+    border-color: color-mix(in srgb, var(--win) 50%, transparent);
+  }
+  .btag.deck {
+    color: var(--info);
+    border-color: color-mix(in srgb, var(--info) 50%, transparent);
+  }
+  .btag.buy {
+    color: var(--danger);
+    border-color: color-mix(in srgb, var(--danger) 50%, transparent);
+  }
+  .bpick {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--edge);
+    background: var(--glass);
+    color: var(--text);
+    cursor: pointer;
+  }
+  .bpick.on {
+    background: color-mix(in srgb, var(--a1) 24%, transparent);
+    border-color: color-mix(in srgb, var(--a1) 60%, transparent);
+    color: var(--a1);
+  }
   .filters {
     display: flex;
     flex-wrap: wrap;

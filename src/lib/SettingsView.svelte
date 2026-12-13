@@ -206,6 +206,13 @@
       <span><strong>Rarity glow</strong><small>Collection: a glow around each card in its rarity's colour</small></span>
       <input class="toggle" type="checkbox" role="switch" bind:checked={prefs.rarityGlow} />
     </label>
+    <div class="setting">
+      <span><strong>A card in Build</strong><small>Opens with all its details, or only the whole card</small></span>
+      <div class="seg">
+        <button class:soft={prefs.buildCard === "details"} onclick={() => (prefs.buildCard = "details")}>Details</button>
+        <button class:soft={prefs.buildCard === "picture"} onclick={() => (prefs.buildCard = "picture")}>Picture</button>
+      </div>
+    </div>
     <label class="setting">
       <span><strong>Colours from the commander</strong><small>Each deck takes its colours from its commander's art</small></span>
       <input class="toggle" type="checkbox" role="switch" bind:checked={theme.dynamic} />

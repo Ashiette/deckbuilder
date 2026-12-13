@@ -18,7 +18,7 @@ fn lock(state: &AppState) -> Result<std::sync::MutexGuard<'_, Connection>> {
 /// EDHREC sections that repeat cards from the type sections.
 const SUMMARY_SECTIONS: [&str; 3] = ["New Cards", "Top Cards", "High Lift Cards"];
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct Suggestion {
     pub name: String,
     pub oracle_id: Option<String>,
@@ -120,6 +120,10 @@ pub struct Suggestions {
     pub commanders: Vec<String>,
     pub num_decks: i64,
     pub url: String,
+    /// The commander's EDHREC themes, and decks per bracket and budget (for the EDHREC choices).
+    pub themes: Vec<web::Theme>,
+    pub brackets: std::collections::BTreeMap<String, i64>,
+    pub budgets: std::collections::BTreeMap<String, i64>,
     pub cards: Vec<Suggestion>,
     /// False until the role lists have been downloaded.
     pub roles_known: bool,
@@ -196,6 +200,105 @@ fn holdings(conn: &Connection, oracle: &str) -> Result<(i64, i64, Vec<String>)> 
     Ok((boxes, total, decks))
 }
 
+/// Fills a suggestion with what this device knows of the card: name, type, the printing to show (one
+/// owned, else `prefer`, else any), where the copies are, roles and price, and whether `deck` lists it.
+fn describe(conn: &Connection, tags: &Tags, s: &mut Suggestion, o: &str, prefer: Option<&str>, deck: Option<i64>) -> Result<()> {
+    let (name, type_line, cmc): (String, String, f64) =
+        conn.query_row("SELECT name, type_line, cmc FROM card WHERE oracle_id = ?1", [o], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+    s.name = name;
+    s.type_line = type_line;
+    s.cmc = cmc;
+    s.scryfall_id = conn
+        .query_row(
+            "SELECT p.scryfall_id FROM printing p LEFT JOIN copy cp ON cp.scryfall_id = p.scryfall_id
+             WHERE p.oracle_id = ?1
+             ORDER BY cp.id IS NULL, p.scryfall_id = ?2 DESC, p.lang = 'en' DESC LIMIT 1",
+            params![o, prefer],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let (boxes, total, decks) = holdings(conn, o)?;
+    s.in_boxes = boxes;
+    s.owned = total;
+    s.in_decks = decks;
+    s.roles = roles(tags, o);
+    s.price_eur = cheapest(conn, o)?;
+    if let Some(d) = deck {
+        s.in_deck = conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM deck_slot WHERE deck_id = ?1 AND oracle_id = ?2 AND board <> 'maybe')",
+            params![d, o],
+            |r| r.get(0),
+        )?;
+    }
+    s.oracle_id = Some(o.to_string());
+    Ok(())
+}
+
+/// A whole decklist checked against the collection (Build › + Decklist): its cards as suggestions,
+/// basic lands apart, and the names Scryfall does not know.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Decklist {
+    pub cards: Vec<Suggestion>,
+    pub basics: Vec<(String, i64)>,
+    pub unknown: Vec<String>,
+}
+
+const BASICS: [&str; 6] = ["Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes"];
+
+pub async fn decklist(state: &AppState, entries: &[(String, i64)]) -> Result<Decklist> {
+    let mut out = Decklist::default();
+    let mut names: Vec<String> = Vec::new();
+    for (n, q) in entries {
+        let front = n.split(" // ").next().unwrap_or(n).trim();
+        if let Some(b) = BASICS.iter().find(|b| front.eq_ignore_ascii_case(b) || front.eq_ignore_ascii_case(&format!("Snow-Covered {b}"))) {
+            match out.basics.iter_mut().find(|(x, _)| x == b) {
+                Some((_, n)) => *n += q,
+                None => out.basics.push((b.to_string(), *q)),
+            }
+        } else if !names.iter().any(|x| x.eq_ignore_ascii_case(n)) {
+            names.push(n.clone());
+        }
+    }
+    let unknown: Vec<Identifier> = {
+        let conn = lock(state)?;
+        let mut v = Vec::new();
+        for n in &names {
+            if oracle_by_name(&conn, n)?.is_none() {
+                v.push(Identifier::Name { name: n.clone() });
+            }
+        }
+        v
+    };
+    if !unknown.is_empty() {
+        let lookup = state.scryfall.collection(&unknown).await?;
+        db::store_cards(&mut *lock(state)?, &lookup.cards)?;
+    }
+    let conn = lock(state)?;
+    let tags = Tags::load(&conn)?;
+    for n in names {
+        let Some(o) = oracle_by_name(&conn, &n)? else {
+            out.unknown.push(n);
+            continue;
+        };
+        let mut s = Suggestion { name: n, section: String::new(), ..Default::default() };
+        describe(&conn, &tags, &mut s, &o, None, None)?;
+        s.section = section_of(&s.type_line).into();
+        out.cards.push(s);
+    }
+    Ok(out)
+}
+
+/// EDHREC's type section for a type line ("Creatures", "Instants", … "Lands").
+fn section_of(type_line: &str) -> &'static str {
+    let t = type_line.split(" // ").next().unwrap_or(type_line);
+    for (w, s) in [("Creature", "Creatures"), ("Land", "Lands"), ("Planeswalker", "Planeswalkers"), ("Battle", "Battles"), ("Instant", "Instants"), ("Sorcery", "Sorceries"), ("Artifact", "Artifacts"), ("Enchantment", "Enchantments")] {
+        if t.contains(w) {
+            return s;
+        }
+    }
+    "Other"
+}
+
 fn oracle_by_name(conn: &Connection, name: &str) -> Result<Option<String>> {
     Ok(conn
         .query_row(
@@ -212,8 +315,8 @@ pub fn roles(tags: &Tags, oracle: &str) -> Vec<String> {
 
 /// EDHREC's suggestions for these commanders. With `deck`, cards already in it are marked.
 /// Cards the database does not know are fetched from Scryfall (in batches) so they can be shown.
-pub async fn suggestions(state: &AppState, commanders: &[String], deck: Option<i64>) -> Result<Suggestions> {
-    let page = web::edhrec_page(state, commanders).await?;
+pub async fn suggestions(state: &AppState, commanders: &[String], deck: Option<i64>, filter: &web::EdhrecFilter) -> Result<Suggestions> {
+    let page = web::edhrec_page(state, commanders, filter).await?;
 
     // One entry per card: its type section, flagged when it also appears in a summary section.
     let mut order: Vec<(String, web::EdhrecCard, bool)> = Vec::new();
@@ -276,36 +379,7 @@ pub async fn suggestions(state: &AppState, commanders: &[String], deck: Option<i
             oracle_id: None,
         };
         if let Some(o) = &oracle {
-            let (name, type_line, cmc): (String, String, f64) =
-                conn.query_row("SELECT name, type_line, cmc FROM card WHERE oracle_id = ?1", [o], |r| {
-                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-                })?;
-            s.name = name;
-            s.type_line = type_line;
-            s.cmc = cmc;
-            // The printing to show: one owned, else EDHREC's, else any.
-            s.scryfall_id = conn
-                .query_row(
-                    "SELECT p.scryfall_id FROM printing p LEFT JOIN copy cp ON cp.scryfall_id = p.scryfall_id
-                     WHERE p.oracle_id = ?1
-                     ORDER BY cp.id IS NULL, p.scryfall_id = ?2 DESC, p.lang = 'en' DESC LIMIT 1",
-                    params![o, c.id],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            let (boxes, total, decks) = holdings(&conn, o)?;
-            s.in_boxes = boxes;
-            s.owned = total;
-            s.in_decks = decks;
-            s.roles = roles(&tags, o);
-            s.price_eur = cheapest(&conn, o)?;
-            if let Some(d) = deck {
-                s.in_deck = conn.query_row(
-                    "SELECT EXISTS (SELECT 1 FROM deck_slot WHERE deck_id = ?1 AND oracle_id = ?2 AND board <> 'maybe')",
-                    params![d, o],
-                    |r| r.get(0),
-                )?;
-            }
+            describe(&conn, &tags, &mut s, o, c.id.as_deref(), deck)?;
         }
         s.oracle_id = oracle;
         cards.push(s);
@@ -313,7 +387,10 @@ pub async fn suggestions(state: &AppState, commanders: &[String], deck: Option<i
     Ok(Suggestions {
         commanders: commanders.to_vec(),
         num_decks: page.num_decks,
-        url: page.url,
+        url: format!("{}{}", page.url, filter.path()),
+        themes: page.themes,
+        brackets: page.brackets,
+        budgets: page.budgets,
         cards,
         roles_known: tags::ROLES.iter().all(|r| tags.known(r)),
         tally: match deck {
@@ -421,6 +498,10 @@ pub struct Candidate {
     /// Decks this card already leads.
     pub leads: Vec<String>,
     pub in_boxes: i64,
+    /// Scryfall's EDHREC popularity rank (1 = the most played card), when known.
+    pub edhrec_rank: Option<i64>,
+    /// The newest copy's id (copies are numbered as they are added), for "Recently added".
+    pub added_at: i64,
 }
 
 /// Cards owned (real copies) that can lead a deck (`Tags::can_lead`).
@@ -429,7 +510,9 @@ pub fn commander_candidates(conn: &Connection) -> Result<Vec<Candidate>> {
     let mut st = conn.prepare(
         "SELECT c.oracle_id, c.name, c.color_identity, c.type_line || char(10) || COALESCE(c.oracle_text, '') || ' ' || c.faces,
                 (SELECT cp.scryfall_id FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
-                 WHERE p.oracle_id = c.oracle_id AND NOT cp.is_proxy ORDER BY cp.id LIMIT 1)
+                 WHERE p.oracle_id = c.oracle_id AND NOT cp.is_proxy ORDER BY cp.id LIMIT 1),
+                (SELECT MIN(json_extract(p.raw, '$.edhrec_rank')) FROM printing p WHERE p.oracle_id = c.oracle_id),
+                (SELECT MAX(cp.id) FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id WHERE p.oracle_id = c.oracle_id)
          FROM card c
          WHERE EXISTS (SELECT 1 FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
                        WHERE p.oracle_id = c.oracle_id AND NOT cp.is_proxy)
@@ -437,11 +520,14 @@ pub fn commander_candidates(conn: &Connection) -> Result<Vec<Candidate>> {
     )?;
     let rows = st
         .query_map([], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?))
+            Ok((
+                (r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?),
+                (r.get::<_, Option<i64>>(5)?, r.get::<_, Option<i64>>(6)?),
+            ))
         })?
         .collect::<std::result::Result<Vec<_>, _>>()?;
     let mut out = Vec::new();
-    for (oracle, name, identity, type_and_text, sid) in rows {
+    for ((oracle, name, identity, type_and_text, sid), (edhrec_rank, added_at)) in rows {
         let (type_line, text) = type_and_text.split_once('\n').unwrap_or((&type_and_text, ""));
         let type_line = type_line.to_string();
         if !tags.can_lead(&oracle, &type_line, text) {
@@ -455,7 +541,17 @@ pub fn commander_candidates(conn: &Connection) -> Result<Vec<Candidate>> {
             .query_map([&oracle], |r| r.get(0))?
             .collect::<std::result::Result<Vec<_>, _>>()?;
         let (in_boxes, _, _) = holdings(conn, &oracle)?;
-        out.push(Candidate { oracle_id: oracle, name, scryfall_id: sid, color_identity: identity, type_line, leads, in_boxes });
+        out.push(Candidate {
+            oracle_id: oracle,
+            name,
+            scryfall_id: sid,
+            color_identity: identity,
+            type_line,
+            leads,
+            in_boxes,
+            edhrec_rank,
+            added_at: added_at.unwrap_or(0),
+        });
     }
     Ok(out)
 }

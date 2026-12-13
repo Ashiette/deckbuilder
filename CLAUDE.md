@@ -166,5 +166,8 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
       copy and save per panel, a card's options in `WishCard.svelte`; Shopping; Proxies with tick-all per panel and a
       print preview; Opponents with `OpponentPage.svelte` (full screen on the phone, "Play a game with…"); keys in
       `lib/listkeys.ts`: done.
+    - Build redesign (round 40, OPEN-QUESTIONS item 25): commander tiles with "Carry on", EDHREC theme /
+      bracket / budget (`web::EdhrecFilter`), + Decklist (average deck, paste, file), finish sheet, Picked pane
+      on tablet and PC, card sheet in Details or Picture mode (Settings): done.
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
     both syncing with flavros like the phone.

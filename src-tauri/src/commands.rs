@@ -778,7 +778,7 @@ pub async fn deck_suggestions(state: AppStateRef<'_>, deck_id: i64) -> Result<cr
     if commanders.is_empty() {
         return Err(Error::Other("this deck has no commander: set one to get EDHREC's suggestions".into()));
     }
-    crate::advice::suggestions(&state, &commanders, Some(deck_id)).await
+    crate::advice::suggestions(&state, &commanders, Some(deck_id), &Default::default()).await
 }
 
 /// Combos in the deck and combos one card away (Commander Spellbook).
@@ -796,16 +796,82 @@ pub fn commander_candidates(state: AppStateRef<'_>) -> Result<Vec<crate::advice:
 
 /// EDHREC's suggestions for one or two commanders (by oracle ID), not tied to a deck.
 #[tauri::command]
-pub async fn build_suggestions(state: AppStateRef<'_>, commanders: Vec<String>) -> Result<crate::advice::Suggestions> {
-    let names: Vec<String> = {
-        let conn = lock(&state)?;
-        let mut v = Vec::new();
-        for o in &commanders {
-            v.push(conn.query_row("SELECT name FROM card WHERE oracle_id = ?1", [o], |r| r.get::<_, String>(0))?);
+pub async fn build_suggestions(
+    state: AppStateRef<'_>,
+    commanders: Vec<String>,
+    filter: Option<crate::web::EdhrecFilter>,
+) -> Result<crate::advice::Suggestions> {
+    let names = commander_names(&state, &commanders)?;
+    crate::advice::suggestions(&state, &names, None, &filter.unwrap_or_default()).await
+}
+
+fn commander_names(state: &AppStateRef<'_>, oracles: &[String]) -> Result<Vec<String>> {
+    let conn = lock(state)?;
+    let mut v = Vec::new();
+    for o in oracles {
+        v.push(conn.query_row("SELECT name FROM card WHERE oracle_id = ?1", [o], |r| r.get::<_, String>(0))?);
+    }
+    Ok(v)
+}
+
+/// EDHREC's average deck for commanders (by oracle ID) and a theme / bracket / budget, checked
+/// against the collection (Build › + Decklist).
+#[tauri::command]
+pub async fn average_decklist(
+    state: AppStateRef<'_>,
+    commanders: Vec<String>,
+    filter: Option<crate::web::EdhrecFilter>,
+) -> Result<crate::advice::Decklist> {
+    let names = commander_names(&state, &commanders)?;
+    let entries = crate::web::average_deck(&state, &names, &filter.unwrap_or_default()).await?;
+    crate::advice::decklist(&state, &entries).await
+}
+
+/// A pasted or opened decklist (ManaBox, Moxfield, Archidekt text) checked against the collection;
+/// sideboard and maybeboard lines are left out.
+#[tauri::command]
+pub async fn check_decklist(state: AppStateRef<'_>, text: String) -> Result<crate::advice::Decklist> {
+    let file = crate::import::parse_deck(&text);
+    let entries: Vec<(String, i64)> = file
+        .lines
+        .into_iter()
+        .filter(|l| l.board != crate::import::Board::Maybe)
+        .map(|l| (l.name, l.qty))
+        .collect();
+    crate::advice::decklist(&state, &entries).await
+}
+
+/// What the Build tab shows of a commander before starting: EDHREC's deck count, its themes, and how
+/// much of its average deck the collection holds (cards this device has never seen count as not owned).
+#[derive(Serialize)]
+pub struct CommanderPreview {
+    pub num_decks: i64,
+    pub themes: Vec<crate::web::Theme>,
+    pub average_owned: i64,
+    pub average_total: i64,
+}
+
+#[tauri::command]
+pub async fn commander_preview(state: AppStateRef<'_>, commanders: Vec<String>) -> Result<CommanderPreview> {
+    let names = commander_names(&state, &commanders)?;
+    let page = crate::web::edhrec_page(&state, &names, &Default::default()).await?;
+    let avg = crate::web::average_deck(&state, &names, &Default::default()).await.unwrap_or_default();
+    let conn = lock(&state)?;
+    let mut owned = 0;
+    let mut total = 0;
+    for (n, q) in &avg {
+        total += q;
+        let has: bool = conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM card c JOIN printing p ON p.oracle_id = c.oracle_id JOIN copy cp ON cp.scryfall_id = p.scryfall_id
+             WHERE (c.name = ?1 OR c.name LIKE ?1 || ' // %') AND NOT cp.is_proxy) OR ?1 IN ('Plains','Island','Swamp','Mountain','Forest','Wastes')",
+            [n],
+            |r| r.get(0),
+        )?;
+        if has {
+            owned += q;
         }
-        v
-    };
-    crate::advice::suggestions(&state, &names, None).await
+    }
+    Ok(CommanderPreview { num_decks: page.num_decks, themes: page.themes.into_iter().take(5).collect(), average_owned: owned, average_total: total })
 }
 
 /// Cards matching a search that fit a colour identity (the Build tab's search).

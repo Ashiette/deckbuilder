@@ -592,7 +592,17 @@ export type Suggestions = {
   cards: Suggestion[];
   roles_known: boolean;
   tally: Tally | null;
+  /** The commander's EDHREC themes (most played first), and decks per bracket ("1"…"5") and budget. */
+  themes: Theme[];
+  brackets: Record<string, number>;
+  budgets: Record<string, number>;
 };
+export type Theme = { slug: string; name: string; count: number };
+/** Which EDHREC page: a theme's slug, a bracket 1–5, a budget ("budget" or "expensive"). */
+export type EdhrecFilter = { theme: string | null; bracket: number | null; budget: string | null };
+/** A whole decklist checked against the collection (Build › + Decklist). */
+export type Decklist = { cards: Suggestion[]; basics: [string, number][]; unknown: string[] };
+export type CommanderPreview = { num_decks: number; themes: Theme[]; average_owned: number; average_total: number };
 export type Combo = {
   id: string;
   cards: string[];
@@ -657,9 +667,17 @@ export type Candidate = {
   type_line: string;
   leads: string[];
   in_boxes: number;
+  /** Scryfall's EDHREC popularity rank (1 = most played). */
+  edhrec_rank: number | null;
+  /** Newest copy's id: higher = added more recently. */
+  added_at: number;
 };
 export const commanderCandidates = () => invoke<Candidate[]>("commander_candidates");
-export const buildSuggestions = (commanders: string[]) => invoke<Suggestions>("build_suggestions", { commanders });
+export const buildSuggestions = (commanders: string[], filter: EdhrecFilter | null = null) =>
+  invoke<Suggestions>("build_suggestions", { commanders, filter });
+export const averageDecklist = (commanders: string[], filter: EdhrecFilter | null) => invoke<Decklist>("average_decklist", { commanders, filter });
+export const checkDecklist = (text: string) => invoke<Decklist>("check_decklist", { text });
+export const commanderPreview = (commanders: string[]) => invoke<CommanderPreview>("commander_preview", { commanders });
 export const ownedInIdentity = (identity: string) => invoke<Suggestion[]>("owned_in_identity", { identity });
 /** Cards matching a search (Scryfall syntax or words of the name) within a colour identity. */
 export const searchCards = (query: string, identity: string) => invoke<Suggestion[]>("search_cards", { query, identity });

@@ -3,7 +3,7 @@
   // card on demand, rules text, flavour, the copies owned and where they are, and the decks whose list asks
   // for it. A copy row shows that printing; once chosen it can be made a proxy (or real) or moved.
   import { onDataChanged } from "$lib/undo.svelte";
-  import { onMount, untrack } from "svelte";
+  import { onMount, untrack, type Snippet } from "svelte";
   import { swipeAside } from "$lib/pager";
   import { pinch } from "$lib/pinch";
   import { portal } from "$lib/portal";
@@ -30,7 +30,14 @@
     action,
     pictures = null,
     start = 0,
+    brief = false,
+    context,
   }: {
+    /** Only the whole card, the context panel and the name, with "All the details" for the rest
+     *  (Build, when Settings › Build shows the card picture). */
+    brief?: boolean;
+    /** A panel under the picture about the card shown (Build: how EDHREC decks use it, where it is). */
+    context?: Snippet<[string]>;
     oracleId: string;
     /** Only pictures, in the same sheet (pinch, swipe down, Back; sideways or ← → for the previous or
      *  next), with no text: the proxy list. Nothing is loaded then. */
@@ -69,7 +76,7 @@
       d = nd;
       shown = nd.copies.find((c) => !c.is_proxy)?.scryfall_id ?? nd.copies[0]?.scryfall_id ?? fallback ?? nd.prices[0]?.scryfall_id ?? "";
       back = false;
-      whole = false;
+      whole = short;
       allPrintings = false;
       rulings = null;
       rulingsOpen = false;
@@ -79,7 +86,8 @@
       error = String(e);
     }
   }
-  let whole = $state(false); // the whole card instead of the art
+  let short = $state(untrack(() => brief));
+  let whole = $state(untrack(() => brief)); // the whole card instead of the art
   // Pinching the picture handles it like paper: the spot under the fingers stays under them, so it
   // grows, shrinks and moves with them; it goes back in place when they lift.
   let paperAt = $state<string | null>(null);
@@ -305,6 +313,14 @@
       </span>
     </div>
 
+    {#if context}{@render context(current)}{/if}
+    {#if short}
+      <div class="brief">
+        <strong>{d.name}</strong>
+        <small class="muted">{d.type_line}</small>
+        <button class="link" onclick={() => ((short = false), (whole = false))}>All the details</button>
+      </div>
+    {:else}
     <div class="text">
       {#each faces as f, i (i)}
         {#if faces.length > 1}<p class="face">{f.name} <ManaCost cost={f.mana_cost} /></p>{/if}
@@ -473,6 +489,7 @@
     {/if}
 
     <p class="credit muted">Card data, rulings and images: Scryfall.</p>
+    {/if}
   {:else}
     <p class="muted">Loading…</p>
   {/if}
@@ -485,6 +502,20 @@
 </Sheet>
 
 <style>
+  .brief {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 12px 4px 8px;
+  }
+  .brief strong {
+    font-size: 1.2rem;
+    font-weight: 500;
+  }
+  .brief .link {
+    align-self: flex-start;
+    margin-top: 8px;
+  }
   .paper {
     position: fixed;
     z-index: 400;

@@ -87,15 +87,74 @@ pub struct EdhrecSection {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EdhrecPage {
     pub slug: String,
-    /// Decks EDHREC knows with this commander.
+    /// Decks EDHREC knows with this commander (and the theme, bracket and budget chosen).
     pub num_decks: i64,
     pub sections: Vec<EdhrecSection>,
     pub url: String,
+    /// The commander's themes with their deck counts, most played first.
+    pub themes: Vec<Theme>,
+    /// Decks per bracket ("1"…"5") and per budget ("budget", "expensive"), for the choices shown.
+    pub brackets: std::collections::BTreeMap<String, i64>,
+    pub budgets: std::collections::BTreeMap<String, i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Theme {
+    pub slug: String,
+    pub name: String,
+    pub count: i64,
+}
+
+/// Which of a commander's EDHREC pages: a theme (its slug), a bracket (1–5) and a budget
+/// ("budget" or "expensive"); all optional and combinable.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct EdhrecFilter {
+    #[serde(default)]
+    pub theme: Option<String>,
+    #[serde(default)]
+    pub bracket: Option<u8>,
+    #[serde(default)]
+    pub budget: Option<String>,
+}
+
+const BRACKETS: [&str; 5] = ["exhibition", "core", "upgraded", "optimized", "cedh"];
+
+impl EdhrecFilter {
+    /// The part of the address after the commander: "/upgraded/aristocrats/budget".
+    pub fn path(&self) -> String {
+        let mut p = String::new();
+        if let Some(b) = self.bracket.filter(|b| (1..=5).contains(b)) {
+            p += "/";
+            p += BRACKETS[b as usize - 1];
+        }
+        if let Some(t) = self.theme.as_deref().filter(|t| !t.is_empty() && t.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')) {
+            p += "/";
+            p += t;
+        }
+        if let Some(b) = self.budget.as_deref().filter(|b| *b == "budget" || *b == "expensive") {
+            p += "/";
+            p += b;
+        }
+        p
+    }
 }
 
 #[derive(Deserialize)]
 struct RawPage {
     container: RawContainer,
+    #[serde(default)]
+    tag_counts: Vec<RawTag>,
+    #[serde(default)]
+    bracket_counts: std::collections::BTreeMap<String, i64>,
+    #[serde(default)]
+    budget_counts: std::collections::BTreeMap<String, i64>,
+}
+#[derive(Deserialize)]
+struct RawTag {
+    #[serde(default)]
+    count: i64,
+    slug: String,
+    value: String,
 }
 #[derive(Deserialize)]
 struct RawContainer {
@@ -134,7 +193,14 @@ struct RawCard {
 pub fn parse_edhrec(slug: &str, body: &str) -> Result<EdhrecPage> {
     let raw: RawPage = serde_json::from_str(body).map_err(|e| Error::Other(format!("EDHREC page not understood: {e}")))?;
     let d = raw.container.json_dict;
+    let mut themes: Vec<Theme> = raw.tag_counts.into_iter().map(|t| Theme { slug: t.slug, name: t.value, count: t.count }).collect();
+    themes.sort_by(|a, b| b.count.cmp(&a.count));
+    let mut budgets = raw.budget_counts;
+    budgets.remove("middle");
     Ok(EdhrecPage {
+        themes,
+        brackets: raw.bracket_counts,
+        budgets,
         slug: slug.to_string(),
         num_decks: d.card.map(|c| c.num_decks).unwrap_or(0),
         sections: d
@@ -160,13 +226,14 @@ pub fn parse_edhrec(slug: &str, body: &str) -> Result<EdhrecPage> {
 }
 
 /// The EDHREC page of a commander (or pair), from the cache when less than 7 days old.
-pub async fn edhrec_page(state: &AppState, commanders: &[String]) -> Result<EdhrecPage> {
+pub async fn edhrec_page(state: &AppState, commanders: &[String], filter: &EdhrecFilter) -> Result<EdhrecPage> {
     let slug = edhrec_slug(commanders);
-    let key = format!("edhrec:{slug}");
+    let path = filter.path();
+    let key = format!("edhrec:{slug}{path}");
     if let Some(body) = cached(&*lock(state)?, &key, 7 * DAY)? {
         return parse_edhrec(&slug, &body);
     }
-    let url = format!("https://json.edhrec.com/pages/commanders/{slug}.json");
+    let url = format!("https://json.edhrec.com/pages/commanders/{slug}{path}.json");
     let resp = state.scryfall.http().get(&url).send().await?;
     if resp.status() == reqwest::StatusCode::NOT_FOUND {
         return Err(Error::Other(format!("EDHREC has no page for {}", commanders.join(" + "))));
@@ -175,6 +242,45 @@ pub async fn edhrec_page(state: &AppState, commanders: &[String]) -> Result<Edhr
     let page = parse_edhrec(&slug, &body)?;
     keep(&*lock(state)?, &key, &body)?;
     Ok(page)
+}
+
+/// EDHREC's average deck for a commander (or pair) and a theme / bracket / budget: card names and
+/// how many of each (basic lands more than one), commanders left out. Cached 7 days.
+pub async fn average_deck(state: &AppState, commanders: &[String], filter: &EdhrecFilter) -> Result<Vec<(String, i64)>> {
+    let slug = edhrec_slug(commanders);
+    let path = filter.path();
+    let key = format!("edhrec-avg:{slug}{path}");
+    let hit = cached(&*lock(state)?, &key, 7 * DAY)?;
+    let body = match hit {
+        Some(b) => b,
+        None => {
+            let url = format!("https://json.edhrec.com/pages/average-decks/{slug}{path}.json");
+            let resp = state.scryfall.http().get(&url).send().await?;
+            if resp.status() == reqwest::StatusCode::NOT_FOUND {
+                return Err(Error::Other("EDHREC has no average deck for these choices".into()));
+            }
+            let body = resp.error_for_status()?.text().await?;
+            keep(&*lock(state)?, &key, &body)?;
+            body
+        }
+    };
+    parse_average(&body)
+}
+
+pub fn parse_average(body: &str) -> Result<Vec<(String, i64)>> {
+    #[derive(Deserialize)]
+    struct Avg {
+        deck: AvgDeck,
+    }
+    #[derive(Deserialize)]
+    struct AvgDeck {
+        #[serde(default)]
+        commander: Vec<String>,
+        #[serde(default)]
+        cards: std::collections::BTreeMap<String, Vec<(String, i64)>>,
+    }
+    let a: Avg = serde_json::from_str(body).map_err(|e| Error::Other(format!("EDHREC average deck not understood: {e}")))?;
+    Ok(a.deck.cards.into_values().flatten().filter(|(n, _)| !a.deck.commander.contains(n)).collect())
 }
 
 // ---------- Commander Spellbook ----------
@@ -344,6 +450,27 @@ mod tests {
         assert_eq!(edhrec_slug(&["Tymna the Weaver".into(), "Kraum, Ludevic's Opus".into()]), "kraum-ludevics-opus-tymna-the-weaver");
         assert_eq!(edhrec_slug(&["Séance Board".into()]), "seance-board");
         assert_eq!(edhrec_slug(&["Esika, God of the Tree // The Prismatic Bridge".into()]), "esika-god-of-the-tree");
+    }
+
+    #[test]
+    fn edhrec_choices_and_average_deck() {
+        let f = |theme: Option<&str>, bracket, budget: Option<&str>| EdhrecFilter { theme: theme.map(Into::into), bracket, budget: budget.map(Into::into) }.path();
+        assert_eq!(f(None, None, None), "");
+        assert_eq!(f(Some("aristocrats"), Some(3), Some("budget")), "/upgraded/aristocrats/budget");
+        assert_eq!(f(None, Some(5), Some("expensive")), "/cedh/expensive");
+        // Nothing odd reaches the address.
+        assert_eq!(f(Some("../x"), Some(9), Some("cheap")), "");
+        let page = r#"{"tag_counts":[{"count":5,"slug":"tokens","value":"Tokens"},{"count":9,"slug":"aristocrats","value":"Aristocrats"}],
+            "bracket_counts":{"3":7},"budget_counts":{"budget":2,"middle":40,"expensive":3},
+            "container":{"json_dict":{"card":{"num_decks":12},"cardlists":[]}}}"#;
+        let p = parse_edhrec("teysa-karlov", page).unwrap();
+        assert_eq!(p.themes[0].name, "Aristocrats");
+        assert_eq!(p.brackets["3"], 7);
+        assert_eq!(p.budgets.keys().collect::<Vec<_>>(), ["budget", "expensive"]);
+        let avg = r#"{"deck":{"commander":["Teysa Karlov"],"cards":{"Land":[["Plains",8],["Command Tower",1]],"Creature":[["Teysa Karlov",1],["Liesa, Shroud of Dusk",1]]}}}"#;
+        let mut a = parse_average(avg).unwrap();
+        a.sort();
+        assert_eq!(a, vec![("Command Tower".to_string(), 1), ("Liesa, Shroud of Dusk".to_string(), 1), ("Plains".to_string(), 8)]);
     }
 
     #[test]
