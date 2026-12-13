@@ -170,15 +170,82 @@ macro_rules! all_handlers {
     };
 }
 
+/// Linux: which graphics chip WebKitGTK draws with.
+///
+/// On a laptop with two chips (Intel or AMD driving the screen, plus an NVIDIA card), the graphics
+/// library tries NVIDIA first: WebKitGTK draws there and hands each frame to the compositor on the
+/// other chip, which fails (a blank window). Turning WebKitGTK's DMA-BUF renderer off avoided the blank
+/// window but copied every frame through the processor: the whole app lagged at 2560×1600.
+/// So: when the screen is on a Mesa chip (Intel, AMD), WebKitGTK is told to draw with Mesa too, and keeps
+/// its fast renderer; only when NVIDIA drives the screen is the DMA-BUF renderer turned off.
+/// Nothing is changed when the user set either variable themselves.
+#[cfg(target_os = "linux")]
+mod linux_gpu {
+    const MESA_EGL: &str = "/usr/share/glvnd/egl_vendor.d/50_mesa.json";
+    const NVIDIA: &str = "0x10de";
+
+    #[derive(Debug, PartialEq)]
+    pub enum Choice {
+        UseMesa,
+        NoDmabuf,
+        Leave,
+    }
+
+    pub fn decide(screen_vendor: Option<&str>, mesa_available: bool) -> Choice {
+        match screen_vendor {
+            Some(NVIDIA) => Choice::NoDmabuf,
+            Some(_) if mesa_available => Choice::UseMesa,
+            _ => Choice::Leave,
+        }
+    }
+
+    /// The PCI vendor of the chip a connected screen is plugged into ("0x8086" = Intel, "0x1002" = AMD).
+    fn screen_vendor() -> Option<String> {
+        for entry in std::fs::read_dir("/sys/class/drm").ok()?.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            let Some((card, _connector)) = name.split_once('-') else { continue };
+            let status = std::fs::read_to_string(entry.path().join("status")).unwrap_or_default();
+            if status.trim() == "connected" {
+                let vendor = std::fs::read_to_string(format!("/sys/class/drm/{card}/device/vendor")).ok()?;
+                return Some(vendor.trim().to_string());
+            }
+        }
+        None
+    }
+
+    pub fn choose() {
+        if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_some() || std::env::var_os("__EGL_VENDOR_LIBRARY_FILENAMES").is_some() {
+            return;
+        }
+        let choice = decide(screen_vendor().as_deref(), std::path::Path::new(MESA_EGL).exists());
+        // SAFETY: at start-up, before any other thread exists.
+        unsafe {
+            match choice {
+                Choice::UseMesa => std::env::set_var("__EGL_VENDOR_LIBRARY_FILENAMES", MESA_EGL),
+                Choice::NoDmabuf => std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1"),
+                Choice::Leave => {}
+            }
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        #[test]
+        fn picks_the_screens_chip() {
+            assert_eq!(decide(Some("0x8086"), true), Choice::UseMesa); // Intel screen (Warren's laptop)
+            assert_eq!(decide(Some("0x1002"), true), Choice::UseMesa); // AMD screen
+            assert_eq!(decide(Some("0x10de"), true), Choice::NoDmabuf); // NVIDIA drives the screen
+            assert_eq!(decide(Some("0x8086"), false), Choice::Leave); // no Mesa vendor file found
+            assert_eq!(decide(None, true), Choice::Leave);
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Linux: WebKitGTK's DMA-BUF renderer shows a blank window on some Wayland set-ups (Hyprland with
-    // some graphics drivers, among others). Turned off unless the user set the variable themselves.
     #[cfg(target_os = "linux")]
-    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
-        // SAFETY: at start-up, before any other thread exists.
-        unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
-    }
+    linux_gpu::choose();
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
