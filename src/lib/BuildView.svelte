@@ -781,7 +781,6 @@
       count: lists.length,
       onchange: (i) => (list = lists[i]),
       enabled: screen.touch,
-      back: { el: () => root ?? null, under: () => null, done: goBack },
     }}
   >
     {#each lists as l, i (l)}
@@ -861,7 +860,22 @@
   </div>
 {/snippet}
 
-<div class="build" class:pc class:middle={screen.size === "middle"} class:phone bind:this={root}>
+<!-- While building, a swipe right anywhere (the art, the commander's text, the first list) goes back to
+     the commanders; the lists' own pager passes it on at its first page. -->
+<div
+  class="build"
+  class:pc
+  class:middle={screen.size === "middle"}
+  class:phone
+  bind:this={root}
+  use:pager={{
+    index: 0,
+    count: 1,
+    onchange: () => {},
+    enabled: screen.touch && building,
+    back: { el: () => root ?? null, under: () => null, done: goBack },
+  }}
+>
   {#if error}<p class="error">{error}</p>{/if}
   {#if created}
     <div class="lpanel created">
