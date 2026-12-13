@@ -1,59 +1,125 @@
-# Khonsu : MTG Commander Deckbuilder
+<p align="center">
+  <img src="src-tauri/icons/128x128@2x.png" width="128" alt="Khonsu's icon: a crescent moon with a rising spark and a ring" />
+</p>
 
-A Magic: The Gathering collection and Commander deck manager for Android, Linux and Windows
-(internal name and app identifier: `deckbuilder`, `fr.madwar.deckbuilder`).
-Card data and images come from [Scryfall](https://scryfall.com).
+<h1 align="center">Khonsu : MTG Commander Deckbuilder</h1>
 
-Built with Tauri 2 (Rust) and SvelteKit (TypeScript).
+<p align="center">
+  A Magic: The Gathering collection and Commander deck manager for Android, Linux and Windows.<br />
+  Your cards, your decks, your games: on your own devices, without an account.
+</p>
 
-## Getting a build
+---
 
-Builds are made by GitHub Actions, so nothing needs installing on your PC.
+Khonsu keeps track of the cards you own and where each one physically is (a storage box or a deck), builds
+and checks Commander decks against that collection, and helps at the table. It was written to replace
+ManaBox for one player's collection, and is shared in case it helps others.
 
-1. Open the repository on GitHub, then **Actions → Build → Run workflow**.
-2. Leave **Include flavros sync** ticked for your own build. Untick it for a build to share with colleagues.
-   **Sign with my own key** is ticked by default, so each new APK installs over the previous one.
-   Tick **Also build the Linux AppImage** or **Also build the Windows installer** only when you need them
-   (Android is built every time; Windows minutes count double on GitHub's free plan).
-3. When the run finishes (about 20–30 minutes), download the files under **Artifacts** at the bottom of the run page:
-   - `khonsu-linux-…`: a zip holding the AppImage
-   - `khonsu-android-…`: a zip holding the APK
-   - `khonsu-windows-…`: a zip holding the installer (`Khonsu_…_x64-setup.exe`)
+*Khonsu is the Egyptian god of the moon and protector of travellers, which suits a game whose heroes,
+the planeswalkers, travel between planes.*
 
-Artifacts are deleted after 5 days to stay within the free storage.
+## What it does
 
-Pushing a tag such as `v0.2.0` also starts a build of all three, with sync included.
+**Collection**
+- Import from ManaBox (binder CSV, deck TXT), or paste a decklist.
+- Every physical copy has a place: a box, a deck, or "missing". Cards shared between decks are sorted out
+  in one place.
+- Browse by colour, type, set or box, with filters, search, prices (Scryfall's euro prices, which follow
+  Cardmarket), a wishlist and a shopping list.
 
-### Linux
+**Decks**
+- For each card of a decklist: here, a proxy, in a box, in another deck, or missing. "Pull everything from
+  boxes" gathers a deck.
+- Stats: mana curve, colours and land sources with mana-base advice, card types, Commander rule checks
+  (size, colour identity, banned cards) and a bracket estimate.
+- EDHREC suggestions matched against what you own, two-card combos from Commander Spellbook, swaps to
+  consider, notes and per-deck colours.
+- **Build** tab: start a deck from a commander you own (partners too), by EDHREC theme, bracket or budget.
+
+**At the table**
+- **Play a game**: life, commander damage, counters, commander tax, monarch, dice, turns; saved after
+  every change.
+- **Playmat**: a solo goldfish table with zones, mulligans, tapping, library search, tokens and drag and
+  drop on PC.
+- Game log and history: who played what, who won, your nemesis, stats by deck and table size.
+
+**Proxies**
+- A print sheet (A4 PDF, 3×3 cards at real size with cut marks) for proxies and copy tokens. Card images
+  are printed as Scryfall serves them, never altered.
+
+**Everywhere**
+- Works offline once cards are cached; dark, light or automatic theme, with colours taken from your
+  commander's art; layouts for phone, tablet and PC; undo.
+- Optional sync between your own devices through a small server you host yourself (see below).
+
+## Getting the app
+
+There are no public downloads yet: build it yourself, either on GitHub (nothing to install) or on your PC.
+
+### On GitHub (Actions)
+
+1. Fork or open the repository on GitHub, then **Actions → Build → Run workflow**.
+2. Choose the options:
+   - **Include flavros sync**: only for the owner's builds; untick it for a build to share.
+   - **Sign with my own key**: needs the signing secrets below; otherwise a throwaway key is used.
+   - **Also build the Linux AppImage** / **Also build the Windows installer** (Android is always built).
+     Windows minutes count double on GitHub's free plan.
+3. After 20–30 minutes, download the files under **Artifacts** at the bottom of the run page
+   (kept 5 days): `khonsu-android-…` (APK), `khonsu-linux-…` (AppImage), `khonsu-windows-…` (installer).
+
+Pushing a tag such as `v0.2.0` builds all three.
+
+### Installing
+
+- **Android** (7 or later; made on Android 15): copy the APK to the phone and open it; Android asks once to allow installing
+  apps from that source.
+- **Linux**: `chmod +x Khonsu_*.AppImage && ./Khonsu_*.AppImage`
+- **Windows** (10 or 11): run `Khonsu_…_x64-setup.exe`. It installs for your account only, without
+  administrator rights. The installer is not code-signed, so SmartScreen warns the first time:
+  **More info → Run anyway**.
+
+Your data lives in the app's folder: Android's app storage, `~/.local/share/fr.madwar.deckbuilder` on
+Linux, `%APPDATA%\fr.madwar.deckbuilder` on Windows. Settings can save a JSON backup and restore it.
+
+## Building on your own computer
+
+You need Rust (stable), Node.js 20.19 or later, and for the desktop app WebKitGTK 4.1 on Linux
+(WebView2 on Windows). The full set-up on Arch Linux, Android SDK and NDK included, is in
+[`docs/LOCAL_BUILD.md`](docs/LOCAL_BUILD.md).
 
 ```sh
-unzip khonsu-linux-sync.zip
-chmod +x Khonsu_*.AppImage
-./Khonsu_*.AppImage
+npm install
+npm run tauri dev                                   # run the desktop app, reloading as the code changes
+npm run tauri build -- --bundles appimage           # Linux AppImage
+npm run tauri android init                          # once, for Android
+scripts/android-dev.sh                              # live on a connected phone, signed with your key
+scripts/android-release.sh                          # signed release APK, installed with adb
 ```
 
-The Linux version can also be built on your own PC (`docs/LOCAL_BUILD.md`), which is quicker.
+Tests:
 
-### Windows
+```sh
+npm run check                                       # Svelte and TypeScript
+npm test                                            # interface rules (game table, playmat, filters…)
+cd src-tauri && cargo test                          # backend, offline
+cd src-tauri && cargo test -- --include-ignored     # also the tests that call Scryfall
+```
 
-Unzip and run `Khonsu_…_x64-setup.exe`. It installs for your Windows account only (no administrator
-rights) and adds Khonsu to the Start menu; updates install over it and keep your data.
-The installer is not code-signed, so the first time Windows SmartScreen says it "protected your PC":
-click **More info**, then **Run anyway**.
+### Build options
 
-Your data lives in `%APPDATA%\fr.madwar.deckbuilder` (Linux: `~/.local/share/fr.madwar.deckbuilder`).
-To get your collection there, sync with flavros from Settings (sync builds), or restore a JSON backup.
+| Cargo feature | Effect |
+| --- | --- |
+| *(none)* | The shareable app: everything above except sync. |
+| `--features sync` | Sync with your own server (`server/`, set-up in [`docs/SYNC.md`](docs/SYNC.md)); also brings `ratadrabik`. |
+| `--features ratadrabik` | Proxy sheets for Ratadrabik of Urborg's 2/2 Zombie copies. |
 
-### Android
+### Signing the Android app
 
-Copy the APK to the phone and open it. Android asks once to allow installing apps from that source.
+Android only updates an app in place when every version is signed with the same key. Without the secrets
+below, GitHub builds use a throwaway key, and the app must be uninstalled (losing its data) before the
+next build installs.
 
-## Signing the Android app (one-time setup)
-
-Android only updates an app in place when every version is signed with the same key.
-Without the secrets below, each build uses a throwaway key, and the app must be uninstalled before installing the next build (which deletes its data).
-
-1. Create the key on your PC (`keytool` comes with the `jdk-openjdk` package on Arch):
+1. Create a key (`keytool` comes with any JDK):
 
    ```sh
    keytool -genkeypair -v -keystore deckbuilder.jks -storetype PKCS12 \
@@ -61,35 +127,52 @@ Without the secrets below, each build uses a throwaway key, and the app must be 
    base64 -w0 deckbuilder.jks > deckbuilder.jks.b64
    ```
 
-2. On GitHub, open **Settings → Secrets and variables → Actions → New repository secret** and add:
+2. On GitHub, **Settings → Secrets and variables → Actions**, add:
 
    | Name | Value |
    | --- | --- |
-   | `ANDROID_KEYSTORE_B64` | the content of `deckbuilder.jks.b64` |
+   | `ANDROID_KEYSTORE_B64` | the content of `deckbuilder.jks.b64` (one long line) |
    | `ANDROID_KEYSTORE_PASSWORD` | the password you chose |
    | `ANDROID_KEY_ALIAS` | `deckbuilder` |
 
-   The first value is one very long line. The surest way to copy it whole is to put it straight into the clipboard
-   (Wayland: `wl-copy < deckbuilder.jks.b64`, from the `wl-clipboard` package) and paste it into the secret.
-   With the GitHub CLI installed, this also works: `gh secret set ANDROID_KEYSTORE_B64 -R Ashiette/deckbuilder < deckbuilder.jks.b64`.
+   With the GitHub CLI: `gh secret set ANDROID_KEYSTORE_B64 < deckbuilder.jks.b64`.
 
-   If the secrets don't work, the build still succeeds with a throwaway key and shows a warning on the run page.
+3. Keep the keystore and its password safe, outside the repository: without them the app can no longer
+   be updated in place. Local scripts read the password from `.env` (see `.env.example`), which git ignores.
 
-3. Keep `deckbuilder.jks` and its password somewhere safe, outside the repository. If they are lost, the app can no longer be updated in place.
+## How it is made
 
-## Build options
+- [Tauri 2](https://tauri.app): a Rust backend (`src-tauri/`) with SQLite, and a
+  [SvelteKit](https://svelte.dev) interface (Svelte 5, TypeScript) in `src/`.
+- `sync-core/` holds the sync format shared by the app and `server/`, the optional sync server (axum).
+- Card data and images come from [Scryfall](https://scryfall.com) and are cached on the device; deck
+  suggestions from [EDHREC](https://edhrec.com) and combos from
+  [Commander Spellbook](https://commanderspellbook.com), read-only and cached. No account, no analytics.
+- The app icon is drawn from SVG sources in `src-tauri/icons/source/`; `scripts/make-icons.sh` renders
+  every size.
 
-| Option | Effect |
+| Path | What |
 | --- | --- |
-| `--features sync` | Includes sync with the flavros server. Leave it out for colleagues' builds. |
+| `src-tauri/src/` | Database and migrations, Scryfall client, import, decks, stats, proxies and PDF, sync |
+| `src/lib/` | Screens and the pure rules behind them (`table.ts`, `playmat.ts`, `grouping.ts`…, tested) |
+| `server/`, `sync-core/` | The sync server and its shared format |
+| `scripts/` | Android builds, icons, the sync server build |
+| `docs/` | Local set-up, sync set-up |
 
-## Developing locally (optional)
+## Credits
 
-On Arch Linux:
+- Card data and images: [Scryfall](https://scryfall.com). Deck data: [EDHREC](https://edhrec.com),
+  [Commander Spellbook](https://commanderspellbook.com).
+- Mana symbols: [Mana](https://mana.andrewgioia.com) by Andrew Gioia. Icons: [Lucide](https://lucide.dev).
+  Fonts: [Mulish](https://fonts.google.com/specimen/Mulish), [Crimson Pro](https://fonts.google.com/specimen/Crimson+Pro).
 
-```sh
-sudo pacman -S --needed webkit2gtk-4.1 base-devel curl wget file openssl libappindicator-gtk3 librsvg xdotool nodejs npm rustup
-rustup default stable
-npm install
-npm run tauri dev -- --features sync
-```
+## Licence
+
+No licence has been chosen yet, so for now all rights are reserved.
+
+## Fan content
+
+Khonsu : MTG Commander Deckbuilder is unofficial Fan Content permitted under the Fan Content Policy.
+Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast.
+©Wizards of the Coast LLC. Magic: The Gathering is a trademark of Wizards of the Coast. Khonsu is free and
+will stay free.
