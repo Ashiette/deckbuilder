@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   // Playmat (round 41): a solo table to try a deck, full screen and always dark, the commander's art as
   // the mat. Touch a card on the battlefield to tap it; hold it (or right-click) for its actions; swipe
   // a card of the hand up to play it. The battlefield sorts itself (creatures, other permanents, lands
@@ -411,9 +412,30 @@
     say(sides === 2 ? (n === 1 ? "Heads" : "Tails") : `d${sides}: ${n}`);
   }
 
+  // ---------- Card sizes on big screens ----------
+  // Sizes are made for a 1440×900 window; a bigger window scales them up (`kk`: hand, piles, left column),
+  // and the battlefield too (`k`), shrinking back step by step while its cards would not fit without scrolling.
+  let winW = $state(0);
+  let winH = $state(0);
+  const kk = $derived(wide && !side ? Math.min(2.4, Math.max(1, Math.min((winW - 530) / 1000, winH / 900))) : 1);
+  let k = $state(1);
+  let fieldEl = $state<HTMLElement | null>(null);
+  $effect(() => {
+    void field;
+    k = kk; // the field changed: start again from the largest size
+  });
+  $effect(() => {
+    const now = k;
+    const el = fieldEl;
+    if (!el || now <= 1) return;
+    tick().then(() => {
+      if (k === now && el.scrollHeight > el.clientHeight + 1) k = Math.max(1, Math.round(now * 92) / 100);
+    });
+  });
+
   // ---------- The hand, fanned out to fit ----------
   let handWidth = $state(0);
-  const handCard = $derived(pc ? 128 : wide ? 118 : 112);
+  const handCard = $derived((pc ? 128 : wide ? 118 : 112) * kk);
   function fanAt(i: number, n: number) {
     const w = handCard;
     const step = n < 2 ? 0 : Math.min(w * 0.78, (handWidth - w - 8) / (n - 1));
@@ -425,7 +447,7 @@
   }
 </script>
 
-<svelte:window onkeydown={key} />
+<svelte:window onkeydown={key} bind:innerWidth={winW} bind:innerHeight={winH} />
 
 {#snippet face(c: PCard, size: "small" | "normal" = "small")}
   <img decoding="async" src={img(c, size)} alt={c.name} draggable="false" />
@@ -520,7 +542,7 @@
 {/snippet}
 
 {#snippet battlefield()}
-  <div class="field" {...dropZone("battlefield")} class:over={over === "battlefield"} class:armed>
+  <div class="field" bind:this={fieldEl} {...dropZone("battlefield")} class:over={over === "battlefield"} class:armed>
     {#if pull}<div class="playhere" class:on={armed}>{armed ? "Let go to play it" : "Swipe up to play"}</div>{/if}
     {#if !g!.zones.battlefield.length}
       <p class="hint">Swipe a card of your hand up to play it. Touch a permanent to tap it; hold it for more.</p>
@@ -551,7 +573,7 @@
   </div>
 {/snippet}
 
-<div class="mat" class:wide class:side class:pcsize={pc} use:portal data-noswipe>
+<div class="mat" class:wide class:side class:pcsize={pc} style:--k={k} style:--kk={kk} use:portal data-noswipe>
   {#if commanderArt}<canvas class="art" use:softArt={commanderArt}></canvas>{/if}
   <div class="shade"></div>
 
@@ -964,7 +986,7 @@
   .ghost {
     position: fixed;
     z-index: 30;
-    width: 92px;
+    width: calc(92px * var(--kk, 1));
     pointer-events: none;
     translate: -50% -60%;
     rotate: -4deg;
@@ -1280,7 +1302,7 @@
     position: absolute;
     inset: 0;
     display: grid;
-    grid-template-columns: 210px 1fr 260px;
+    grid-template-columns: calc(210px * var(--kk, 1)) 1fr 260px;
     gap: 16px;
     padding: calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));
   }
@@ -1307,12 +1329,12 @@
   }
   .left .z.cmd {
     grid-column: 1 / -1;
-    --cw: 96px;
+    --cw: calc(96px * var(--kk, 1));
   }
   .left .back,
   .left .ztop,
   .left .dash {
-    width: 86px;
+    width: calc(86px * var(--kk, 1));
   }
   .side .left .z.cmd {
     --cw: 56px;
@@ -1333,22 +1355,22 @@
     gap: 6px;
   }
   .wide .frow.big {
-    --cw: 96px;
+    --cw: calc(96px * var(--k, 1));
   }
   .wide .frow.mid {
-    --cw: 78px;
+    --cw: calc(78px * var(--k, 1));
   }
   .wide .frow.small {
-    --cw: 66px;
+    --cw: calc(66px * var(--k, 1));
   }
   .pcsize .frow.big {
-    --cw: 124px;
+    --cw: calc(124px * var(--k, 1));
   }
   .pcsize .frow.mid {
-    --cw: 100px;
+    --cw: calc(100px * var(--k, 1));
   }
   .pcsize .frow.small {
-    --cw: 84px;
+    --cw: calc(84px * var(--k, 1));
   }
   .side .frow.big {
     --cw: 62px;
@@ -1470,7 +1492,8 @@
     --cw: min(88px, 21vw);
   }
   .wide .ohand {
-    --cw: 128px;
+    --cw: calc(128px * var(--kk, 1));
+    max-width: calc(760px * var(--kk, 1));
   }
   .side .ohand {
     --cw: 84px;
