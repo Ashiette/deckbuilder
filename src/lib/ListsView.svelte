@@ -100,6 +100,22 @@
 </div>
 
 <style>
+  /* Phone and tablet: the lists fill the screen, so a swipe in empty space below a short list still
+     changes list (not tab). */
+  :global(.content:has(> .lists:not(.pc))) {
+    min-height: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+  }
+  .lists:not(.pc) {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .lists:not(.pc) .body {
+    flex: 1;
+  }
   .lists.pc {
     display: grid;
     grid-template-columns: 230px minmax(0, 1fr);

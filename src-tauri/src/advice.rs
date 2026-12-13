@@ -354,27 +354,49 @@ pub struct DeckCombos {
     pub almost: Vec<Combo>,
     /// For each missing card of an "almost" combo: whether it is owned.
     pub missing: Vec<ComboCard>,
+    /// A printing to show for each card of the combos (from the database, else fetched from
+    /// Scryfall once and kept), so a card you do not own still has its picture.
+    pub pictures: HashMap<String, String>,
 }
 
 pub async fn deck_combos(state: &AppState, deck: i64) -> Result<DeckCombos> {
     let (cmd, main) = combo_lists(&*lock(state)?, deck)?;
     let Combos { included, almost } = web::find_combos(state, deck, &cmd, &main).await?;
-    let conn = lock(state)?;
     let mut missing: Vec<ComboCard> = Vec::new();
-    for n in almost.iter().flat_map(|c| c.missing.iter()) {
-        if missing.iter().any(|m| &m.name == n) {
-            continue;
-        }
-        let (in_boxes, owned) = match oracle_by_name(&conn, n)? {
-            Some(o) => {
-                let (b, t, _) = holdings(&conn, &o)?;
-                (b, t)
+    {
+        let conn = lock(state)?;
+        for n in almost.iter().flat_map(|c| c.missing.iter()) {
+            if missing.iter().any(|m| &m.name == n) {
+                continue;
             }
-            None => (0, 0),
-        };
-        missing.push(ComboCard { name: n.clone(), owned, in_boxes });
+            let (in_boxes, owned) = match oracle_by_name(&conn, n)? {
+                Some(o) => {
+                    let (b, t, _) = holdings(&conn, &o)?;
+                    (b, t)
+                }
+                None => (0, 0),
+            };
+            missing.push(ComboCard { name: n.clone(), owned, in_boxes });
+        }
     }
-    Ok(DeckCombos { included, almost, missing })
+    // Pictures: the database first, then Scryfall (kept), so they are fetched once.
+    let mut names: Vec<String> = Vec::new();
+    for n in included.iter().chain(&almost).flat_map(|c| c.cards.iter()) {
+        if !names.contains(n) {
+            names.push(n.clone());
+        }
+    }
+    let wants: Vec<crate::resolve::Want> = names.iter().map(|n| crate::resolve::Want::Name(n.clone())).collect();
+    let ids = match crate::resolve::resolve(state, &wants).await {
+        Ok(ids) => ids,
+        // Offline: what the database already knows.
+        Err(_) => {
+            let conn = lock(state)?;
+            names.iter().map(|n| crate::library::printing_by_name(&conn, n).ok().flatten()).collect()
+        }
+    };
+    let pictures = names.into_iter().zip(ids).filter_map(|(n, id)| Some((n, id?))).collect();
+    Ok(DeckCombos { included, almost, missing, pictures })
 }
 
 /// Two-card combos of the deck, from the last Commander Spellbook answer for this exact list

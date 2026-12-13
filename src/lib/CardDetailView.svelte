@@ -56,7 +56,7 @@
       current = next;
       fallback = printingFor?.(next) ?? null;
       d = nd;
-      shown = nd.copies.find((c) => !c.is_proxy)?.scryfall_id ?? nd.copies[0]?.scryfall_id ?? fallback ?? "";
+      shown = nd.copies.find((c) => !c.is_proxy)?.scryfall_id ?? nd.copies[0]?.scryfall_id ?? fallback ?? nd.prices[0]?.scryfall_id ?? "";
       back = false;
       whole = false;
       allPrintings = false;
@@ -136,7 +136,7 @@
   async function load() {
     d = await cardDetail(current);
     if (!d.copies.some((c) => c.scryfall_id === shown)) {
-      shown = d.copies.find((c) => !c.is_proxy)?.scryfall_id ?? d.copies[0]?.scryfall_id ?? fallback ?? "";
+      shown = d.copies.find((c) => !c.is_proxy)?.scryfall_id ?? d.copies[0]?.scryfall_id ?? fallback ?? d.prices[0]?.scryfall_id ?? "";
     }
   }
 

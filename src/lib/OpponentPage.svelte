@@ -2,7 +2,8 @@
   // One opponent's page (Lists › Opponents, round 39): a full screen on the phone (‹ back), the pane beside
   // the list elsewhere. Record against them, their commanders (saved by hand first, then those played in
   // logged games; + Commander, ×), your games together, rename, delete, Play a game with them.
-  // Swipe it sideways for the next or previous profile.
+  // Swipe it sideways for the next or previous profile; on the phone's full screen a swipe to the right
+  // goes back to the list instead (like a deck's card pane).
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Trash from "@lucide/svelte/icons/trash-2";
@@ -98,7 +99,7 @@
   const short = (c: CommanderRef[]) => c.map((x) => x.name.split(",")[0]).join(" + ");
 </script>
 
-<div class="op" class:full data-noswipe={full ? "" : undefined} use:cardSwipe={{ vertical: false, horizontal: true, can, step }}>
+<div class="op" class:full data-noswipe={full ? "" : undefined} use:cardSwipe={{ vertical: false, horizontal: true, can: (d) => (full && d === -1) || can(d), step: (d) => (full && d === -1 ? onback?.() : step(d)) }}>
   {#if full}
     <div class="bar">
       <button class="round" onclick={onback} aria-label="Back to the opponents"><ChevronLeft size={20} /></button>

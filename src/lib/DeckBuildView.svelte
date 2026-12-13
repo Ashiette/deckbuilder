@@ -135,8 +135,9 @@
       adding = null;
     }
   }
-  // A combo piece's picture: the deck's own printing, else EDHREC's.
-  const art = (name: string) => slots.find((s) => s.name === name)?.scryfall_id ?? sug?.cards.find((c) => c.name === name)?.scryfall_id ?? null;
+  // A combo piece's picture: the deck's own printing, else EDHREC's, else any printing (fetched once).
+  const art = (name: string) =>
+    slots.find((s) => s.name === name)?.scryfall_id ?? sug?.cards.find((c) => c.name === name)?.scryfall_id ?? combos?.pictures?.[name] ?? null;
 </script>
 
 <!-- ---------- Skeleton ---------- -->

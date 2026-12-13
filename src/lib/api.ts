@@ -608,6 +608,8 @@ export type DeckCombos = {
   included: Combo[];
   almost: Combo[];
   missing: { name: string; owned: number; in_boxes: number }[];
+  /** A printing to show for each card of the combos. */
+  pictures: Record<string, string>;
 };
 export const deckSuggestions = (deckId: number) => invoke<Suggestions>("deck_suggestions", { deckId });
 export const deckCombos = (deckId: number) => invoke<DeckCombos>("deck_combos", { deckId });
