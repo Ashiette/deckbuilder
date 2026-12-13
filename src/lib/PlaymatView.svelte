@@ -28,6 +28,7 @@
   import X from "@lucide/svelte/icons/x";
   import { cardImage, keep, playDeck, remember, type PlayDeck } from "$lib/api";
   import { backable } from "$lib/back";
+  import { dragClose } from "$lib/dragclose";
   import CardDetailView from "$lib/CardDetailView.svelte";
   import { buzz, prefs } from "$lib/prefs.svelte";
   import { screen } from "$lib/size.svelte";
@@ -84,7 +85,6 @@
   $effect(() => (menuFor != null ? backable(() => void (menuFor = null)) : undefined));
   $effect(() => (browse ? backable(() => void (browse = null)) : undefined));
   $effect(() => (more ? backable(() => void (more = false)) : undefined));
-  $effect(() => (look != null ? backable(() => void (look = null)) : undefined));
 
   // Keep the screen on, like Play a game.
   $effect(() => {
@@ -169,7 +169,6 @@
   // A tap is acted on in the click that follows it, not on pointerup: an overlay opened on pointerup
   // would get that click on whatever button it put under the finger (a hand card went to the library).
   let tapped: number | null = null;
-  let look = $state<number | null>(null); // a hand card shown big, to read it
 
   function down(e: PointerEvent, c: PCard, zone: Zone) {
     if (e.button !== 0) return;
@@ -228,14 +227,13 @@
     cancelHold();
     if (!held) tapped = c.id;
   }
-  /** The click after a tap (or Enter on a focused card): tap a permanent, show a hand card big,
-   *  open the actions of any other card. */
+  /** The click after a tap (or Enter on a focused card): tap a permanent, open any other card
+   *  (shown big with its actions). */
   function clicked(e: MouseEvent, c: PCard, zone: Zone) {
     const keyboard = e.detail === 0;
     if (tapped !== c.id && !keyboard) return;
     tapped = null;
     if (zone === "battlefield") act((g) => toggleTap(g, c.id));
-    else if (zone === "hand") look = c.id;
     else menuFor = c.id;
   }
   function context(e: MouseEvent, c: PCard) {
@@ -271,8 +269,7 @@
     if (e.key === "Escape") {
       if (detail) return;
       e.preventDefault();
-      if (look != null) look = null;
-      else if (menuFor != null) menuFor = null;
+      if (menuFor != null) menuFor = null;
       else if (browse) browse = null;
       else if (more) more = false;
       else onclose();
@@ -282,7 +279,7 @@
       e.preventDefault();
       return undo();
     }
-    if (e.ctrlKey || e.metaKey || e.altKey || menuFor != null || look != null || browse || more || detail) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || menuFor != null || browse || more || detail) return;
     const k = e.key.toLowerCase();
     if (k === "d") act((g) => draw(g));
     else if (k === "n") act(nextTurn);
@@ -675,76 +672,62 @@
     </div>
   {/if}
 
-  <!-- ---------- A hand card, big, to read it ---------- -->
-  {#if look != null && g}
-    {@const c = cardIn(g, look)}
-    {#if c}
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="dim lookat" onclick={() => (look = null)}>
-        <div class="lookcard">{@render face(c, "normal")}</div>
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <div class="lookbtns" onclick={(e) => e.stopPropagation()}>
-          <button class="btn acc" onclick={() => (act((g) => play(g, c.id)), (look = null))}><Play size={16} />{spell(c) ? "Cast it" : "Play it"}</button>
-          <button class="btn" onclick={() => ((menuFor = c.id), (look = null))}><Ellipsis size={16} />More</button>
-        </div>
-      </div>
-    {/if}
-  {/if}
-
-  <!-- ---------- One card's actions ---------- -->
+  <!-- ---------- One card, big, with its actions (like Collection's card view; swipe down closes) ---------- -->
   {#if menuCard && menuZone}
     {@const c = menuCard}
+    {@const close = () => (menuFor = null)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="dim top-layer" onclick={() => (menuFor = null)}>
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="cardsheet" onclick={(e) => e.stopPropagation()}>
-        <div class="bigcard" class:tapped={c.tapped}>{@render face(c, "normal")}</div>
-        <div class="sheet">
-          <div class="handle"></div>
-          <div class="shead">
-            <div class="cname">
-              <b>{c.name}</b>
-              <small>{ZONE_NAMES[menuZone]}{c.tapped ? " · tapped" : ""}{c.zombie ? " · 2/2 black Zombie token" : c.token ? " · token" : ""}{c.commander && c.casts ? ` · tax +${tax(c)}` : ""}</small>
+    <div class="dim top-layer" onclick={close}></div>
+    <div class="cardview" use:dragClose={close} role="dialog" aria-modal="true" aria-label={c.name}>
+      <div class="grab"></div>
+      <div class="cvpic">
+        {@render face(c, "normal")}
+      </div>
+      <div class="cvside">
+        <div class="shead">
+          <div class="cname">
+            <b>{c.name}</b>
+            <small>{ZONE_NAMES[menuZone]}{c.tapped ? " · tapped" : ""}{c.zombie ? " · 2/2 black Zombie token" : c.token ? " · token" : ""}{c.commander && c.casts ? ` · tax +${tax(c)}` : ""}</small>
+          </div>
+          {#if menuZone === "battlefield"}
+            <div class="stepper" title="Counters">
+              <button onclick={() => act((g) => (cardIn(g, c.id)!.counters -= 1))} aria-label="−1 counter"><Minus size={15} /></button>
+              <b>{c.counters > 0 ? `+${c.counters}` : c.counters}</b>
+              <button onclick={() => act((g) => (cardIn(g, c.id)!.counters += 1))} aria-label="+1 counter"><Plus size={15} /></button>
             </div>
-            {#if menuZone === "battlefield"}
-              <div class="stepper">
-                <button onclick={() => act((g) => (cardIn(g, c.id)!.counters -= 1))} aria-label="−1 counter"><Minus size={15} /></button>
-                <b>{c.counters > 0 ? `+${c.counters}` : c.counters}</b>
-                <button onclick={() => act((g) => (cardIn(g, c.id)!.counters += 1))} aria-label="+1 counter"><Plus size={15} /></button>
-              </div>
-            {/if}
-          </div>
-          <div class="agrid">
-            {#if menuZone === "battlefield"}
-              <button onclick={() => (act((g) => toggleTap(g, c.id)), (menuFor = null))}><RotateCw size={18} />{c.tapped ? "Untap" : "Tap"}</button>
-            {:else}
-              <button class="acc" onclick={() => send("battlefield")}><Play size={18} />{menuZone === "hand" || menuZone === "command" ? "Play it" : "Battlefield"}</button>
-            {/if}
-            {#if menuZone !== "hand"}<button onclick={() => send("hand")}><Hand size={18} />{menuZone === "battlefield" ? "Back to hand" : "To hand"}</button>{/if}
-            {#if menuZone !== "graveyard"}<button onclick={() => send("graveyard")}><Skull size={18} />Graveyard</button>{/if}
-            {#if menuZone !== "exile"}<button onclick={() => send("exile")}><X size={18} />Exile</button>{/if}
-            {#if c.commander && menuZone !== "command"}<button onclick={() => send("command")}><Crown size={18} />Command zone</button>{/if}
-            {#if !c.token}
-              {#if menuZone !== "library"}<button onclick={() => send("library")}><ArrowUpToLine size={18} />Library top</button>{/if}
-              <button onclick={() => send("library", true)}><ArrowDownToLine size={18} />Library bottom</button>
-            {/if}
-            {#if c.hasBack}
-              <button onclick={() => act((g) => (cardIn(g, c.id)!.flipped = !c.flipped))}><RefreshCw size={18} />Turn over</button>
-            {/if}
-            {#if (menuZone === "battlefield" || menuZone === "graveyard") && !c.zombie}
-              <button onclick={() => (act((g) => copyOf(g, c.id, false)), (menuFor = null))}><Copy size={18} />Token copy</button>
-            {/if}
-          </div>
-          <div class="arow">
-            {#if (menuZone === "battlefield" || menuZone === "graveyard") && !c.zombie && isCreature(c)}
-              <button onclick={() => (act((g) => copyOf(g, c.id, true)), (menuFor = null))}><Skull size={16} />Zombie copy (Ratadrabik)</button>
-            {/if}
-            {#if c.oracleId}<button onclick={() => (detail = c.oracleId!)}><BookOpen size={16} />Card details</button>{/if}
-          </div>
-          {#if !c.token || menuZone === "battlefield"}
-            <p class="hint small">{screen.touch ? "Touch a permanent to tap it · hold a card for this" : "Click a permanent to tap it · right-click a card for this · drag it to a pile"}</p>
           {/if}
+          <span class="cvbtns">
+            {#if c.hasBack}
+              <button class="rb" onclick={() => act((g) => (cardIn(g, c.id)!.flipped = !c.flipped))} aria-label="Turn over" title="Turn over"><RefreshCw size={17} /></button>
+            {/if}
+            <button class="rb" onclick={close} aria-label="Close"><X size={17} /></button>
+          </span>
         </div>
+        <div class="agrid">
+          {#if menuZone === "battlefield"}
+            <button class="acc" onclick={() => (act((g) => toggleTap(g, c.id)), close())}><RotateCw size={18} />{c.tapped ? "Untap" : "Tap"}</button>
+          {:else}
+            <button class="acc" onclick={() => send("battlefield")}>
+              <Play size={18} />{menuZone === "hand" || menuZone === "command" ? (spell(c) ? "Cast it" : "Play it") : "Battlefield"}
+            </button>
+          {/if}
+          {#if menuZone !== "hand"}<button onclick={() => send("hand")}><Hand size={18} />{menuZone === "battlefield" ? "Back to hand" : "To hand"}</button>{/if}
+          {#if menuZone !== "graveyard"}<button onclick={() => send("graveyard")}><Skull size={18} />Graveyard</button>{/if}
+          {#if menuZone !== "exile"}<button onclick={() => send("exile")}><X size={18} />Exile</button>{/if}
+          {#if c.commander && menuZone !== "command"}<button onclick={() => send("command")}><Crown size={18} />Command zone</button>{/if}
+          {#if !c.token}
+            {#if menuZone !== "library"}<button onclick={() => send("library")}><ArrowUpToLine size={18} />Library top</button>{/if}
+            <button onclick={() => send("library", true)}><ArrowDownToLine size={18} />Library bottom</button>
+          {/if}
+          {#if (menuZone === "battlefield" || menuZone === "graveyard") && !c.zombie}
+            <button onclick={() => (act((g) => copyOf(g, c.id, false)), close())}><Copy size={18} />Token copy</button>
+            {#if isCreature(c)}
+              <button onclick={() => (act((g) => copyOf(g, c.id, true)), close())}><Skull size={18} />Zombie copy</button>
+            {/if}
+          {/if}
+          {#if c.oracleId}<button onclick={() => (detail = c.oracleId!)}><BookOpen size={18} />Card details</button>{/if}
+        </div>
+        <p class="hint small">{screen.touch ? "Swipe down to close · touch a permanent to tap it" : "Esc closes · click a permanent to tap it · drag cards to a pile"}</p>
       </div>
     </div>
   {/if}
@@ -758,7 +741,7 @@
   .mat {
     position: fixed;
     inset: 0;
-    z-index: 60;
+    z-index: 46; /* above the tab bar (45), under the app's sheets (50) so Card details shows on top */
     overflow: hidden;
     background: #07070c;
     color: #fff;
@@ -985,18 +968,6 @@
     border-color: rgba(255, 255, 255, 0.3);
     box-shadow: none;
   }
-  .bigcard .zmark {
-    font-size: 1.05rem;
-    bottom: 8%;
-    padding: 5px;
-    border-radius: 10px;
-  }
-  .bigcard .ct {
-    min-width: 34px;
-    height: 34px;
-    border-radius: 17px;
-    font-size: 1rem;
-  }
 
   /* ---------- piles ---------- */
   .piles {
@@ -1191,43 +1162,6 @@
     color: #fff;
     box-shadow: 0 0 18px var(--glow);
   }
-  .lookat {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 18px;
-    padding: 20px;
-    z-index: 15;
-  }
-  .lookcard {
-    position: relative;
-    width: min(86vw, 380px, calc((100vh - 140px) * 63 / 88));
-    --cw: 100%;
-    border-radius: 4.75% / 3.4%;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
-  }
-  .lookcard img {
-    display: block;
-    width: 100%;
-    border-radius: 4.75% / 3.4%;
-  }
-  .lookcard .zmark {
-    font-size: 1.05rem;
-  }
-  .lookbtns {
-    display: flex;
-    gap: 10px;
-    width: min(86vw, 380px);
-  }
-  .lookbtns .btn {
-    height: 48px;
-    font-size: 0.95rem;
-  }
-  .lookbtns .acc {
-    flex: 1;
-  }
-
   /* ---------- buttons ---------- */
   .acts {
     display: flex;
@@ -1665,55 +1599,97 @@
   .arow:empty {
     display: none;
   }
-  .cardsheet .hint {
-    text-align: center;
-    margin-top: 12px;
-  }
-  .bigcard {
+  /* One card, big: a bottom sheet on the phone (swipe down closes), picture and actions side by side
+     on wider screens. dragClose moves it with "translate", so the centred dialog uses "transform". */
+  .cardview {
     position: absolute;
-    left: 50%;
-    top: calc(16px + env(safe-area-inset-top));
-    translate: -50% 0;
-    width: min(236px, 58vw);
+    z-index: 21;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-height: 97%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+    background: hsla(250, 20%, 10%, 0.97);
+    border-top: 1px solid var(--line);
+    border-radius: 26px 26px 0 0;
+    box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.5);
+    animation: rise 200ms ease;
+  }
+  @keyframes rise {
+    from {
+      transform: translateY(30%);
+      opacity: 0.4;
+    }
+  }
+  .grab {
+    width: 44px;
+    height: 5px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.3);
+    margin: 10px auto 10px;
+  }
+  .cvpic {
+    position: relative;
+    width: min(100%, 420px, calc((100dvh - 330px) * 63 / 88));
+    margin: 0 auto 14px;
     --cw: 100%;
     border-radius: 4.75% / 3.4%;
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
-    transition: transform 200ms;
   }
-  .bigcard img {
+  .cvpic img {
     display: block;
     width: 100%;
     border-radius: 4.75% / 3.4%;
   }
-  .bigcard.tapped {
-    transform: rotate(90deg) scale(0.8);
+  .cvbtns {
+    display: flex;
+    gap: 6px;
+    flex: none;
   }
-  .wide .bigcard {
-    left: calc(50% - 330px);
-    top: 50%;
-    translate: -100% -50%;
-    width: min(300px, 26vw);
+  .cvpic .zmark {
+    font-size: 1.05rem;
+    bottom: 8%;
+    padding: 5px;
+    border-radius: 10px;
   }
-  .wide .cardsheet .sheet {
+  .cvpic .ct {
+    min-width: 34px;
+    height: 34px;
+    border-radius: 17px;
+    font-size: 1rem;
+  }
+  .cvside .hint {
+    text-align: center;
+    margin-top: 12px;
+  }
+  .wide .cardview {
+    left: 50%;
     top: 50%;
+    right: auto;
     bottom: auto;
-    translate: -50% -50%;
+    transform: translate(-50%, -50%);
+    width: min(860px, 96vw);
+    max-height: 94%;
     border-radius: 26px;
     border: 1px solid var(--line);
-    width: min(520px, 100%);
+    padding: 18px;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 22px;
+    align-items: start;
+    animation: none;
   }
-  .side .bigcard {
-    left: 24px;
-    top: 50%;
-    translate: 0 -50%;
-    width: 200px;
+  .wide .grab {
+    display: none;
   }
-  .side .cardsheet .sheet {
-    left: 250px;
-    right: 12px;
-    width: auto;
-    translate: 0 -50%;
-    max-height: 94%;
+  .wide .cvpic {
+    width: min(360px, calc((94dvh - 40px) * 63 / 88));
+    margin: 0;
+  }
+  .side .cardview {
+    width: 96vw;
   }
   .find {
     display: flex;
@@ -1799,9 +1775,10 @@
   :global(html.still) .field.armed {
     animation: none;
   }
+  :global(html.still) .cardview,
   :global(html.still) .pc,
-  :global(html.still) .fc,
-  :global(html.still) .bigcard {
+  :global(html.still) .fc {
     transition: none;
+    animation: none;
   }
 </style>
