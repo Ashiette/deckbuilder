@@ -65,6 +65,43 @@
   $effect(() => keep("collectionGroup", groupBy));
   let zoom = $state(1);
   let origin = $state<[number, number]>([0, 0]);
+  // Pinch (grid): the number across changes while the fingers move, one step each time they open or
+  // close by a fifth more since the last step; the card under the fingers stays where it is. Between
+  // steps the grid follows the fingers a little (at most ±8 %) so the pinch feels held.
+  let pinchBase = 1;
+  let pinchLog = 0;
+  function pinchMove(k: number, x: number, y: number) {
+    if (view !== "grid" || !cardsEl) return;
+    if (pinchBase === 1 && pinchLog === 0) console.log(`[pinch] start across=${across}`);
+    if (++pinchLog % 10 === 0) console.log(`[pinch] move k=${k.toFixed(2)} base=${pinchBase.toFixed(2)} across=${across}`);
+    const r = k / pinchBase;
+    const next = r > 1.2 ? across - 1 : r < 0.83 ? across + 1 : across;
+    if (next !== across) {
+      const before = across;
+      // The card under the fingers, and where it is on the screen now.
+      const box = cardsEl.getBoundingClientRect();
+      const under = document.elementFromPoint(box.left + x, box.top + y)?.closest<HTMLElement>("[data-card]");
+      const top = under?.getBoundingClientRect().top;
+      setAcross(next);
+      pinchBase = k;
+      zoom = 1;
+      console.log(`[pinch] step ${before} -> ${across} (k=${k.toFixed(2)})`);
+      if (under && top != null)
+        tick().then(() => {
+          const scroller = scrollBox(cardsEl);
+          scroller.scrollTop += under.getBoundingClientRect().top - top;
+        });
+      return;
+    }
+    zoom = Math.min(1.08, Math.max(0.92, r));
+    origin = [x, y];
+  }
+  function pinchEnd(k: number) {
+    console.log(`[pinch] end k=${k.toFixed(2)} across=${across} moves=${pinchLog}`);
+    pinchBase = 1;
+    pinchLog = 0;
+    zoom = 1;
+  }
   let collapsed = $state<Record<string, boolean>>(remember("collapsedGroups", {}));
   $effect(() => keep("collapsedGroups", collapsed));
   let search = $state("");
@@ -455,16 +492,7 @@
         style:transform-origin="{origin[0]}px {origin[1]}px"
         class:settle={zoom === 1}
         use:ctrlWheel
-        use:pinch={{
-          onmove: (k, x, y) => view === "grid" && ((zoom = Math.min(1.6, Math.max(0.6, k))), (origin = [x, y])),
-          onend: (k) => {
-            if (view === "grid") {
-              if (k > 1.2) setAcross(across - 1);
-              else if (k < 0.83) setAcross(across + 1);
-            }
-            zoom = 1;
-          },
-        }}
+        use:pinch={{ onmove: pinchMove, onend: pinchEnd }}
       >
         {#each groups as g (g.key)}
           {@const shut = collapsed[ck(g.key)]}
@@ -488,6 +516,7 @@
                     {#each d.cards as c, j (c.oracle_id)}
                       <button
                         class="tile r-{rarityGroup(c.rarity)}"
+                        data-card
                         class:sel={panes && focusAt === s0 + j}
                         data-i={s0 + j}
                         use:press={() => ((peek = c), (peekMsg = ""))}
