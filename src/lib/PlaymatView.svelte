@@ -143,13 +143,22 @@
 
   // ---------- Touch, hold, right-click, drag ----------
   let holdTimer: ReturnType<typeof setTimeout> | null = null;
+  let mousePress = false; // a mouse button is down on a card (no long press with a mouse)
   let held = false;
   let swiping = false;
   let startXY = [0, 0];
   let lifted = $state<number | null>(null); // the hand's card under the finger
+  // Dragging a card with the mouse (and any pointer on tablet and PC layouts): a picture follows the pointer,
+  // the zone under it lights up, letting go moves the card there (from the hand onto the battlefield = play it).
+  // The browser's own drag and drop is not used: the desktop app's window does not pass it through.
+  let drag = $state<{ id: number; from: Zone; x: number; y: number } | null>(null);
+  let dragFrom: { id: number; from: Zone } | null = null;
+  let over = $state<Zone | null>(null); // the zone under a dragged card
   // A hand card being swiped: it follows the finger; far enough up, the battlefield glows ("armed").
   let pull = $state<{ id: number; dx: number; dy: number } | null>(null);
-  const armed = $derived(!!pull && pull.dy < -50 && Math.abs(pull.dy) > 1.5 * Math.abs(pull.dx));
+  const armed = $derived(
+    (!!pull && pull.dy < -50 && Math.abs(pull.dy) > 1.5 * Math.abs(pull.dx)) || (drag?.from === "hand" && over === "battlefield"),
+  );
   // A tap is acted on in the click that follows it, not on pointerup: an overlay opened on pointerup
   // would get that click on whatever button it put under the finger (a hand card went to the library).
   let tapped: number | null = null;
@@ -159,8 +168,23 @@
     held = false;
     swiping = false;
     tapped = null;
+    mousePress = false;
     startXY = [e.clientX, e.clientY];
-    if (zone === "hand") {
+    dragFrom = null;
+    if (e.pointerType === "mouse" || wide) {
+      dragFrom = { id: c.id, from: zone };
+      try {
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      } catch {
+        // not a live pointer (synthetic events)
+      }
+      // The mouse opens a card's actions with a right click, not by holding the button.
+      if (e.pointerType === "mouse") {
+        mousePress = true;
+        return;
+      }
+    }
+    if (zone === "hand" && !dragFrom) {
       lifted = c.id;
       // The card keeps getting the finger's moves while it is swiped beyond its own edges.
       try {
@@ -180,6 +204,12 @@
   function moved(e: PointerEvent, c: PCard, zone: Zone) {
     const dx = e.clientX - startXY[0];
     const dy = e.clientY - startXY[1];
+    if (dragFrom && (drag || Math.hypot(dx, dy) > 8)) {
+      cancelHold();
+      drag = { ...dragFrom, x: e.clientX, y: e.clientY };
+      over = zoneAt(e.clientX, e.clientY);
+      return;
+    }
     if (Math.hypot(dx, dy) > 10) {
       if (holdTimer) swiping = true;
       cancelHold();
@@ -194,8 +224,24 @@
     if (holdTimer) clearTimeout(holdTimer);
     holdTimer = null;
   }
+  /** The zone under the pointer (the dragged picture lets the pointer through). */
+  function zoneAt(x: number, y: number): Zone | null {
+    const el = document.elementFromPoint(x, y)?.closest("[data-zone]") as HTMLElement | null;
+    return (el?.dataset.zone as Zone | undefined) ?? null;
+  }
   function up(e: PointerEvent, c: PCard, zone: Zone) {
     lifted = null;
+    dragFrom = null;
+    if (drag) {
+      mousePress = false;
+      const to = over;
+      const { id, from } = drag;
+      drag = null;
+      over = null;
+      cancelHold();
+      if (to && to !== from) act((g) => (from === "hand" && to === "battlefield" ? play(g, id) : move(g, id, to)));
+      return;
+    }
     // Swipe a card of the hand upwards: play it.
     if (swiping) {
       swiping = false;
@@ -205,6 +251,11 @@
         act((g) => play(g, c.id));
         buzz(10);
       }
+      return;
+    }
+    if (mousePress) {
+      mousePress = false;
+      tapped = c.id;
       return;
     }
     if (!holdTimer) return; // already held
@@ -226,25 +277,43 @@
     menuFor = c.id;
   }
 
-  let dragging: number | null = null;
-  let over = $state<Zone | null>(null);
-  function drop(e: DragEvent, zone: Zone) {
-    e.preventDefault();
-    over = null;
-    if (dragging != null) {
-      const id = dragging;
-      if (find(g!, id)?.[0] !== zone) act((g) => move(g, id, zone));
-    }
-    dragging = null;
+  const dropZone = (zone: Zone) => ({ "data-zone": zone });
+
+  /** The commander's art as the mat: drawn once, very small, into a canvas the page stretches over the
+   *  screen (the stretching blurs it). A CSS blur over the whole screen was redone on every change and
+   *  made the mat crawl on the PC (Linux's WebKitGTK). */
+  function softArt(canvas: HTMLCanvasElement, url: string) {
+    let gone = false;
+    const draw = (src: string) => {
+      const img = new Image();
+      img.onload = () => {
+        if (gone) return;
+        // Halving a few times keeps the colours smooth (one big step would pick scattered pixels).
+        let from: CanvasImageSource = img;
+        let w = img.naturalWidth;
+        let h = img.naturalHeight;
+        while (w > 64) {
+          const step = document.createElement("canvas");
+          step.width = Math.max(32, Math.round(w / 2));
+          step.height = Math.max(1, Math.round((h * step.width) / w));
+          step.getContext("2d")!.drawImage(from, 0, 0, step.width, step.height);
+          from = step;
+          w = step.width;
+          h = step.height;
+        }
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d")!;
+        ctx.drawImage(from, 0, 0, w, h);
+      };
+      img.src = src;
+    };
+    draw(url);
+    return {
+      update: draw,
+      destroy: () => (gone = true),
+    };
   }
-  const dropZone = (zone: Zone) => ({
-    ondragover: (e: DragEvent) => {
-      e.preventDefault();
-      over = zone;
-    },
-    ondragleave: () => (over = over === zone ? null : over),
-    ondrop: (e: DragEvent) => drop(e, zone),
-  });
 
   // ---------- Keys (computer) ----------
   let hovered: number | null = null;
@@ -368,12 +437,11 @@
   <button
     class="pc"
     class:tapped={c.tapped}
-    draggable="true"
-    ondragstart={() => ((dragging = c.id), cancelHold())}
+    class:dragged={drag?.id === c.id}
     onpointerdown={(e) => down(e, c, zone)}
     onpointermove={(e) => moved(e, c, zone)}
     onpointerup={(e) => up(e, c, zone)}
-    onpointercancel={() => (cancelHold(), (swiping = false), (lifted = null), (pull = null))}
+    onpointercancel={() => (cancelHold(), (swiping = false), (lifted = null), (pull = null), (drag = null), (dragFrom = null), (over = null))}
     onclick={(e) => clicked(e, c, zone)}
     onpointerenter={() => (hovered = c.id)}
     onpointerleave={() => hovered === c.id && (hovered = null)}
@@ -484,7 +552,7 @@
 {/snippet}
 
 <div class="mat" class:wide class:side class:pcsize={pc} use:portal data-noswipe>
-  {#if commanderArt}<div class="art" style:background-image="url({commanderArt})"></div>{/if}
+  {#if commanderArt}<canvas class="art" use:softArt={commanderArt}></canvas>{/if}
   <div class="shade"></div>
 
   {#if error}
@@ -717,6 +785,10 @@
   {/if}
 
   {#if toast}<div class="toast">{toast}</div>{/if}
+  {#if drag && g}
+    {@const at = find(g, drag.id)}
+    {#if at}<div class="ghost" style:left="{drag.x}px" style:top="{drag.y}px">{@render face(g.zones[at[0]][at[1]])}</div>{/if}
+  {/if}
 </div>
 
 {#if detail}<CardDetailView page="decks" oracleId={detail} onclose={() => (detail = null)} />{/if}
@@ -732,15 +804,16 @@
     user-select: none;
     -webkit-user-select: none;
     --line: rgba(255, 255, 255, 0.14);
-    --chip: rgba(20, 18, 30, 0.66);
+    --chip: rgba(20, 18, 30, 0.8);
     --dimtext: rgba(255, 255, 255, 0.62);
   }
   .art {
     position: absolute;
-    inset: -30px;
-    background-size: cover;
-    background-position: 50% 25%;
-    filter: blur(18px) saturate(1.1);
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 25%;
     opacity: 0.55;
   }
   .shade {
@@ -779,7 +852,6 @@
     background: var(--chip);
     border: 1px solid var(--line);
     padding: 0;
-    backdrop-filter: blur(10px);
   }
   .rb:disabled {
     opacity: 0.4;
@@ -795,7 +867,6 @@
     background: var(--chip);
     font-size: 0.86rem;
     white-space: nowrap;
-    backdrop-filter: blur(10px);
   }
   .btn.acc,
   .agrid button.acc {
@@ -840,7 +911,6 @@
     border-radius: 999px;
     background: var(--chip);
     border: 1px solid var(--line);
-    backdrop-filter: blur(10px);
   }
   .life button {
     width: 34px;
@@ -887,6 +957,25 @@
   }
   .pc.tapped {
     transform: rotate(90deg);
+  }
+  .pc.dragged {
+    opacity: 0.35;
+  }
+  .ghost {
+    position: fixed;
+    z-index: 30;
+    width: 92px;
+    pointer-events: none;
+    translate: -50% -60%;
+    rotate: -4deg;
+    border-radius: 4.75% / 3.4%;
+    overflow: hidden;
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.6);
+  }
+  .ghost :global(img) {
+    display: block;
+    width: 100%;
+    aspect-ratio: 63 / 88;
   }
   .slot {
     flex: none;
@@ -1352,7 +1441,6 @@
     gap: 16px;
     padding: calc(64px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));
     background: rgba(6, 5, 10, 0.9);
-    backdrop-filter: blur(8px);
     overflow-y: auto;
   }
   .oback {
@@ -1425,8 +1513,7 @@
     position: absolute;
     inset: 0;
     z-index: 10;
-    background: rgba(4, 4, 8, 0.66);
-    backdrop-filter: blur(3px);
+    background: rgba(4, 4, 8, 0.74);
   }
   .dim.top-layer {
     z-index: 20;
