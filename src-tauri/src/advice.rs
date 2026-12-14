@@ -421,6 +421,8 @@ pub fn combo_lists(conn: &Connection, deck: i64) -> Result<(Vec<String>, Vec<Str
 #[derive(Debug, Clone, Serialize)]
 pub struct ComboCard {
     pub name: String,
+    /// None when Scryfall could not be reached and the card is not in the database yet.
+    pub oracle_id: Option<String>,
     pub owned: i64,
     pub in_boxes: i64,
 }
@@ -439,23 +441,6 @@ pub struct DeckCombos {
 pub async fn deck_combos(state: &AppState, deck: i64) -> Result<DeckCombos> {
     let (cmd, main) = combo_lists(&*lock(state)?, deck)?;
     let Combos { included, almost } = web::find_combos(state, deck, &cmd, &main).await?;
-    let mut missing: Vec<ComboCard> = Vec::new();
-    {
-        let conn = lock(state)?;
-        for n in almost.iter().flat_map(|c| c.missing.iter()) {
-            if missing.iter().any(|m| &m.name == n) {
-                continue;
-            }
-            let (in_boxes, owned) = match oracle_by_name(&conn, n)? {
-                Some(o) => {
-                    let (b, t, _) = holdings(&conn, &o)?;
-                    (b, t)
-                }
-                None => (0, 0),
-            };
-            missing.push(ComboCard { name: n.clone(), owned, in_boxes });
-        }
-    }
     // Pictures: the database first, then Scryfall (kept), so they are fetched once.
     let mut names: Vec<String> = Vec::new();
     for n in included.iter().chain(&almost).flat_map(|c| c.cards.iter()) {
@@ -473,6 +458,25 @@ pub async fn deck_combos(state: &AppState, deck: i64) -> Result<DeckCombos> {
         }
     };
     let pictures = names.into_iter().zip(ids).filter_map(|(n, id)| Some((n, id?))).collect();
+    // Missing cards, after the pictures so a card fetched from Scryfall has its oracle id.
+    let mut missing: Vec<ComboCard> = Vec::new();
+    {
+        let conn = lock(state)?;
+        for n in almost.iter().flat_map(|c| c.missing.iter()) {
+            if missing.iter().any(|m| &m.name == n) {
+                continue;
+            }
+            let oracle_id = oracle_by_name(&conn, n)?;
+            let (in_boxes, owned) = match &oracle_id {
+                Some(o) => {
+                    let (b, t, _) = holdings(&conn, o)?;
+                    (b, t)
+                }
+                None => (0, 0),
+            };
+            missing.push(ComboCard { name: n.clone(), oracle_id, owned, in_boxes });
+        }
+    }
     Ok(DeckCombos { included, almost, missing, pictures })
 }
 

@@ -93,6 +93,10 @@
   }
 
   const owned = (name: string) => combos?.missing.find((m) => m.name === name);
+  // Card details opened from a missing combo piece go through every missing piece.
+  const missingIds = $derived((combos?.missing ?? []).map((m) => m.oracle_id).filter((o): o is string => !!o));
+  const piece = (o: string) => combos?.missing.find((m) => m.oracle_id === o);
+  let added = $state<Record<string, boolean>>({});
   const tag = (c: Combo) =>
     ({ R: "Ruthless", S: "Spicy", P: "Powerful", O: "Oddball", C: "Casual", E: "Exhibition", B: "Bracket 2-ish" })[c.bracket_tag ?? ""] ?? "";
 
@@ -131,6 +135,22 @@
       onchange();
     } catch (e) {
       sugError = String(e);
+    } finally {
+      adding = null;
+    }
+  }
+  const printingOf = (o: string) => {
+    const m = piece(o);
+    return sug?.cards.find((c) => c.oracle_id === o)?.scryfall_id ?? (m ? (combos?.pictures?.[m.name] ?? null) : null);
+  };
+  async function addPiece(o: string) {
+    adding = o;
+    try {
+      await addToDeckList(deckId, o);
+      added[o] = true;
+      onchange();
+    } catch (e) {
+      comboError = String(e);
     } finally {
       adding = null;
     }
@@ -288,7 +308,11 @@
     {#each c.missing as m (m)}
       {@const o = owned(m)}
       <p class="missing">
-        Missing: <strong>{m}</strong>
+        Missing:
+        {#if o?.oracle_id}
+          {@const id = o.oracle_id}
+          <button class="piece" onclick={() => ((detail = id), (detailList = missingIds))}>{m}</button>
+        {:else}<strong>{m}</strong>{/if}
         {#if o?.owned}<span class="have">({o.in_boxes ? `${o.in_boxes} in your boxes` : "you own it, in another deck"})</span>{:else}<span class="not">(not owned)</span>{/if}
       </p>
     {/each}
@@ -303,11 +327,17 @@
   <CardDetailView
     page="decks"
     oracleId={detail}
-    scryfallId={sug?.cards.find((c) => c.oracle_id === detail)?.scryfall_id ?? null}
+    scryfallId={printingOf(detail)}
     list={detailList}
-    printingFor={(o) => sug?.cards.find((c) => c.oracle_id === o)?.scryfall_id ?? null}
+    printingFor={printingOf}
     action={(o) => {
       const s = sug?.cards.find((c) => c.oracle_id === o);
+      const m = s ? undefined : piece(o);
+      if (m) {
+        return added[o]
+          ? { label: "In the deck ✓", done: true, run: () => {} }
+          : { label: adding === o ? "Adding…" : "Add to deck", run: () => addPiece(o) };
+      }
       if (!s) return null;
       return s.in_deck
         ? { label: "In the deck ✓", done: true, run: () => {} }
@@ -525,6 +555,17 @@
   }
   .act {
     cursor: pointer;
+  }
+  .missing .piece {
+    font: inherit;
+    font-weight: 700;
+    color: var(--a1);
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .combo {
     padding: 8px 0;
