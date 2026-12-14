@@ -4,15 +4,15 @@
   // deck; others "Player N" until a profile is loaded; commanders optional, two for partners), the
   // table preview (tap two seats to swap them), who starts.
   import ReadyCheck from "$lib/ReadyCheck.svelte";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { backable } from "$lib/back";
   import User from "@lucide/svelte/icons/user";
   import GripVertical from "@lucide/svelte/icons/grip-vertical";
   import Dices from "@lucide/svelte/icons/dices";
   import X from "@lucide/svelte/icons/x";
-  import { cardImage, gameDefaults, home, profiles, saveProfile, type CommanderRef, type HomeDeck, type Profile } from "$lib/api";
+  import { cardImage, gameDefaults, home, keep, profiles, remember, saveProfile, type CommanderRef, type HomeDeck, type Profile } from "$lib/api";
   import CommanderSearch from "$lib/CommanderSearch.svelte";
-  import { facingRows, newTable, type Seat, type Table } from "$lib/table";
+  import { enemies, facingRows, MODES, newTable, roleOf, teamsFor, type Mode, type Seat, type Table } from "$lib/table";
   import { SEAT_HUES } from "$lib/seats";
 
   let {
@@ -26,7 +26,12 @@
   let decks = $state<HomeDeck[]>([]);
   let people = $state<Profile[]>([]);
   let seats = $state<SetupSeat[]>([]);
-  let life = $state(prefs.startLife);
+  // The mode (Free-for-all, Two-Headed Giant…), remembered for the next game.
+  let mode = $state<Mode>(MODES.some((m) => m.id === remember("playMode", "ffa")) ? remember<Mode>("playMode", "ffa") : "ffa");
+  const modeInfo = $derived(MODES.find((m) => m.id === mode)!);
+  // Two-Headed Giant counts the team's shared life (60 in Commander).
+  const lifeChoices = $derived(mode === "2hg" ? [30, 50, 60] : [20, 30, 40]);
+  let life = $state(untrack(() => (mode === "2hg" ? 60 : prefs.startLife)));
   let otherLife = $state(false);
   let starter = $state<"random" | number>("random");
   let choosing = $state(false); // "I'll choose": the next tap on the preview picks who starts
@@ -50,7 +55,7 @@
       const me = p.find((x) => x.is_me);
       const deck = deckOf(defaults.deck_id) ?? deckOf(h.recently_played[0]) ?? decks[0] ?? null;
       seats = [{ key: nextKey++, profile: me?.uid ?? null, name: me?.name ?? "Player 1", me: true, deckId: deck?.id ?? null, commanders: deckCommanders(deck) }];
-      setPlayers(defaults.players);
+      setPlayers(modeInfo.players.includes(defaults.players) ? defaults.players : modeInfo.players[0]);
       const them = opponent ? p.find((x) => x.uid === opponent) : null;
       const seat = seats.findIndex((s) => !s.me);
       if (them && seat >= 0) {
@@ -61,6 +66,24 @@
       error = String(e);
     }
   });
+
+  function setMode(m: Mode) {
+    const was = mode;
+    mode = m;
+    keep("playMode", m);
+    const allowed = MODES.find((x) => x.id === m)!.players;
+    if (!allowed.includes(seats.length)) setPlayers(allowed.reduce((a, b) => (Math.abs(b - seats.length) < Math.abs(a - seats.length) ? b : a)));
+    if (m === "2hg" && was !== "2hg") ((life = 60), (otherLife = false));
+    if (m !== "2hg" && was === "2hg") ((life = prefs.startLife), (otherLife = false));
+    if (m === "archenemy") ((starter = "random"), (choosing = false));
+  }
+  // The seats as the table will see them, for the team labels.
+  const shape = $derived({ mode, team: teamsFor(mode, seats.length) ?? undefined, seats } as unknown as Table);
+  const role = (i: number) => {
+    if (mode === "star") return `against ${enemies(shape, i).map((e) => seats[e]?.name).join(" & ")}`;
+    return roleOf(shape, i);
+  };
+  const teamHue = (i: number) => (shape.team ? [205, 15][shape.team[i]] : null);
 
   function setPlayers(n: number) {
     const next = seats.slice(0, n);
@@ -155,7 +178,7 @@
   function start() {
     const n = seats.length;
     const first = starter === "random" ? Math.floor(Math.random() * n) : starter;
-    onstart(newTable(seats.map(({ key: _k, ...s }) => s), life, first));
+    onstart(newTable(seats.map(({ key: _k, ...s }) => s), life, first, Date.now(), mode));
   }
 
   const rows = $derived(facingRows(seats.length));
@@ -194,16 +217,24 @@
     <button class="round" onclick={oncancel} aria-label="Cancel"><X size={20} /></button>
   </header>
 
+  <h3>Mode</h3>
+  <div class="chips modes">
+    {#each MODES as m (m.id)}
+      <button class:soft={mode === m.id} onclick={() => setMode(m.id)}>{m.name}</button>
+    {/each}
+  </div>
+  <p class="about">{modeInfo.about}</p>
+
   <h3>Players</h3>
   <div class="chips five">
     {#each [2, 3, 4, 5, 6] as n (n)}
-      <button class:soft={seats.length === n} onclick={() => setPlayers(n)}>{n}</button>
+      <button class:soft={seats.length === n} disabled={!modeInfo.players.includes(n)} onclick={() => setPlayers(n)}>{n}</button>
     {/each}
   </div>
 
-  <h3>Starting life</h3>
+  <h3>{mode === "2hg" ? "Life per team" : "Starting life"}</h3>
   <div class="chips four">
-    {#each [20, 30, 40] as n (n)}
+    {#each lifeChoices as n (n)}
       <button class:soft={life === n && !otherLife} onclick={() => ((life = n), (otherLife = false))}>{n}</button>
     {/each}
     {#if otherLife}
@@ -224,7 +255,7 @@
         <div class="row">
           <span class="num" style:background="hsl({SEAT_HUES[i]}, 55%, 45%)">{i + 1}</span>
           <button class="who" onclick={() => openPicker("profile", i)}>
-            <strong>{s.name}</strong>
+            <strong>{s.name}{#if role(i)}<span class="role" style:--th={teamHue(i)}>{role(i)}</span>{/if}</strong>
             <small>{sub(s)}</small>
           </button>
           {#if s.me}
@@ -319,6 +350,7 @@
               >
                 <span class="pnum">{i + 1}</span>
                 <span class="pname">{s.name}</span>
+                {#if shape.team}<span class="pteam" style:--th={teamHue(i)}>{mode === "archenemy" ? (shape.team[i] === 0 ? "Archenemy" : "") : `Team ${"AB"[shape.team[i]]}`}</span>{/if}
               </button>
             {/if}
           {/each}
@@ -338,12 +370,16 @@
   </div>
 
   <h3>Who starts</h3>
+  {#if mode === "archenemy"}
+    <p class="about">The archenemy (seat 1) starts. Reorder the seats to choose who it is.</p>
+  {:else}
   <div class="chips two">
     <button class:soft={starter === "random"} onclick={() => ((starter = "random"), (choosing = false))}><Dices size={18} /> Pick at random</button>
     <button class:soft={typeof starter === "number" || choosing} onclick={() => ((choosing = true), (swapFrom = null))}>
-      {typeof starter === "number" ? `${seats[starter]?.name} starts` : "I'll choose"}
+      {typeof starter === "number" ? `${seats[starter]?.name}${mode === "2hg" ? "'s team" : ""} starts` : "I'll choose"}
     </button>
   </div>
+  {/if}
 
   {#if error}<p class="error">{error}</p>{/if}
 
@@ -432,6 +468,37 @@
   .chips {
     display: grid;
     gap: 8px;
+  }
+  .modes {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .modes button {
+    font-size: 14px;
+    padding: 10px 4px;
+  }
+  .chips button:disabled {
+    opacity: 0.35;
+  }
+  .about {
+    margin: 8px 2px 0;
+    font-size: 13.5px;
+    line-height: 1.4;
+    color: var(--muted);
+  }
+  .role {
+    margin-left: 8px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    vertical-align: 2px;
+    background: hsla(var(--th, 260), 60%, 50%, 0.25);
+    border: 1px solid hsla(var(--th, 260), 60%, 60%, 0.6);
+  }
+  .pteam {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: hsl(var(--th, 260), 80%, 78%);
   }
   .five {
     grid-template-columns: repeat(5, 1fr);

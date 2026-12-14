@@ -22,6 +22,9 @@ import {
   damageTaken,
   opposingCommanders,
   UNNAMED,
+  isActive,
+  rollPlanar,
+  roleOf,
   type Seat,
 } from "./table.ts";
 
@@ -113,15 +116,15 @@ test("tax, monarch, other counters, restart", () => {
 
 test("outcome for the log", () => {
   let t = four();
-  assert.deepEqual(outcome(t), { result: null, winner: null });
+  assert.deepEqual(outcome(t), { result: null, winner: null, winners: [] });
   t = addLife(t, 0, -40);
-  assert.deepEqual(outcome(t), { result: "loss", winner: null });
+  assert.deepEqual(outcome(t), { result: "loss", winner: null, winners: [] });
   t = addLife(t, 1, -40);
   t = addLife(t, 2, -40);
-  assert.deepEqual(outcome(t), { result: "loss", winner: 3 });
+  assert.deepEqual(outcome(t), { result: "loss", winner: 3, winners: [3] });
   let u = four();
   for (const s of [1, 2, 3]) u = addLife(u, s, -40);
-  assert.deepEqual(outcome(u), { result: "win", winner: null });
+  assert.deepEqual(outcome(u), { result: "win", winner: null, winners: [0] });
 });
 
 test("seats around the phone, clockwise", () => {
@@ -193,4 +196,100 @@ test("game log: commander damage shows the life lost, a new turn is marked", () 
   assert.deepEqual(t.log[0].life, [{ seat: 0, from: 40, to: 36 }]);
   t = nextTurn(t);
   assert.equal(t.log[1].turnStart, true);
+});
+
+// ---------- Modes ----------
+
+const players = (n: number, cmds = true) =>
+  Array.from({ length: n }, (_, i) => seat(["Warren", "Léo", "Camille", "Hugo", "Inès", "Jules"][i], cmds ? [`c${i}`] : [], i === 0));
+
+test("Two-Headed Giant: shared life and poison, team turns, a teammate's loss is the team's", () => {
+  let t = newTable(players(4), 60, 1, 0, "2hg");
+  assert.deepEqual(t.team, [0, 0, 1, 1]);
+  assert.equal(t.first, 0, "the team's first seat starts");
+  t = addLife(t, 1, -5);
+  assert.deepEqual(t.players.map((p) => p.life), [55, 55, 60, 60]);
+  t = addCounter(t, 2, "poison", 3);
+  assert.equal(t.players[3].counters.poison, 3);
+  // Commander damage: counted on the player hit, life off the team.
+  t = addDamage(t, 3, 0, "c0", 4);
+  assert.equal(t.players[3].damage["0:c0"], 4);
+  assert.equal(t.players[2].damage["0:c0"], undefined);
+  assert.deepEqual([t.players[2].life, t.players[3].life], [56, 56]);
+  assert.ok(isActive(t, 0) && isActive(t, 1) && !isActive(t, 2));
+  t = nextTurn(t);
+  assert.equal(t.active, 2);
+  assert.ok(isActive(t, 3));
+  t = nextTurn(t);
+  assert.equal(t.active, 0);
+  assert.equal(t.turn, 2);
+  // Teammates' commanders don't count as opposing.
+  assert.deepEqual(opposingCommanders(t, 0).map((x) => x.seat), [2, 3]);
+  // 15 poison loses (not 10); 21 from one commander to one player and the team loses.
+  t = addCounter(t, 2, "poison", 7);
+  assert.equal(lostBecause(t, 2), null);
+  t = addDamage(t, 2, 1, "c1", 21);
+  assert.match(lostBecause(t, 2), /21 damage/);
+  assert.match(lostBecause(t, 3), /^team: /);
+  assert.deepEqual(outcome(t), { result: "win", winner: 1, winners: [0, 1] });
+});
+
+test("Teams: seated A B A B, a team wins when every opponent is out", () => {
+  let t = newTable(players(4), 40, 0, 0, "teams");
+  assert.deepEqual(t.team, [0, 1, 0, 1]);
+  t = addLife(t, 0, -40);
+  assert.equal(outcome(t).result, null, "my teammate is still in");
+  t = addLife(t, 1, -40);
+  t = addLife(t, 3, -40);
+  assert.deepEqual(outcome(t), { result: "win", winner: 2, winners: [0, 2] });
+  assert.equal(roleOf(t, 3), "Team B");
+});
+
+test("Emperor: the team falls with its emperor", () => {
+  let t = newTable(players(6), 40, 0, 0, "emperor");
+  assert.equal(roleOf(t, 1), "Emperor · Team A");
+  assert.equal(roleOf(t, 3), "General · Team B");
+  t = addLife(t, 3, -40);
+  assert.equal(outcome(t).result, null);
+  t = addLife(t, 4, -40);
+  assert.equal(lostBecause(t, 5), "their emperor lost");
+  assert.deepEqual(outcome(t).winners, [0, 1, 2]);
+});
+
+test("Star: you win when both players across the table are out", () => {
+  let t = newTable(players(5), 40, 0, 0, "star");
+  // Warren's enemies are Camille (2) and Hugo (3).
+  t = addLife(t, 2, -40);
+  assert.equal(outcome(t).result, null);
+  t = addLife(t, 3, -40);
+  const o = outcome(t);
+  assert.equal(o.result, "win");
+  assert.ok(o.winners.includes(0));
+});
+
+test("Archenemy: seat 1 against the rest, and starts", () => {
+  let t = newTable(players(4), 40, 2, 0, "archenemy");
+  assert.equal(t.first, 0);
+  assert.equal(roleOf(t, 0), "Archenemy");
+  t = addLife(t, 0, -40);
+  assert.deepEqual(outcome(t), { result: "loss", winner: 1, winners: [1, 2, 3] });
+});
+
+test("Free-for-all is unchanged, and an old saved game (no mode) still works", () => {
+  let t = four();
+  assert.equal(t.mode, undefined);
+  t = addLife(t, 1, -40);
+  t = addLife(t, 2, -40);
+  t = addLife(t, 3, -40);
+  assert.deepEqual(outcome(t), { result: "win", winner: null, winners: [0] });
+});
+
+test("Planar die: each roll after the first in a turn costs one more", () => {
+  let t = rollPlanar(four(), 0);
+  assert.equal(t.lastRoll, "Planar die → Planeswalk");
+  t = rollPlanar(t, 4);
+  assert.equal(t.lastRoll, "Planar die → blank (cost 1)");
+  t = nextTurn(t);
+  t = rollPlanar(t, 1);
+  assert.equal(t.lastRoll, "Planar die → Chaos");
 });

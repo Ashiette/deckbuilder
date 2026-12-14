@@ -144,12 +144,12 @@
     const left = T.alive(t);
     picked = left[Math.floor(Math.random() * left.length)] ?? null;
   }
-  const COUNTERS: { kind: CounterKind; label: string; icon: typeof Zap; note?: string }[] = [
-    { kind: "poison", label: "Poison", icon: Biohazard, note: "lose at 10" },
+  const COUNTERS = $derived<{ kind: CounterKind; label: string; icon: typeof Zap; note?: string }[]>([
+    { kind: "poison", label: "Poison", icon: Biohazard, note: `lose at ${T.lethalPoison(t)}${T.sharedLife(t) ? ", shared by the team" : ""}` },
     { kind: "energy", label: "Energy", icon: Zap },
     { kind: "experience", label: "Experience", icon: Star },
     { kind: "rad", label: "Rad", icon: Radiation },
-  ];
+  ]);
   const lastChange = $derived(t.undo[t.undo.length - 1]?.label ?? null);
   const logNewest = $derived([...(t.log ?? [])].reverse());
   const clockTime = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -162,12 +162,15 @@
   {@const out = T.lostBecause(t, i)}
   {@const taken = T.damageTaken(t, i)}
   {@const h = hues[i] ?? { tint: SEAT_HUES[i], accent: SEAT_HUES[i] }}
-  <div class="panel" class:top class:active={t.active === i && !out} class:out={!!out} style:--a="hsl({h.accent}, 75%, 60%)" style:--tint={h.tint}>
+  {@const role = T.roleOf(t, i)}
+  {@const myTurn = T.isActive(t, i) && !out}
+  <div class="panel" class:top class:active={myTurn} class:out={!!out} style:--a="hsl({h.accent}, 75%, 60%)" style:--tint={h.tint}>
     {#if s.commanders[0]?.scryfall_id}<img class="art" src={cardImage(s.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
     {#if s.commanders[1]?.scryfall_id}<img class="art second" src={cardImage(s.commanders[1].scryfall_id, "art_crop")} alt="" />{/if}
     <div class="shade"></div>
-    {#if t.active === i && !out}<span class="turn-pill">Their turn</span>{/if}
+    {#if myTurn}<span class="turn-pill">{T.sharedLife(t) ? "Their team's turn" : "Their turn"}</span>{/if}
     <span class="pname">{s.name}</span>
+    {#if role || T.sharedLife(t)}<span class="role">{role}{T.sharedLife(t) ? " · shared life" : ""}</span>{/if}
     <div class="life-row">
       <button class="half minus" aria-label="{s.name}: −1 life" onpointerdown={() => pressStart(i, -1)} onpointerup={pressEnd} onpointerleave={pressEnd} onpointercancel={pressEnd}><Minus size={22} /></button>
       <span class="life">{p.life}</span>
@@ -186,7 +189,7 @@
           onclick={() => (sheet = { seat: i, focus: "damage" })}><Swords size={13} /> {d.n}</button
         >
       {/each}
-      {#if p.counters.poison}<button class="chip" class:danger={p.counters.poison >= 7} onclick={() => (sheet = { seat: i, focus: "counters" })}><Biohazard size={13} /> {p.counters.poison}</button>{/if}
+      {#if p.counters.poison}<button class="chip" class:danger={p.counters.poison >= T.lethalPoison(t) - 3} onclick={() => (sheet = { seat: i, focus: "counters" })}><Biohazard size={13} /> {p.counters.poison}</button>{/if}
       {#if p.counters.energy}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}><Zap size={13} /> {p.counters.energy}</button>{/if}
       {#if p.counters.experience}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}><Star size={13} /> {p.counters.experience}</button>{/if}
       {#if p.counters.rad}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}><Radiation size={13} /> {p.counters.rad}</button>{/if}
@@ -338,7 +341,7 @@
     <div class="scrim" onclick={() => ((tools = false), (restartAsk = false))}></div>
     <div class="sheet" role="dialog" aria-label="Tools">
       <header>
-        <span class="title"><strong>Turn {t.turn}</strong><small>{t.seats[t.active].name}'s turn · started at {startedAt}</small></span>
+        <span class="title"><strong>Turn {t.turn}</strong><small>{t.mode && t.mode !== "ffa" ? `${T.modeName(t.mode)} · ` : ""}{T.sharedLife(t) ? T.teammates(t, t.active).map((x) => t.seats[x].name).join(" & ") : t.seats[t.active].name}'s turn · started at {startedAt}</small></span>
         <button class="round" onclick={() => apply(T.setTurn(t, t.turn - 1))} aria-label="Turn −1"><Minus size={18} /></button>
         <button class="round" onclick={() => apply(T.setTurn(t, t.turn + 1))} aria-label="Turn +1"><Plus size={18} /></button>
       </header>
@@ -346,6 +349,8 @@
         <h3>Dice {#if t.lastRoll}<small class="roll">Last: {t.lastRoll}</small>{/if}</h3>
         <div class="dice">
           {#each DICE as d (d)}<button class:on={t.lastRoll?.startsWith(`d${d} `)} onclick={() => roll(d)}>d{d}</button>{/each}
+          <!-- Planechase: blank ×4, Planeswalk, Chaos; each roll after the first in a turn costs one more. -->
+          <button class="planar" class:on={t.lastRoll?.startsWith("Planar")} onclick={() => apply(T.rollPlanar(t))} title="Planechase's planar die{t.planarRolls ? ` · next roll costs ${t.planarRolls}` : ''}">Planar</button>
         </div>
         <div class="two">
           <button onclick={flip}><CircleDollarSign size={18} /> Flip a coin{#if coin} · <b>{coin}</b>{/if}</button>
@@ -459,6 +464,12 @@
     color: #0b0b12;
     font-size: 12px;
     font-weight: 700;
+  }
+  .role {
+    font-size: 11.5px;
+    font-weight: 600;
+    opacity: 0.8;
+    margin-top: -4px;
   }
   .pname {
     font-size: 16px;
@@ -808,6 +819,9 @@
     display: grid;
     grid-template-columns: repeat(7, 1fr);
     gap: 6px;
+  }
+  .dice .planar {
+    grid-column: 1 / -1;
   }
   .dice button {
     padding: 12px 0;

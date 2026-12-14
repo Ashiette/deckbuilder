@@ -71,7 +71,7 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src/lib/theme.svelte.ts` | Dark / Light / Auto and the CSS variables from the commander art; `src/app.css` = shared look |
 | `src/lib/transition.ts` | Tab slide and deck-art transitions (View Transitions API) |
 | `src/lib/grouping.ts` | Collection groups (colour, type, set, box), dividers, order; the collection bar's colours |
-| `src/lib/table.ts` | Play a game rules (life, commander damage, counters, turns, undo, losses), tested by `npm test` |
+| `src/lib/table.ts` | Play a game rules (modes: Free-for-all, Two-Headed Giant, Teams, Emperor, Star, Archenemy; life, commander damage, counters, turns, undo, losses, planar die), tested by `npm test` |
 | `src/lib/history.ts` | Game history filters and stats (nemesis, by table size, by deck…), tested by `npm test` |
 | `src/lib/playmat.ts` | Playmat game rules (zones, mulligan 7, 7, 6, 5…, tokens), separate from `PlaymatView.svelte` |
 | `src/lib/markdown.ts` | Small Markdown renderer for deck notes (escapes everything first) |

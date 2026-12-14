@@ -34,7 +34,7 @@
   import BuildView from "$lib/BuildView.svelte";
   import { buildWith } from "$lib/buildwith.svelte";
   import ResumeGame from "$lib/ResumeGame.svelte";
-  import { outcome, type Table } from "$lib/table";
+  import { modeName, outcome, type Table } from "$lib/table";
 
   startTheme();
 
@@ -159,14 +159,14 @@
           profile: s.profile,
           name: s.name,
           commanders: s.commanders.map((c) => ({ ...c, color_identity: "" })),
-          winner: o.winner === i,
+          winner: o.winners.includes(i),
           i,
         }))
         .filter((x) => x.i !== me)
         .map(({ i: _i, ...x }) => x),
       played_at: Math.round(t.startedAt / 1000),
       turns: t.turn,
-      note: "",
+      note: t.mode && t.mode !== "ffa" ? modeName(t.mode) : "",
     };
   }
   async function startGame(t: Table) {

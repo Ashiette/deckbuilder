@@ -28,8 +28,55 @@ export type Player = {
   casts: Record<string, number>;
 };
 
+/**
+ * How the game is played (Comprehensive Rules, section 8, with the usual Commander numbers):
+ * - ffa: Free-for-all, every player for themselves (the default; games saved before modes are ffa).
+ * - 2hg: Two-Headed Giant, two teams of two: each team shares one life total (60) and its poison
+ *   (lose at 15); teammates take their turn together; 21 damage from one commander to either
+ *   player makes the whole team lose.
+ * - teams: two teams (2 vs 2, 3 vs 3) sitting in turns A B A B; each player has their own life and
+ *   turn; a team wins when every opponent is out.
+ * - emperor: two teams of three; the middle player of each team is its emperor; a team loses when
+ *   its emperor does.
+ * - star: five players, each against the two across the table (not their neighbours); you win when
+ *   both your enemies are out.
+ * - archenemy: one player (seat 1, who starts) against all the others as a team.
+ */
+export type Mode = "ffa" | "2hg" | "teams" | "emperor" | "star" | "archenemy";
+
+export const MODES: { id: Mode; name: string; players: number[]; about: string }[] = [
+  { id: "ffa", name: "Free-for-all", players: [2, 3, 4, 5, 6], about: "Every player for themselves; the last one standing wins." },
+  { id: "2hg", name: "Two-Headed Giant", players: [4], about: "Two teams of two. Each team shares its life (60) and poison (lose at 15) and takes its turns together. 21 damage from one commander to either player and the team loses." },
+  { id: "teams", name: "Teams", players: [4, 6], about: "Two teams seated A B A B, each player with their own life and turn. A team wins when all its opponents are out." },
+  { id: "emperor", name: "Emperor", players: [6], about: "Two teams of three; the one in the middle of each team is its emperor. Take out the other emperor to win. Usually each player only reaches their neighbours (emperors two seats away)." },
+  { id: "star", name: "Star", players: [5], about: "Five players, each against the two across the table; your neighbours are your allies. Win when both your enemies are out." },
+  { id: "archenemy", name: "Archenemy", players: [3, 4, 5, 6], about: "Seat 1 is the archenemy, against all the others as one team. The archenemy starts." },
+];
+export const modeName = (m: Mode | undefined) => MODES.find((x) => x.id === (m ?? "ffa"))!.name;
+
+/** Each seat's team in that mode (seats in turn order), or null when everyone plays alone. */
+export function teamsFor(mode: Mode, players: number): number[] | null {
+  switch (mode) {
+    case "2hg":
+    case "emperor":
+      return Array.from({ length: players }, (_, i) => (i < players / 2 ? 0 : 1));
+    case "teams":
+      return Array.from({ length: players }, (_, i) => i % 2);
+    case "archenemy":
+      return Array.from({ length: players }, (_, i) => (i === 0 ? 0 : 1));
+    default:
+      return null;
+  }
+}
+
 export type Table = {
   version: 1;
+  /** Missing in games saved before modes: Free-for-all. */
+  mode?: Mode;
+  /** Team of each seat (team modes only). */
+  team?: number[];
+  /** Planar die rolls this turn (Planechase: each roll after the first costs one more mana). */
+  planarRolls?: number;
   startedAt: number;
   startLife: number;
   seats: Seat[];
@@ -76,11 +123,52 @@ export function setClock(f: () => number) {
 
 export const LETHAL_DAMAGE = 21;
 export const LETHAL_POISON = 10;
+/** Two-Headed Giant: the team's shared poison. */
+export const LETHAL_POISON_2HG = 15;
+export const lethalPoison = (t: Table) => (t.mode === "2hg" ? LETHAL_POISON_2HG : LETHAL_POISON);
+
+const modeOf = (t: Table): Mode => t.mode ?? "ffa";
+/** Team modes: the seat's team; otherwise each seat is its own. */
+export const teamOf = (t: Table, seat: number) => t.team?.[seat] ?? seat;
+/** The seat and its teammates. */
+export const teammates = (t: Table, seat: number) => t.seats.map((_, i) => i).filter((i) => teamOf(t, i) === teamOf(t, seat));
+/** Two-Headed Giant: life and poison belong to the team. */
+export const sharedLife = (t: Table) => t.mode === "2hg";
+/** Emperor: the middle seat of a team of three. */
+export function isEmperor(t: Table, seat: number): boolean {
+  if (t.mode !== "emperor") return false;
+  const mates = teammates(t, seat);
+  return mates[Math.floor(mates.length / 2)] === seat;
+}
+/** Star: the two seats across the table (not the neighbours). */
+export const enemies = (t: Table, seat: number) => {
+  const n = t.seats.length;
+  return [(seat + 2) % n, (seat + n - 2) % n];
+};
+/** A short label for a seat's place in the mode ("Team A", "Emperor", "Archenemy"), or null. */
+export function roleOf(t: Table, seat: number): string | null {
+  const m = modeOf(t);
+  if (m === "archenemy") return teamOf(t, seat) === 0 ? "Archenemy" : null;
+  if (m === "emperor") return `${isEmperor(t, seat) ? "Emperor" : "General"} · Team ${"AB"[teamOf(t, seat)]}`;
+  if (m === "2hg" || m === "teams") return `Team ${"AB"[teamOf(t, seat)]}`;
+  return null;
+}
+/** The names of a team ("Léo & Camille"), for the log. */
+const teamName = (t: Table, seat: number) =>
+  teammates(t, seat)
+    .map((i) => t.seats[i].name)
+    .join(" & ");
 const UNDO_DEPTH = 60;
 
-export function newTable(seats: Seat[], startLife: number, first: number, now = Date.now()): Table {
+export function newTable(seats: Seat[], startLife: number, first: number, now = Date.now(), mode: Mode = "ffa"): Table {
+  const team = teamsFor(mode, seats.length) ?? undefined;
+  // Two-Headed Giant: the team's first seat starts (teammates share the turn). Archenemy: the archenemy.
+  if (mode === "2hg" && team) first = team.indexOf(team[first]);
+  if (mode === "archenemy") first = 0;
   return {
     version: 1,
+    ...(mode !== "ffa" ? { mode } : {}),
+    ...(team ? { team } : {}),
     startedAt: now,
     startLife,
     seats,
@@ -103,13 +191,30 @@ function freshPlayer(life: number): Player {
 
 /** The same players, everything back to the start. */
 export function restart(t: Table, now = Date.now()): Table {
-  return newTable(t.seats, t.startLife, t.first, now);
+  return newTable(t.seats, t.startLife, t.first, now, modeOf(t));
 }
 
 export const damageKey = (seat: number, oracle: string) => `${seat}:${oracle}`;
 
-/** Why a player has lost, or null while they are in the game. */
+/** Why a player has lost, or null while they are in the game. Team rules: in Two-Headed Giant a
+ *  teammate's loss is the team's; in Emperor the team falls with its emperor. */
 export function lostBecause(t: Table, seat: number): string | null {
+  const own = ownLoss(t, seat);
+  if (own) return own;
+  if (t.mode === "2hg") {
+    for (const m of teammates(t, seat)) {
+      const why = m !== seat && ownLoss(t, m);
+      if (why) return `team: ${why}`;
+    }
+  }
+  if (t.mode === "emperor" && !isEmperor(t, seat)) {
+    const emperor = teammates(t, seat).find((m) => isEmperor(t, m));
+    if (emperor !== undefined && ownLoss(t, emperor)) return "their emperor lost";
+  }
+  return null;
+}
+
+function ownLoss(t: Table, seat: number): string | null {
   const p = t.players[seat];
   if (p.life <= 0) return "0 life";
   for (const [key, n] of Object.entries(p.damage)) {
@@ -118,7 +223,7 @@ export function lostBecause(t: Table, seat: number): string | null {
       return `${LETHAL_DAMAGE} damage from ${commanderName(t, from, oracle)}`;
     }
   }
-  if (p.counters.poison >= LETHAL_POISON) return `${LETHAL_POISON} poison counters`;
+  if (p.counters.poison >= lethalPoison(t)) return `${lethalPoison(t)} poison counters`;
   return null;
 }
 
@@ -150,9 +255,9 @@ export function commandersOf(t: Table, seat: number): SeatCommander[] {
   return s.commanders.length ? s.commanders : [{ oracle_id: UNNAMED, name: `${s.name}'s commander`, scryfall_id: null }];
 }
 
-/** Every opposing commander that can hurt this player (partners separately). */
+/** Every opposing commander that can hurt this player (partners separately; not teammates'). */
 export function opposingCommanders(t: Table, seat: number): { seat: number; commander: SeatCommander }[] {
-  return t.seats.flatMap((_, i) => (i === seat ? [] : commandersOf(t, i).map((c) => ({ seat: i, commander: c }))));
+  return t.seats.flatMap((_, i) => (teamOf(t, i) === teamOf(t, seat) ? [] : commandersOf(t, i).map((c) => ({ seat: i, commander: c }))));
 }
 
 /** Commander damage this player took, one entry per commander that dealt some, most first. */
@@ -232,14 +337,20 @@ export function undo(t: Table): Table {
 
 const sign = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
+/** Seats whose life (and poison) a change to this seat touches: the whole team in Two-Headed Giant. */
+const lifeSeats = (t: Table, seat: number) => (sharedLife(t) ? teammates(t, seat) : [seat]);
+const lifeWho = (t: Table, seat: number) => (sharedLife(t) ? teamName(t, seat) : t.seats[seat].name);
+
 export function addLife(t: Table, seat: number, n: number): Table {
+  const who = lifeWho(t, seat);
+  const key = lifeSeats(t, seat)[0];
   return change(
     t,
-    `${t.seats[seat].name}: ${sign(n)} life`,
+    `${who}: ${sign(n)} life`,
     (x) => {
-      x.players[seat].life += n;
+      for (const i of lifeSeats(t, seat)) x.players[i].life += n;
     },
-    { key: `life:${seat}`, n, who: t.seats[seat].name, unit: "life" },
+    { key: `life:${key}`, n, who, unit: "life" },
   );
 }
 
@@ -255,7 +366,7 @@ export function addDamage(t: Table, seat: number, fromSeat: number, oracle: stri
     `${t.seats[seat].name}: ${sign(-real)} life (${name})`,
     (x) => {
       x.players[seat].damage[key] = before + real;
-      x.players[seat].life -= real;
+      for (const i of lifeSeats(t, seat)) x.players[i].life -= real;
     },
     { key: `dmg:${seat}:${key}`, n: real, who: t.seats[seat].name, unit: `commander damage from ${name}` },
   );
@@ -268,14 +379,20 @@ export function addCounter(t: Table, seat: number, kind: CounterKind | string, n
   const now = other ? (c.other[kind] ?? 0) : c[kind as CounterKind];
   const next = Math.max(0, now + n);
   if (next === now) return t;
+  // Two-Headed Giant: poison is the team's, like life.
+  const shared = !other && kind === "poison" && sharedLife(t);
+  const seats = shared ? lifeSeats(t, seat) : [seat];
+  const who = shared ? lifeWho(t, seat) : t.seats[seat].name;
   return change(
     t,
-    `${t.seats[seat].name}: ${sign(next - now)} ${kind}`,
+    `${who}: ${sign(next - now)} ${kind}`,
     (x) => {
-      if (other) x.players[seat].counters.other[kind] = next;
-      else x.players[seat].counters[kind as CounterKind] = next;
+      for (const i of seats) {
+        if (other) x.players[i].counters.other[kind] = next;
+        else x.players[i].counters[kind as CounterKind] = next;
+      }
     },
-    { key: `ctr:${seat}:${kind}`, n: next - now, who: t.seats[seat].name, unit: kind },
+    { key: `ctr:${seats[0]}:${kind}`, n: next - now, who, unit: kind },
   );
 }
 
@@ -306,26 +423,41 @@ export function cycleDay(t: Table): Table {
   });
 }
 
-/** Hold the centre: the next player still in the game; a new round when it comes back to the first. */
+/** Hold the centre: the next player still in the game; a new round when it comes back to the first.
+ *  Two-Headed Giant: the next team (its first seat stands for both). */
 export function nextTurn(t: Table): Table {
   const n = t.seats.length;
+  const together = sharedLife(t);
   let i = t.active;
   let wrapped = false;
   for (let k = 0; k < n; k++) {
     i = (i + 1) % n;
     if (i === t.first) wrapped = true;
+    if (together && (teamOf(t, i) === teamOf(t, t.active) || teammates(t, i)[0] !== i)) continue;
     if (!lostBecause(t, i)) break;
   }
   return change(
     t,
-    `${t.seats[i].name}'s turn`,
+    `${together ? teamName(t, i) : t.seats[i].name}'s turn`,
     (x) => {
       x.active = i;
+      x.planarRolls = 0;
       if (wrapped) x.turn += 1;
     },
     undefined,
     { turnStart: true },
   );
+}
+
+/** Whose turn it is, as shown: the active seat, and in Two-Headed Giant its teammate too. */
+export const isActive = (t: Table, seat: number) => (sharedLife(t) ? teamOf(t, seat) === teamOf(t, t.active) : seat === t.active);
+
+/** Planechase's planar die: Planeswalk on 1 side, Chaos on 1, blank on 4. Each roll after the first in
+ *  a turn costs one more mana than the last. */
+export function rollPlanar(t: Table, roll = Math.floor(Math.random() * 6)): Table {
+  const face = roll === 0 ? "Planeswalk" : roll === 1 ? "Chaos" : "blank";
+  const cost = t.planarRolls ?? 0;
+  return { ...t, planarRolls: cost + 1, lastRoll: `Planar die → ${face}${cost ? ` (cost ${cost})` : ""}` };
 }
 
 export function setTurn(t: Table, turn: number): Table {
@@ -339,17 +471,35 @@ export function setRoll(t: Table, text: string): Table {
   return { ...t, lastRoll: text };
 }
 
-/** For Log a game when the game ends: who is left, and how it went for you. */
-export function outcome(t: Table): { result: "win" | "loss" | "draw" | null; winner: number | null } {
+/** For Log a game when the game ends: how it went for you, and who won (`winners`: every winning
+ *  seat, teammates included; `winner`: the first of them who isn't you). */
+export function outcome(t: Table): { result: "win" | "loss" | "draw" | null; winner: number | null; winners: number[] } {
   const left = alive(t);
   const me = t.seats.findIndex((s) => s.me);
-  if (left.length === 1) {
-    const w = left[0];
-    return { result: w === me ? "win" : "loss", winner: w === me ? null : w };
+  const done = (winners: number[]) => ({
+    result: winners.length ? (winners.includes(me) ? ("win" as const) : ("loss" as const)) : ("draw" as const),
+    winner: winners.find((w) => w !== me) ?? null,
+    winners,
+  });
+  const open = { result: null, winner: null, winners: [] as number[] };
+  if (left.length === 0) return done([]);
+  const mode = modeOf(t);
+  if (mode === "star") {
+    // Anyone still in whose two enemies are both out has won.
+    const won = left.filter((i) => enemies(t, i).every((e) => !left.includes(e)));
+    if (won.length) return done(won);
+    if (me >= 0 && !left.includes(me)) return { ...open, result: "loss" };
+    return open;
   }
-  if (left.length === 0) return { result: "draw", winner: null };
-  if (me >= 0 && !left.includes(me)) return { result: "loss", winner: null };
-  return { result: null, winner: null };
+  if (t.team) {
+    // One team still standing: it wins (a player out early still wins with their team).
+    const teams = new Set(left.map((i) => teamOf(t, i)));
+    if (teams.size === 1) return done(teammates(t, left[0]));
+    return open;
+  }
+  if (left.length === 1) return done(left);
+  if (me >= 0 && !left.includes(me)) return { ...open, result: "loss" };
+  return open;
 }
 
 /**
