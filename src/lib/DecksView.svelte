@@ -9,7 +9,14 @@
   import ArrowUpDown from "@lucide/svelte/icons/arrow-up-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import X from "@lucide/svelte/icons/x";
-  import { cardImage, deckList, keep, refreshCardLists, remember, type HomeDeck } from "$lib/api";
+  import Check from "@lucide/svelte/icons/check";
+  import Minus from "@lucide/svelte/icons/minus";
+  import ListChecks from "@lucide/svelte/icons/list-checks";
+  import Trash from "@lucide/svelte/icons/trash-2";
+  import { cardImage, deckList, deleteDecks, keep, places, refreshCardLists, remember, type HomeDeck, type Place } from "$lib/api";
+  import { Picker } from "$lib/picker.svelte";
+  import SelectBar from "$lib/SelectBar.svelte";
+  import Sheet from "$lib/Sheet.svelte";
   import DeckView from "$lib/DeckView.svelte";
   import { scrollBox } from "$lib/tabs";
   import Hex from "$lib/Hex.svelte";
@@ -123,10 +130,56 @@
   const artists = (d: HomeDeck) => (d.commanders.length ? `Art: ${d.commanders.map((c) => c.artist ?? "unknown").join(" · ")}` : undefined);
   // Undo changed the data: show it again.
   onMount(() => onDataChanged(load));
+
+  // ---------- Several decks at once (Select, or a deck's menu) ----------
+  const picker = new Picker<number>();
+  const picking = $derived(picker.on);
+  const shownIds = $derived(sorted.map((d) => d.id));
+  $effect(() => {
+    if (open !== null) picker.stop();
+  });
+  const tap = (d: HomeDeck) => (picking ? picker.toggle(d.id) : openDeck(d.id));
+  const hold = (d: HomeDeck) => (picking ? picker.toggle(d.id) : (held = d));
+
+  // Deleting: real cards go to a box (chosen once), or are deleted with their decks.
+  let deleting = $state<HomeDeck[] | null>(null);
+  let boxes = $state<Place[]>([]);
+  let box = $state<number | null>(remember("removeToBox", null));
+  let keepCards = $state(true);
+  let deleteBusy = $state(false);
+  let deleteError = $state("");
+  const withCards = $derived((deleting ?? []).filter((d) => !d.planned));
+  async function askDelete(list: HomeDeck[]) {
+    deleting = list;
+    deleteError = "";
+    keepCards = true;
+    boxes = (await places()).filter((p) => p.kind === "box");
+    if (box === null || !boxes.some((b) => b.id === box)) box = boxes[0]?.id ?? null;
+  }
+  async function confirmDelete() {
+    if (!deleting) return;
+    deleteBusy = true;
+    try {
+      const toBox = withCards.length && keepCards ? box : null;
+      if (toBox !== null) keep("removeToBox", toBox);
+      await deleteDecks(
+        deleting.map((d) => d.id),
+        toBox,
+      );
+      deleting = null;
+      picker.stop();
+      await load();
+    } catch (e) {
+      deleteError = String(e);
+    } finally {
+      deleteBusy = false;
+    }
+  }
 </script>
 
 {#snippet art(d: HomeDeck)}
   <span class="art">
+    {#if picking}<span class="chk" class:on={picker.has(d.id)}>{#if picker.has(d.id)}<Check size={16} />{/if}</span>{/if}
     {#each d.commanders as c, i (c.oracle_id)}
       <img
         src={cardImage(c.scryfall_id, "art_crop")}
@@ -143,10 +196,18 @@
     <div class="sec">
       <h2>Planned decks</h2>
       <small class="muted">list only · {planned.length}</small>
+      {#if picking}
+        {@const ids = planned.map((d) => d.id)}
+        {@const all = picker.allOf(ids)}
+        {@const some = !all && picker.someOf(ids)}
+        <button class="chk" class:on={all || some} class:some onclick={() => picker.setMany(ids, !all)} aria-label={all ? "Unselect the planned decks" : "Select the planned decks"}>
+          {#if all}<Check size={16} />{:else if some}<Minus size={16} />{/if}
+        </button>
+      {/if}
     </div>
     <div class="rows">
       {#each planned as d (d.id)}
-        <button class="row planned" use:press={() => (held = d)} onclick={() => openDeck(d.id)} title={artists(d)}>
+        <button class="row planned" class:picked={picker.has(d.id)} use:press={() => hold(d)} onclick={() => tap(d)} title={artists(d)}>
           {@render art(d)}
           <span class="text">
             <span class="name"><strong>{d.name}</strong><Pips identity={d.color_identity} /></span>
@@ -182,6 +243,11 @@
   <div class="decks" class:wide class:tiles={middle} class:short>
     <div class="toolbar">
       <button class="new" onclick={() => (newMenu = !newMenu)} aria-expanded={newMenu}><Plus size={17} /> New deck</button>
+      {#if decks.length}
+        <button class="pill selbtn" class:on={picking} aria-pressed={picking} onclick={() => (picking ? picker.stop() : picker.start())}
+          ><ListChecks size={15} /> Select</button
+        >
+      {/if}
       <label class="pill sel">
         <ArrowUpDown size={15} />
         <select bind:value={sort} aria-label="Sort">
@@ -225,7 +291,7 @@
         <div class="main-col">
           <div class="rows">
             {#each real as d (d.id)}
-              <button class="row glass" use:press={() => (held = d)} onclick={() => openDeck(d.id)} title={artists(d)}>
+              <button class="row glass" class:picked={picker.has(d.id)} use:press={() => hold(d)} onclick={() => tap(d)} title={artists(d)}>
                 {@render art(d)}
                 <span class="text">
                   <span class="name">
@@ -252,10 +318,103 @@
 </div>
 
 {#if held}
-  <DeckMenu deck={held} onopen={(sub) => openOn(held!.id, sub)} onclose={() => (held = null)} onlogged={load} />
+  <DeckMenu
+    deck={held}
+    onopen={(sub) => openOn(held!.id, sub)}
+    onclose={() => (held = null)}
+    onlogged={load}
+    onselect={() => (picker.start(held!.id), (held = null))}
+    ondelete={() => (askDelete([held!]), (held = null))}
+  />
+{/if}
+
+{#if picking && open === null}
+  <SelectBar {picker} keys={shownIds} noun="deck">
+    <button class="danger" disabled={!picker.count} onclick={() => askDelete(decks.filter((d) => picker.has(d.id)))}><Trash size={16} /> Delete…</button>
+  </SelectBar>
+{/if}
+
+{#if deleting}
+  <Sheet label="Delete decks" onclose={() => (deleting = null)}>
+    <h3 class="del-title">Delete {deleting.length === 1 ? deleting[0].name : `${deleting.length} decks`}?</h3>
+    <p class="muted small">
+      {deleting.length === 1 ? "Its list, notes and colours go" : "Their lists, notes and colours go"}; logged games stay in the history. Undo brings
+      {deleting.length === 1 ? "it" : "them"} back.
+    </p>
+    {#if withCards.length}
+      <div class="del-opts">
+        <label class="del-opt">
+          <input type="radio" bind:group={keepCards} value={true} />
+          <span>
+            Move the real cards to box
+            <select bind:value={box} disabled={!keepCards}>
+              {#each boxes as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
+            </select>
+            <small class="muted">Proxies and basic lands are dropped.</small>
+          </span>
+        </label>
+        <label class="del-opt">
+          <input type="radio" bind:group={keepCards} value={false} />
+          <span>Delete the cards too <small class="muted">They leave the collection.</small></span>
+        </label>
+      </div>
+      {#if keepCards && !boxes.length}<p class="error">No box yet: create one in Settings › Import, or delete the cards too.</p>{/if}
+    {/if}
+    {#if deleteError}<p class="error">{deleteError}</p>{/if}
+    <div class="del-acts">
+      <button class="danger" disabled={deleteBusy || (withCards.length > 0 && keepCards && box === null)} onclick={confirmDelete}><Trash size={16} /> Delete</button>
+      <button onclick={() => (deleting = null)}>Cancel</button>
+    </div>
+  </Sheet>
 {/if}
 
 <style>
+  .art .chk {
+    position: absolute;
+    z-index: 2;
+    left: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: rgba(0, 0, 0, 0.45);
+    border-color: #fff;
+  }
+  .art .chk.on {
+    background: linear-gradient(135deg, var(--a1), var(--a2));
+    border-color: transparent;
+  }
+  .row.picked {
+    box-shadow: inset 0 0 0 2px var(--a1);
+  }
+  .del-title {
+    margin: 4px 0 6px;
+  }
+  .del-opts {
+    display: grid;
+    gap: 10px;
+    margin: 12px 0;
+  }
+  .del-opt {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .del-opt span {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .del-opt small {
+    flex-basis: 100%;
+  }
+  .del-acts {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .danger {
+    color: var(--danger);
+  }
   /* Under an open deck: not shown, except while a swipe takes the deck away (then it sits behind,
      from the top of the screen). */
   .list-layer.behind {
@@ -396,6 +555,7 @@
     min-height: 96px;
   }
   .art {
+    position: relative;
     align-self: stretch;
     width: 100px;
     flex: none;

@@ -77,6 +77,7 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src/lib/markdown.ts` | Small Markdown renderer for deck notes (escapes everything first) |
 | `src/lib/back.ts` | Android back gesture: open screens and sheets register a close handler (one history entry each) |
 | `src/lib/prefs.svelte.ts` | Settings' preferences (how cards open per page, size, animations, vibration…) |
+| `src/lib/picker.svelte.ts`, `SelectBar.svelte` | Choosing several items for one action (a deck's cards, decks, wishlist): Select all / Unselect all, the actions bar |
 | `src/lib/undo.svelte.ts` | Undo toast; `UNDOABLE` lists the commands recorded as an undoable step |
 | `src/lib/lands.ts`, `swaps.ts` | Land count from the curve (Karsten), swaps to consider in a deck; tested by `npm test` |
 | `.github/workflows/build.yml` | Android APK (Linux AppImage only when asked) |

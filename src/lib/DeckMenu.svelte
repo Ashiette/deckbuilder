@@ -8,6 +8,8 @@
   import Hammer from "@lucide/svelte/icons/hammer";
   import Trophy from "@lucide/svelte/icons/trophy";
   import Info from "@lucide/svelte/icons/info";
+  import ListChecks from "@lucide/svelte/icons/list-checks";
+  import Trash from "@lucide/svelte/icons/trash-2";
   import { cardImage, type HomeDeck } from "$lib/api";
   import { relativeDay } from "$lib/when";
 
@@ -16,6 +18,8 @@
     onopen,
     onclose,
     onlogged,
+    onselect,
+    ondelete,
   }: {
     deck: HomeDeck;
     /** Open the deck on this sub-tab (cards, stats, info, play, build). */
@@ -23,6 +27,10 @@
     onclose: () => void;
     /** A game was logged with it. */
     onlogged?: () => void;
+    /** Start choosing several decks, this one first (Decks tab only). */
+    onselect?: () => void;
+    /** Ask to delete it (Decks tab only). */
+    ondelete?: () => void;
   } = $props();
   let logging = $state(false);
 
@@ -49,11 +57,16 @@
       <button onclick={() => onopen("play")}><Gamepad size={19} /> Playmat</button>
       <button onclick={() => onopen("build")}><Hammer size={19} /> Build: suggestions</button>
       {#if !deck.planned}<button onclick={() => (logging = true)}><Trophy size={19} /> Log a game with it</button>{/if}
+      {#if onselect}<button onclick={onselect}><ListChecks size={19} /> Select several…</button>{/if}
+      {#if ondelete}<button class="danger" onclick={ondelete}><Trash size={19} /> Delete…</button>{/if}
     </div>
   </Sheet>
 {/if}
 
 <style>
+  .menu .danger {
+    color: var(--danger);
+  }
   .held {
     display: flex;
     gap: 12px;

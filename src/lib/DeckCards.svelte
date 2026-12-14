@@ -38,6 +38,12 @@
   import Copy from "@lucide/svelte/icons/copy";
   import ArrowDownToLine from "@lucide/svelte/icons/arrow-down-to-line";
   import Package from "@lucide/svelte/icons/package";
+  import Check from "@lucide/svelte/icons/check";
+  import Minus from "@lucide/svelte/icons/minus";
+  import ListChecks from "@lucide/svelte/icons/list-checks";
+  import Trash from "@lucide/svelte/icons/trash-2";
+  import type { Picker } from "$lib/picker.svelte";
+  import SelectBar from "$lib/SelectBar.svelte";
   import {
     addProxy,
     addToProxies,
@@ -46,12 +52,18 @@
     cardDetail,
     cardImage,
     cardPrintings,
+    keep,
+    markOwned,
+    places,
     proxyLang,
+    remember,
+    removeManyFromDeck,
     setSlotBoard,
     setSlotPrinting,
     type CardDetail,
     type DeckView,
     type MoveResult,
+    type Place,
     type PrintingChoice,
     type SlotView,
   } from "$lib/api";
@@ -65,7 +77,7 @@
   import { preload } from "$lib/images";
   import { slotPill, slotWhere } from "$lib/slots";
   import { scrollBox } from "$lib/tabs";
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import RulesText from "$lib/RulesText.svelte";
 
   let {
@@ -76,6 +88,7 @@
     focused = null,
     onfocus,
     onorder,
+    picker,
   }: {
     deck: DeckView;
     onlyNotHere?: boolean;
@@ -88,6 +101,8 @@
     onfocus?: (s: SlotView, order: SlotView[]) => void;
     /** The list's order (sections, then rows), whenever it changes. */
     onorder?: (order: SlotView[]) => void;
+    /** Choosing several cards for one action ("Select" in the deck's chips, or a card's menu). */
+    picker?: Picker<number>;
   } = $props();
 
   let open = $state<number | null>(null); // slot shown in place
@@ -228,6 +243,79 @@
     printingsFor = null;
     await act(() => setSlotPrinting(deck.id, s.slot_id, p.scryfall_id), `${s.name}: ${p.set_name} printing shown.`);
   }
+
+  // ---------- Several cards at once ----------
+  const picking = $derived(!!picker?.on);
+  const orderIds = $derived(order.map((x) => x.slot_id));
+  // Cards that left the list (removed, or hidden by "Only not here") are no longer chosen.
+  $effect(() => {
+    const ids = orderIds;
+    if (picker?.on) untrack(() => picker.keepOnly(ids));
+  });
+  const chosen = $derived(picker ? deck.slots.filter((x) => picker.has(x.slot_id)) : []);
+  const oracles = (list: SlotView[]) => [...new Set(list.map((x) => x.oracle_id))];
+  const plural2 = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+
+  async function bulk(what: () => Promise<string>) {
+    busy = true;
+    try {
+      notify(await what());
+      await onchange();
+    } catch (e) {
+      notify(String(e));
+    } finally {
+      busy = false;
+    }
+  }
+  const markChosenOwned = () =>
+    bulk(async () => {
+      const r = await markOwned(deck.id, oracles(chosen));
+      const parts = [];
+      if (r.added) parts.push(`${plural2(r.added, "card")} recorded as owned`);
+      if (r.made_real) parts.push(`${plural2(r.made_real, "proxy", "proxies")} now real`);
+      let m = parts.length ? parts.join(", ") + "." : "Nothing to mark: those cards are already here.";
+      if (r.skipped.length)
+        m += ` Left alone (a copy is in a box or another deck, or a basic land): ${r.skipped.slice(0, 3).join(", ")}${r.skipped.length > 3 ? ` and ${r.skipped.length - 3} more` : ""}.`;
+      picker?.stop();
+      return m;
+    });
+  const chosenToWishlist = () =>
+    bulk(async () => {
+      const want = chosen.filter((x) => x.here < x.qty);
+      for (const x of want) await addToWishlist(x.oracle_id, Math.max(1, x.qty - x.here), deck.id);
+      picker?.stop();
+      return want.length ? `${plural2(want.length, "card")} added to the wishlist.` : "Every chosen card is already here.";
+    });
+  const chosenToProxies = () =>
+    bulk(async () => {
+      for (const x of chosen) await addToProxies("card", x.scryfall_id, 1, deck.id, proxyLang());
+      picker?.stop();
+      return `${plural2(chosen.length, "card")} added to the proxy list.`;
+    });
+
+  // Removing: real copies in the deck go to a box, chosen once for all of them.
+  let removing = $state(false);
+  let boxes = $state<Place[]>([]);
+  let box = $state<number | null>(remember("removeToBox", null));
+  const realChosen = $derived(chosen.filter((x) => x.here > 0 && !/^Basic /.test(x.type_line)).reduce((n, x) => n + x.here, 0));
+  async function askRemove() {
+    removing = true;
+    boxes = (await places()).filter((p) => p.kind === "box");
+    if (box === null || !boxes.some((b) => b.id === box)) box = boxes[0]?.id ?? null;
+  }
+  const removeChosen = () =>
+    bulk(async () => {
+      const toBox = realChosen ? box : null;
+      if (toBox !== null) keep("removeToBox", toBox);
+      const n = oracles(chosen).length;
+      const r = await removeManyFromDeck(deck.id, oracles(chosen), toBox);
+      removing = false;
+      picker?.stop();
+      let m = `${plural2(n, "card")} removed from ${deck.name}.`;
+      if (r.moved) m += ` ${plural2(r.moved, "copy", "copies")} moved to box ${boxes.find((b) => b.id === toBox)?.name ?? ""}.`;
+      if (r.discarded) m += ` ${plural2(r.discarded, "proxy or basic land", "proxies and basic lands")} dropped.`;
+      return m;
+    });
 </script>
 
 {#snippet cardText(s: SlotView, d: CardDetail | undefined)}
@@ -249,21 +337,26 @@
 {/snippet}
 
 {#snippet row(s: SlotView)}
-  <li class:open={open === s.slot_id || closing === s.slot_id} class:focused={focused === s.slot_id} data-slot={s.slot_id}>
+  <li class:open={open === s.slot_id || closing === s.slot_id} class:focused={focused === s.slot_id} class:picked={picker?.has(s.slot_id)} data-slot={s.slot_id}>
     <button
       class="row"
-      use:press={() => (menu = s)}
+      use:press={() => (picking ? picker!.toggle(s.slot_id) : (menu = s))}
+      aria-pressed={picking ? picker!.has(s.slot_id) : undefined}
       onclick={(e) => {
+        if (picking) return picker!.toggle(s.slot_id);
         if (onfocus) return onfocus(s, order);
         rowH = e.currentTarget.offsetHeight;
         toggle(s);
       }} ondblclick={() => choosePrinting(s)}>
-      <img src={cardImage(s.scryfall_id, "art_crop")} alt="" loading="lazy" />
+      <span class="thumb">
+        <img src={cardImage(s.scryfall_id, "art_crop")} alt="" loading="lazy" />
+        {#if picking}<span class="chk" class:on={picker!.has(s.slot_id)}>{#if picker!.has(s.slot_id)}<Check size={16} />{/if}</span>{/if}
+      </span>
       <span class="name">{#if s.qty > 1}<b class="qty">{s.qty}</b>{/if}{s.name}</span>
       <span class="cost"><ManaCost cost={s.mana_cost} /></span>
       <span class="status {s.status}">{pill(s)}</span>
     </button>
-    {#if open === s.slot_id}
+    {#if open === s.slot_id && !picking}
       {@const d = details[s.oracle_id]}
       <div
         class="detail"
@@ -302,7 +395,20 @@
     <p class="muted empty">Every card of this deck is here.</p>
   {/if}
   {#each sections as sec (sec.key)}
-    <h3>{sectionLabel(sec.key)} <span class="muted">{sec.count}</span></h3>
+    {@const ids = sec.cards.map((x) => x.slot_id)}
+    <h3>
+      {sectionLabel(sec.key)}
+      <span class="hright">
+        <span class="muted">{sec.count}</span>
+        {#if picking}
+          {@const all = picker!.allOf(ids)}
+          {@const some = !all && picker!.someOf(ids)}
+          <button class="chk" class:on={all || some} class:some onclick={() => picker!.setMany(ids, !all)} aria-label={all ? `Unselect the ${sectionLabel(sec.key)}` : `Select the ${sectionLabel(sec.key)}`}>
+            {#if all}<Check size={16} />{:else if some}<Minus size={16} />{/if}
+          </button>
+        {/if}
+      </span>
+    </h3>
     <ul>
       {#each sec.cards as s (s.slot_id)}{@render row(s)}{/each}
     </ul>
@@ -318,6 +424,7 @@
     </div>
     <div class="menu">
       <button onclick={() => ((fullDetail = s.oracle_id), (menu = null))}><Info size={19} /> Card details</button>
+      {#if picker}<button onclick={() => (picker.start(s.slot_id), (menu = null), (open = null))}><ListChecks size={19} /> Select several…</button>{/if}
       <button disabled={busy} onclick={() => act(() => addToWishlist(s.oracle_id, Math.max(1, s.qty - s.here), deck.id), `${s.name} added to the wishlist.`)}
         ><Heart size={19} /> Add to wishlist</button
       >
@@ -367,6 +474,35 @@
           onremoved={(m) => ((menu = null), notify(m), onchange())}
         />
       </div>
+    </div>
+  </Sheet>
+{/if}
+
+{#if picker?.on}
+  <SelectBar {picker} keys={orderIds}>
+    <button class="primary" disabled={busy || !chosen.length} onclick={markChosenOwned}><Check size={16} /> Mark as owned</button>
+    <button disabled={busy || !chosen.length} onclick={chosenToWishlist}><Heart size={16} /> Wishlist</button>
+    <button disabled={busy || !chosen.length} onclick={chosenToProxies}><Printer size={16} /> Proxy list</button>
+    <button class="danger" disabled={busy || !chosen.length} onclick={askRemove}><Trash size={16} /> Remove…</button>
+  </SelectBar>
+{/if}
+
+{#if removing}
+  <Sheet label="Remove from the deck" onclose={() => (removing = false)}>
+    <h3 class="sheet-title">Remove {plural2(oracles(chosen).length, "card")} from {deck.name}?</h3>
+    <p class="muted small">The deck's list stops asking for them. Proxies and basic lands in the deck are dropped.</p>
+    {#if realChosen}
+      <label class="boxpick">
+        {plural2(realChosen, "real copy", "real copies")} in the deck go to box
+        <select bind:value={box}>
+          {#each boxes as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
+        </select>
+      </label>
+      {#if !boxes.length}<p class="error">Create a box first (Settings › Import): real cards need somewhere to go.</p>{/if}
+    {/if}
+    <div class="sheet-acts">
+      <button class="danger" disabled={busy || (realChosen > 0 && box === null)} onclick={removeChosen}>Remove</button>
+      <button onclick={() => (removing = false)}>Cancel</button>
     </div>
   </Sheet>
 {/if}
@@ -439,6 +575,48 @@
     text-align: left;
     -webkit-touch-callout: none;
     user-select: none;
+  }
+  .thumb {
+    position: relative;
+    display: block;
+    width: 62px;
+    height: 44px;
+  }
+  .thumb .chk {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(0, 0, 0, 0.45);
+    border-color: #fff;
+  }
+  .thumb .chk.on {
+    background: linear-gradient(135deg, var(--a1), var(--a2));
+    border-color: transparent;
+  }
+  li.picked {
+    background: color-mix(in srgb, var(--a1) 12%, transparent);
+    border-radius: 10px;
+  }
+  .hright {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .boxpick {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 10px 0;
+  }
+  .sheet-acts {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .sheet-acts .danger {
+    color: var(--danger);
   }
   .row img {
     width: 62px;

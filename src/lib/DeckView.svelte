@@ -29,6 +29,8 @@
   import Sheet from "$lib/Sheet.svelte";
   import ReadyCheck from "$lib/ReadyCheck.svelte";
   import DeckCards from "$lib/DeckCards.svelte";
+  import { Picker } from "$lib/picker.svelte";
+  import ListChecks from "@lucide/svelte/icons/list-checks";
   import DeckStatsView from "$lib/DeckStatsView.svelte";
   import DeckInfoView from "$lib/DeckInfoView.svelte";
   import DeckBuildView from "$lib/DeckBuildView.svelte";
@@ -126,6 +128,13 @@
   // Remembered, so the deck reopens on the same sub-tab (also after the app reloads).
   let sub = $state<Sub>(remember("deckSub", "cards"));
   let onlyNotHere = $state(remember("onlyNotHere", false));
+  // Several cards chosen at once (mark as owned, wishlist, proxies, remove); stops on another deck or sub-tab.
+  const picker = new Picker<number>();
+  $effect(() => {
+    void deckId;
+    void sub;
+    untrack(() => picker.stop());
+  });
   let busy = $state(false);
   let importing = $state(false);
   let more = $state(false);
@@ -339,6 +348,9 @@
 
 {#snippet chips()}
   <div class="chips">
+    <button class="pill" class:on={picker.on} aria-pressed={picker.on} onclick={() => (picker.on ? picker.stop() : picker.start())}
+      ><ListChecks size={15} /> Select</button
+    >
     <button class="pill" onclick={() => ((importing = true), (message = ""))}><Plus size={15} /> Import cards</button>
     <button class="pill" disabled={busy || !pullable} onclick={pullAll}>Pull from boxes{pullable ? ` (${pullable})` : ""}</button>
     <button class="pill" disabled={busy || !counts.missing} onclick={missingToWishlist}>Missing → wishlist</button>
@@ -481,6 +493,7 @@
                 {#if !pc}{@render chips()}{/if}
                 <DeckCards
                   {deck}
+                  {picker}
                   {onlyNotHere}
                   onchange={load}
                   notify={(m) => (message = m)}

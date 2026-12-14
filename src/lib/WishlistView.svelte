@@ -4,13 +4,19 @@
   // and save buttons give a list to paste into a Cardmarket wants list by hand.
   // Panels: Buy first (starred), one per deck, No deck; deck chips keep only some decks. Tap a card for
   // its options (a sheet on the phone, the pane beside the list elsewhere). Keys: ↑ ↓, Enter, S, + −, Del, Esc.
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import Star from "@lucide/svelte/icons/star";
   import Copy from "@lucide/svelte/icons/copy";
   import Download from "@lucide/svelte/icons/download";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import List from "@lucide/svelte/icons/list";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
+  import Check from "@lucide/svelte/icons/check";
+  import Minus from "@lucide/svelte/icons/minus";
+  import ListChecks from "@lucide/svelte/icons/list-checks";
+  import Trash from "@lucide/svelte/icons/trash-2";
+  import { Picker } from "$lib/picker.svelte";
+  import SelectBar from "$lib/SelectBar.svelte";
   import {
     cardImage,
     chooseSavePath,
@@ -142,6 +148,21 @@
     }
   }
   const star = (e: WishEntry) => act(() => setWishBuyFirst([e.id], !e.buy_first));
+
+  // Several cards at once: Select (or a whole panel's tick), then Buy first / Not first / Remove.
+  const picker = new Picker<number>();
+  const picking = $derived(picker.on);
+  const visibleIds = $derived(visible.map((e) => e.id));
+  $effect(() => {
+    const ids = entries.map((e) => e.id);
+    if (picker.on) untrack(() => picker.keepOnly(ids));
+  });
+  const chosenCount = $derived(entries.filter((e) => picker.has(e.id)).reduce((n, e) => n + e.qty, 0));
+  const removeChosen = () => {
+    const n = chosenCount;
+    return act(() => removeWishes([...picker.ids]), `${n} card${n === 1 ? "" : "s"} removed from the wishlist.`).then(() => picker.stop());
+  };
+  const starChosen = (on: boolean) => act(() => setWishBuyFirst([...picker.ids], on)).then(() => picker.stop());
   const remove = (e: WishEntry) => act(() => removeWishes([e.id]));
 
   const day = () => new Date().toISOString().slice(0, 10);
@@ -242,6 +263,9 @@
       <button class="lrb" onclick={() => save(visible.map((e) => e.id), someHidden ? "some decks" : "all")} aria-label="Save as a text file"
         ><Download size={16} /></button
       >
+      <button class="lrb" class:on={picking} onclick={() => (picking ? picker.stop() : picker.start())} aria-pressed={picking} aria-label="Select several" title="Select several"
+        ><ListChecks size={16} /></button
+      >
     </div>
     {#if chips.length > 1}
       <div class="dchips">
@@ -290,15 +314,29 @@
           </button>
           <button class="lrb" onclick={() => copy(s.rows.map((e) => e.id), s.name)} aria-label="Copy {s.name}"><Copy size={15} /></button>
           <button class="lrb" onclick={() => save(s.rows.map((e) => e.id), s.name)} aria-label="Save {s.name}"><Download size={15} /></button>
+          {#if picking}
+            {@const ids = s.rows.map((e) => e.id)}
+            {@const all = picker.allOf(ids)}
+            {@const some = !all && picker.someOf(ids)}
+            <button class="chk" class:on={all || some} class:some onclick={() => picker.setMany(ids, !all)} aria-label={all ? `Unselect ${s.name}` : `Select ${s.name}`}>
+              {#if all}<Check size={16} />{:else if some}<Minus size={16} />{/if}
+            </button>
+          {/if}
           <button class="chev plain" class:shut={!open} onclick={() => fold(s.key)} aria-label={open ? "Fold" : "Unfold"}><ChevronDown size={18} /></button>
         </div>
         {#if open}
           {#each s.rows as e (e.id)}
-            <div class="lrow" class:sel={screen.panes && paneEntry?.id === e.id} data-wish={e.id} use:swipeAway={() => remove(e)}>
-              <button class="star plain" class:on={e.buy_first} onclick={() => star(e)} aria-label={e.buy_first ? "Not first" : "Buy first"}
-                ><Star size={19} /></button
-              >
-              <button class="rowmain plain" onclick={() => (focusId = e.id)}>
+            <div class="lrow" class:sel={picking ? picker.has(e.id) : screen.panes && paneEntry?.id === e.id} data-wish={e.id} use:swipeAway={() => remove(e)}>
+              {#if picking}
+                <button class="chk" class:on={picker.has(e.id)} onclick={() => picker.toggle(e.id)} aria-label="Select {e.name}" aria-pressed={picker.has(e.id)}>
+                  {#if picker.has(e.id)}<Check size={16} />{/if}
+                </button>
+              {:else}
+                <button class="star plain" class:on={e.buy_first} onclick={() => star(e)} aria-label={e.buy_first ? "Not first" : "Buy first"}
+                  ><Star size={19} /></button
+                >
+              {/if}
+              <button class="rowmain plain" onclick={() => (picking ? picker.toggle(e.id) : (focusId = e.id))}>
                 <img class="lth" src={cardImage(e.scryfall_id, "art_crop")} alt="" loading="lazy" />
                 <span class="lt"><span>{e.name}</span><small>{sub(e, s)}</small></span>
                 <span class="lpr">{e.price != null ? euros(e.price) : "–"}<small>×{e.qty}</small></span>
@@ -319,13 +357,21 @@
         >
         · <button onclick={() => (confirmClear = false)}>Keep it</button>
       {:else}
-        Star a card to put it in Buy first; swipe a card sideways to remove it. <button onclick={() => (confirmClear = true)}>Empty the wishlist…</button>
+        Star a card to put it in Buy first; swipe a card sideways to remove it, or select several with <ListChecks size={13} />. <button onclick={() => (confirmClear = true)}>Empty the wishlist…</button>
       {/if}
     </p>
   {/if}
 {/snippet}
 
 <ListPanes {list} {pane} />
+
+{#if picking && shown}
+  <SelectBar {picker} keys={visibleIds}>
+    <button onclick={() => starChosen(true)} disabled={!picker.count}><Star size={16} /> Buy first</button>
+    <button onclick={() => starChosen(false)} disabled={!picker.count}>Not first</button>
+    <button class="danger" onclick={removeChosen} disabled={!picker.count}><Trash size={16} /> Remove</button>
+  </SelectBar>
+{/if}
 
 {#if !screen.panes && focus}
   <Sheet label={focus.name} onclose={() => (focusId = null)}>
@@ -371,6 +417,11 @@
   }
   .chev.shut {
     transform: rotate(-90deg);
+  }
+  .lrb.on {
+    background: linear-gradient(135deg, var(--a1), var(--a2));
+    color: var(--on-accent, #fff);
+    border-color: transparent;
   }
   .star {
     display: flex;

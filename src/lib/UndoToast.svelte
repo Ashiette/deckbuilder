@@ -119,6 +119,10 @@
       bottom: 28px;
     }
   }
+  /* Above the selection bar while several items are being chosen. */
+  :global(body.picking) .toast {
+    bottom: calc(200px + env(safe-area-inset-bottom));
+  }
   @keyframes up {
     from {
       transform: translate(-50%, 20px);

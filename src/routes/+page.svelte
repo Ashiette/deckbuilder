@@ -502,6 +502,10 @@
   .content {
     padding: 6px 14px calc(100px + env(safe-area-inset-bottom));
   }
+  /* Choosing several items: room for the selection bar under the last row. */
+  :global(body.picking) .content {
+    padding-bottom: calc(240px + env(safe-area-inset-bottom));
+  }
   /* Wide: room for Android's navigation bar and a tablet's rounded corners. */
   /* --content-top: where the page's content starts (a deck's side pane stays at that height). */
   .wide .content {

@@ -769,6 +769,107 @@ pub fn pull_from_boxes(conn: &mut Connection, deck: i64) -> Result<PullResult> {
     Ok(out)
 }
 
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct OwnedResult {
+    /// New real copies recorded in the deck.
+    pub added: i64,
+    /// Proxies in the deck turned into real cards.
+    pub made_real: i64,
+    /// Cards left as they were because a real copy is in a box or another deck ("Pull it from box"
+    /// moves those), or because they are basic lands (not tracked).
+    pub skipped: Vec<String>,
+}
+
+/// "Mark as owned" (several cards at once): the chosen cards of a deck become real copies in it.
+/// Proxies there turn real first, then new copies of the printing the deck shows are recorded for
+/// the rest. Cards with a real copy somewhere else are left alone, so nothing is counted twice.
+pub fn mark_owned(conn: &mut Connection, deck: i64, oracle_ids: &[String]) -> Result<OwnedResult> {
+    let view = deck_view(conn, deck)?;
+    let tx = conn.transaction()?;
+    let mut out = OwnedResult::default();
+    for s in view.slots.iter().filter(|s| oracle_ids.contains(&s.oracle_id)) {
+        let mut short = s.qty - s.here;
+        if short <= 0 {
+            continue;
+        }
+        if s.type_line.starts_with("Basic ") || !s.elsewhere.is_empty() {
+            out.skipped.push(s.name.clone());
+            continue;
+        }
+        let proxies: Vec<i64> = tx
+            .prepare(
+                "SELECT cp.id FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+                 WHERE cp.location_id = ?1 AND p.oracle_id = ?2 AND cp.is_proxy",
+            )?
+            .query_map(params![deck, s.oracle_id], |r| r.get(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        for id in proxies {
+            let mut c = copy_row(&tx, id)?;
+            while short > 0 && c.qty > 0 {
+                take_one(&tx, &c)?;
+                put_one(&tx, &c, deck, false)?;
+                c.qty -= 1;
+                short -= 1;
+                out.made_real += 1;
+            }
+        }
+        if short > 0 {
+            let template = CopyRow {
+                id: 0,
+                scryfall_id: s.scryfall_id.clone(),
+                location_id: deck,
+                qty: 1,
+                finish: "normal".into(),
+                condition: None,
+                lang: None,
+                is_proxy: false,
+                purchase_price: None,
+                added_at: None,
+            };
+            put_n(&tx, &template, deck, false, short)?;
+            out.added += short;
+        }
+    }
+    tx.commit()?;
+    Ok(out)
+}
+
+/// Deletes decks. Their real cards go to `to_box` when one is given, else they are deleted with the
+/// deck; proxies and basic lands are dropped either way. Returns the copies moved.
+pub fn delete_decks(conn: &mut Connection, ids: &[i64], to_box: Option<i64>) -> Result<i64> {
+    let tx = conn.transaction()?;
+    if let Some(b) = to_box {
+        if location_kind(&tx, b)? != "box" {
+            return Err(Error::Other("a deck's cards go to a box".into()));
+        }
+    }
+    let mut moved = 0;
+    for &d in ids {
+        if location_kind(&tx, d)? != "deck" {
+            return Err(Error::Other("only decks can be deleted here".into()));
+        }
+        if let Some(b) = to_box {
+            let real: Vec<i64> = tx
+                .prepare(
+                    "SELECT cp.id FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+                     JOIN card c ON c.oracle_id = p.oracle_id
+                     WHERE cp.location_id = ?1 AND NOT cp.is_proxy AND c.type_line NOT LIKE 'Basic %'",
+                )?
+                .query_map([d], |r| r.get(0))?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            for id in real {
+                let c = copy_row(&tx, id)?;
+                tx.execute("DELETE FROM copy WHERE id = ?1", [id])?;
+                put_n(&tx, &c, b, false, c.qty)?;
+                moved += c.qty;
+            }
+        }
+        tx.execute("DELETE FROM location WHERE id = ?1", [d])?;
+    }
+    tx.commit()?;
+    Ok(moved)
+}
+
 /// Adds a card to the deck's list (one more copy wanted), without moving any copy: the card then
 /// shows where it is (box, other deck, missing). Used by the deck-building suggestions.
 pub fn add_to_list(conn: &Connection, deck: i64, oracle_id: &str, board: &str) -> Result<()> {
@@ -1115,6 +1216,41 @@ mod tests {
         assert_eq!(left, 0);
         // A deck is not a valid destination.
         assert!(remove_from_deck(&mut conn, rata, "o-sheo", Some(other)).is_err());
+    }
+
+    #[test]
+    fn mark_owned_and_delete_decks() {
+        let (mut conn, rata, other, red) = setup();
+        add(&conn, "o-cult", "Cultivate", "Sorcery", "G", "p-cult");
+        add(&conn, "o-stp", "Swords to Plowshares", "Instant", "W", "p-stp");
+        add_to_list(&conn, other, "o-cult", "main").unwrap();
+        add_to_list(&conn, other, "o-stp", "main").unwrap();
+        add_proxy(&mut conn, other, "o-stp").unwrap();
+        let ids: Vec<String> = ["o-cult", "o-stp", "o-signet"].iter().map(|s| s.to_string()).collect();
+        let r = mark_owned(&mut conn, other, &ids).unwrap();
+        assert_eq!((r.added, r.made_real), (1, 1));
+        assert_eq!(r.skipped, vec!["Arcane Signet".to_string()], "the box's copy is not counted twice");
+        let v = deck_view(&conn, other).unwrap();
+        assert_eq!((slot(&v, "Cultivate").here, slot(&v, "Swords to Plowshares").here, slot(&v, "Swords to Plowshares").proxies), (1, 1, 0));
+        assert_eq!(mark_owned(&mut conn, other, &ids).unwrap().added, 0, "nothing left to mark");
+
+        // Deleting: real cards to the box, or with the deck.
+        assert!(delete_decks(&mut conn, &[red], None).is_err(), "a box is not a deck");
+        assert_eq!(delete_decks(&mut conn, &[rata], Some(red)).unwrap(), 3);
+        let in_red = |conn: &Connection, o: &str| -> i64 {
+            conn.query_row(
+                "SELECT COALESCE(SUM(cp.qty), 0) FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+                 WHERE cp.location_id = ?1 AND p.oracle_id = ?2",
+                params![red, o],
+                |r| r.get(0),
+            )
+            .unwrap()
+        };
+        assert_eq!((in_red(&conn, "o-sheo"), in_red(&conn, "o-sol")), (1, 2));
+        assert_eq!(delete_decks(&mut conn, &[other], None).unwrap(), 0);
+        let decks: i64 = conn.query_row("SELECT COUNT(*) FROM location WHERE kind = 'deck'", [], |r| r.get(0)).unwrap();
+        assert_eq!(decks, 0);
+        assert_eq!(in_red(&conn, "o-cult"), 0, "deleted with its deck");
     }
 
     #[test]

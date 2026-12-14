@@ -336,6 +336,13 @@ export const addProxy = (deckId: number, oracleId: string) => invoke<void>("add_
 export type RemoveResult = { moved: number; discarded: number };
 export const removeFromDeck = (deckId: number, oracleId: string, toBox: number | null) =>
   invoke<RemoveResult>("remove_from_deck", { deckId, oracleId, toBox });
+export const removeManyFromDeck = (deckId: number, oracleIds: string[], toBox: number | null) =>
+  invoke<RemoveResult>("remove_many_from_deck", { deckId, oracleIds, toBox });
+/** New real copies, proxies turned real, and cards left alone (a real copy is elsewhere, or a basic land). */
+export type OwnedResult = { added: number; made_real: number; skipped: string[] };
+export const markOwned = (deckId: number, oracleIds: string[]) => invoke<OwnedResult>("mark_owned", { deckId, oracleIds });
+/** Deletes decks; their real cards go to `toBox`, or are deleted with them when null. Returns the copies moved. */
+export const deleteDecks = (ids: number[], toBox: number | null) => invoke<number>("delete_decks", { ids, toBox });
 export const setProxy = (copyId: number, isProxy: boolean) => invoke<void>("set_proxy", { copyId, isProxy });
 
 // ---------- Stats and checks (phase 6) ----------

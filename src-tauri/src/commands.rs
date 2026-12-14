@@ -539,6 +539,35 @@ pub fn remove_from_deck(state: AppStateRef<'_>, deck_id: i64, oracle_id: String,
     undoable(&state, label, |c| decks::remove_from_deck(c, deck_id, &oracle_id, to_box))
 }
 
+/// "Remove from deck" for several cards at once (one undo step).
+#[tauri::command]
+pub fn remove_many_from_deck(state: AppStateRef<'_>, deck_id: i64, oracle_ids: Vec<String>, to_box: Option<i64>) -> Result<RemoveResult> {
+    let label = format!("{} cards removed from {}", oracle_ids.len(), place_name(&*lock(&state)?, deck_id));
+    undoable(&state, label, |c| {
+        let mut total = RemoveResult { moved: 0, discarded: 0 };
+        for o in &oracle_ids {
+            let r = decks::remove_from_deck(c, deck_id, o, to_box)?;
+            total.moved += r.moved;
+            total.discarded += r.discarded;
+        }
+        Ok(total)
+    })
+}
+
+/// The chosen cards of a deck become real copies in it (see `decks::mark_owned`).
+#[tauri::command]
+pub fn mark_owned(state: AppStateRef<'_>, deck_id: i64, oracle_ids: Vec<String>) -> Result<decks::OwnedResult> {
+    let label = format!("Marked as owned in {}", place_name(&*lock(&state)?, deck_id));
+    undoable(&state, label, |c| decks::mark_owned(c, deck_id, &oracle_ids))
+}
+
+/// Deletes several decks; their real cards go to `to_box`, or are deleted too when None.
+#[tauri::command]
+pub fn delete_decks(state: AppStateRef<'_>, ids: Vec<i64>, to_box: Option<i64>) -> Result<i64> {
+    let label = if ids.len() == 1 { format!("{} deleted", place_name(&*lock(&state)?, ids[0])) } else { format!("{} decks deleted", ids.len()) };
+    undoable(&state, label, |c| decks::delete_decks(c, &ids, to_box))
+}
+
 // ---------- Stats and checks (phase 6) ----------
 
 use crate::stats::{self, DeckStats};

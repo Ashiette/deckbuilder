@@ -3,7 +3,7 @@
   // Lists › Proxies (round 39): the proxy list in panels (Cards, Tokens, Copies, Ratadrabik copies), each
   // with a box ticking or unticking the whole panel. Make the PDF prints the ticked entries on A4 (9 cards
   // a page, 63 × 88 mm, cut marks); the others wait in the list. Beside the list (tablet, PC): the sheet as
-  // it will print, page by page. Keys: ↑ ↓ entry, Enter its picture (← → the others), Space tick, + − how many, Del remove, P make the PDF, Esc.
+  // it will print, page by page. "Remove ticked" empties what is ticked. Keys: ↑ ↓ entry, Enter its picture (← → the others), Space tick, + − how many, Del remove, P make the PDF, Esc.
   import { onMount } from "svelte";
   import Printer from "@lucide/svelte/icons/printer";
   import Trash from "@lucide/svelte/icons/trash-2";
@@ -97,6 +97,13 @@
     await load();
   }
   const remove = async (e: ProxyEntry) => (await removeProxies([e.id]), load());
+  // Removes every ticked entry (Tick all first to empty the list); Undo brings them back.
+  async function removeTicked() {
+    const n = ticked.length;
+    await removeProxies(ticked.map((e) => e.id));
+    message = `${n} entr${n === 1 ? "y" : "ies"} removed from the proxy list.`;
+    await load();
+  }
 
   const ticked = $derived(entries.filter((e) => e.selected));
   const cards = $derived(ticked.reduce((n, e) => n + e.qty * e.faces, 0));
@@ -256,6 +263,9 @@
     {#if entries.length}
       <button class="pill" onclick={() => selectAllProxies(true).then(load)}>Tick all</button>
       <button class="pill" onclick={() => selectAllProxies(false).then(load)}>Untick all</button>
+      {#if ticked.length}
+        <button class="pill danger" onclick={removeTicked}><Trash size={14} /> Remove ticked ({ticked.length})</button>
+      {/if}
     {/if}
   </div>
   {#if message}<button class="msg" onclick={() => (message = "")}>{message}</button>{/if}
@@ -331,6 +341,9 @@
 {#if big !== null}<CardDetailView oracleId="" pictures={flat.map(pictureOf)} start={big} onclose={() => (big = null)} />{/if}
 
 <style>
+  .pill.danger {
+    color: var(--danger);
+  }
   .top {
     display: flex;
     align-items: center;
