@@ -489,6 +489,10 @@
     filter: blur(2px);
     opacity: 0.55;
   }
+  /* The PC app on Linux: no live blur (redone on every change there). */
+  :global(html.webkitgtk) .backdrop img {
+    filter: none;
+  }
   .backdrop::after {
     content: "";
     position: absolute;
