@@ -15,6 +15,9 @@
         var light = m === "light" || (m === "auto" && matchMedia("(prefers-color-scheme: light)").matches);
         document.documentElement.style.background = light ? "#eef0f6" : "#0a0b14";
         document.documentElement.style.colorScheme = light ? "light" : "dark";
+        // The PC app on Linux (WebKitGTK): no backdrop blur there (app.css explains why).
+        var ua = navigator.userAgent;
+        if (/AppleWebKit/.test(ua) && /Linux/.test(ua) && !/Android/.test(ua)) document.documentElement.classList.add("webkitgtk");
       })();
     </script>
     <script>

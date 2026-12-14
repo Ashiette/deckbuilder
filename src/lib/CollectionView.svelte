@@ -694,7 +694,7 @@
   .side {
     position: sticky;
     top: var(--content-top, 0px);
-    height: calc(100dvh - var(--top-h, 0px) - var(--bottom-h, 0px) - 40px - env(safe-area-inset-bottom));
+    height: calc(var(--page-h, calc(100dvh - var(--top-h, 0px))) - var(--bottom-h, 0px) - 40px - env(safe-area-inset-bottom));
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: none;

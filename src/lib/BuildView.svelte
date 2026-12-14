@@ -2070,7 +2070,7 @@
   .pickpane {
     position: sticky;
     top: var(--content-top, 0px);
-    height: calc(100dvh - var(--top-h, 0px) - 40px);
+    height: calc(var(--page-h, calc(100dvh - var(--top-h, 0px))) - 40px);
     padding: 0;
     overflow: hidden;
     display: flex;

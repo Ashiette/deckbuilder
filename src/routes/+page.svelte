@@ -112,6 +112,10 @@
   const wide = $derived(screen.wide);
   const short = $derived(screen.size === "short");
   let topHeight = $state(80);
+  // The pages' real height (between the PC's top bar and the bottom of the window), for panes that fill it.
+  // Measured rather than 100dvh: Linux's WebKitGTK made 100dvh taller than the window on a big screen, and
+  // the Collection's card pane was cut off at the bottom.
+  let pagesHeight = $state(0);
   let notice = $state("");
 
   // Search everywhere: a result opens where it lives (a deck in Decks, a box as Collection's filter,
@@ -275,6 +279,7 @@
   class:short
   class:middle={screen.size === "middle"}
   style:--top-h={wide ? `${topHeight}px` : "0px"}
+  style:--page-h={pagesHeight ? `${pagesHeight}px` : undefined}
   style:--bottom-h={short ? "64px" : wide ? "0px" : "90px"}
 >
   <!-- PC: one top bar that stays; phone: each page has its own app bar (a deck's header replaces it). -->
@@ -286,6 +291,7 @@
   <div
     class="pages"
     bind:this={pagesEl}
+    bind:clientHeight={pagesHeight}
     style:top={wide ? `${topHeight}px` : undefined}
     use:pager={{ index: order(tab), count: TABS.length, onchange: (i) => commit(TABS[i].id), enabled: screen.touch && tab !== "settings" }}
   >
