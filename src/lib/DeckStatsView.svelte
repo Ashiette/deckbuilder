@@ -5,6 +5,7 @@
   import CircleX from "@lucide/svelte/icons/circle-x";
   import CircleHelp from "@lucide/svelte/icons/circle-help";
   import Plus from "@lucide/svelte/icons/plus";
+  import Check from "@lucide/svelte/icons/check";
   import { addTokenToProxies, deckStats, MANA_COLOURS, MANA_NAMES, type DeckStats } from "$lib/api";
   import ManaCurve from "$lib/ManaCurve.svelte";
 
@@ -13,11 +14,14 @@
   let s = $state<DeckStats | null>(null);
   let error = $state("");
   let tokenMsg = $state("");
-  async function tokenToProxies(id: string, name: string) {
+  // Tokens added to the proxy list from here (by Scryfall id): the button turns tinted and says so;
+  // pressing it again adds one more.
+  let added = $state<Record<string, number>>({});
+  async function tokenToProxies(id: string) {
     tokenMsg = "";
     try {
       await addTokenToProxies(id, 1, deckId);
-      tokenMsg = `${name} token added to the proxy list.`;
+      added = { ...added, [id]: (added[id] ?? 0) + 1 };
     } catch (e) {
       tokenMsg = String(e);
     }
@@ -182,12 +186,15 @@
       <h3>Tokens and emblems <small class="muted">{s.tokens.length}</small></h3>
       <ul class="tokens">
         {#each s.tokens as t (t.name + t.type_line)}
+          {@const n = added[t.scryfall_id] ?? 0}
           <li>
             <span class="tname">
               {t.name}{#if t.type_line}<small class="type muted">{t.type_line}</small>{/if}
               <small class="by muted">Made by {t.made_by.join(", ")}</small>
             </span>
-            <button class="pill add" onclick={() => tokenToProxies(t.scryfall_id, t.name)}><Plus size={14} /> Proxy list</button>
+            <button class="pill add" class:soft={n > 0} onclick={() => tokenToProxies(t.scryfall_id)} title={n ? "Add one more to the proxy list" : "Add to the proxy list"}>
+              {#if n}<Check size={14} /> {n > 1 ? `${n} proxies added` : "Proxy added"}{:else}<Plus size={14} /> Proxy list{/if}
+            </button>
           </li>
         {/each}
       </ul>
