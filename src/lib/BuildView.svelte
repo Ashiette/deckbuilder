@@ -1,10 +1,10 @@
 <script module lang="ts">
   const BRACKETS: [number, string, string][] = [
     [1, "Exhibition", "#3fa766"],
-    [2, "Core", "#3b8de0"],
-    [3, "Upgraded", "#c9a03a"],
-    [4, "Optimized", "#d9783a"],
-    [5, "cEDH", "#d24a5a"],
+    [2, "Battlecruiser", "#3b8de0"],
+    [3, "Clash", "#c9a03a"],
+    [4, "High-Power", "#d9783a"],
+    [5, "Unlimited", "#d24a5a"],
   ];
 </script>
 

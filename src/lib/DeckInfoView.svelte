@@ -87,7 +87,8 @@
     }
   }
 
-  const NAMES = ["", "Exhibition", "Core", "Upgraded", "Optimized", "cEDH"];
+  // Wizards' bracket names since 14 December 2026 (the old 4 and 5 merged into Unlimited).
+  const NAMES = ["", "Exhibition", "Battlecruiser", "Clash", "High-Power", "Unlimited"];
   const euros = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
   const count = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
@@ -98,20 +99,29 @@
     const out: Reason[] = [];
     out.push(
       b.game_changers.length
-        ? { kind: "warn", text: count(b.game_changers.length, "Game Changer"), sub: b.game_changers.join(", ") }
+        ? { kind: "warn", text: count(b.game_changers.length, "Game Changer"), sub: `${b.game_changers.join(", ")}. Bracket 3 allows three, bracket 4 six.` }
         : { kind: "ok", text: "No Game Changers" },
     );
+    if (b.fast_mana.length)
+      out.push({ kind: "warn", text: `Fast mana: ${count(b.fast_mana.length, "Game Changer")}`, sub: `${b.fast_mana.join(", ")}. None in bracket 3, three in bracket 4.` });
     if (!b.lists_known) out.push({ kind: "unknown", text: "Mass land denial and extra turns not checked", sub: "Their lists download once the phone is online." });
     else if (!b.mass_land_denial.length && !b.extra_turns.length) out.push({ kind: "ok", text: "No mass land denial, no extra turns" });
     else {
-      if (b.mass_land_denial.length) out.push({ kind: "warn", text: `Mass land denial: ${count(b.mass_land_denial.length, "card")}`, sub: b.mass_land_denial.join(", ") });
-      if (b.extra_turns.length) out.push({ kind: "warn", text: `Extra turns: ${count(b.extra_turns.length, "card")}`, sub: b.extra_turns.join(", ") });
+      if (b.mass_land_denial.length) out.push({ kind: "warn", text: `Mass land denial: ${count(b.mass_land_denial.length, "card")}`, sub: `${b.mass_land_denial.join(", ")}. Only in bracket 5.` });
+      if (b.mass_land_denial.length === 0) out.push({ kind: "ok", text: "No mass land denial" });
+      if (b.extra_turns.length)
+        out.push({
+          kind: b.extra_turns.length > 1 ? "warn" : "ok",
+          text: `Extra turns: ${count(b.extra_turns.length, "card")}`,
+          sub: `${b.extra_turns.join(", ")}. ${b.extra_turns.length > 1 ? "More than one: bracket 4." : "One per deck is fine up to bracket 3."}`,
+        });
+      else out.push({ kind: "ok", text: "No extra turns" });
     }
     if (!b.combos_known) out.push({ kind: "unknown", text: "Two-card combos not looked up yet", sub: "Open the Build sub-tab once online (Commander Spellbook)." });
     else
       out.push(
         b.two_card_combos.length
-          ? { kind: "warn", text: count(b.two_card_combos.length, "two-card combo"), sub: `${b.two_card_combos.join(" · ")} (Commander Spellbook)` }
+          ? { kind: "warn", text: count(b.two_card_combos.length, "two-card combo"), sub: `${b.two_card_combos.join(" · ")} (Commander Spellbook). None up to bracket 3.` }
           : { kind: "ok", text: "No two-card combo" },
       );
     return out;

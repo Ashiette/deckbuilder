@@ -358,6 +358,8 @@ export type Bracket = {
   minimum: number;
   reasons: string[];
   game_changers: string[];
+  /** The Game Changers among them that are fast mana (none in bracket 3, three in bracket 4). */
+  fast_mana: string[];
   mass_land_denial: string[];
   extra_turns: string[];
   lists_known: boolean;
@@ -632,7 +634,7 @@ export type Combo = {
 export type DeckCombos = {
   included: Combo[];
   almost: Combo[];
-  missing: { name: string; owned: number; in_boxes: number }[];
+  missing: { name: string; oracle_id: string | null; owned: number; in_boxes: number }[];
   /** A printing to show for each card of the combos. */
   pictures: Record<string, string>;
 };

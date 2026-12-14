@@ -754,14 +754,42 @@ fn rule_checks(conn: &Connection, deck: i64, cards: &[DeckCard], tags: &Tags) ->
 }
 
 // ---------- Bracket ----------
+// Commander Brackets as updated on 14 December 2026: 1 Exhibition, 2 Battlecruiser, 3 Clash,
+// 4 High-Power, 5 Unlimited (the old brackets 4 and 5 merged into 5).
+//   1–2: no Game Changers, no two-card combos, no mass land denial, no more than one extra turn.
+//   3:   up to three Game Changers, none of them fast mana; otherwise as 1–2.
+//   4:   up to six Game Changers, up to three of them fast mana; combos and extra turns allowed;
+//        still no mass land denial.
+//   5:   no limits.
+// Extra turns: "Do you intend to take more than one additional turn?" — one extra-turn card per
+// deck is Wizards' guide, so a second one is what moves a deck to bracket 4.
+
+/// The Game Changers that are permanent fast mana (Wizards' own category): none in bracket 3,
+/// three at most in bracket 4.
+const FAST_MANA: [&str; 12] = [
+    "Ancient Tomb",
+    "Chrome Mox",
+    "Gaea's Cradle",
+    "Gemstone Caverns",
+    "Grim Monolith",
+    "Lion's Eye Diamond",
+    "Mana Vault",
+    "Mishra's Workshop",
+    "Mox Amber",
+    "Mox Diamond",
+    "Mox Opal",
+    "Serra's Sanctum",
+];
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Bracket {
-    /// Lowest bracket the deck fits (1–4); a minimum, not a rating.
+    /// Lowest bracket the deck fits (1–5); a minimum, not a rating.
     pub minimum: i64,
     /// Why it is not lower.
     pub reasons: Vec<String>,
     pub game_changers: Vec<String>,
+    /// The Game Changers among them that are fast mana.
+    pub fast_mana: Vec<String>,
     pub mass_land_denial: Vec<String>,
     pub extra_turns: Vec<String>,
     /// False until the mass-land-denial and extra-turn lists have been downloaded.
@@ -774,52 +802,60 @@ pub struct Bracket {
     pub combos_known: bool,
 }
 
+fn plural(n: usize, one: &str) -> String {
+    format!("{n} {one}{}", if n == 1 { "" } else { "s" })
+}
+
 fn bracket(cards: &[DeckCard], tags: &Tags, target: Option<i64>, combos: Option<Vec<String>>) -> Bracket {
     let names = |f: &dyn Fn(&DeckCard) -> bool| -> Vec<String> {
         cards.iter().filter(|c| c.in_deck() && f(c)).map(|c| c.name.clone()).collect()
     };
-    let gc = names(&|c| c.game_changer);
+    // The weekly list when downloaded (it follows changes of the official list), else the card's flag.
+    let gc = names(&|c| tags.has(tags::GAME_CHANGER, &c.oracle_id).unwrap_or(c.game_changer));
+    let fast: Vec<String> = gc.iter().filter(|n| FAST_MANA.contains(&n.as_str())).cloned().collect();
     let mld = names(&|c| tags.has(tags::MASS_LAND_DENIAL, &c.oracle_id) == Some(true));
     let turns = names(&|c| tags.has(tags::EXTRA_TURN, &c.oracle_id) == Some(true));
-    let mut minimum = 1;
-    let mut reasons = Vec::new();
-    if !turns.is_empty() {
-        minimum = minimum.max(2);
-        reasons.push(format!(
-            "{} extra-turn card{}: none in bracket 1; brackets 2 and 3 allow a few, not chained",
-            turns.len(),
-            if turns.len() > 1 { "s" } else { "" }
-        ));
-    }
-    match gc.len() {
-        0 => {}
-        1..=3 => {
-            minimum = minimum.max(3);
-            reasons.push(format!("{} Game Changer{}: brackets 1 and 2 allow none", gc.len(), if gc.len() > 1 { "s" } else { "" }));
-        }
-        n => {
-            minimum = minimum.max(4);
-            reasons.push(format!("{n} Game Changers: bracket 3 allows three"));
-        }
-    }
-    if !mld.is_empty() {
-        minimum = minimum.max(4);
-        reasons.push(format!("Mass land denial ({}): none up to bracket 3", mld.join(", ")));
-    }
     let combos_known = combos.is_some();
     let two_card_combos = combos.unwrap_or_default();
+
+    let mut minimum = 1;
+    let mut reasons = Vec::new();
+    let mut raise = |to: i64, why: String| {
+        minimum = minimum.max(to);
+        reasons.push(why);
+    };
+    match gc.len() {
+        0 => {}
+        1..=3 => raise(3, format!("{}: none in brackets 1 and 2", plural(gc.len(), "Game Changer"))),
+        4..=6 => raise(4, format!("{} Game Changers: bracket 3 allows three", gc.len())),
+        n => raise(5, format!("{n} Game Changers: bracket 4 allows six")),
+    }
+    match fast.len() {
+        0 => {}
+        1..=3 => raise(4, format!("Fast mana ({}): none in bracket 3", fast.join(", "))),
+        n => raise(5, format!("{n} fast mana Game Changers: bracket 4 allows three")),
+    }
+    if turns.len() > 1 {
+        raise(4, format!("{}: up to bracket 3, one extra turn per game at most", plural(turns.len(), "extra-turn card")));
+    }
     if !two_card_combos.is_empty() {
-        minimum = minimum.max(3);
-        reasons.push(format!(
-            "Two-card combo{} ({}): none in brackets 1 and 2; bracket 3 only late in the game",
-            if two_card_combos.len() > 1 { "s" } else { "" },
-            two_card_combos.join("; ")
-        ));
+        raise(
+            4,
+            format!(
+                "Two-card combo{} ({}): none up to bracket 3",
+                if two_card_combos.len() > 1 { "s" } else { "" },
+                two_card_combos.join("; ")
+            ),
+        );
+    }
+    if !mld.is_empty() {
+        raise(5, format!("Mass land denial ({}): none up to bracket 4", mld.join(", ")));
     }
     Bracket {
         minimum,
         reasons,
         game_changers: gc,
+        fast_mana: fast,
         mass_land_denial: mld,
         extra_turns: turns,
         lists_known: tags.known(tags::MASS_LAND_DENIAL) && tags.known(tags::EXTRA_TURN),
@@ -919,6 +955,51 @@ mod tests {
         assert_eq!(pips("{1}{R} // {1}{U}", "modal_dfc"), [0, 0, 0, 1, 0]);
         assert!(pip_weight(1.0, 1.0) > 2.0 * pip_weight(6.0, 1.0));
         assert_eq!(pip_weight(1.0, 0.0), 1.0);
+    }
+
+    #[test]
+    fn bracket_rules() {
+        let card = |name: &str, gc: bool| DeckCard {
+            oracle_id: name.into(),
+            name: name.into(),
+            qty: 1,
+            board: "main".into(),
+            layout: "normal".into(),
+            mana_cost: None,
+            cmc: 0.0,
+            type_line: String::new(),
+            oracle_text: String::new(),
+            colors: String::new(),
+            color_identity: String::new(),
+            produced_mana: String::new(),
+            game_changer: gc,
+            commander_legality: None,
+            tokens: vec![],
+            price: None,
+            owned: 0,
+            cheapest: None,
+        };
+        let conn = crate::db::open_in_memory().unwrap();
+        let tags = Tags::load(&conn).unwrap();
+        let min = |cards: &[DeckCard], combos: Vec<&str>| {
+            bracket(cards, &tags, None, Some(combos.into_iter().map(String::from).collect())).minimum
+        };
+        let sol = card("Sol Ring", false);
+        assert_eq!(min(&[sol.clone()], vec![]), 1, "Sol Ring is not a Game Changer");
+        let tutors: Vec<DeckCard> = ["Demonic Tutor", "Vampiric Tutor", "Rhystic Study"].iter().map(|n| card(n, true)).collect();
+        assert_eq!(min(&tutors, vec![]), 3);
+        let mut with_vault = tutors.clone();
+        with_vault[2] = card("Mana Vault", true);
+        let b = bracket(&with_vault, &tags, None, Some(vec![]));
+        assert_eq!((b.minimum, b.fast_mana.clone()), (4, vec!["Mana Vault".to_string()]), "no fast mana in bracket 3");
+        assert_eq!(min(&tutors, vec!["A + B"]), 4, "two-card combos start at bracket 4");
+        let six: Vec<DeckCard> = (0..6).map(|i| card(&format!("GC{i}"), true)).collect();
+        assert_eq!(min(&six, vec![]), 4);
+        let seven: Vec<DeckCard> = (0..7).map(|i| card(&format!("GC{i}"), true)).collect();
+        assert_eq!(min(&seven, vec![]), 5);
+        let moxen: Vec<DeckCard> = ["Mox Opal", "Mox Amber", "Mox Diamond", "Chrome Mox"].iter().map(|n| card(n, true)).collect();
+        assert_eq!(min(&moxen, vec![]), 5, "four fast mana Game Changers");
+        assert_eq!(min(&moxen[..3], vec![]), 4);
     }
 
     #[test]
@@ -1076,7 +1157,7 @@ mod tests {
         assert_eq!(rule("banned").ok, Some(true));
         assert_eq!(rule("held").ok, Some(true), "the import put every listed copy in the deck");
 
-        assert_eq!(s.bracket.minimum, 4, "mass land denial");
+        assert_eq!(s.bracket.minimum, 5, "mass land denial");
         assert_eq!(s.bracket.game_changers, vec!["Demonic Tutor".to_string()]);
         assert!(s.bracket.lists_known);
 

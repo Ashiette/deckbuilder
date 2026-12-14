@@ -1,6 +1,6 @@
 //! Card lists downloaded from Scryfall searches and kept offline, refreshed weekly at most:
-//! which cards can be a commander, and which count as mass land denial or extra turns
-//! for the bracket estimate (Scryfall's community tags).
+//! which cards can be a commander, which are Game Changers, and which count as mass land denial or
+//! extra turns for the bracket estimate (Scryfall's community tags).
 
 use crate::db::now;
 use crate::error::Result;
@@ -16,6 +16,7 @@ pub const SEARCHES: &[(&str, &str)] = &[
     (DRAW, "otag:draw f:commander"),
     (REMOVAL, "otag:removal f:commander"),
     (BOARD_WIPE, "otag:board-wipe f:commander"),
+    (GAME_CHANGER, "is:gamechanger"),
 ];
 /// Roles used by the deck-building help (Scryfall's community tags).
 pub const RAMP: &str = "ramp";
@@ -26,6 +27,9 @@ pub const ROLES: [&str; 4] = [RAMP, DRAW, REMOVAL, BOARD_WIPE];
 pub const COMMANDER: &str = "commander";
 pub const MASS_LAND_DENIAL: &str = "mass-land-denial";
 pub const EXTRA_TURN: &str = "extra-turn";
+/// The official Game Changers list. Each card's own flag only changes when its data is refreshed;
+/// this list follows a change of the list within a week.
+pub const GAME_CHANGER: &str = "game-changer";
 
 pub const WEEK: i64 = 7 * 86_400;
 
@@ -126,6 +130,7 @@ mod tests {
 
         store(&mut conn, COMMANDER, &["a".into(), "b".into()]).unwrap();
         store(&mut conn, EXTRA_TURN, &[]).unwrap();
+        store(&mut conn, GAME_CHANGER, &[]).unwrap();
         for role in ROLES {
             store(&mut conn, role, &[]).unwrap();
         }
