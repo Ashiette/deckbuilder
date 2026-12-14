@@ -128,6 +128,12 @@
   }
 
   const rows = $derived(T.facingRows(t.seats.length));
+  // Two-Headed Giant: your team at the bottom, the other facing it.
+  const teamRows = $derived.by(() => {
+    if (!T.sharedLife(t)) return null;
+    const mine = T.teammates(t, Math.max(0, t.seats.findIndex((s) => s.me)));
+    return { top: t.seats.map((_, i) => i).filter((i) => !mine.includes(i)), bottom: mine };
+  });
   const vars = $derived(
     Object.entries(themeVars(DEFAULT_PALETTE, true))
       .map(([k, v]) => `${k}:${v}`)
@@ -156,6 +162,70 @@
   const startedAt = $derived(new Date(t.startedAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }));
 </script>
 
+{#snippet chipsOf(i: number, taken: ReturnType<typeof T.damageTaken>, p: T.Player, noPoison = false)}
+    <div class="chips">
+      {#each taken as d (d.seat + d.oracle)}
+        <button
+          class="chip from"
+          class:danger={d.n >= 15}
+          style:--from="hsl({hues[d.seat]?.accent ?? SEAT_HUES[d.seat]}, 70%, 58%)"
+          title="{d.n} from {d.name}"
+          onclick={() => (sheet = { seat: i, focus: "damage" })}><Swords size={13} /> {d.n}</button
+        >
+      {/each}
+      {#if p.counters.poison && !noPoison}<button class="chip" class:danger={p.counters.poison >= T.lethalPoison(t) - 3} onclick={() => (sheet = { seat: i, focus: "counters" })}><Biohazard size={13} /> {p.counters.poison}</button>{/if}
+      {#if p.counters.energy}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}><Zap size={13} /> {p.counters.energy}</button>{/if}
+      {#if p.counters.experience}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}><Star size={13} /> {p.counters.experience}</button>{/if}
+      {#if p.counters.rad}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}><Radiation size={13} /> {p.counters.rad}</button>{/if}
+      {#each Object.entries(p.counters.other).filter(([, n]) => n > 0) as [k, n] (k)}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}>{k} {n}</button>{/each}
+      {#if T.tax(p)}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}># tax {T.tax(p)}</button>{/if}
+      {#if t.monarch === i}<span class="chip"><Crown size={13} /> Monarch</span>{/if}
+      {#if t.initiative === i}<span class="chip"><Compass size={13} /> Initiative</span>{/if}
+    </div>
+{/snippet}
+
+<!-- Two-Headed Giant: one panel per team, its shared life once, the two players and their commanders
+     beneath (each with its own commander damage, counters and buttons). -->
+{#snippet teamPanel(team: number[], top: boolean)}
+  {@const lead = team[0]}
+  {@const p = t.players[lead]}
+  {@const out = T.lostBecause(t, lead)}
+  {@const myTurn = T.isActive(t, lead) && !out}
+  {@const h = hues[lead] ?? { tint: SEAT_HUES[lead], accent: SEAT_HUES[lead] }}
+  <div class="panel team" class:top class:active={myTurn} class:out={!!out} style:--a="hsl({h.accent}, 75%, 60%)" style:--tint={h.tint}>
+    {#each team as m, k (m)}
+      {#if t.seats[m].commanders[0]?.scryfall_id}<img class="art half{k}" src={cardImage(t.seats[m].commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
+    {/each}
+    <div class="shade"></div>
+    {#if myTurn}<span class="turn-pill">Their turn</span>{/if}
+    <span class="pname">{T.roleOf(t, lead)} · {team.map((m) => t.seats[m].name).join(" & ")}</span>
+    <div class="life-row">
+      <button class="half minus" aria-label="Team: −1 life" onpointerdown={() => pressStart(lead, -1)} onpointerup={pressEnd} onpointerleave={pressEnd} onpointercancel={pressEnd}><Minus size={22} /></button>
+      <span class="life">{p.life}</span>
+      <button class="half plus" aria-label="Team: +1 life" onpointerdown={() => pressStart(lead, 1)} onpointerup={pressEnd} onpointerleave={pressEnd} onpointercancel={pressEnd}><Plus size={22} /></button>
+    </div>
+    {#if out}<span class="lost">Out · {out.replace(/^team: /, "")}</span>{/if}
+    {#if p.counters.poison}<button class="chip" class:danger={p.counters.poison >= T.lethalPoison(t) - 3} onclick={() => (sheet = { seat: lead, focus: "counters" })}><Biohazard size={13} /> {p.counters.poison} / {T.lethalPoison(t)}</button>{/if}
+    <div class="members">
+      {#each team as m (m)}
+        {@const s = t.seats[m]}
+        {@const mh = hues[m] ?? { tint: SEAT_HUES[m], accent: SEAT_HUES[m] }}
+        <div class="member" style:--m="hsl({mh.accent}, 70%, 60%)">
+          <div class="mhead">
+            {#each s.commanders as c (c.oracle_id)}{#if c.scryfall_id}<img src={cardImage(c.scryfall_id, "art_crop")} alt="" />{/if}{/each}
+            <span><b>{s.name}</b>{#if s.commanders.length}<small>{s.commanders.map((c) => c.name.split(",")[0]).join(" + ")}</small>{/if}</span>
+          </div>
+          {@render chipsOf(m, T.damageTaken(t, m), t.players[m], true)}
+          <div class="mact">
+            <button onclick={() => (sheet = { seat: m, focus: "damage" })} aria-label="{s.name}: commander damage"><Swords size={15} /> Damage</button>
+            <button onclick={() => (sheet = { seat: m, focus: "counters" })} aria-label="{s.name}: counters"><CirclePlus size={15} /> Counters</button>
+          </div>
+        </div>
+      {/each}
+    </div>
+  </div>
+{/snippet}
+
 {#snippet panel(i: number, top: boolean)}
   {@const s = t.seats[i]}
   {@const p = t.players[i]}
@@ -179,25 +249,7 @@
     {#if out}
       <span class="lost">Out · {out}</span>
     {/if}
-    <div class="chips">
-      {#each taken as d (d.seat + d.oracle)}
-        <button
-          class="chip from"
-          class:danger={d.n >= 15}
-          style:--from="hsl({hues[d.seat]?.accent ?? SEAT_HUES[d.seat]}, 70%, 58%)"
-          title="{d.n} from {d.name}"
-          onclick={() => (sheet = { seat: i, focus: "damage" })}><Swords size={13} /> {d.n}</button
-        >
-      {/each}
-      {#if p.counters.poison}<button class="chip" class:danger={p.counters.poison >= T.lethalPoison(t) - 3} onclick={() => (sheet = { seat: i, focus: "counters" })}><Biohazard size={13} /> {p.counters.poison}</button>{/if}
-      {#if p.counters.energy}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}><Zap size={13} /> {p.counters.energy}</button>{/if}
-      {#if p.counters.experience}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}><Star size={13} /> {p.counters.experience}</button>{/if}
-      {#if p.counters.rad}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}><Radiation size={13} /> {p.counters.rad}</button>{/if}
-      {#each Object.entries(p.counters.other).filter(([, n]) => n > 0) as [k, n] (k)}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}>{k} {n}</button>{/each}
-      {#if T.tax(p)}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}># tax {T.tax(p)}</button>{/if}
-      {#if t.monarch === i}<span class="chip"><Crown size={13} /> Monarch</span>{/if}
-      {#if t.initiative === i}<span class="chip"><Compass size={13} /> Initiative</span>{/if}
-    </div>
+    {@render chipsOf(i, taken, p)}
     <div class="actions">
       <button onclick={() => (sheet = { seat: i, focus: "damage" })}><Swords size={15} /> Damage</button>
       <button onclick={() => (sheet = { seat: i, focus: "counters" })}><CirclePlus size={15} /> Counters</button>
@@ -207,12 +259,17 @@
 
 <div class="layer" use:portal style={vars} data-theme="dark">
   <div class="table">
-    <div class="trow top">
-      {#each rows.top as i (i)}{@render panel(i, true)}{/each}
-    </div>
-    <div class="trow">
-      {#each rows.bottom as i (i)}{@render panel(i, false)}{/each}
-    </div>
+    {#if teamRows}
+      <div class="trow top">{@render teamPanel(teamRows.top, true)}</div>
+      <div class="trow">{@render teamPanel(teamRows.bottom, false)}</div>
+    {:else}
+      <div class="trow top">
+        {#each rows.top as i (i)}{@render panel(i, true)}{/each}
+      </div>
+      <div class="trow">
+        {#each rows.bottom as i (i)}{@render panel(i, false)}{/each}
+      </div>
+    {/if}
     <button
       class="centre"
       onkeydown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), (tools = true))}
@@ -443,9 +500,93 @@
     height: 100%;
     object-fit: cover;
   }
-  .art.second {
+  .art.second,
+  .art.half1 {
     left: 50%;
     width: 50%;
+  }
+  .art.half0 {
+    width: 50%;
+  }
+  /* The centre button covers the middle of a full-width panel's edge: the pill goes to the corner. */
+  .team .turn-pill {
+    left: 16px;
+  }
+  .members {
+    position: absolute !important;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .member {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border-radius: 16px;
+    background: rgba(0, 0, 0, 0.42);
+    border: 1px solid color-mix(in srgb, var(--m) 55%, transparent);
+    min-width: 0;
+  }
+  .mhead {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .mhead img {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex: none;
+    border: 1.5px solid var(--m);
+  }
+  .mhead img + img {
+    margin-left: -14px;
+  }
+  .mhead span {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .mhead b,
+  .mhead small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mhead b {
+    font-size: 14px;
+  }
+  .mhead small {
+    font-size: 11.5px;
+    opacity: 0.75;
+  }
+  .member .chips {
+    justify-content: flex-start;
+    min-height: 0;
+  }
+  .mact {
+    display: flex;
+    gap: 6px;
+  }
+  .mact button {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 8px 2px;
+    font-size: 12px;
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #fff;
   }
   .shade {
     position: absolute;
