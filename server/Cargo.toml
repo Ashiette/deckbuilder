@@ -1,6 +1,7 @@
 [package]
 name = "deckbuilder-server"
 version = "0.1.0"
+license = "GPL-3.0-or-later"
 description = "Deckbuilder sync server for flavros (reachable only through WireGuard)"
 authors = ["Warren"]
 edition = "2024"

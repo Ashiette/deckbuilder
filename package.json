@@ -13,7 +13,7 @@
     "tauri": "tauri",
     "test": "node --experimental-strip-types --test src/lib/*.test.ts"
   },
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "dependencies": {
     "@fontsource-variable/mulish": "^5.3.1",
     "@fontsource/crimson-pro": "^5.3.1",

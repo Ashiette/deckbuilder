@@ -1,6 +1,8 @@
 # Builds the Android APK, and when asked the Linux AppImage and the Windows installer.
-# Runs only when started by hand (Actions tab > Build > Run workflow) or when a tag like v0.2.0 is pushed
-# (a tag builds all three), so the free monthly minutes are not spent on every commit.
+# Runs only when started by hand (Actions tab > Build > Run workflow) or when a tag like v0.2.0 is pushed,
+# so the free monthly minutes are not spent on every commit.
+# A tag is a public release: all three are built WITHOUT sync, version = the tag, the APK signed with the
+# own key, and a draft GitHub Release holds the files (publish it on GitHub when it looks right).
 # Windows minutes count double on GitHub's free plan: tick Windows only when you need it.
 
 name: Build
@@ -28,9 +30,9 @@ on:
     tags: ["v*"]
 
 env:
-  # Tag builds are Warren's builds, so they include sync.
-  FEATURES: ${{ (github.event_name == 'push' || inputs.sync) && '--features sync' || '' }}
-  SUFFIX: ${{ (github.event_name == 'push' || inputs.sync) && 'sync' || 'share' }}
+  # Tag builds are public releases: no sync (and no Ratadrabik copies).
+  FEATURES: ${{ (github.event_name != 'push' && inputs.sync) && '--features sync' || '' }}
+  SUFFIX: ${{ github.event_name == 'push' && github.ref_name || (inputs.sync && 'sync' || 'share') }}
 
 jobs:
   linux:
@@ -64,6 +66,11 @@ jobs:
           workspaces: src-tauri -> target
 
       - run: npm ci
+
+      # A tag such as v0.2.0 sets the app's version (shown in Settings; Android's update number).
+      - name: Version from the tag
+        if: github.event_name == 'push'
+        run: node -e "const fs=require('fs'),f='src-tauri/tauri.conf.json',j=JSON.parse(fs.readFileSync(f));j.version=process.env.GITHUB_REF_NAME.replace(/^v/,'');fs.writeFileSync(f,JSON.stringify(j,null,2))"
 
       - name: Build AppImage
         run: npx tauri build --bundles appimage $FEATURES
@@ -103,6 +110,11 @@ jobs:
           workspaces: src-tauri -> target
 
       - run: npm ci
+
+      # A tag such as v0.2.0 sets the app's version (shown in Settings; Android's update number).
+      - name: Version from the tag
+        if: github.event_name == 'push'
+        run: node -e "const fs=require('fs'),f='src-tauri/tauri.conf.json',j=JSON.parse(fs.readFileSync(f));j.version=process.env.GITHUB_REF_NAME.replace(/^v/,'');fs.writeFileSync(f,JSON.stringify(j,null,2))"
 
       - name: Build installer
         run: npx tauri build --bundles nsis $FEATURES
@@ -155,6 +167,11 @@ jobs:
 
       - run: npm ci
 
+      # A tag such as v0.2.0 sets the app's version (shown in Settings; Android's update number).
+      - name: Version from the tag
+        if: github.event_name == 'push'
+        run: node -e "const fs=require('fs'),f='src-tauri/tauri.conf.json',j=JSON.parse(fs.readFileSync(f));j.version=process.env.GITHUB_REF_NAME.replace(/^v/,'');fs.writeFileSync(f,JSON.stringify(j,null,2))"
+
       # The Android project (src-tauri/gen/android) is generated here, not stored in the repository.
       - name: Generate the Android project
         run: |
@@ -205,7 +222,7 @@ jobs:
           "$BT/zipalign" -f -p 4 "$UNSIGNED" aligned.apk
           mkdir -p out
           "$BT/apksigner" sign --ks release.jks --ks-pass "pass:$KEYSTORE_PASSWORD" --ks-key-alias "$KEY_ALIAS" \
-            --out "out/Khonsu_${SUFFIX}.apk" aligned.apk
+            --out "out/Khonsu_${SUFFIX#v}_android-arm64.apk" aligned.apk
           rm release.jks
 
       - uses: actions/upload-artifact@v4
@@ -213,3 +230,24 @@ jobs:
           name: khonsu-android-${{ env.SUFFIX }}
           path: out/*.apk
           retention-days: 5
+
+  # A tag: a draft release with the three files. Check it on GitHub (Releases), edit the notes, publish.
+  release:
+    if: ${{ github.event_name == 'push' }}
+    needs: [linux, windows, android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la dist
+          gh release create "$GITHUB_REF_NAME" dist/* -R "$GITHUB_REPOSITORY" --draft --generate-notes \
+            --title "Khonsu ${GITHUB_REF_NAME}"

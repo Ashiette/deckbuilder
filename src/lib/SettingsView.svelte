@@ -574,6 +574,7 @@
     <h2><Info size={18} /> About</h2>
     {#if info}<p><strong>Khonsu : MTG Commander Deckbuilder</strong></p>
     <p>Version {info.version} · {info.platform} · sync {info.sync_enabled ? "on" : "off"}</p>{/if}
+    <p class="hint">Free software under the GNU General Public License, version 3 or later: github.com/Ashiette/deckbuilder</p>
     <p class="hint">Card data and pictures from Scryfall; prices are Scryfall's Cardmarket euros. Suggestions, themes and average decks from EDHREC; combos from Commander Spellbook. Nothing is sent to them but the card or commander asked about.</p>
     <p class="hint">Khonsu : MTG Commander Deckbuilder is unofficial Fan Content permitted under the Fan Content Policy. Not approved or endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.</p>
   </section>

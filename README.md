@@ -54,7 +54,16 @@ the planeswalkers, travel between planes.*
 
 ## Getting the app
 
-There are no public downloads yet: build it yourself, either on GitHub (nothing to install) or on your PC.
+Download the latest version from the [Releases page](https://github.com/Ashiette/deckbuilder/releases):
+the Android APK, the Linux AppImage and the Windows installer. Or build it yourself, either on GitHub
+(nothing to install) or on your PC.
+
+### Making a release
+
+Push a tag such as `v0.2.0` (`git tag v0.2.0 && git push origin v0.2.0`). GitHub builds all three apps
+with that version number, without the owner's sync, the APK signed with the own key, and puts them in a
+**draft** release. Check it under **Releases**, edit the notes if needed, then **Publish release**.
+Each new tag must be a higher version than the last, or phones won't take the update.
 
 ### On GitHub (Actions)
 
@@ -66,8 +75,6 @@ There are no public downloads yet: build it yourself, either on GitHub (nothing 
      Windows minutes count double on GitHub's free plan.
 3. After 20–30 minutes, download the files under **Artifacts** at the bottom of the run page
    (kept 5 days): `khonsu-android-…` (APK), `khonsu-linux-…` (AppImage), `khonsu-windows-…` (installer).
-
-Pushing a tag such as `v0.2.0` builds all three.
 
 ### Installing
 
@@ -168,7 +175,9 @@ next build installs.
 
 ## Licence
 
-No licence has been chosen yet, so for now all rights are reserved.
+Khonsu is free software: you can redistribute it and/or change it under the terms of the
+[GNU General Public License](LICENSE), version 3 or (at your option) any later version.
+It comes with no warranty. Card data, pictures and the fonts and icons above keep their own terms.
 
 ## Fan content
 
