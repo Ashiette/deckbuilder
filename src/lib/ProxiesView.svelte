@@ -468,8 +468,10 @@
     color: inherit;
     display: grid;
   }
+  /* As big as the pane allows: its width, or the height left under the title and above the buttons
+     (the pane is the page's height minus about 260 px of title, note, buttons and margins). */
   .a4 {
-    width: min(100%, 320px);
+    width: min(100%, max(220px, calc((var(--page-h, 100dvh) - 270px) * 210 / 297)));
     align-self: center;
     background: #fff;
     border-radius: 6px;
