@@ -12,6 +12,8 @@
   import Printer from "@lucide/svelte/icons/printer";
   import Package from "@lucide/svelte/icons/package";
   import Layers from "@lucide/svelte/icons/layers";
+  import Hammer from "@lucide/svelte/icons/hammer";
+  import { buildDeckWith } from "$lib/buildwith.svelte";
   import { addToProxies, addToWishlist, cardDetail, cardImage, proxyLang, type CardDetail, type CollectionEntry } from "$lib/api";
   import ManaCost from "$lib/ManaCost.svelte";
   import RulesText from "$lib/RulesText.svelte";
@@ -132,6 +134,7 @@
       <button class="pill" onclick={() => quick(() => addToWishlist(entry.oracle_id), `${entry.name} added to the wishlist.`)}><Heart size={15} /> Wishlist</button>
       <button class="pill" onclick={() => quick(() => addToProxies("card", entry.scryfall_id, 1, null, proxyLang()), `${entry.name} added to the proxy list.`)}><Printer size={15} /> Proxy</button>
       <button class="pill" onclick={() => ondetails(entry.oracle_id)}><Info size={15} /> All details</button>
+      {#if d?.can_lead}<button class="pill" title="Build a deck with this card as commander" onclick={() => buildDeckWith(entry.oracle_id)}><Hammer size={15} /> Build a deck</button>{/if}
     </div>
     {#if message}<p class="msg" role="status">{message}</p>{/if}
   </div>

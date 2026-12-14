@@ -69,6 +69,7 @@
     type Suggestions,
     type Tally,
   } from "$lib/api";
+  import { buildWith } from "$lib/buildwith.svelte";
   import SuggestionList from "$lib/SuggestionList.svelte";
   import CardDetailView from "$lib/CardDetailView.svelte";
   import Sheet from "$lib/Sheet.svelte";
@@ -209,6 +210,19 @@
     }
     if (building && draft.commanders.length) loadCards();
     else building = false;
+  });
+
+  // "Build a deck" on a card elsewhere (Collection): start a deck with it as commander. A draft with
+  // cards picked asks first, as choosing another commander here does.
+  $effect(() => {
+    const o = buildWith.oracle;
+    if (!o) return;
+    untrack(() => {
+      buildWith.oracle = null;
+      onlineCommander(o, "")
+        .then(choose)
+        .catch((e) => (error = String(e)));
+    });
   });
 
   // ---------- Step 2 ----------

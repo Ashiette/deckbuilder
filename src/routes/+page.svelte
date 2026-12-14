@@ -32,6 +32,7 @@
   import DecksView from "$lib/DecksView.svelte";
   import ListsView from "$lib/ListsView.svelte";
   import BuildView from "$lib/BuildView.svelte";
+  import { buildWith } from "$lib/buildwith.svelte";
   import ResumeGame from "$lib/ResumeGame.svelte";
   import { outcome, type Table } from "$lib/table";
 
@@ -102,6 +103,10 @@
     );
   }
   let sliding = false;
+  // "Build a deck" on a card: over to the Build tab, which starts the deck (BuildView).
+  $effect(() => {
+    if (buildWith.oracle) untrack(() => go("build"));
+  });
   const step = (d: number) => {
     const i = order(tab) + d;
     if (tab !== "settings" && i >= 0 && i < TABS.length) go(TABS[i].id);

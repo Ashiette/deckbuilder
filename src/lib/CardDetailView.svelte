@@ -17,6 +17,8 @@
   import X from "@lucide/svelte/icons/x";
   import Sheet from "$lib/Sheet.svelte";
   import RulesText from "$lib/RulesText.svelte";
+  import Hammer from "@lucide/svelte/icons/hammer";
+  import { buildDeckWith } from "$lib/buildwith.svelte";
   import { addToProxies, addToWishlist, cardDetail, cardImage, bringHere, cardRulings, moveCopy, openUrl, type Ruling, places, proxyLang, setProxy, type CardDetail, type MoveResult, type OwnedCopy, type Place } from "$lib/api";
   import ManaCost from "$lib/ManaCost.svelte";
   import RemoveFromDeck from "$lib/RemoveFromDeck.svelte";
@@ -390,6 +392,7 @@
         {#if isToken}<button class="pill" onclick={() => toProxies("copy_token")}><Copy size={15} /> Copy token</button>{/if}
         <button class="pill" onclick={() => toWishlist(false)}><Heart size={15} /> Wishlist</button>
         <button class="pill" onclick={() => toWishlist(true)}><Pin size={15} /> Wishlist this printing</button>
+        {#if d.can_lead}{@const id = d.oracle_id}<button class="pill" onclick={() => (buildDeckWith(id), onclose())}><Hammer size={15} /> Build a deck with it as commander</button>{/if}
       </div>
     {/if}
     {#if message}<button class="message glass" onclick={() => (message = "")}>{message}</button>{/if}

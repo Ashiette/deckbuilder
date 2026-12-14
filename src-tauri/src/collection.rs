@@ -201,6 +201,8 @@ pub struct CardDetail {
     pub defense: Option<String>,
     /// Every printing known to the app with its prices (Scryfall's, from Cardmarket), cheapest first.
     pub prices: Vec<PrintingPrice>,
+    /// It can lead a Commander deck (Collection's "Build a deck with it as commander").
+    pub can_lead: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -263,9 +265,14 @@ pub fn card_detail(conn: &Connection, oracle_id: &str) -> Result<CardDetail> {
                 flavor_text: None,
                 defense: None,
                 prices: Vec::new(),
+                can_lead: false,
             })
         },
     )?;
+    // Same test as Build's commander list (oracle text and the faces' JSON, as there).
+    let faces_text: String = conn.query_row("SELECT faces FROM card WHERE oracle_id = ?1", [oracle_id], |r| r.get(0))?;
+    let text = format!("{} {}", d.oracle_text.as_deref().unwrap_or(""), faces_text);
+    d.can_lead = crate::tags::Tags::load(conn)?.can_lead(oracle_id, &d.type_line, &text);
     let mut st = conn.prepare(
         "SELECT p.scryfall_id, p.set_code, p.set_name, p.collector_number, p.rarity, cp.lang, cp.finish,
                 cp.qty, cp.is_proxy, l.kind, l.name,

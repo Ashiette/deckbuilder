@@ -219,6 +219,8 @@ export type CardDetail = {
   defense: string | null;
   /** Every known printing with its Cardmarket prices (via Scryfall), cheapest first. */
   prices: PrintingPrice[];
+  /** It can lead a Commander deck. */
+  can_lead: boolean;
 };
 export type PrintingPrice = {
   scryfall_id: string;
