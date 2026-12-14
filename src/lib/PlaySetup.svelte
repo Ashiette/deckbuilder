@@ -287,7 +287,7 @@
         {#if !s.me && s.profile && picker?.seat !== i}
           {@const known = people.find((p) => p.uid === s.profile)?.commanders ?? []}
           {#if known.length}
-            <div class="known">
+            <div class="usual">
               {#each known.slice(0, 6) as k (k.commanders.map((c) => c.oracle_id).join())}
                 {@const on = k.commanders.length === s.commanders.length && k.commanders.every((c) => s.commanders.some((x) => x.oracle_id === c.oracle_id))}
                 <button
@@ -394,14 +394,14 @@
 {/if}
 
 <style>
-  .known {
+  .usual {
     display: flex;
     gap: 6px;
     overflow-x: auto;
     scrollbar-width: none;
     padding: 6px 0 2px 40px;
   }
-  .known button {
+  .usual button {
     flex: none;
     display: inline-flex;
     align-items: center;
@@ -412,17 +412,17 @@
     white-space: nowrap;
     cursor: pointer;
   }
-  .known button.on {
+  .usual button.on {
     border-color: var(--a1);
     background: color-mix(in srgb, var(--a1) 20%, transparent);
   }
-  .known img {
+  .usual img {
     width: 24px;
     height: 24px;
     border-radius: 50%;
     object-fit: cover;
   }
-  .known img + img {
+  .usual img + img {
     margin-left: -10px;
   }
   .ready {
@@ -566,18 +566,19 @@
     color: var(--muted);
     font-size: 12px;
   }
+  /* The commander's art, about as tall as the seat's name and subtitle (it looked lost in the row). */
   .deck {
     flex: none;
-    width: 58px;
-    height: 38px;
+    width: 76px;
+    height: 54px;
     padding: 0;
     overflow: hidden;
-    border-radius: 8px;
+    border-radius: 10px;
     font-size: 12px;
   }
   .deck.small {
-    width: 40px;
-    height: 30px;
+    width: 58px;
+    height: 44px;
   }
   .deck img {
     width: 100%;
