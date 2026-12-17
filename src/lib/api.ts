@@ -213,6 +213,8 @@ export type CardDetail = {
   faces: Face[];
   game_changer: boolean;
   commander_legality: string | null;
+  /** Colour identity, e.g. "WB" ("" = colourless). */
+  color_identity: string;
   copies: OwnedCopy[];
   wanted_by: WantedBy[];
   flavor_text: string | null;

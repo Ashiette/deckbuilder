@@ -192,6 +192,8 @@ pub struct CardDetail {
     pub faces: Vec<Face>,
     pub game_changer: bool,
     pub commander_legality: Option<String>,
+    /// Colour identity, e.g. "WB" ("" = colourless): which decks it can join.
+    pub color_identity: String,
     pub copies: Vec<OwnedCopy>,
     /// Decks whose list asks for this card, with the quantity asked.
     pub wanted_by: Vec<WantedBy>,
@@ -243,7 +245,7 @@ fn printing_extras(conn: &Connection, oracle_id: &str, owned: Option<&str>) -> R
 pub fn card_detail(conn: &Connection, oracle_id: &str) -> Result<CardDetail> {
     let mut d = conn.query_row(
         "SELECT oracle_id, name, mana_cost, type_line, oracle_text, power, toughness, loyalty, faces,
-                game_changer, commander_legality
+                game_changer, commander_legality, color_identity
          FROM card WHERE oracle_id = ?1",
         [oracle_id],
         |r| {
@@ -260,6 +262,7 @@ pub fn card_detail(conn: &Connection, oracle_id: &str) -> Result<CardDetail> {
                 faces: serde_json::from_str(&faces).unwrap_or_default(),
                 game_changer: r.get(9)?,
                 commander_legality: r.get(10)?,
+                color_identity: r.get(11)?,
                 copies: Vec::new(),
                 wanted_by: Vec::new(),
                 flavor_text: None,

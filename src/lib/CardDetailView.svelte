@@ -18,7 +18,13 @@
   import Sheet from "$lib/Sheet.svelte";
   import RulesText from "$lib/RulesText.svelte";
   import Hammer from "@lucide/svelte/icons/hammer";
+  import Layers from "@lucide/svelte/icons/layers";
+  import PackagePlus from "@lucide/svelte/icons/package-plus";
+  import Pips from "$lib/Pips.svelte";
+  import WhereSheet, { type WhereCard } from "$lib/WhereSheet.svelte";
+  import BoughtSheet from "$lib/BoughtSheet.svelte";
   import { buildDeckWith } from "$lib/buildwith.svelte";
+  import { deckList, deckView, type DeckView, type HomeDeck } from "$lib/api";
   import { addToProxies, addToWishlist, cardDetail, cardImage, bringHere, cardRulings, moveCopy, openUrl, type Ruling, places, proxyLang, setProxy, type CardDetail, type MoveResult, type OwnedCopy, type Place } from "$lib/api";
   import ManaCost from "$lib/ManaCost.svelte";
   import RemoveFromDeck from "$lib/RemoveFromDeck.svelte";
@@ -261,6 +267,44 @@
   );
   // Undo changed the data: show it again.
   onMount(() => onDataChanged(load));
+
+  // "Add to a deck…": the decks (those the card's colours fit first), then "Where is it?" as in a deck.
+  let deckChoice = $state<HomeDeck[] | null>(null);
+  let whereDeck = $state<DeckView | null>(null);
+  let whereCard = $state<WhereCard[]>([]);
+  // "I got one": a new copy recorded in a box (the "I bought it" sheet).
+  let gotOne = $state(false);
+  const fits = (deck: string, card: string | undefined) => [...(card ?? "")].every((c) => deck.includes(c));
+  async function chooseDeck() {
+    if (!d) return;
+    const card = d.color_identity;
+    try {
+      const all = await deckList();
+      deckChoice = all.sort((a, b) => Number(fits(b.color_identity, card)) - Number(fits(a.color_identity, card)) || a.name.localeCompare(b.name));
+    } catch (e) {
+      message = String(e);
+    }
+  }
+  async function pickDeck(id: number) {
+    if (!d) return;
+    const real = d.copies.filter((c) => !c.is_proxy);
+    try {
+      whereDeck = await deckView(id);
+      whereCard = [
+        {
+          oracle_id: d.oracle_id,
+          name: d.name,
+          scryfall_id: shown,
+          qty: 1,
+          in_boxes: real.filter((c) => c.location_kind === "box").reduce((n, c) => n + c.qty, 0),
+          in_decks: [...new Set(real.filter((c) => c.location_kind === "deck" && c.location_id !== id).map((c) => c.location_name))],
+        },
+      ];
+      deckChoice = null;
+    } catch (e) {
+      message = String(e);
+    }
+  }
 </script>
 
 {#if lifted}
@@ -392,6 +436,8 @@
         {#if isToken}<button class="pill" onclick={() => toProxies("copy_token")}><Copy size={15} /> Copy token</button>{/if}
         <button class="pill" onclick={() => toWishlist(false)}><Heart size={15} /> Wishlist</button>
         <button class="pill" onclick={() => toWishlist(true)}><Pin size={15} /> Wishlist this printing</button>
+        <button class="pill" onclick={chooseDeck}><Layers size={15} /> Add to a deck…</button>
+        <button class="pill" onclick={() => (gotOne = true)}><PackagePlus size={15} /> I got one</button>
         {#if d.can_lead}{@const id = d.oracle_id}<button class="pill" onclick={() => (buildDeckWith(id), onclose())}><Hammer size={15} /> Build a deck with it as commander</button>{/if}
       </div>
     {/if}
@@ -512,7 +558,75 @@
   {/if}
 </Sheet>
 
+{#if deckChoice && d}
+  {@const card = d.color_identity}
+  <Sheet label="Add to a deck" onclose={() => (deckChoice = null)} width={480}>
+    <h3 class="pick-title">Add {d.name} to…</h3>
+    <ul class="pick-decks">
+      {#each deckChoice as k (k.id)}
+        <li>
+          <button onclick={() => pickDeck(k.id)}>
+            {#if k.commanders[0]}<img src={cardImage(k.commanders[0].scryfall_id, "art_crop")} alt="" />{:else}<span class="noart"></span>{/if}
+            <span class="pick-name"
+              ><strong>{k.name}{k.planned ? " · planned" : ""}</strong>
+              {#if !fits(k.color_identity, card)}<small class="muted">Outside its colours</small>{/if}</span
+            >
+            <Pips identity={k.color_identity} />
+          </button>
+        </li>
+      {/each}
+    </ul>
+  </Sheet>
+{/if}
+{#if whereDeck}
+  <WhereSheet
+    deck={whereDeck}
+    cards={whereCard}
+    onclose={() => (whereDeck = null)}
+    ondone={(m) => ((message = m), (whereDeck = null), load())}
+  />
+{/if}
+{#if gotOne && d}
+  <BoughtSheet name={d.name} oracleId={d.oracle_id} scryfallId={shown} onclose={() => (gotOne = false)} ondone={(m) => ((message = m), (gotOne = false), load())} />
+{/if}
+
 <style>
+  .pick-title {
+    margin: 0 0 10px;
+  }
+  .pick-decks {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .pick-decks button {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 6px;
+    border: none;
+    border-radius: 12px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+  }
+  .pick-decks img,
+  .noart {
+    width: 56px;
+    height: 41px;
+    object-fit: cover;
+    border-radius: 8px;
+    flex: none;
+    background: var(--glass);
+  }
+  .pick-name {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
   .brief {
     display: flex;
     flex-direction: column;

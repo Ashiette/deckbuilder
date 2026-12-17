@@ -34,7 +34,7 @@
   import BuildView from "$lib/BuildView.svelte";
   import { buildWith } from "$lib/buildwith.svelte";
   import ResumeGame from "$lib/ResumeGame.svelte";
-  import { modeName, outcome, type Table } from "$lib/table";
+  import { modeName, outcome, restart, type Table } from "$lib/table";
 
   startTheme();
 
@@ -144,6 +144,9 @@
   let live = $state<{ table: Table; savedAt: number } | null>(null);
   let resumeAsk = $state(false);
   let logFrom = $state<ReturnType<typeof prefill> | null>(null);
+  // After a game from the table is logged: "Rematch" (same players, decks and mode) for a while.
+  let rematch = $state<Table | null>(null);
+  let rematchTimer: ReturnType<typeof setTimeout> | undefined;
   let homeVersion = $state(0);
 
   function prefill(t: Table) {
@@ -187,6 +190,11 @@
     const ended = live;
     await clearLiveGame().catch(() => {});
     live = null;
+    if (saved && ended) {
+      rematch = ended.table;
+      clearTimeout(rematchTimer);
+      rematchTimer = setTimeout(() => (rematch = null), 20000);
+    }
     if (!saved && ended) {
       offerLocalUndo("Game not logged", () => {
         saveLiveGame(JSON.stringify(ended.table))
@@ -395,6 +403,13 @@
     onlater={() => (resumeAsk = false)}
   />
 {/if}
+{#if rematch && !play && !logFrom}
+  <div class="rematch glass" role="status">
+    <span>Game logged.</span>
+    <button class="primary" onclick={() => { const t = rematch!; rematch = null; startGame(restart(t)); }}>Rematch</button>
+    <button class="round" onclick={() => (rematch = null)} aria-label="Close">×</button>
+  </div>
+{/if}
 {#if logFrom}{#await import("$lib/LogGame.svelte") then { default: LogGame }}<LogGame initial={logFrom} onclose={gameLogged} />{/await}{/if}
 
 <UndoToast />
@@ -529,6 +544,24 @@
     z-index: 45;
     overflow-y: auto;
     background: radial-gradient(120% 60% at 50% 0%, var(--bg2), var(--bg) 70%) fixed, var(--bg);
+  }
+  .rematch {
+    position: fixed;
+    z-index: 30;
+    left: 50%;
+    bottom: calc(96px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 8px 8px 16px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .rematch .round {
+    width: 34px;
+    height: 34px;
+    font-size: 20px;
   }
   .notice {
     position: fixed;
