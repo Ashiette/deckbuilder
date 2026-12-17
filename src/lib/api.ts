@@ -341,8 +341,6 @@ export const removeManyFromDeck = (deckId: number, oracleIds: string[], toBox: n
 /** New real copies, proxies turned real, and cards left alone (a real copy is elsewhere, or a basic land). */
 export type OwnedResult = { added: number; made_real: number; skipped: string[] };
 export const markOwned = (deckId: number, oracleIds: string[]) => invoke<OwnedResult>("mark_owned", { deckId, oracleIds });
-/** "Here, in the deck" for cards already on the list: real copies recorded, even if another copy is in a box. */
-export const markHere = (deckId: number, oracleIds: string[]) => invoke<OwnedResult>("mark_here", { deckId, oracleIds });
 /** "+ Add card": [oracle ID, copies] added to the main deck; those in `here` get real copies in it. */
 export const addCardsToDeck = (deckId: number, items: [string, number][], here: string[]) =>
   invoke<OwnedResult>("add_cards_to_deck", { deckId, items, here });

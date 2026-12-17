@@ -17,18 +17,9 @@
     type DeckPreview,
     type LocationSummary,
   } from "$lib/api";
-  import type { WhereCard } from "$lib/WhereSheet.svelte";
+  import DeckAddImport from "$lib/DeckAddImport.svelte";
 
-  let {
-    deckId = null,
-    ondone,
-    onadded,
-  }: {
-    deckId?: number | null;
-    ondone: (message: string) => void;
-    /** Cards added to an existing deck's list (main deck), so the deck can ask where they are. */
-    onadded?: (cards: WhereCard[]) => void;
-  } = $props();
+  let { deckId = null, ondone }: { deckId?: number | null; ondone: (message: string) => void } = $props();
 
   /** One list waiting to be imported; `crowned` = the line numbers chosen as commanders (null = as in the text). */
   type Item = {
@@ -178,7 +169,6 @@
   async function run() {
     const done: string[] = [];
     const failed: Item[] = [];
-    let added: WhereCard[] | null = null;
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
       busy = `Importing ${i + 1} of ${items.length}…`;
@@ -186,18 +176,6 @@
         if (existing && mode === "add") {
           const n = await applyAddToDeck(existing.id, it.text);
           done.push(n ? `${n} card${n > 1 ? "s" : ""} added to ${existing.name}.` : `Nothing to add: ${existing.name} already has every card of the list.`);
-          // The new main-deck cards: the deck then asks where they are.
-          const fresh = (it.add?.lines ?? [])
-            .filter((l) => l.board === "main" && l.qty > l.in_deck)
-            .map((l) => ({
-              oracle_id: l.oracle_id,
-              name: l.name,
-              scryfall_id: l.scryfall_id,
-              qty: l.qty - l.in_deck,
-              in_boxes: l.in_boxes,
-              in_decks: l.in_other_decks ? [`${l.in_other_decks} other deck${l.in_other_decks > 1 ? "s" : ""}`] : [],
-            }));
-          if (n && fresh.length && onadded && deckId !== null) added = fresh;
         } else {
           await applyDeckImport(it.name, it.text, it.crowned, it.physical);
           done.push(existing ? `${existing.name}: list replaced.` : `Deck “${it.name}” created.`);
@@ -211,7 +189,6 @@
     items = failed;
     decks = (await listLocations()).filter((l) => l.kind === "deck");
     if (done.length) ondone(done.join(" ") + (failed.length ? ` ${failed.length} failed (see below).` : ""));
-    if (added) onadded?.(added);
   }
 </script>
 
@@ -238,18 +215,21 @@
     </div>
   {/if}
 
+  {#if existing && mode === "add"}
+    <!-- Adding to a deck: the same steps as "+ Add card" (the check, then "Where are they?"). -->
+    {#key existing.id}
+      <DeckAddImport deckId={existing.id} {ondone} onreplace={() => ((mode = "replace"), retarget())} />
+    {/key}
+  {:else}
   {#if existing}
-    <div class="step">
-      <span class="n">{deckId === null ? 2 : 1}</span>
-      <div class="modes">
-        <label><input type="radio" bind:group={mode} value="add" onchange={retarget} /> Add to the deck <small>(cards already in it are not doubled)</small></label>
-        <label><input type="radio" bind:group={mode} value="replace" onchange={retarget} /> Replace the deck's list</label>
-      </div>
-    </div>
+    <p class="replacing">
+      Replacing the whole list of {existing.name}.
+      <button class="link" onclick={() => ((mode = "add"), (items = []))}>Add cards to it instead</button>
+    </p>
   {/if}
 
   <div class="step">
-    <span class="n">{(deckId === null ? 2 : 1) + (existing ? 1 : 0)}</span>
+    <span class="n">{deckId === null ? 2 : 1}</span>
     <div>
       <label class="pick">
         Choose {existing ? "a file" : "files"} (TXT decklist{existing && mode === "add" ? " or ManaBox CSV" : ""})…
@@ -337,6 +317,7 @@
   {#if items.length}
     <button class="primary" disabled={!ready} onclick={run}>{buttonLabel}</button>
   {/if}
+  {/if}
 </div>
 
 <style>
@@ -367,12 +348,14 @@
     display: grid;
     place-items: center;
   }
-  .modes label,
+  .replacing {
+    margin: 0;
+    color: var(--muted);
+  }
   .tick {
     display: block;
     padding: 0.2rem 0;
   }
-  .modes small,
   .hint,
   .or,
   .file {

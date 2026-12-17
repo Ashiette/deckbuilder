@@ -561,14 +561,6 @@ pub fn mark_owned(state: AppStateRef<'_>, deck_id: i64, oracle_ids: Vec<String>)
     undoable(&state, label, |c| decks::mark_owned(c, deck_id, &oracle_ids, false))
 }
 
-/// "Here, in the deck" for cards already on the deck's list (after an import): real copies are
-/// recorded even when another copy is in a box (Warren says this one is in the deck).
-#[tauri::command]
-pub fn mark_here(state: AppStateRef<'_>, deck_id: i64, oracle_ids: Vec<String>) -> Result<decks::OwnedResult> {
-    let label = format!("Marked as here in {}", place_name(&*lock(&state)?, deck_id));
-    undoable(&state, label, |c| decks::mark_owned(c, deck_id, &oracle_ids, true))
-}
-
 /// "+ Add card": cards added to the main deck (qty each); those in `here` get real copies in it.
 #[tauri::command]
 pub fn add_cards_to_deck(state: AppStateRef<'_>, deck_id: i64, items: Vec<(String, i64)>, here: Vec<String>) -> Result<decks::OwnedResult> {

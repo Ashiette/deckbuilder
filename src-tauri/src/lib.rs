@@ -110,7 +110,6 @@ macro_rules! all_handlers {
             commands::remove_from_deck,
             commands::remove_many_from_deck,
             commands::mark_owned,
-            commands::mark_here,
             commands::add_cards_to_deck,
             commands::one_less_in_deck,
             commands::delete_decks,

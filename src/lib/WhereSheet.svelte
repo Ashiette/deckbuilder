@@ -13,6 +13,7 @@
 
 <script lang="ts">
   // "Where is it?": asked when cards come into a deck ("+ Add card", the + button, an import).
+  // It adds them: each card is wanted `qty` more times in the main deck.
   // Here, in the deck = real copies recorded in it; In a box = the list only (Warren fetches it by
   // hand, nothing moves); I don't have it = the list only, plus the wishlist or the proxy list if
   // ticked; Mixed (several cards) = a choice per card, ticking several at once.
@@ -20,22 +21,19 @@
   // otherwise "I don't have it". "In a box" is never the default.
   import { SvelteSet } from "svelte/reactivity";
   import Sheet from "$lib/Sheet.svelte";
-  import { addCardsToDeck, addToProxies, addToWishlist, cardImage, keep, markHere, proxyLang, remember, type DeckView } from "$lib/api";
+  import { addCardsToDeck, addToProxies, addToWishlist, cardImage, keep, proxyLang, remember, type DeckView } from "$lib/api";
 
   type Where = "here" | "box" | "none";
 
   let {
     deck,
     cards,
-    listed = false,
     title = "",
     onclose,
     ondone,
   }: {
     deck: DeckView;
     cards: WhereCard[];
-    /** The cards are already on the deck's list (after an import): only where they are is recorded. */
-    listed?: boolean;
     title?: string;
     onclose: () => void;
     ondone: (message: string) => void;
@@ -79,8 +77,7 @@
     error = "";
     try {
       const here = final.filter(([, w]) => w === "here").map(([c]) => c.oracle_id);
-      if (!listed) await addCardsToDeck(deck.id, cards.map((c) => [c.oracle_id, c.qty]), here);
-      else if (here.length) await markHere(deck.id, here);
+      await addCardsToDeck(deck.id, cards.map((c) => [c.oracle_id, c.qty]), here);
       const none = final.filter(([, w]) => w === "none").map(([c]) => c);
       if (none.length) {
         keep("whereWish", wish);
@@ -91,7 +88,7 @@
         if (proxy) await addToProxies("card", c.scryfall_id, c.qty, deck.id, proxyLang());
       }
       const what = several ? `${total} cards` : cards[0].name;
-      const parts = [listed ? `${what}: done.` : `${what} added to ${deck.name}.`];
+      const parts = [`${what} added to ${deck.name}.`];
       if (here.length) parts.push(`${here.length === cards.length ? (several ? "All here" : "Here") : `${here.length} here`}.`);
       if (none.length && (wish || proxy)) parts.push(`${none.length} to the ${[wish && "wishlist", proxy && "proxy list"].filter(Boolean).join(" and ")}.`);
       ondone(parts.join(" "));
@@ -161,8 +158,8 @@
   {/if}
   {#if error}<p class="error">{error}</p>{/if}
   <div class="sheet-acts">
-    <button class="primary" disabled={busy} onclick={apply}>{listed ? "Done" : several ? `Add ${total} cards` : "Add to the deck"}</button>
-    <button onclick={onclose}>{listed ? "Later" : "Cancel"}</button>
+    <button class="primary" disabled={busy} onclick={apply}>{several ? `Add ${total} cards` : "Add to the deck"}</button>
+    <button onclick={onclose}>Back</button>
   </div>
 </Sheet>
 

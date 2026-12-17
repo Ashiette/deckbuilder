@@ -139,10 +139,9 @@
   });
   let busy = $state(false);
   let importing = $state(false);
-  // "+ Add card", then "Where is it?" (also after importing cards into the deck).
+  // "+ Add card", then "Where is it?".
   let addingCards = $state(false);
   let whereCards = $state<WhereCard[] | null>(null);
-  let whereListed = $state(false);
   let more = $state(false);
   let readyCheck = $state(false);
   // The full-screen Playmat: "carry" goes on with the saved game, "new" deals a new one.
@@ -575,24 +574,18 @@
 {#if importing && deck}
   <Sheet label="Import cards" onclose={() => (importing = false)} width={640}>
     <h3 class="sheet-title">Import into {deck.name}</h3>
-    <DeckImport
-      deckId={deck.id}
-      ondone={(m) => ((message = m), (importing = false), load())}
-      onadded={(cards) => ((whereListed = true), (whereCards = cards))}
-    />
+    <DeckImport deckId={deck.id} ondone={(m) => ((message = m), (importing = false), load())} />
   </Sheet>
 {/if}
 
 {#if addingCards && deck}
-  <AddCardSheet {deck} onclose={() => (addingCards = false)} onnext={(cards) => ((addingCards = false), (whereListed = false), (whereCards = cards))} />
+  <AddCardSheet {deck} onclose={() => (addingCards = false)} onnext={(cards) => ((addingCards = false), (whereCards = cards))} />
 {/if}
 
 {#if whereCards && deck}
   <WhereSheet
     {deck}
     cards={whereCards}
-    listed={whereListed}
-    title={whereListed ? `Where are the ${whereCards.reduce((n, c) => n + c.qty, 0)} cards just added?` : ""}
     onclose={() => (whereCards = null)}
     ondone={(m) => ((message = m), (whereCards = null), load())}
   />

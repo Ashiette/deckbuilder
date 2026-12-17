@@ -14,7 +14,7 @@ export const UNDOABLE = new Set([
   "move_copy", "bring_here", "add_proxy", "set_proxy", "remove_from_deck", "remove_proxies",
   "add_missing_to_proxies", "remove_wishes", "add_missing_to_wishlist", "pull_from_boxes",
   "apply_add_to_deck", "add_zombie_copies", "delete_profile", "delete_game", "set_slot_board",
-  "set_slot_printing", "delete_location", "remove_many_from_deck", "mark_owned", "mark_here", "add_cards_to_deck", "one_less_in_deck", "delete_decks", "resolve_shared_card", "swap_cards", "shopping_to_wishlist", "set_profile_commanders",
+  "set_slot_printing", "delete_location", "remove_many_from_deck", "mark_owned", "add_cards_to_deck", "one_less_in_deck", "delete_decks", "resolve_shared_card", "swap_cards", "shopping_to_wishlist", "set_profile_commanders",
 ]);
 
 /** Asks the database for the latest step and offers it for 8 seconds. */
