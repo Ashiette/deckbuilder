@@ -6,6 +6,8 @@
   import { onMount } from "svelte";
   import Swords from "@lucide/svelte/icons/swords";
   import Hammer from "@lucide/svelte/icons/hammer";
+  import CircleCheck from "@lucide/svelte/icons/circle-check";
+  import Heart from "@lucide/svelte/icons/heart";
   import Play from "@lucide/svelte/icons/play";
   import Trophy from "@lucide/svelte/icons/trophy";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
@@ -336,18 +338,26 @@
             <small class="muted">{data.owned_commanders} commander{data.owned_commanders === 1 ? "" : "s"}</small>
           </button>
           <button class="action glass" onclick={() => go("decks")}>
-            <span class="fan">
-              {#each data.missing_preview as id, i (id)}<img src={cardImage(id, "small")} alt="" style:--i={i - (data.missing_preview.length - 1) / 2} loading="lazy" />{/each}
-            </span>
+            {#if data.missing_preview.length}
+              <span class="fan">
+                {#each data.missing_preview as id, i (id)}<img src={cardImage(id, "small")} alt="" style:--i={i - (data.missing_preview.length - 1) / 2} loading="lazy" />{/each}
+              </span>
+            {:else}
+              <span class="ic"><CircleCheck size={40} /></span>
+            {/if}
             <strong>{short ? "Missing" : "Cards missing"}</strong>
             <small class="muted">{data.missing_cards ? `${data.missing_cards} in ${data.missing_decks} deck${data.missing_decks === 1 ? "" : "s"}` : "None"}</small>
           </button>
           <button class="action glass" onclick={() => (keep("listsTab", "wishlist"), go("lists"))}>
-            <span class="fan">
-              {#each data.wishlist_preview as id, i (id)}<img src={cardImage(id, "small")} alt="" style:--i={i - (data.wishlist_preview.length - 1) / 2} loading="lazy" />{/each}
-            </span>
+            {#if data.wishlist_preview.length}
+              <span class="fan">
+                {#each data.wishlist_preview as id, i (id)}<img src={cardImage(id, "small")} alt="" style:--i={i - (data.wishlist_preview.length - 1) / 2} loading="lazy" />{/each}
+              </span>
+            {:else}
+              <span class="ic"><Heart size={40} /></span>
+            {/if}
             <strong>Wishlist</strong>
-            <small class="muted">{data.wishlist_cards}{data.wishlist_value ? ` · about ${euros(data.wishlist_value)}` : ""}</small>
+            <small class="muted">{data.wishlist_cards ? `${data.wishlist_cards}${data.wishlist_value ? ` · about ${euros(data.wishlist_value)}` : ""}` : "Empty"}</small>
           </button>
         </div>
       </section>
