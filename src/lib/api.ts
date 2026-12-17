@@ -584,6 +584,9 @@ export const setWishBuyFirst = (ids: number[], on: boolean) => invoke<void>("set
 /** Which deck a wished card is for (null = no deck). */
 export const setWishDeck = (id: number, deckId: number | null) => invoke<void>("set_wish_deck", { id, deckId });
 export const wishlistText = (ids: number[] | null = null) => invoke<string>("wishlist_text", { ids });
+/** "Gather from boxes": [card, box, copies] ticked come into the deck (never more than it needs). */
+export const gatherFromBoxes = (deckId: number, items: [string, number, number][]) =>
+  invoke<{ moved: number; proxies_removed: number }>("gather_from_boxes", { deckId, items });
 export const pullFromBoxes = (deckId: number) =>
   invoke<{ moved: number; proxies_removed: number }>("pull_from_boxes", { deckId });
 export const deckNotes = (deckId: number) => invoke<string>("deck_notes", { deckId });

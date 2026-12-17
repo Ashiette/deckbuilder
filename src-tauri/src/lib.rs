@@ -115,6 +115,7 @@ macro_rules! all_handlers {
             commands::find_cards,
             commands::add_to_box,
             commands::bought,
+            commands::gather_from_boxes,
             commands::delete_decks,
             commands::deck_stats,
             commands::set_target_bracket,

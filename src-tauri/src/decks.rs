@@ -748,6 +748,27 @@ pub struct PullResult {
     pub proxies_removed: i64,
 }
 
+/// "Gather from boxes" (the checklist): the cards ticked in one or more boxes come into the deck.
+/// Items: (card, box, copies). Never more than the deck still needs; a card no longer in that box
+/// is skipped.
+pub fn gather(conn: &mut Connection, deck: i64, items: &[(String, i64, i64)]) -> Result<PullResult> {
+    let mut out = PullResult::default();
+    for (oracle, from, n) in items {
+        for _ in 0..*n {
+            let view = deck_view(conn, deck)?;
+            let Some(s) = view.slots.iter().find(|s| &s.oracle_id == oracle && s.board != "maybe") else { break };
+            let wanted: i64 = view.slots.iter().filter(|x| &x.oracle_id == oracle && x.board != "maybe").map(|x| x.qty).sum();
+            if s.here >= wanted || !s.elsewhere.iter().any(|e| e.location_id == *from && e.qty > 0) {
+                break;
+            }
+            let r = bring_here(conn, deck, oracle, *from)?;
+            out.moved += 1;
+            out.proxies_removed += r.proxies_removed;
+        }
+    }
+    Ok(out)
+}
+
 /// "Pull everything from boxes": for every card the deck is short of (counting proxies as short,
 /// since a real copy replaces them), brings real copies from storage boxes. Other decks are left alone.
 pub fn pull_from_boxes(conn: &mut Connection, deck: i64) -> Result<PullResult> {
@@ -1314,6 +1335,18 @@ mod tests {
         assert_eq!(left, 0);
         // A deck is not a valid destination.
         assert!(remove_from_deck(&mut conn, rata, "o-sheo", Some(other)).is_err());
+    }
+
+    #[test]
+    fn gather_from_a_box() {
+        let (mut conn, _rata, other, red) = setup();
+        let v = deck_view(&conn, other).unwrap();
+        let signet = slot(&v, "Arcane Signet");
+        assert_eq!((signet.here, signet.elsewhere.iter().any(|e| e.location_id == red)), (0, true));
+        // Asking for three: only the one the deck needs comes; a card not in that box is skipped.
+        let r = gather(&mut conn, other, &[("o-signet".into(), red, 3), ("o-sheo".into(), red, 1)]).unwrap();
+        assert_eq!(r.moved, 1);
+        assert_eq!(slot(&deck_view(&conn, other).unwrap(), "Arcane Signet").here, 1);
     }
 
     #[test]

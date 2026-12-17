@@ -879,6 +879,13 @@ pub fn pull_from_boxes(state: AppStateRef<'_>, deck_id: i64) -> Result<decks::Pu
     undoable(&state, label, |c| decks::pull_from_boxes(c, deck_id))
 }
 
+/// "Gather from boxes": the cards ticked, (card, box, copies), come into the deck. One undoable step.
+#[tauri::command]
+pub fn gather_from_boxes(state: AppStateRef<'_>, deck_id: i64, items: Vec<(String, i64, i64)>) -> Result<decks::PullResult> {
+    let label = format!("Gathered into {}", place_name(&*lock(&state)?, deck_id));
+    undoable(&state, label, |c| decks::gather(c, deck_id, &items))
+}
+
 /// The deck ready for the playmat. Token data missing from the database is fetched from
 /// Scryfall in one go, so their pictures can be shown.
 #[tauri::command]

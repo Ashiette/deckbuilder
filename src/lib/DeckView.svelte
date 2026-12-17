@@ -29,6 +29,7 @@
   import Pips from "$lib/Pips.svelte";
   import Sheet from "$lib/Sheet.svelte";
   import ReadyCheck from "$lib/ReadyCheck.svelte";
+  import GatherSheet from "$lib/GatherSheet.svelte";
   import DeckCards from "$lib/DeckCards.svelte";
   import { Picker } from "$lib/picker.svelte";
   import ListChecks from "@lucide/svelte/icons/list-checks";
@@ -257,6 +258,8 @@
       const n = await addZombieCopies(deckId);
       return n ? `${n} Zombie cop${n === 1 ? "y" : "ies"} added to the proxy list.` : "No other legendary creatures in this deck.";
     });
+  // "Gather from boxes": the box-by-box checklist.
+  let gathering = $state(false);
   const pullAll = () =>
     run(async () => {
       const r = await pullFromBoxes(deckId);
@@ -361,7 +364,7 @@
       ><ListChecks size={15} /> Select</button
     >
     <button class="pill" class:on={onlyNotHere} aria-pressed={onlyNotHere} onclick={() => (onlyNotHere = !onlyNotHere)}>Only not here</button>
-    {#if pullable}<button class="pill" disabled={busy} onclick={pullAll}><Package size={15} /> Pull from boxes ({pullable})</button>{/if}
+    {#if pullable}<button class="pill" disabled={busy} onclick={() => (gathering = true)}><Package size={15} /> Gather from boxes ({pullable})</button>{/if}
     {#if counts.missing}<button class="pill bad" disabled={busy} onclick={() => (missingSheet = true)}>{counts.missing} missing ›</button>{/if}
   </div>
 {/snippet}
@@ -574,6 +577,9 @@
 {#if mat}{#await import("$lib/PlaymatView.svelte") then { default: PlaymatView }}<PlaymatView {deckId} fresh={mat === "new"} onclose={() => (mat = null)} />{/await}{/if}
 {#if readyCheck}
   <ReadyCheck {deckId} onclose={() => (readyCheck = false)} onchange={load} />
+{/if}
+{#if gathering}
+  <GatherSheet {deckId} onclose={() => (gathering = false)} onchange={load} />
 {/if}
 
 {#if colours && deck}
