@@ -192,6 +192,8 @@ pub struct Suggestions {
     pub roles_known: bool,
     /// The deck's current tally (when suggestions are for a deck).
     pub tally: Option<Tally>,
+    /// The EDHREC page used (a deck's bracket and theme, or a broader page when EDHREC has none).
+    pub filter: web::EdhrecFilter,
 }
 
 /// How many cards a deck has of each kind, against a usual Commander skeleton.
@@ -470,6 +472,7 @@ pub async fn suggestions(state: &AppState, commanders: &[String], deck: Option<i
         budgets: page.budgets,
         cards,
         roles_known: tags::ROLES.iter().all(|r| tags.known(r)),
+        filter: filter.clone(),
         tally: match deck {
             Some(d) => Some(deck_tally(&conn, &tags, d)?),
             None => None,

@@ -498,7 +498,7 @@
                   </div>
                 </div>
               {:else if ps === "build"}
-                <DeckBuildView {deckId} onchange={load} slots={deck.slots} />
+                <DeckBuildView {deckId} onchange={load} slots={deck.slots} theme={deck.theme} bracket={deck.bracket} />
               {:else}
                 {#if !pc}{@render chips()}{/if}
                 <DeckCards

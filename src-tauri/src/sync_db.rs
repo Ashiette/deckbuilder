@@ -143,7 +143,7 @@ pub fn record(conn: &Connection, table: &str, uid: &str) -> Result<Option<Value>
     let v = match table {
         "location" => conn
             .query_row(
-                "SELECT l.name, l.kind, l.created_at, d.notes, d.target_bracket, d.accent
+                "SELECT l.name, l.kind, l.created_at, d.notes, d.target_bracket, d.accent, d.theme
                  FROM location l LEFT JOIN deck d ON d.location_id = l.id WHERE l.uid = ?1",
                 [uid],
                 |r| {
@@ -154,6 +154,7 @@ pub fn record(conn: &Connection, table: &str, uid: &str) -> Result<Option<Value>
                         "notes": r.get::<_, Option<String>>(3)?,
                         "target_bracket": r.get::<_, Option<i64>>(4)?,
                         "accent": r.get::<_, Option<i64>>(5)?,
+                        "theme": r.get::<_, Option<String>>(6)?,
                     }))
                 },
             )
@@ -460,8 +461,8 @@ fn apply_one(tx: &Transaction, c: &Change, report: &mut ApplyReport) -> Result<(
                 let id = location_id(tx, &c.uid)?.expect("just written");
                 tx.execute("INSERT OR IGNORE INTO deck (location_id) VALUES (?1)", [id])?;
                 tx.execute(
-                    "UPDATE deck SET notes = ?1, target_bracket = ?2, accent = ?3 WHERE location_id = ?4",
-                    params![s("notes").unwrap_or_default(), i("target_bracket"), i("accent").filter(|h| (0..360).contains(h)), id],
+                    "UPDATE deck SET notes = ?1, target_bracket = ?2, accent = ?3, theme = ?4 WHERE location_id = ?5",
+                    params![s("notes").unwrap_or_default(), i("target_bracket"), i("accent").filter(|h| (0..360).contains(h)), s("theme"), id],
                 )?;
             }
         }

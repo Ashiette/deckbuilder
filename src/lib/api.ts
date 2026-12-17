@@ -293,6 +293,8 @@ export type DeckView = {
   accent: number | null;
   /** The hexagon's number: the bracket aimed for, else the estimate. */
   bracket: number;
+  /** The kind of deck aimed for: an EDHREC theme slug of its commander (Info), or null. */
+  theme: string | null;
 };
 
 export type Place = { id: number; name: string; kind: "box" | "deck" };
@@ -411,6 +413,9 @@ export type DeckStats = {
 export const deckStats = (deckId: number, weight: number) => invoke<DeckStats>("deck_stats", { deckId, weight });
 export const setTargetBracket = (deckId: number, bracket: number | null) =>
   invoke<void>("set_target_bracket", { deckId, bracket });
+/** Info › Kind of deck: the commander's EDHREC themes (for the bracket aimed for), and the one chosen. */
+export const deckThemes = (deckId: number) => invoke<{ themes: Theme[]; theme: string | null }>("deck_themes", { deckId });
+export const setDeckTheme = (deckId: number, theme: string | null) => invoke<void>("set_deck_theme", { deckId, theme });
 export const refreshCardLists = (force: boolean) => invoke<{ refreshed: string[] }>("refresh_card_lists", { force });
 
 /** Chart colours per Magic colour (validated against the dark background; see DeckStatsView). */
@@ -641,6 +646,8 @@ export type Suggestions = {
   themes: Theme[];
   brackets: Record<string, number>;
   budgets: Record<string, number>;
+  /** The EDHREC page used (for a deck: its bracket and theme, or a broader page when EDHREC has none). */
+  filter: EdhrecFilter;
 };
 export type Theme = { slug: string; name: string; count: number };
 /** Which EDHREC page: a theme's slug, a bracket 1–5, a budget ("budget" or "expensive"). */

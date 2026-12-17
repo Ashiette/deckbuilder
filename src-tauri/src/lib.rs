@@ -119,6 +119,8 @@ macro_rules! all_handlers {
             commands::delete_decks,
             commands::deck_stats,
             commands::set_target_bracket,
+            commands::deck_themes,
+            commands::set_deck_theme,
             commands::refresh_card_lists,
             commands::save_text,
             commands::backup_json,

@@ -918,7 +918,63 @@ pub async fn deck_suggestions(state: AppStateRef<'_>, deck_id: i64) -> Result<cr
     if commanders.is_empty() {
         return Err(Error::Other("this deck has no commander: set one to get EDHREC's suggestions".into()));
     }
-    crate::advice::suggestions(&state, &commanders, Some(deck_id), &Default::default()).await
+    let aim = crate::stats::deck_aim(&*lock(&state)?, deck_id)?;
+    let mut first_error = None;
+    for filter in aim_fallbacks(&aim) {
+        match crate::advice::suggestions(&state, &commanders, Some(deck_id), &filter).await {
+            Ok(s) => return Ok(s),
+            Err(e) => {
+                first_error.get_or_insert(e);
+            }
+        }
+    }
+    Err(first_error.expect("at least one page tried"))
+}
+
+/// The EDHREC pages to try for a deck's aim, the closest first: bracket and theme, theme alone,
+/// bracket alone, the commander's whole page (EDHREC lacks a page for some pairs).
+fn aim_fallbacks(aim: &crate::web::EdhrecFilter) -> Vec<crate::web::EdhrecFilter> {
+    use crate::web::EdhrecFilter;
+    let mut v: Vec<EdhrecFilter> = Vec::new();
+    for f in [
+        aim.clone(),
+        EdhrecFilter { bracket: None, ..aim.clone() },
+        EdhrecFilter { theme: None, ..aim.clone() },
+        EdhrecFilter::default(),
+    ] {
+        if !v.contains(&f) {
+            v.push(f);
+        }
+    }
+    v
+}
+
+/// Info › the kind of deck: the commander's EDHREC themes (for the bracket aimed for when EDHREC has
+/// that page), most played first, and the theme chosen.
+#[derive(Serialize)]
+pub struct DeckThemes {
+    pub themes: Vec<crate::web::Theme>,
+    pub theme: Option<String>,
+}
+
+#[tauri::command]
+pub async fn deck_themes(state: AppStateRef<'_>, deck_id: i64) -> Result<DeckThemes> {
+    let (commanders, _) = crate::advice::combo_lists(&*lock(&state)?, deck_id)?;
+    let aim = crate::stats::deck_aim(&*lock(&state)?, deck_id)?;
+    if commanders.is_empty() {
+        return Ok(DeckThemes { themes: Vec::new(), theme: aim.theme });
+    }
+    let by_bracket = crate::web::EdhrecFilter { theme: None, budget: None, bracket: aim.bracket };
+    let page = match crate::web::edhrec_page(&state, &commanders, &by_bracket).await {
+        Ok(p) if !p.themes.is_empty() => p,
+        _ => crate::web::edhrec_page(&state, &commanders, &Default::default()).await?,
+    };
+    Ok(DeckThemes { themes: page.themes, theme: aim.theme })
+}
+
+#[tauri::command]
+pub fn set_deck_theme(state: AppStateRef<'_>, deck_id: i64, theme: Option<String>) -> Result<()> {
+    crate::stats::set_deck_theme(&*lock(&state)?, deck_id, theme.as_deref())
 }
 
 /// Combos in the deck and combos one card away (Commander Spellbook).

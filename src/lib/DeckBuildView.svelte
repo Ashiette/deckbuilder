@@ -26,7 +26,20 @@
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import { swaps } from "$lib/swaps";
 
-  let { deckId, onchange, slots = [] }: { deckId: number; onchange: () => void; slots?: SlotView[] } = $props();
+  let {
+    deckId,
+    onchange,
+    slots = [],
+    theme = null,
+    bracket = 0,
+  }: {
+    deckId: number;
+    onchange: () => void;
+    slots?: SlotView[];
+    /** The kind of deck and bracket aimed for (Info): the suggestions and swaps follow them. */
+    theme?: string | null;
+    bracket?: number;
+  } = $props();
 
   let sug = $state<Suggestions | null>(null);
   let sugError = $state("");
@@ -76,9 +89,21 @@
   }
   $effect(() => {
     void deckId;
-    loadSuggestions();
     loadCombos();
   });
+  $effect(() => {
+    void deckId;
+    void theme;
+    void bracket;
+    loadSuggestions();
+  });
+  // Which EDHREC page the suggestions come from, e.g. "Bracket 3 · Reanimator".
+  const themeName = (slug: string | null) => (slug ? (sug?.themes.find((t) => t.slug === slug)?.name ?? slug.replace(/-/g, " ")) : "");
+  const pageName = $derived(
+    sug ? [sug.filter?.bracket ? `Bracket ${sug.filter.bracket}` : "", themeName(sug.filter?.theme ?? null)].filter(Boolean).join(" · ") || "all brackets and themes" : "",
+  );
+  // The theme chosen has no EDHREC page (for this bracket): a broader one was used.
+  const themeMissing = $derived(!!sug?.filter && !!theme && sug.filter.theme !== theme);
 
   async function getRoles() {
     rolesBusy = true;
@@ -185,7 +210,7 @@
 {#if swapList.length}
   <section class="card glass">
     <h3>Swaps to consider <small class="muted">cards in your boxes</small></h3>
-    <p class="muted small">Each card in a box beside the card of the same kind that EDHREC's {sug?.num_decks.toLocaleString()} decks play the least. The card out goes to that box.</p>
+    <p class="muted small">Each card in a box beside the card of the same kind that EDHREC's {sug?.num_decks.toLocaleString()} decks ({pageName}) play the least. The card out goes to that box.</p>
     {#each swapList.slice(0, swapsShown) as w (w.in.oracle_id)}
       <div class="swap">
         <div class="pair">
@@ -227,7 +252,7 @@
   {:else if !sug}
     <p class="sub">Asking EDHREC (and Scryfall for cards this device has not seen yet)…</p>
   {:else if showAll}
-    <p class="sub">From {sug.num_decks.toLocaleString()} decks with {sug.commanders.join(" + ")}.</p>
+    <p class="sub">From {sug.num_decks.toLocaleString()} decks with {sug.commanders.join(" + ")} ({pageName}).</p>
     <SuggestionList
       cards={sug.cards}
       actionLabel="Add to deck"
@@ -242,7 +267,8 @@
     />
     <p class="links"><button class="link" onclick={() => (showAll = false)}>Show fewer</button> · <button class="link" onclick={() => openUrl(sug!.url)}>Open on EDHREC</button></p>
   {:else}
-    <p class="sub">From EDHREC ({sug.num_decks.toLocaleString()} decks), cards you own first.</p>
+    <p class="sub">From EDHREC ({sug.num_decks.toLocaleString()} decks · {pageName}), cards you own first.</p>
+    {#if themeMissing}<p class="sub">EDHREC has no {themeName(theme)} page for this commander: these come from a broader page.</p>{/if}
     {#each top as s (s.oracle_id)}
       {@const p = place(s)}
       <div class="sug">

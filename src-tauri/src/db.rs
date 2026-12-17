@@ -400,6 +400,11 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE profile ADD COLUMN hidden_commanders TEXT NOT NULL DEFAULT '[]';
     "#,
+    // 15: the kind of deck aimed for, an EDHREC theme of its commander (slug, e.g. "reanimator"),
+    // next to the bracket aimed for. Synced with the deck.
+    r#"
+    ALTER TABLE deck ADD COLUMN theme TEXT;
+    "#,
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

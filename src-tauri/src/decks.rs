@@ -308,6 +308,8 @@ pub struct DeckView {
     pub accent: Option<i64>,
     /// The hexagon's number: the bracket aimed for, else the estimate.
     pub bracket: i64,
+    /// The kind of deck aimed for (an EDHREC theme slug of its commander), if chosen.
+    pub theme: Option<String>,
 }
 
 fn accent(conn: &Connection, deck: i64) -> Result<Option<i64>> {
@@ -423,7 +425,7 @@ pub fn deck_view(conn: &Connection, deck: i64) -> Result<DeckView> {
     }
     slots.sort_by(|a, b| a.name.cmp(&b.name));
     let bracket = crate::stats::shown_bracket(conn, deck, &crate::tags::Tags::load(conn)?)?;
-    Ok(DeckView { id: deck, name, commanders: commanders(conn, deck, &refs)?, color_identity, slots, accent: accent(conn, deck)?, bracket })
+    Ok(DeckView { id: deck, name, commanders: commanders(conn, deck, &refs)?, color_identity, slots, accent: accent(conn, deck)?, bracket, theme: crate::stats::deck_aim(conn, deck)?.theme })
 }
 
 // ---------- Moving copies ----------

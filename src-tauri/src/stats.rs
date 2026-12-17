@@ -940,6 +940,26 @@ pub fn set_target_bracket(conn: &Connection, deck: i64, bracket: Option<i64>) ->
     Ok(())
 }
 
+/// The kind of deck aimed for: one of its commander's EDHREC themes (slug), or none.
+pub fn set_deck_theme(conn: &Connection, deck: i64, theme: Option<&str>) -> Result<()> {
+    let theme = theme.map(str::trim).filter(|t| !t.is_empty());
+    if theme.is_some_and(|t| !t.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')) {
+        return Err(Error::Other("not an EDHREC theme".into()));
+    }
+    conn.execute("INSERT OR IGNORE INTO deck (location_id) VALUES (?1)", [deck])?;
+    conn.execute("UPDATE deck SET theme = ?1 WHERE location_id = ?2", params![theme, deck])?;
+    Ok(())
+}
+
+/// What the deck aims for: (bracket, theme), as EDHREC's page filter.
+pub fn deck_aim(conn: &Connection, deck: i64) -> Result<crate::web::EdhrecFilter> {
+    let (bracket, theme): (Option<i64>, Option<String>) = conn
+        .query_row("SELECT target_bracket, theme FROM deck WHERE location_id = ?1", [deck], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?
+        .unwrap_or((None, None));
+    Ok(crate::web::EdhrecFilter { theme, bracket: bracket.map(|b| b as u8), budget: None })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1165,6 +1185,12 @@ mod tests {
         assert_eq!(failed.len(), 3);
         set_target_bracket(&conn, deck, Some(3)).unwrap();
         assert!(set_target_bracket(&conn, deck, Some(9)).is_err());
+        assert!(set_deck_theme(&conn, deck, Some("../x")).is_err());
+        set_deck_theme(&conn, deck, Some("reanimator")).unwrap();
+        let aim = deck_aim(&conn, deck).unwrap();
+        assert_eq!((aim.bracket, aim.theme.as_deref()), (Some(3), Some("reanimator")));
+        set_deck_theme(&conn, deck, Some(" ")).unwrap();
+        assert_eq!(deck_aim(&conn, deck).unwrap().theme, None);
         assert_eq!(deck_stats(&conn, deck, 0.0).unwrap().bracket.target, Some(3));
 
         // Without the Tutor and with one Zombify of three: 30 + 2 × 0.5.

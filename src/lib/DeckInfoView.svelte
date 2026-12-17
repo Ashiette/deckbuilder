@@ -7,7 +7,7 @@
   import Copy from "@lucide/svelte/icons/copy";
   import Download from "@lucide/svelte/icons/download";
   import Palette from "@lucide/svelte/icons/palette";
-  import { chooseSavePath, deckNotes, openUrl, deckStats, deckTxt, saveText, setDeckNotes, setTargetBracket, type DeckStats } from "$lib/api";
+  import { chooseSavePath, deckNotes, openUrl, deckStats, deckTxt, saveText, setDeckNotes, setTargetBracket, deckThemes, setDeckTheme, type DeckStats, type Theme } from "$lib/api";
   import Hex from "$lib/Hex.svelte";
   import { markdown } from "$lib/markdown";
   import MarkdownEditor from "$lib/MarkdownEditor.svelte";
@@ -61,8 +61,49 @@
   async function target(b: number | null) {
     await setTargetBracket(deckId, b);
     await load();
+    loadThemes(); // the themes listed are the bracket's
     onchange?.(); // the header's hexagon shows the bracket aimed for
   }
+
+  // The kind of deck aimed for: one of the commander's EDHREC themes (for the bracket aimed for).
+  let themes = $state<Theme[] | null>(null);
+  let theme = $state<string | null>(null);
+  let themesMsg = $state("");
+  let allThemes = $state(false);
+  async function loadThemes() {
+    try {
+      const r = await deckThemes(deckId);
+      themes = r.themes;
+      theme = r.theme;
+      themesMsg = "";
+    } catch (e) {
+      themes = [];
+      themesMsg = `EDHREC's themes need the network: ${e}`;
+    }
+  }
+  $effect(() => {
+    void deckId;
+    loadThemes();
+  });
+  async function chooseTheme(slug: string | null) {
+    try {
+      await setDeckTheme(deckId, slug);
+      theme = slug;
+      onchange?.(); // the Build sub-tab follows it
+    } catch (e) {
+      themesMsg = String(e);
+    }
+  }
+  // The chosen one is always shown, even past the first twelve or absent from this bracket's page.
+  const shownThemes = $derived.by(() => {
+    const list = themes ?? [];
+    const first = allThemes ? list : list.slice(0, 12);
+    if (theme && !first.some((t) => t.slug === theme)) {
+      const chosen = list.find((t) => t.slug === theme) ?? { slug: theme, name: theme.replace(/-/g, " "), count: 0 };
+      return [chosen, ...first];
+    }
+    return first;
+  });
 
   let exported = $state("");
   async function copyTxt() {
@@ -167,6 +208,28 @@
       <p class="verdict good">Bracket {b.target} ({NAMES[b.target]}): the list fits it.</p>
     {:else}
       <p class="verdict muted">Tap a bracket to aim for it; tap it again to stop.</p>
+    {/if}
+
+    <h4>Kind of deck</h4>
+    {#if themes === null}
+      <p class="verdict muted">Asking EDHREC for this commander's themes…</p>
+    {:else}
+      {#if shownThemes.length}
+        <div class="themes">
+          {#each shownThemes as t (t.slug)}
+            <button class="chip" class:on={theme === t.slug} aria-pressed={theme === t.slug} onclick={() => chooseTheme(theme === t.slug ? null : t.slug)}>
+              {t.name}{#if t.count}<small>{t.count.toLocaleString()}</small>{/if}
+            </button>
+          {/each}
+          {#if !allThemes && themes.length > 12}<button class="link" onclick={() => (allThemes = true)}>{themes.length - 12} more ›</button>{/if}
+        </div>
+      {/if}
+      <p class="verdict muted">
+        {#if themesMsg}{themesMsg}
+        {:else if theme}Build's suggestions and swaps follow EDHREC's {b.target ? `bracket ${b.target} ` : ""}{shownThemes.find((t) => t.slug === theme)?.name ?? theme} decks.
+        {:else if !themes.length}EDHREC lists no themes for this commander.
+        {:else}Pick one and Build's suggestions and swaps follow it{b.target ? ` (with bracket ${b.target})` : ""}; tap it again to stop. Number = EDHREC decks{b.target ? " in this bracket" : ""}.{/if}
+      </p>
     {/if}
   </section>
 
@@ -295,6 +358,39 @@
   }
   .unknown > :global(svg) {
     color: var(--muted);
+  }
+  .themes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 4px 0 6px;
+  }
+  .themes .chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--edge);
+    background: var(--glass);
+    color: inherit;
+    font: inherit;
+    font-size: 13.5px;
+  }
+  .themes .chip small {
+    color: var(--muted);
+    font-size: 11.5px;
+  }
+  .themes .chip.on {
+    border-color: var(--a1);
+    background: color-mix(in srgb, var(--a1) 22%, transparent);
+  }
+  .themes .link {
+    border: none;
+    background: none;
+    color: var(--a1);
+    font: inherit;
+    font-size: 13px;
   }
   .aims {
     display: flex;
