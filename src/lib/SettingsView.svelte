@@ -1,14 +1,13 @@
 <script lang="ts">
   // Settings: sections in a list (phone: each opens on its own page; tablet and PC: the list on the
   // left, the section on the right). Cards (art or whole card, all details or only the picture, the
-  // same everywhere or per page), Look, Feel, Play a game, Proxies, profile, Import, Sync, Backup,
+  // same everywhere or per page), Look and feel, Play a game, Proxies, profile, Import, Sync, Backup,
   // Data and storage, About.
   import { prefs, CARD_PAGES, type CardLook, type CardPage } from "$lib/prefs.svelte";
   import { onMount, untrack } from "svelte";
   import { tabActive } from "$lib/tabs";
   import { backable } from "$lib/back";
   import ImageIcon from "@lucide/svelte/icons/image";
-  import Hand from "@lucide/svelte/icons/hand";
   import Swords from "@lucide/svelte/icons/swords";
   import Printer from "@lucide/svelte/icons/printer";
   import HardDrive from "@lucide/svelte/icons/hard-drive";
@@ -56,7 +55,7 @@
 
   let { page = $bindable("main") }: { page?: "main" | "import" } = $props();
 
-  type Section = "cards" | "look" | "feel" | "play" | "proxies" | "profile" | "import" | "sync" | "backup" | "data" | "about";
+  type Section = "cards" | "look" | "play" | "proxies" | "profile" | "import" | "sync" | "backup" | "data" | "about";
   const wide = $derived(screen.size === "middle" || screen.size === "pc");
   // Phone: null = the list of sections. Tablet and PC: always one shown beside the list.
   let section = $state<Section | null>(null);
@@ -70,7 +69,6 @@
   const SECTIONS: [Section, string, typeof ImageIcon, () => string][] = [
     ["cards", ts.sections.cards, ImageIcon, () => (prefs.cardScope === "global" ? lookText(prefs.values.cardGlobal) : ts.sub.perPage)],
     ["look", ts.sections.look, Palette, () => `${LANGS.find(([l]) => l === langChoice)?.[1]} · ${MODES.find(([m]) => m === theme.mode)?.[1]} · ${Math.round(prefs.uiScale * 100)} %${prefs.motion === "off" ? ` · ${ts.sub.noAnimations}` : ""}`],
-    ["feel", ts.sections.feel, Hand, () => `${ts.sub.opensOn(prefs.openOn === "home")}${screen.touch ? ` · ${prefs.haptics ? ts.sub.vibration : ts.sub.noVibration}` : ""}`],
     ["play", ts.sections.play, Swords, () => `${ts.sub.life(prefs.startLife)}${prefs.keepAwake ? ` · ${ts.sub.screenOn}` : ""}`],
     ["proxies", ts.sections.proxies, Printer, () => LANG_NAMES[prefs.proxyLang] ?? prefs.proxyLang],
     ["profile", ts.sections.profile, UserRound, () => meName || ts.sub.yourName],
@@ -270,7 +268,6 @@
         {#if !wide}<button class="back" onclick={() => (section = null)}><ChevronLeft size={18} /> {ts.title}</button>{/if}
         {#if shown === "cards"}{@render cards()}
         {:else if shown === "look"}{@render look()}
-        {:else if shown === "feel"}{@render feel()}
         {:else if shown === "play"}{@render play()}
         {:else if shown === "proxies"}{@render proxies()}
         {:else if shown === "profile"}{@render profile()}
@@ -346,6 +343,16 @@
       <span><strong>{ts.animations}</strong><small>{ts.animationsSub}</small></span>
       {@render seg(prefs.motion, [["system", t.common.on], ["off", t.common.off]], (v) => (prefs.motion = v as "system" | "off"), ts.animations)}
     </div>
+    <div class="setting">
+      <span><strong>{ts.openOn}</strong><small>{ts.openOnSub}</small></span>
+      {@render seg(prefs.openOn, [["home", ts.home], ["last", ts.lastTab]], (v) => (prefs.openOn = v as "home" | "last"), ts.openOn)}
+    </div>
+    {#if screen.touch}
+      <label class="setting">
+        <span><strong>{ts.vibrationTitle}</strong><small>{ts.vibrationSub}</small></span>
+        <input class="toggle" type="checkbox" role="switch" bind:checked={prefs.haptics} />
+      </label>
+    {/if}
     <label class="setting">
       <span><strong>{ts.commanderColours}</strong><small>{ts.commanderColoursSub}</small></span>
       <input class="toggle" type="checkbox" role="switch" bind:checked={theme.dynamic} />
@@ -372,22 +379,6 @@
           {/each}
         </div>
       {/if}
-    {/if}
-  </section>
-{/snippet}
-
-{#snippet feel()}
-  <section class="panel glass">
-    <h2><Hand size={18} /> {ts.sections.feel}</h2>
-    <div class="setting">
-      <span><strong>{ts.openOn}</strong><small>{ts.openOnSub}</small></span>
-      {@render seg(prefs.openOn, [["home", ts.home], ["last", ts.lastTab]], (v) => (prefs.openOn = v as "home" | "last"), ts.openOn)}
-    </div>
-    {#if screen.touch}
-      <label class="setting">
-        <span><strong>{ts.vibrationTitle}</strong><small>{ts.vibrationSub}</small></span>
-        <input class="toggle" type="checkbox" role="switch" bind:checked={prefs.haptics} />
-      </label>
     {/if}
   </section>
 {/snippet}

@@ -114,8 +114,7 @@ export const en = {
     title: "Settings",
     sections: {
       cards: "Cards",
-      look: "Look",
-      feel: "Feel",
+      look: "Look and feel",
       play: "Play a game",
       proxies: "Proxies",
       profile: "Your profile",
