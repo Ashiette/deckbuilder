@@ -58,7 +58,8 @@ async fn new_deck_from_an_owned_commander() {
 
     let owned = advice::owned_in_identity(&state.db.lock().unwrap(), "WB").unwrap();
     let names: Vec<&str> = owned.iter().map(|s| s.name.as_str()).collect();
-    assert_eq!(names, ["Grave Pact", "Ratadrabik of Urborg", "Sol Ring"], "Lightning Bolt is red");
+    // By type section (creatures, artifacts, enchantments), then by name.
+    assert_eq!(names, ["Ratadrabik of Urborg", "Sol Ring", "Grave Pact"], "Lightning Bolt is red");
 
     let deck = advice::create_deck(&state, "Zombies", &["rata".into()], &["pact".into(), "ring".into()], &[("Swamp".into(), 30)])
         .await

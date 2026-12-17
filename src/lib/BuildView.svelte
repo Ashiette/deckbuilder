@@ -76,6 +76,8 @@
   import { euros } from "$lib/euros";
   import { landCount } from "$lib/lands";
   import { press } from "$lib/press";
+  import { portal } from "$lib/portal";
+  import { stillMotion } from "$lib/prefs.svelte";
   import RulesText from "$lib/RulesText.svelte";
   import ManaCost from "$lib/ManaCost.svelte";
 
@@ -484,7 +486,7 @@
     { key: "lands", label: "Lands", of: 36 },
   ];
   // Picked, by EDHREC's type sections.
-  const SECTION_ORDER = ["Creatures", "Planeswalkers", "Instants", "Sorceries", "Artifacts", "Enchantments", "Battles", "Lands", "Other"];
+  const SECTION_ORDER = ["Creatures", "Instants", "Sorceries", "Artifacts", "Enchantments", "Planeswalkers", "Battles", "Lands", "Other"];
   const sectionOf = (p: Suggestion) => {
     const t = front(p.type_line);
     for (const [w, s] of [["Creature", "Creatures"], ["Land", "Lands"], ["Planeswalker", "Planeswalkers"], ["Battle", "Battles"], ["Instant", "Instants"], ["Sorcery", "Sorceries"], ["Artifact", "Artifacts"], ["Enchantment", "Enchantments"]])
@@ -610,12 +612,34 @@
   let root: HTMLElement | undefined = $state();
   const heading = (t: string) =>
     [...(root?.querySelectorAll<HTMLElement>(".blist.on [data-section]") ?? [])].find((h) => h.dataset.section === t);
+  // While a jump scrolls, the pill chosen stays lit and the bar is left alone: scrolling the bar with
+  // scrollIntoView mid-jump also scrolled the page and, in Android's WebView, stopped the jump on the
+  // next section (always the second pill).
+  let jumping: ReturnType<typeof setTimeout> | undefined;
   function jump(t: string) {
     const h = heading(t);
     if (!h || !stickyEl || !root) return;
     const box = scrollBox(root);
-    const top = h.getBoundingClientRect().top + box.scrollTop - stickyEl.getBoundingClientRect().bottom - 6;
-    box.scrollTo({ top, behavior: "smooth" });
+    // Where the bar's bottom will be once it sticks (before the first scroll it sits lower down).
+    const boxTop = box === document.scrollingElement ? 0 : box.getBoundingClientRect().top;
+    const stuck = Math.min(stickyEl.getBoundingClientRect().bottom, boxTop + (parseFloat(getComputedStyle(stickyEl).top) || 0) + stickyEl.offsetHeight);
+    const top = h.getBoundingClientRect().top + box.scrollTop - stuck - 6;
+    current = t;
+    centerPill(t);
+    clearTimeout(jumping);
+    const target = box === document.scrollingElement ? window : box;
+    const done = () => (clearTimeout(jumping), (jumping = undefined), target.removeEventListener("scrollend", done));
+    target.addEventListener("scrollend", done);
+    jumping = setTimeout(done, 1200);
+    box.scrollTo({ top, behavior: stillMotion() ? "auto" : "smooth" });
+  }
+  // Scrolls only the bar of pills (never the page) so the lit pill is in its middle.
+  function centerPill(t: string) {
+    const nav = root?.querySelector<HTMLElement>(".types");
+    const b = nav?.querySelector<HTMLElement>(`[data-type="${CSS.escape(t)}"]`);
+    if (!nav || !b) return;
+    const left = nav.scrollLeft + b.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - b.offsetWidth) / 2;
+    nav.scrollTo({ left, behavior: stillMotion() ? "auto" : "smooth" });
   }
   $effect(() => {
     if (!root) return;
@@ -625,13 +649,13 @@
     return () => target.removeEventListener("scroll", follow);
   });
   function follow() {
-    if (!stickyEl) return;
+    if (!stickyEl || jumping) return;
     const line = stickyEl.getBoundingClientRect().bottom + 20;
     let on = types[0] ?? "";
     for (const t of types) if ((heading(t)?.getBoundingClientRect().top ?? Infinity) < line) on = t;
     if (on !== current) {
       current = on;
-      root?.querySelector<HTMLElement>(`.types [data-type="${CSS.escape(on)}"]`)?.scrollIntoView({ block: "nearest", inline: "center" });
+      centerPill(on);
     }
   }
 
@@ -1153,7 +1177,7 @@
       {@render cmdText()}
       {#if phone}
         {@render listBody()}
-        <button class="primary finish floating" onclick={openFinish}>Finish · {total} card{total === 1 ? "" : "s"}</button>
+        <button class="primary finish stick" onclick={openFinish}>Finish · {total} card{total === 1 ? "" : "s"}</button>
       {:else}
         <div class="step2 two">
           <div class="mid">{@render listBody()}</div>
@@ -1165,7 +1189,7 @@
         </div>
       {/if}
     {/if}
-    {#if message}<button class="toast glass" onclick={() => (message = "")}>{message}</button>{/if}
+    {#if message}<div use:portal><button class="toast glass" onclick={() => (message = "")}>{message}</button></div>{/if}
   {/if}
 </div>
 
@@ -1366,9 +1390,6 @@
     flex-direction: column;
     gap: 10px;
     padding-bottom: 20px;
-  }
-  .build.phone {
-    padding-bottom: 80px;
   }
   .small {
     font-size: 12.5px;
@@ -2059,12 +2080,13 @@
     border-radius: 999px;
     font-size: 16px;
   }
-  .finish.floating {
-    position: fixed;
+  /* Kept above the tab bar while the list scrolls, then rests under the last card. Sticky, not fixed:
+     the tab's page moves (tab slides), which made a fixed button scroll away with the list. */
+  .finish.stick {
+    position: sticky;
     z-index: 19;
-    left: 14px;
-    right: 14px;
-    bottom: calc(92px + env(safe-area-inset-bottom));
+    bottom: calc(90px + env(safe-area-inset-bottom));
+    margin-top: 6px;
   }
   .step2 {
     display: grid;

@@ -269,6 +269,20 @@
     focusTo(row[0].i);
   }
 
+  // PC filters panel: a click outside it only closes it. (A fixed veil behind the panel did this,
+  // but inside a tab's page it stayed at the top of the list and missed once the list was scrolled.)
+  $effect(() => {
+    if (!pc || !showFilters) return;
+    const outside = (e: MouseEvent) => {
+      const t = e.target as Element | null;
+      if (!t?.isConnected || t.closest(".fpanel, .filters-btn, [role=dialog], .overlay")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      showFilters = false;
+    };
+    document.addEventListener("click", outside, true);
+    return () => document.removeEventListener("click", outside, true);
+  });
   function keys(e: KeyboardEvent) {
     if (!active()) return;
     const t = e.target instanceof Element ? e.target : null;
@@ -478,7 +492,6 @@
     </div>
 
     {#if pc && showFilters}
-      <button class="veil" onclick={() => (showFilters = false)} aria-label="Close the filters"></button>
       <div class="fpanel glass">
         <div class="fhead">
           <strong>Filters</strong>
@@ -918,15 +931,6 @@
   }
 
   /* PC filters: a panel under the button. */
-  .veil {
-    position: fixed;
-    inset: 0;
-    z-index: 30;
-    background: rgba(0, 0, 0, 0.25);
-    border: none;
-    border-radius: 0;
-    padding: 0;
-  }
   .fpanel {
     position: absolute;
     z-index: 31;

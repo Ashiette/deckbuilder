@@ -70,12 +70,7 @@ pub fn market(conn: &Connection, oracles: &[String]) -> Result<Vec<Market>> {
 /// A card shaped as a suggestion without EDHREC numbers, filed under its front face's type.
 fn plain_suggestion(conn: &Connection, tags: &Tags, oracle: String, name: String, type_line: String, cmc: f64, sid: String) -> Result<Suggestion> {
     let (in_boxes, owned, in_decks) = holdings(conn, &oracle)?;
-    let front = type_line.split(" // ").next().unwrap_or("").to_string();
-    let section = ["Creature", "Planeswalker", "Instant", "Sorcery", "Artifact", "Enchantment", "Battle", "Land"]
-        .iter()
-        .find(|t| front.contains(*t))
-        .map(|t| format!("{t}s"))
-        .unwrap_or_else(|| "Other".into());
+    let section = section_of(&type_line).into();
     Ok(Suggestion {
         roles: roles(tags, &oracle),
         price_eur: cheapest(conn, &oracle)?,
@@ -288,6 +283,37 @@ pub async fn decklist(state: &AppState, entries: &[(String, i64)]) -> Result<Dec
     Ok(out)
 }
 
+/// One entry per card, in EDHREC's order: (section, card, also in a summary section).
+/// A card is listed under its type section; one that EDHREC lists only in a summary section
+/// ("Top Cards", "New Cards"…) stays under that section's own name, where EDHREC shows it.
+fn edhrec_order(sections: &[web::EdhrecSection]) -> Vec<(String, web::EdhrecCard, bool)> {
+    let summary = |h: &str| SUMMARY_SECTIONS.contains(&h);
+    let typed: std::collections::HashSet<&str> =
+        sections.iter().filter(|s| !summary(&s.header)).flat_map(|s| s.cards.iter().map(|c| c.name.as_str())).collect();
+    let in_summary: std::collections::HashSet<&str> =
+        sections.iter().filter(|s| summary(&s.header)).flat_map(|s| s.cards.iter().map(|c| c.name.as_str())).collect();
+    let mut order = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for s in sections {
+        let sum = summary(&s.header);
+        for c in &s.cards {
+            if (sum && typed.contains(c.name.as_str())) || !seen.insert(c.name.clone()) {
+                continue;
+            }
+            order.push((s.header.clone(), c.clone(), in_summary.contains(c.name.as_str())));
+        }
+    }
+    order
+}
+
+/// Sections without EDHREC's order (cards owned): EDHREC's usual order of the type sections.
+fn section_rank(section: &str) -> usize {
+    ["Creatures", "Instants", "Sorceries", "Artifacts", "Enchantments", "Planeswalkers", "Battles", "Lands"]
+        .iter()
+        .position(|s| *s == section)
+        .unwrap_or(8)
+}
+
 /// EDHREC's type section for a type line ("Creatures", "Instants", … "Lands").
 fn section_of(type_line: &str) -> &'static str {
     let t = type_line.split(" // ").next().unwrap_or(type_line);
@@ -318,24 +344,7 @@ pub fn roles(tags: &Tags, oracle: &str) -> Vec<String> {
 pub async fn suggestions(state: &AppState, commanders: &[String], deck: Option<i64>, filter: &web::EdhrecFilter) -> Result<Suggestions> {
     let page = web::edhrec_page(state, commanders, filter).await?;
 
-    // One entry per card: its type section, flagged when it also appears in a summary section.
-    let mut order: Vec<(String, web::EdhrecCard, bool)> = Vec::new();
-    let mut seen: HashMap<String, usize> = HashMap::new();
-    let summary = |h: &str| SUMMARY_SECTIONS.contains(&h);
-    for pass in [false, true] {
-        for s in page.sections.iter().filter(|s| summary(&s.header) == pass) {
-            for c in &s.cards {
-                match seen.get(&c.name) {
-                    Some(&i) => order[i].2 |= pass,
-                    None => {
-                        seen.insert(c.name.clone(), order.len());
-                        let section = if pass { "Other".to_string() } else { s.header.clone() };
-                        order.push((section, c.clone(), pass));
-                    }
-                }
-            }
-        }
-    }
+    let order = edhrec_order(&page.sections);
 
     // Fetch unknown cards from Scryfall.
     let unknown: Vec<Identifier> = {
@@ -610,6 +619,8 @@ pub fn owned_in_identity(conn: &Connection, identity: &str) -> Result<Vec<Sugges
         }
         out.push(plain_suggestion(conn, &tags, oracle, name, type_line, cmc, sid)?);
     }
+    // By type section (stable: by name inside each).
+    out.sort_by_key(|s| section_rank(&s.section));
     Ok(out)
 }
 
@@ -674,4 +685,35 @@ pub async fn create_deck(
         lines.push((line(lines.len() + 1, *qty, Board::Main), id));
     }
     crate::library::replace_deck_with(&mut conn, &name, &lines, false)
+}
+
+#[cfg(test)]
+mod order_tests {
+    use super::*;
+    fn sec(h: &str, names: &[&str]) -> web::EdhrecSection {
+        web::EdhrecSection {
+            header: h.into(),
+            cards: names.iter().map(|n| web::EdhrecCard { name: n.to_string(), id: None, num_decks: 1, potential_decks: 2, synergy: 0.0 }).collect(),
+        }
+    }
+
+    #[test]
+    fn edhrec_order_keeps_the_page_order() {
+        let page = [
+            sec("New Cards", &["Fresh", "Bear"]),
+            sec("Top Cards", &["Swords", "Bear"]),
+            sec("Creatures", &["Bear", "Elf"]),
+            sec("Instants", &["Bolt", "Elf"]),
+        ];
+        let got: Vec<(String, String, bool)> = edhrec_order(&page).into_iter().map(|(s, c, t)| (s, c.name, t)).collect();
+        let want = [("New Cards", "Fresh", true), ("Top Cards", "Swords", true), ("Creatures", "Bear", true), ("Creatures", "Elf", false), ("Instants", "Bolt", false)];
+        assert_eq!(got, want.map(|(s, n, t)| (s.to_string(), n.to_string(), t)));
+    }
+
+    #[test]
+    fn sections_of_type_lines() {
+        assert_eq!(section_of("Sorcery"), "Sorceries");
+        assert_eq!(section_of("Artifact Creature — Golem"), "Creatures");
+        assert!(section_rank("Creatures") < section_rank("Lands") && section_rank("Lands") < section_rank("Other"));
+    }
 }

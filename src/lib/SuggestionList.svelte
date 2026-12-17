@@ -8,6 +8,7 @@
   import Check from "@lucide/svelte/icons/check";
   import Plus from "@lucide/svelte/icons/plus";
   import Sheet from "$lib/Sheet.svelte";
+  import { portal } from "$lib/portal";
   import { addToWishlist, cardImage, keep, remember, ROLE_NAMES, type Suggestion } from "$lib/api";
 
   let {
@@ -46,10 +47,11 @@
   } = $props();
 
   type Show = "all" | "owned" | "free" | "buy";
-  type Sort = "owned" | "inclusion" | "synergy" | "cheap" | "mv";
+  type Sort = "edhrec" | "owned" | "inclusion" | "synergy" | "cheap" | "mv";
   let show = $state<Show>(remember("sugShow2", "all"));
   let hidePicked = $state(remember("sugHidePicked2", false));
-  let sort = $state<Sort>(remember("sugSort2", "owned"));
+  // EDHREC's own order by default (sugSort3: the earlier default was "owned").
+  let sort = $state<Sort>(remember("sugSort3", "edhrec"));
   // Filters (the Filters sheet): roles, mana values, card types, a price limit for cards to buy.
   let roles = $state<string[]>([]);
   let mvs = $state<number[]>([]); // 6 = 6 or more
@@ -72,7 +74,10 @@
     hidePicked = false;
   }
   const frontType = (t: string) => t.split(" // ")[0];
+  // Where each card came in the list given (EDHREC's order for its suggestions).
+  const rank = $derived(new Map(cards.map((c, i) => [c.name, i])));
   const SORTS: Record<Sort, (a: Suggestion, b: Suggestion) => number> = {
+    edhrec: (a, b) => (rank.get(a.name) ?? 0) - (rank.get(b.name) ?? 0),
     owned: (a, b) => Number(b.owned > 0) - Number(a.owned > 0) || b.inclusion - a.inclusion,
     inclusion: (a, b) => b.inclusion - a.inclusion,
     synergy: (a, b) => b.synergy - a.synergy,
@@ -83,7 +88,7 @@
   let busy = $state(false);
   $effect(() => keep("sugShow2", show));
   $effect(() => keep("sugHidePicked2", hidePicked));
-  $effect(() => keep("sugSort2", sort));
+  $effect(() => keep("sugSort3", sort));
 
   const shown = $derived(
     cards
@@ -101,7 +106,10 @@
   const sections = $derived.by(() => {
     const m = new Map<string, Suggestion[]>();
     for (const s of shown) m.set(s.section, [...(m.get(s.section) ?? []), s]);
-    return [...m.entries()];
+    // Sections keep the order of the list given (EDHREC's), whatever the order of the cards inside.
+    const first = new Map<string, number>();
+    cards.forEach((c, i) => first.has(c.section) || first.set(c.section, i));
+    return [...m.entries()].sort(([a], [b]) => (first.get(a) ?? 0) - (first.get(b) ?? 0));
   });
 
   $effect(() => {
@@ -148,7 +156,7 @@
       <SearchIcon size={16} />
       <input type="search" bind:value={find} placeholder="Find in this list" aria-label="Find in this list" data-find />
     </label>
-    <button class="pill" class:soft={active > 0 || show !== "all" || sort !== "owned"} onclick={() => (filtersOpen = true)}>
+    <button class="pill" class:soft={active > 0 || show !== "all" || sort !== "edhrec"} onclick={() => (filtersOpen = true)}>
       <SlidersHorizontal size={15} /> Filters{active ? ` · ${active}` : ""}
     </button>
   </div>
@@ -167,6 +175,7 @@
     <option value="buy">Cards to buy</option>
   </select>
   <select bind:value={sort} aria-label="Order">
+    <option value="edhrec">EDHREC order</option>
     <option value="owned">Owned first</option>
     <option value="inclusion">Most played</option>
     <option value="synergy">Most synergy</option>
@@ -178,7 +187,7 @@
   </button>
 </div>
 {/if}
-{#if message}<button class="toast glass" onclick={() => (message = "")}>{message}</button>{/if}
+{#if message}<div use:portal><button class="toast glass" onclick={() => (message = "")}>{message}</button></div>{/if}
 {#if !panels || active || findWords.length}
 <p class="hint">
   {shown.length} card{shown.length === 1 ? "" : "s"} shown.
@@ -198,7 +207,7 @@
       </div>
       <h4 class="f-h">Order</h4>
       <div class="chips">
-        {#each [["owned", "Owned first"], ["inclusion", "Most played"], ["synergy", "Most synergy"], ["cheap", "Cheapest"], ["mv", "Mana value"]] as [k, v] (k)}
+        {#each [["edhrec", "EDHREC order"], ["owned", "Owned first"], ["inclusion", "Most played"], ["synergy", "Most synergy"], ["cheap", "Cheapest"], ["mv", "Mana value"]] as [k, v] (k)}
           <button class="pill" class:sel={sort === k} onclick={() => (sort = k as Sort)}>{v}</button>
         {/each}
       </div>
