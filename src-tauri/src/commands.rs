@@ -569,6 +569,21 @@ pub fn add_cards_to_deck(state: AppStateRef<'_>, deck_id: i64, items: Vec<(Strin
     undoable(&state, label, |c| decks::add_cards(c, deck_id, &items, &here))
 }
 
+/// "+ Add cards" in the Collection: the cards found, from the database or (online) Scryfall.
+#[tauri::command]
+pub async fn find_cards(state: AppStateRef<'_>, query: String, online: bool) -> Result<Vec<crate::advice::Suggestion>> {
+    crate::advice::find_cards(&state, &query, online).await
+}
+
+/// "+ Add cards" in the Collection: (printing, copies, foil) recorded in a box (or a new one).
+/// Returns the box's id and the copies added.
+#[tauri::command]
+pub fn add_to_box(state: AppStateRef<'_>, box_id: Option<i64>, new_box: Option<String>, items: Vec<(String, i64, bool)>) -> Result<(i64, i64)> {
+    let n: i64 = items.iter().map(|(_, q, _)| q).sum();
+    let label = if n == 1 { "Card added to the collection".to_string() } else { format!("{n} cards added to the collection") };
+    undoable(&state, label, |c| crate::library::add_to_box(c, box_id, new_box.as_deref(), &items))
+}
+
 /// The − button on a deck's card (see `decks::one_less`).
 #[tauri::command]
 pub fn one_less_in_deck(state: AppStateRef<'_>, deck_id: i64, slot_id: i64, to_box: Option<i64>) -> Result<RemoveResult> {

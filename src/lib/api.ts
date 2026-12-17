@@ -568,6 +568,11 @@ export type PrintingChoice = {
 };
 /** Every paper printing of a card (from Scryfall; the known ones when offline), newest first. */
 export const cardPrintings = (oracleId: string) => invoke<PrintingChoice[]>("card_printings", { oracleId });
+/** Collection's "+ Add cards": cards the app knows (`online` false) or every card on Scryfall, basics left out. */
+export const findCards = (query: string, online: boolean) => invoke<Suggestion[]>("find_cards", { query, online });
+/** Records [printing, copies, foil] in a box, or in a new one named `newBox`. Returns [box id, copies added]. */
+export const addToBox = (boxId: number | null, newBox: string | null, items: [string, number, boolean][]) =>
+  invoke<[number, number]>("add_to_box", { boxId, newBox, items });
 export const removeWishes = (ids: number[]) => invoke<void>("remove_wishes", { ids });
 export const addMissingToWishlist = (deckId: number) => invoke<number>("add_missing_to_wishlist", { deckId });
 export const setWishBuyFirst = (ids: number[], on: boolean) => invoke<void>("set_wish_buy_first", { ids, on });

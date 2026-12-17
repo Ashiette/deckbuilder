@@ -93,6 +93,74 @@ fn plain_suggestion(conn: &Connection, tags: &Tags, oracle: String, name: String
 /// Cards matching a search (Scryfall's syntax, or just words of the name) that fit a colour identity
 /// and are allowed in Commander: Scryfall's first page (175 at most, most played on EDHREC first),
 /// stored, shaped like suggestions. Basic lands left out.
+/// Cards for the collection's "+ Add cards", any colour (basic lands are not tracked): from the
+/// database first (every word in the name, the cards you own first), or from Scryfall with
+/// `online`. Each comes with a printing to record: the one you own most, else an English one, the newest.
+pub async fn find_cards(state: &AppState, query: &str, online: bool) -> Result<Vec<Suggestion>> {
+    let words: Vec<String> = query.split_whitespace().map(|w| w.to_lowercase()).collect();
+    if words.is_empty() {
+        return Ok(Vec::new());
+    }
+    let found: Vec<String> = if online {
+        let r = state.scryfall.search(&format!("({query}) -t:basic")).await?;
+        let mut conn = lock(state)?;
+        db::store_cards(&mut conn, &r.cards)?;
+        let mut v = Vec::new();
+        for (card, _) in &r.cards {
+            if let Some(o) = oracle_by_name(&conn, &card.name)? {
+                if !v.contains(&o) {
+                    v.push(o);
+                }
+            }
+        }
+        v
+    } else {
+        let conn = lock(state)?;
+        find_local(&conn, &words)?
+    };
+    let conn = lock(state)?;
+    let tags = Tags::load(&conn)?;
+    let mut out = Vec::new();
+    for oracle in found {
+        let (name, type_line, cmc): (String, String, f64) =
+            conn.query_row("SELECT name, type_line, cmc FROM card WHERE oracle_id = ?1", [&oracle], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        let sid: Option<String> = conn
+            .query_row(
+                "SELECT p.scryfall_id FROM printing p WHERE p.oracle_id = ?1
+                 ORDER BY (SELECT COALESCE(SUM(cp.qty), 0) FROM copy cp WHERE cp.scryfall_id = p.scryfall_id AND NOT cp.is_proxy) DESC,
+                          p.lang = 'en' DESC, json_extract(p.raw, '$.released_at') DESC
+                 LIMIT 1",
+                [&oracle],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(sid) = sid else { continue };
+        out.push(plain_suggestion(&conn, &tags, oracle, name, type_line, cmc, sid)?);
+    }
+    Ok(out)
+}
+
+/// The database's cards whose name holds every word (lower case), the owned ones first, then those
+/// starting with the words; basic lands left out.
+fn find_local(conn: &Connection, words: &[String]) -> Result<Vec<String>> {
+    let like = words.iter().map(|_| "lower(c.name) LIKE ?").collect::<Vec<_>>().join(" AND ");
+    let sql = format!(
+        "SELECT c.oracle_id FROM card c WHERE {like} AND c.type_line NOT LIKE 'Basic %'
+         ORDER BY EXISTS (SELECT 1 FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+                          WHERE p.oracle_id = c.oracle_id AND NOT cp.is_proxy) DESC,
+                  lower(c.name) LIKE ?{} DESC, c.name
+         LIMIT 40",
+        words.len() + 1
+    );
+    let mut args: Vec<String> = words.iter().map(|w| format!("%{w}%")).collect();
+    args.push(format!("{}%", words.join(" ")));
+    let v: Vec<String> = conn
+        .prepare(&sql)?
+        .query_map(rusqlite::params_from_iter(args.iter()), |r| r.get(0))?
+        .collect::<std::result::Result<Vec<String>, _>>()?;
+    Ok(v)
+}
+
 pub async fn search_cards(state: &AppState, query: &str, identity: &str) -> Result<Vec<Suggestion>> {
     let ci = if identity.is_empty() { "c" } else { identity };
     let q = format!("({query}) id<={ci} legal:commander -t:basic");
@@ -715,5 +783,27 @@ mod order_tests {
         assert_eq!(section_of("Sorcery"), "Sorceries");
         assert_eq!(section_of("Artifact Creature — Golem"), "Creatures");
         assert!(section_rank("Creatures") < section_rank("Lands") && section_rank("Lands") < section_rank("Other"));
+    }
+}
+
+#[cfg(test)]
+mod find_tests {
+    use super::*;
+
+    #[test]
+    fn local_search_owned_first() {
+        let conn = db::open_in_memory().unwrap();
+        for (o, name, t) in [("a", "Sol Ring", "Artifact"), ("b", "Solemn Simulacrum", "Artifact Creature — Golem"), ("c", "Ring of Xathrid", "Artifact"), ("d", "Swamp", "Basic Land — Swamp")] {
+            conn.execute(
+                "INSERT INTO card (oracle_id, name, layout, cmc, type_line, colors, color_identity, produced_mana, keywords, game_changer, faces, tokens, updated_at)
+                 VALUES (?1, ?2, 'normal', 1, ?3, '', '', '', '[]', 0, '[]', '[]', 0)",
+                params![o, name, t],
+            )
+            .unwrap();
+        }
+        let w = |q: &str| q.split_whitespace().map(|x| x.to_lowercase()).collect::<Vec<_>>();
+        assert_eq!(find_local(&conn, &w("sol")).unwrap(), vec!["a".to_string(), "b".to_string()]);
+        assert_eq!(find_local(&conn, &w("ring")).unwrap(), vec!["c".to_string(), "a".to_string()], "starting with the words first");
+        assert!(find_local(&conn, &w("swamp")).unwrap().is_empty(), "basic lands are not tracked");
     }
 }

@@ -112,6 +112,8 @@ macro_rules! all_handlers {
             commands::mark_owned,
             commands::add_cards_to_deck,
             commands::one_less_in_deck,
+            commands::find_cards,
+            commands::add_to_box,
             commands::delete_decks,
             commands::deck_stats,
             commands::set_target_bracket,

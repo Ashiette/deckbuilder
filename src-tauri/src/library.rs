@@ -241,6 +241,49 @@ pub fn replace_box(conn: &mut Connection, name: &str, rows: &[CsvRow]) -> Result
     Ok((id, skipped))
 }
 
+/// "+ Add cards" (Collection): copies recorded in a box, chosen (`box_id`) or new (`new_box`, made
+/// if no box has that name). Items: (printing, copies, foil). A copy already there with the same
+/// printing and finish just counts more. Returns the box and the copies added.
+pub fn add_to_box(conn: &mut Connection, box_id: Option<i64>, new_box: Option<&str>, items: &[(String, i64, bool)]) -> Result<(i64, i64)> {
+    let tx = conn.transaction()?;
+    let id = match (box_id, new_box.map(str::trim).filter(|n| !n.is_empty())) {
+        (_, Some(name)) => get_or_create_location(&tx, "box", name)?,
+        (Some(id), None) => {
+            let kind: Option<String> = tx.query_row("SELECT kind FROM location WHERE id = ?1", [id], |r| r.get(0)).optional()?;
+            if kind.as_deref() != Some("box") {
+                return Err(Error::Other("cards are added to a box".into()));
+            }
+            id
+        }
+        (None, None) => return Err(Error::Other("choose a box".into())),
+    };
+    let mut added = 0;
+    for (sid, qty, foil) in items.iter().filter(|(_, q, _)| *q > 0) {
+        if !has_printing(&tx, sid)? {
+            return Err(Error::Other("a card is not in the database yet: search for it again".into()));
+        }
+        let finish = if *foil { "foil" } else { "normal" };
+        let same: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM copy WHERE location_id = ?1 AND scryfall_id = ?2 AND finish = ?3
+                   AND condition IS NULL AND lang IS NULL AND NOT is_proxy LIMIT 1",
+                params![id, sid, finish],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match same {
+            Some(c) => tx.execute("UPDATE copy SET qty = qty + ?1 WHERE id = ?2", params![qty, c])?,
+            None => tx.execute(
+                "INSERT INTO copy (scryfall_id, location_id, qty, finish, is_proxy, added_at) VALUES (?1, ?2, ?3, ?4, 0, ?5)",
+                params![sid, id, qty, finish, now()],
+            )?,
+        };
+        added += qty;
+    }
+    tx.commit()?;
+    Ok((id, added))
+}
+
 // ---------- Decks ----------
 
 /// Replaces a deck (its slots and the copies it holds) with a parsed decklist.
@@ -424,6 +467,28 @@ mod tests {
     use super::*;
     use crate::db;
     use crate::import::{parse_deck, Board};
+
+    #[test]
+    fn add_to_box_new_and_existing() {
+        let mut conn = sample_db();
+        let p1 = "00000000-0000-0000-0000-000000000001".to_string();
+        let p3 = "00000000-0000-0000-0000-000000000003".to_string();
+        assert!(add_to_box(&mut conn, None, None, &[(p1.clone(), 1, false)]).is_err(), "a box is needed");
+        let (b, n) = add_to_box(&mut conn, None, Some(" Binder "), &[(p1.clone(), 2, false), (p3.clone(), 1, true)]).unwrap();
+        assert_eq!(n, 3);
+        // Same printing and finish: one row, counted up; the foil stays its own row.
+        add_to_box(&mut conn, Some(b), None, &[(p1.clone(), 1, false), (p1.clone(), 1, true)]).unwrap();
+        let rows: Vec<(String, i64, String)> = conn
+            .prepare("SELECT scryfall_id, qty, finish FROM copy WHERE location_id = ?1 ORDER BY scryfall_id, finish")
+            .unwrap()
+            .query_map([b], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .collect::<std::result::Result<_, _>>()
+            .unwrap();
+        assert_eq!(rows, vec![(p1.clone(), 1, "foil".into()), (p1.clone(), 3, "normal".into()), (p3, 1, "foil".into())]);
+        assert_eq!(location_id(&conn, "box", "Binder").unwrap(), Some(b), "the new box got its name trimmed");
+        assert!(add_to_box(&mut conn, None, None, &[("nope".into(), 1, false)]).is_err());
+    }
 
     /// A database with a few made-up cards: Sol Ring, Sheoldred, Swamp.
     fn sample_db() -> Connection {

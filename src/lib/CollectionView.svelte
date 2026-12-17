@@ -16,6 +16,7 @@
   import { prefs } from "$lib/prefs.svelte";
   import { scrollBox, tabActive } from "$lib/tabs";
   import Sheet from "$lib/Sheet.svelte";
+  import CollectionAddSheet from "$lib/CollectionAddSheet.svelte";
   import CardDetailView from "$lib/CardDetailView.svelte";
   import CollectionCardPane from "$lib/CollectionCardPane.svelte";
   import CollectionFilters, { NO_FILTERS, manaLabel, type Filters } from "$lib/CollectionFilters.svelte";
@@ -123,6 +124,8 @@
   let showFilters = $state(false);
   let showGroup = $state(false);
   let showMore = $state(false);
+  // "+ Add cards" without a CSV.
+  let adding = $state(false);
 
   // Long press (right click on the PC): the whole card, big, with quick actions.
   let peek = $state<CollectionEntry | null>(null);
@@ -418,6 +421,7 @@
         <button class="round" onclick={() => (view = view === "grid" ? "list" : "grid")} aria-label={view === "grid" ? "Show as a list" : "Show as a grid"}>
           {#if view === "grid"}<LayoutGrid size={18} />{:else}<ListIcon size={18} />{/if}
         </button>
+        <button class="round" onclick={() => (adding = true)} aria-label="Add cards"><Plus size={18} /></button>
         <button class="round" onclick={() => (showMore = true)} aria-label="More"><Ellipsis size={18} /></button>
       </header>
     {/if}
@@ -466,6 +470,7 @@
           <button class:on={view === "grid"} onclick={() => (view = "grid")} aria-label="Grid"><LayoutGrid size={16} /></button>
           <button class:on={view === "list"} onclick={() => (view = "list")} aria-label="List"><ListIcon size={16} /></button>
         </div>
+        <button class="round" onclick={() => (adding = true)} aria-label="Add cards"><Plus size={17} /></button>
         <button class="round" onclick={() => (showMore = true)} aria-label="More"><Ellipsis size={17} /></button>
       {/if}
     </div>
@@ -655,6 +660,10 @@
       </p>
     {/if}
   </Sheet>
+{/if}
+
+{#if adding}
+  <CollectionAddSheet onclose={() => (adding = false)} ondone={() => ((adding = false), load())} />
 {/if}
 
 {#if showMore}
