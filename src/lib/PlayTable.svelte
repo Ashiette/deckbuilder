@@ -4,7 +4,8 @@
   // Play a game, the table (rounds 34-35): always dark, the phone lying flat with the top row turned,
   // each panel tinted by its commander, − / + halves, chips, Damage and Counters buttons; the player
   // whose turn it is glows. Centre: tap = tools, hold = next turn. Saved after every change.
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
+  import { fade } from "svelte/transition";
   import { backable } from "$lib/back";
   import Swords from "@lucide/svelte/icons/swords";
   import CirclePlus from "@lucide/svelte/icons/circle-plus";
@@ -58,6 +59,30 @@
   let picked = $state<number | null>(null);
   let otherName = $state("");
   let saveError = $state("");
+
+  // The running change of each life total (like "−3" above it), gone 2 s after the last tap.
+  // Any change counts (taps, commander damage, undo); a restart does not.
+  let deltas = $state<Record<number, number>>({});
+  const deltaTimers: Record<number, ReturnType<typeof setTimeout>> = {};
+  let lastLives: number[] = [];
+  let lastStart = 0;
+  $effect(() => {
+    const lives = t.players.map((p) => p.life);
+    const start = t.startedAt;
+    untrack(() => {
+      if (start === lastStart && lives.length === lastLives.length)
+        lives.forEach((l, i) => {
+          const d = l - lastLives[i];
+          if (!d) return;
+          deltas[i] = (deltas[i] ?? 0) + d;
+          clearTimeout(deltaTimers[i]);
+          deltaTimers[i] = setTimeout(() => delete deltas[i], 2000);
+        });
+      else deltas = {};
+      lastLives = lives;
+      lastStart = start;
+    });
+  });
 
   /** Every change goes through here: shown at once, written to the database. */
   function apply(next: Table) {
@@ -184,6 +209,12 @@
     </div>
 {/snippet}
 
+{#snippet delta(seat: number)}
+  {#if deltas[seat]}
+    <span class="delta" class:neg={deltas[seat] < 0} out:fade={{ duration: 300 }} aria-live="polite">{deltas[seat] > 0 ? "+" : "−"}{Math.abs(deltas[seat])}</span>
+  {/if}
+{/snippet}
+
 <!-- Two-Headed Giant: one panel per team, its shared life once, the two players and their commanders
      beneath (each with its own commander damage, counters and buttons). -->
 {#snippet teamPanel(team: number[], top: boolean)}
@@ -201,7 +232,7 @@
     <span class="pname">{T.roleOf(t, lead)} · {team.map((m) => t.seats[m].name).join(" & ")}</span>
     <div class="life-row">
       <button class="half minus" aria-label="Team: −1 life" onpointerdown={() => pressStart(lead, -1)} onpointerup={pressEnd} onpointerleave={pressEnd} onpointercancel={pressEnd}><Minus size={22} /></button>
-      <span class="life">{p.life}</span>
+      <span class="life">{p.life}{@render delta(lead)}</span>
       <button class="half plus" aria-label="Team: +1 life" onpointerdown={() => pressStart(lead, 1)} onpointerup={pressEnd} onpointerleave={pressEnd} onpointercancel={pressEnd}><Plus size={22} /></button>
     </div>
     {#if out}<span class="lost">Out · {out.replace(/^team: /, "")}</span>{/if}
@@ -243,7 +274,7 @@
     {#if role || T.sharedLife(t)}<span class="role">{role}{T.sharedLife(t) ? " · shared life" : ""}</span>{/if}
     <div class="life-row">
       <button class="half minus" aria-label="{s.name}: −1 life" onpointerdown={() => pressStart(i, -1)} onpointerup={pressEnd} onpointerleave={pressEnd} onpointercancel={pressEnd}><Minus size={22} /></button>
-      <span class="life">{p.life}</span>
+      <span class="life">{p.life}{@render delta(i)}</span>
       <button class="half plus" aria-label="{s.name}: +1 life" onpointerdown={() => pressStart(i, 1)} onpointerup={pressEnd} onpointerleave={pressEnd} onpointercancel={pressEnd}><Plus size={22} /></button>
     </div>
     {#if out}
@@ -627,12 +658,29 @@
     justify-content: center;
   }
   .life {
+    position: relative;
     font-size: clamp(48px, 15vw, 96px);
     font-weight: 700;
     line-height: 1;
     min-width: 2ch;
     text-align: center;
     font-variant-numeric: tabular-nums;
+  }
+  /* At the top right of the life total, like an exponent: small, green or red. */
+  .delta {
+    position: absolute;
+    left: 100%;
+    top: 0.05em;
+    margin-left: 2px;
+    font-size: 0.32em;
+    font-weight: 700;
+    color: #3ddc97;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .delta.neg {
+    color: #ff6b6b;
   }
   .half {
     flex: 1;
