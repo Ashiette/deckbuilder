@@ -3,6 +3,7 @@
   // Drawn as an SVG shape, not a clipped box: screen transitions take snapshots that can lose a clip-path
   // (the hexagon flashed square while a deck opened). `name`: its view-transition name, so it can move
   // from a deck's row into the deck's header like the art.
+  import { t } from "$lib/i18n";
   let { n, size = 34, name }: { n: number; size?: number; name?: string } = $props();
   const COLORS = ["#5fb894", "#5aa6cf", "#c9a95e", "#c98a5e", "#c46a78"];
 </script>
@@ -13,7 +14,7 @@
   height={Math.round(size * 1.12)}
   viewBox="0 0 100 112"
   role="img"
-  aria-label="Bracket {n}"
+  aria-label={t.misc.bracket(n)}
   style:view-transition-name={name}
 >
   <title>Bracket {n}</title>

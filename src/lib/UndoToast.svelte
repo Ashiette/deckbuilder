@@ -1,6 +1,8 @@
 <script lang="ts">
   // "<what happened> · Undo", above everything (sheets included), for a few seconds after an action.
   import Undo2 from "@lucide/svelte/icons/undo-2";
+  import { t } from "$lib/i18n";
+  const tm = t.misc;
   import { portal } from "$lib/portal";
   import { dismissUndo, runUndo, undoState } from "$lib/undo.svelte";
 
@@ -60,7 +62,7 @@
   >
     {#if undoState.offer}
       <span>{undoState.offer.label}</span>
-      <button onclick={runUndo}><Undo2 size={16} /> Undo</button>
+      <button onclick={runUndo}><Undo2 size={16} /> {tm.undo}</button>
     {:else}
       <span>{undoState.done}</span>
     {/if}

@@ -2,6 +2,8 @@
   // Search everywhere (the app bar's search; Ctrl K on the PC): cards the app knows (owned first), decks
   // (by name or commander), boxes, opponents. Arrows and Enter work on the PC; Escape or Back closes.
   import { onMount, untrack } from "svelte";
+  import { t } from "$lib/i18n";
+  const tm = t.misc;
   import SearchIcon from "@lucide/svelte/icons/search";
   import X from "@lucide/svelte/icons/x";
   import Package from "@lucide/svelte/icons/package";
@@ -69,55 +71,55 @@
 </script>
 
 <div class="shade" use:portal onclick={onclose} role="presentation"></div>
-<div class="search" use:portal role="dialog" aria-label="Search">
+<div class="search" use:portal role="dialog" aria-label={tm.search}>
   <div class="field glass">
     <SearchIcon size={20} />
-    <input bind:this={input} bind:value={query} onkeydown={key} placeholder="Cards, decks, boxes, opponents" type="search" enterkeyhint="search" />
-    <button class="close" onclick={onclose} aria-label="Close"><X size={20} /></button>
+    <input bind:this={input} bind:value={query} onkeydown={key} placeholder={tm.searchPlaceholder} type="search" enterkeyhint="search" />
+    <button class="close" onclick={onclose} aria-label={t.common.close}><X size={20} /></button>
   </div>
 
   <div class="results">
     {#if res}
       {#if res.decks.length}
-        <h4>Decks</h4>
+        <h4>{tm.decks}</h4>
         {#each res.decks as d (d.id)}
           <button class="hit" class:on={flat[cursor]?.kind === "deck" && flat[cursor]?.id === d.id} onmouseenter={() => (cursor = at("deck", d.id))} onclick={() => onopen({ kind: "deck", id: d.id })}>
             {#if d.scryfall_id}<img src={cardImage(d.scryfall_id, "art_crop")} alt="" />{:else}<span class="ph"></span>{/if}
-            <span class="txt"><strong>{d.name}</strong><small class="muted">{d.commander ?? "No commander"} · {d.cards} cards</small></span>
+            <span class="txt"><strong>{d.name}</strong><small class="muted">{d.commander ?? tm.noCommander} · {tm.nCards(d.cards)}</small></span>
           </button>
         {/each}
       {/if}
       {#if res.cards.length}
-        <h4>Cards</h4>
+        <h4>{tm.cards}</h4>
         {#each res.cards as c (c.oracle_id)}
           <button class="hit" class:on={flat[cursor]?.kind === "card" && flat[cursor]?.id === c.oracle_id} onmouseenter={() => (cursor = at("card", c.oracle_id))} onclick={() => onopen({ kind: "card", id: c.oracle_id })}>
             {#if c.scryfall_id}<img src={cardImage(c.scryfall_id, "art_crop")} alt="" loading="lazy" />{:else}<span class="ph"></span>{/if}
             <span class="txt"><strong>{c.name}</strong><small class="muted">{c.type_line}</small></span>
-            <small class:owned={c.owned > 0} class="muted">{c.owned ? `${c.owned} owned` : "not owned"}</small>
+            <small class:owned={c.owned > 0} class="muted">{c.owned ? tm.owned(c.owned) : tm.notOwned}</small>
           </button>
         {/each}
       {/if}
       {#if res.boxes.length}
-        <h4>Boxes</h4>
+        <h4>{tm.boxes}</h4>
         {#each res.boxes as b (b.id)}
           <button class="hit" class:on={flat[cursor]?.kind === "box" && flat[cursor]?.id === b.id} onmouseenter={() => (cursor = at("box", b.id))} onclick={() => onopen({ kind: "box", id: b.id, name: b.name })}>
             <span class="ph icon"><Package size={20} /></span>
-            <span class="txt"><strong>{b.name}</strong><small class="muted">{b.cards} cards</small></span>
+            <span class="txt"><strong>{b.name}</strong><small class="muted">{tm.nCards(b.cards)}</small></span>
           </button>
         {/each}
       {/if}
       {#if res.profiles.length}
-        <h4>Opponents</h4>
+        <h4>{tm.opponents}</h4>
         {#each res.profiles as p (p.id)}
           <button class="hit" class:on={flat[cursor]?.kind === "profile" && flat[cursor]?.id === p.id} onmouseenter={() => (cursor = at("profile", p.id))} onclick={() => onopen({ kind: "profile", id: p.id })}>
             <span class="ph icon"><User size={20} /></span>
-            <span class="txt"><strong>{p.name}</strong><small class="muted">{p.is_me ? "You" : "Opponent"}</small></span>
+            <span class="txt"><strong>{p.name}</strong><small class="muted">{p.is_me ? tm.you : tm.opponent}</small></span>
           </button>
         {/each}
       {/if}
       {#if empty}<p class="muted none">Nothing matches “{query}”. Cards the app has never seen are found from the Build tab's search.</p>{/if}
     {:else}
-      <p class="muted none">Type a few letters of a card, a deck, its commander, a box or an opponent.</p>
+      <p class="muted none">{tm.searchHint}</p>
     {/if}
   </div>
 </div>

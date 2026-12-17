@@ -361,7 +361,7 @@
   {#if short}
     <!-- Phone sideways: the bottom bar in one row, search and settings at its ends (no app bar). -->
     <nav class="bar glass">
-      <button class="round" onclick={() => (searching = true)} aria-label="Search"><SearchIcon size={20} /></button>
+      <button class="round" onclick={() => (searching = true)} aria-label={t.misc.search}><SearchIcon size={20} /></button>
       <span class="row-tabs">{@render tabs()}</span>
       <button class="round" class:on={tab === "settings"} onclick={() => go("settings")} aria-label={t.nav.settings}><Settings size={20} /></button>
     </nav>

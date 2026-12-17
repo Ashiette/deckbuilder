@@ -1,6 +1,7 @@
 <script lang="ts">
   // A bottom sheet on the phone, a centred dialog on the PC, above the bars (portal). Tap outside closes.
   import type { Snippet } from "svelte";
+  import { t } from "$lib/i18n";
   import { untrack } from "svelte";
   import { portal } from "$lib/portal";
   import { backable } from "$lib/back";
@@ -14,7 +15,7 @@
 <svelte:window onkeydown={(e) => e.key === "Escape" && onclose()} />
 
 <div use:portal>
-  <button class="shade" onclick={onclose} aria-label="Close"></button>
+  <button class="shade" onclick={onclose} aria-label={t.common.close}></button>
   <div class="sheet" use:dragClose={onclose} role="dialog" aria-modal="true" aria-label={label} style:--w="{width}px">
     <div class="grab"></div>
     {@render children()}

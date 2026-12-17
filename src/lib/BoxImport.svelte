@@ -3,6 +3,8 @@
   // ManaBox binder CSV(s), the check (what changes), then the import. A CSV is the whole box:
   // into an existing box it replaces the box's contents, and the differences are shown first.
   import { onMount } from "svelte";
+  import { t } from "$lib/i18n";
+  const tm = t.misc;
   import {
     applyBoxImport,
     listLocations,
@@ -62,7 +64,7 @@
 
   async function checkAll() {
     for (let i = 0; i < items.length; i++) {
-      busy = `Checking ${i + 1} of ${items.length}…`;
+      busy = tm.checking(i + 1, items.length);
       await check(items[i]);
     }
     busy = "";
@@ -81,7 +83,7 @@
     const failed: Item[] = [];
     let done = 0;
     for (let i = 0; i < items.length; i++) {
-      busy = `Importing ${i + 1} of ${items.length}…`;
+      busy = tm.importing(i + 1, items.length);
       try {
         await applyBoxImport(items[i].name, items[i].text);
         done++;
@@ -94,7 +96,7 @@
     const names = items.filter((it) => !failed.includes(it)).map((it) => it.name);
     items = failed;
     boxes = (await listLocations()).filter((l) => l.kind === "box");
-    if (done) ondone(`Imported: ${names.join(", ")}.${failed.length ? ` ${failed.length} failed (see below).` : ""}`);
+    if (done) ondone(tm.imported(names.join(", "), failed.length));
   }
 </script>
 
@@ -103,17 +105,17 @@
     <span class="n">1</span>
     <div>
       <label>
-        Into which box?
+        {tm.intoBox}
         <select bind:value={target} onchange={retarget} disabled={!!busy}>
-          <option value="new">A new box</option>
+          <option value="new">{tm.newBox}</option>
           {#each boxes as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
         </select>
       </label>
       {#if target === "new"}
-        <label class="name">Its name <input bind:value={newName} placeholder="Named after the file" onchange={retarget} /></label>
-        <p class="hint">Several CSV files at once make one box each, named after the file.</p>
+        <label class="name">{tm.itsName} <input bind:value={newName} placeholder={tm.namedFile} onchange={retarget} /></label>
+        <p class="hint">{tm.severalCsv}</p>
       {:else}
-        <p class="hint">The file is the whole box: it replaces what the box holds now. The differences are shown first.</p>
+        <p class="hint">{tm.wholeBox}</p>
       {/if}
     </div>
   </div>
@@ -122,7 +124,7 @@
     <span class="n">2</span>
     <div>
       <label class="pick">
-        Choose {existing ? "the" : ""} ManaBox binder CSV{existing ? "" : " files"}…
+        {tm.chooseCsv(!!existing)}
         <input type="file" multiple={!existing} onchange={pickFiles} disabled={!!busy} />
       </label>
     </div>
@@ -134,23 +136,23 @@
     <div class="pending">
       <p class="file">{it.file}</p>
       {#if !existing && items.length > 1}
-        <label>Box name <input bind:value={it.name} onchange={() => check(it)} /></label>
+        <label>{tm.boxName} <input bind:value={it.name} onchange={() => check(it)} /></label>
       {/if}
       {#if it.error}<p class="error">{it.error}</p>{/if}
       {#if it.preview}
         {@const p = it.preview}
         <p>
-          {p.total_cards} cards on {p.rows} lines →
+          {tm.cardsOnLines(p.total_cards, p.rows)}
           {#if p.exists}
-            <strong>replaces {p.name}:</strong>
-            {p.diff.added.length} new, {p.diff.removed.length} removed, {p.diff.changed.length} changed quantities.
+            <strong>{tm.replaces(p.name)}</strong>
+            {tm.diffLine(p.diff.added.length, p.diff.removed.length, p.diff.changed.length)}
           {:else}
-            new box <strong>{p.name}</strong>.
+            {tm.newBoxNamed} <strong>{p.name}</strong>.
           {/if}
         </p>
         {#if p.exists && diffCount(p) > 0}
           <details>
-            <summary>Show the differences</summary>
+            <summary>{tm.showDiff}</summary>
             <ul class="diff">
               {#each p.diff.added as d}<li class="add">+ {d.after} {d.name} ({d.set_code} {d.collector_number}{d.finish !== "normal" ? `, ${d.finish}` : ""})</li>{/each}
               {#each p.diff.removed as d}<li class="del">− {d.before} {d.name} ({d.set_code} {d.collector_number})</li>{/each}
@@ -158,17 +160,17 @@
             </ul>
           </details>
         {/if}
-        {#if p.tokens.length}<p class="hint">Tokens left out (the collection keeps no tokens): {p.tokens.join("; ")}</p>{/if}
-        {#if p.unknown.length}<p class="error">Unknown to Scryfall, will be skipped: {p.unknown.join("; ")}</p>{/if}
-        {#if p.errors.length}<p class="error">Unreadable lines: {p.errors.join("; ")}</p>{/if}
+        {#if p.tokens.length}<p class="hint">{tm.tokensLeft(p.tokens.join("; "))}</p>{/if}
+        {#if p.unknown.length}<p class="error">{tm.unknown(p.unknown.join("; "))}</p>{/if}
+        {#if p.errors.length}<p class="error">{tm.unreadable(p.errors.join("; "))}</p>{/if}
       {/if}
-      <button class="link" onclick={() => items.splice(i, 1)}>Leave out</button>
+      <button class="link" onclick={() => items.splice(i, 1)}>{tm.leaveOut}</button>
     </div>
   {/each}
 
   {#if items.length}
     <button class="primary" disabled={!ready} onclick={run}>
-      {existing ? `Replace the contents of ${existing.name}` : items.length === 1 ? `Create the box “${items[0].name}”` : `Create ${items.length} boxes`}
+      {existing ? tm.replaceContents(existing.name) : items.length === 1 ? tm.createBox(items[0].name) : tm.createBoxes(items.length)}
     </button>
   {/if}
 </div>

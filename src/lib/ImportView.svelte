@@ -2,6 +2,8 @@
   // Import tab: first what is imported (a deck or a box), then the steps for it
   // (DeckImport / BoxImport). Below: the boxes and decks already there, shared cards, card data.
   import { onMount } from "svelte";
+  import { t } from "$lib/i18n";
+  const tm = t.misc;
   import {
     deleteLocation,
     keep,
@@ -48,13 +50,13 @@
   }
 
   async function refresh() {
-    busy = "Refreshing card data and prices…";
+    busy = tm.refreshing;
     try {
       const r = await refreshCardData(0);
-      message = `Refreshed ${r.updated} of ${r.checked} printings.`;
+      message = tm.refreshed(r.updated, r.checked);
       stats = await libraryStats();
     } catch (e) {
-      message = `Error: ${e}`;
+      message = tm.error(String(e));
     }
     busy = "";
   }
@@ -67,13 +69,13 @@
   {#if message}<p class="message">{message}</p>{/if}
 
   <section>
-    <h2>What are you importing?</h2>
+    <h2>{tm.whatImport}</h2>
     <div class="choice">
       <button class:on={what === "deck"} onclick={() => ((what = "deck"), (message = ""))}>
-        A deck<small>TXT decklist, or a pasted list (EDHREC…)</small>
+        {tm.aDeck}<small>{tm.aDeckSub}</small>
       </button>
       <button class:on={what === "box"} onclick={() => ((what = "box"), (message = ""))}>
-        A box<small>ManaBox binder CSV</small>
+        {tm.aBox}<small>{tm.aBoxSub}</small>
       </button>
     </div>
     {#key flowKey}
@@ -86,42 +88,42 @@
   </section>
 
   <section>
-    <h2>Your decks <small>{deckList.length}</small></h2>
+    <h2>{tm.yourDecks} <small>{deckList.length}</small></h2>
     <ul class="locations">
       {#each deckList as l (l.id)}
         <li>
           <span>
-            <strong>{l.name}</strong> · {l.cards} cards{l.proxies ? ` (${l.proxies} proxies)` : ""}
+            <strong>{l.name}</strong> · {tm.deckLine(l.cards, l.proxies)}
             {#if l.commanders.length}<br /><small>{l.commanders.join(" + ")}</small>{/if}
           </span>
           {#if confirmDelete === l.id}
-            <button class="danger" onclick={() => remove(l.id)}>Delete it</button>
-            <button onclick={() => (confirmDelete = null)}>Keep</button>
+            <button class="danger" onclick={() => remove(l.id)}>{tm.deleteIt}</button>
+            <button onclick={() => (confirmDelete = null)}>{tm.keep}</button>
           {:else}
-            <button class="link" onclick={() => (confirmDelete = l.id)}>Delete…</button>
+            <button class="link" onclick={() => (confirmDelete = l.id)}>{tm.delete}</button>
           {/if}
         </li>
       {:else}
-        <li class="hint">None yet.</li>
+        <li class="hint">{tm.noneYet}</li>
       {/each}
     </ul>
   </section>
 
   <section>
-    <h2>Your boxes <small>{boxList.length}</small></h2>
+    <h2>{tm.yourBoxes} <small>{boxList.length}</small></h2>
     <ul class="locations">
       {#each boxList as l (l.id)}
         <li>
-          <span><strong>{l.name}</strong> · {l.cards} cards</span>
+          <span><strong>{l.name}</strong> · {tm.nCards(l.cards)}</span>
           {#if confirmDelete === l.id}
-            <button class="danger" onclick={() => remove(l.id)}>Delete it</button>
-            <button onclick={() => (confirmDelete = null)}>Keep</button>
+            <button class="danger" onclick={() => remove(l.id)}>{tm.deleteIt}</button>
+            <button onclick={() => (confirmDelete = null)}>{tm.keep}</button>
           {:else}
-            <button class="link" onclick={() => (confirmDelete = l.id)}>Delete…</button>
+            <button class="link" onclick={() => (confirmDelete = l.id)}>{tm.delete}</button>
           {/if}
         </li>
       {:else}
-        <li class="hint">None yet.</li>
+        <li class="hint">{tm.noneYet}</li>
       {/each}
     </ul>
   </section>
@@ -133,13 +135,13 @@
 
   <!-- ---------- Card data ---------- -->
   <section>
-    <h2>Card data</h2>
+    <h2>{tm.cardData}</h2>
     {#if stats}
       <p class="hint">
-        {stats.cards} cards, {stats.printings} printings · Image cache: {stats.image_files} files, {stats.image_megabytes} MB
+        {tm.dataLine(stats.cards, stats.printings, stats.image_files, stats.image_megabytes)}
       </p>
     {/if}
-    <button onclick={refresh} disabled={!!busy}>Refresh card data and prices</button>
+    <button onclick={refresh} disabled={!!busy}>{tm.refresh}</button>
   </section>
 </div>
 
