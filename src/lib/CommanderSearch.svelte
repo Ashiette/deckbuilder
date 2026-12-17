@@ -1,6 +1,8 @@
 <script lang="ts">
   // Type a commander's name: matches from the offline list of every possible commander.
   import Search from "@lucide/svelte/icons/search";
+  import { t } from "$lib/i18n";
+  const tsg = t.sugList;
   import { cardImage, findCommanders, type CommanderRef } from "$lib/api";
   import Pips from "$lib/Pips.svelte";
 
@@ -30,7 +32,7 @@
 </script>
 
 <div class="search">
-  <label class="box"><Search size={16} /><input bind:value={query} placeholder="Commander's name" autocapitalize="off" use:focus /></label>
+  <label class="box"><Search size={16} /><input bind:value={query} placeholder={tsg.commanderName} autocapitalize="off" use:focus /></label>
   {#each found as c (c.oracle_id)}
     <button class="hit" onclick={() => onpick(c)}>
       {#if c.scryfall_id}<img src={cardImage(c.scryfall_id, "art_crop")} alt="" loading="lazy" />{/if}
@@ -38,7 +40,7 @@
       <Pips identity={c.color_identity} size={11} />
     </button>
   {:else}
-    {#if query.trim().length >= 2}<p class="hint">No commander by that name (the list comes from Scryfall, refreshed weekly).</p>{/if}
+    {#if query.trim().length >= 2}<p class="hint">{tsg.noCommander}</p>{/if}
   {/each}
 </div>
 

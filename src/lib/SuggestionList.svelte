@@ -2,6 +2,8 @@
   // EDHREC's suggestions, with what the collection holds of each card and its roles.
   // Used by a deck's Build sub-tab (add to the deck) and by the Build tab (pick for a new deck).
   import { euros } from "$lib/euros";
+  import { t } from "$lib/i18n";
+  const tsg = t.sugList;
   import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
   import SearchIcon from "@lucide/svelte/icons/search";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
@@ -14,10 +16,10 @@
   let {
     cards,
     actionLabel,
-    doneText = "done",
+    doneText = tsg.done,
     onaction,
     picked = (s: Suggestion) => s.in_deck,
-    pickedLabel = "In the deck",
+    pickedLabel = tsg.inTheDeck,
     onopen,
     unpick = false,
     sectionNames = $bindable([]),
@@ -123,15 +125,15 @@
   const kind = (t: string) => frontType(t).split(" — ")[0].replace(/^(Legendary|Basic|Snow) /g, "");
   const status = (s: Suggestion): [string, string] =>
     s.owned === 0
-      ? ["buy", `Not owned${s.price_eur != null ? ` · ${euros(s.price_eur)}` : ""}`]
+      ? ["buy", `${tsg.notOwned}${s.price_eur != null ? ` · ${euros(s.price_eur)}` : ""}`]
       : s.in_boxes > 0
-        ? ["box", s.in_boxes > 1 ? `${s.in_boxes} in boxes` : "In a box"]
-        : ["deck", `In ${s.in_decks.join(", ")}`];
+        ? ["box", s.in_boxes > 1 ? tsg.inBoxesN(s.in_boxes) : tsg.inABox]
+        : ["deck", tsg.inDecks(s.in_decks.join(", "))];
 
   const where = (s: Suggestion) =>
     s.owned === 0
-      ? "not owned"
-      : [s.in_boxes ? `${s.in_boxes} in boxes` : "", s.in_decks.length ? `in ${s.in_decks.join(", ")}` : ""].filter(Boolean).join(" · ");
+      ? tsg.notOwnedLower
+      : [s.in_boxes ? tsg.inBoxesN(s.in_boxes) : "", s.in_decks.length ? tsg.inDecksLower(s.in_decks.join(", ")) : ""].filter(Boolean).join(" · ");
 
   // The confirmation is a toast at the bottom: a line appearing above the list would push it down.
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -154,36 +156,28 @@
   <div class="ptools">
     <label class="find pfind">
       <SearchIcon size={16} />
-      <input type="search" bind:value={find} placeholder="Find in this list" aria-label="Find in this list" data-find />
+      <input type="search" bind:value={find} placeholder={tsg.find} aria-label={tsg.find} data-find />
     </label>
     <button class="pill" class:soft={active > 0 || show !== "all" || sort !== "edhrec"} onclick={() => (filtersOpen = true)}>
-      <SlidersHorizontal size={15} /> Filters{active ? ` · ${active}` : ""}
+      <SlidersHorizontal size={15} /> {tsg.filters}{active ? ` · ${active}` : ""}
     </button>
   </div>
 {:else}
 <label class="find">
   <SearchIcon size={16} />
-  <input type="search" bind:value={find} placeholder="Find in this list" aria-label="Find in this list" />
+  <input type="search" bind:value={find} placeholder={tsg.find} aria-label={tsg.find} />
 </label>
 {/if}
 {#if !panels}
 <div class="filters">
-  <select bind:value={show} aria-label="Which cards">
-    <option value="all">All cards</option>
-    <option value="owned">Cards I own</option>
-    <option value="free">In my boxes</option>
-    <option value="buy">Cards to buy</option>
+  <select bind:value={show} aria-label={tsg.whichCards}>
+            {#each Object.entries(tsg.shows) as [k, v] (k)}<option value={k}>{v}</option>{/each}
   </select>
-  <select bind:value={sort} aria-label="Order">
-    <option value="edhrec">EDHREC order</option>
-    <option value="owned">Owned first</option>
-    <option value="inclusion">Most played</option>
-    <option value="synergy">Most synergy</option>
-    <option value="cheap">Cheapest</option>
-    <option value="mv">Mana value</option>
+  <select bind:value={sort} aria-label={tsg.order}>
+            {#each Object.entries(tsg.orders) as [k, v] (k)}<option value={k}>{v}</option>{/each}
   </select>
   <button class="filter-btn" class:on={active > 0} onclick={() => (filtersOpen = true)}>
-    <SlidersHorizontal size={16} /> Filters{active ? ` · ${active}` : ""}
+    <SlidersHorizontal size={16} /> {tsg.filters}{active ? ` · ${active}` : ""}
   </button>
 </div>
 {/if}
@@ -191,55 +185,55 @@
 {#if !panels || active || findWords.length}
 <p class="hint">
   {shown.length} card{shown.length === 1 ? "" : "s"} shown.
-  {#if active}<button class="link" onclick={reset}>Clear the filters</button>{/if}
+  {#if active}<button class="link" onclick={reset}>{tsg.clearFilters}</button>{/if}
 </p>
 {/if}
 
 {#if filtersOpen}
-  <Sheet label="Filters" onclose={() => (filtersOpen = false)}>
-    <h3 class="f-title">Filters</h3>
+  <Sheet label={tsg.filters} onclose={() => (filtersOpen = false)}>
+    <h3 class="f-title">{tsg.filters}</h3>
     {#if panels}
-      <h4 class="f-h">Which cards</h4>
+      <h4 class="f-h">{tsg.whichCards}</h4>
       <div class="chips">
-        {#each [["all", "All"], ["owned", "Cards I own"], ["free", "In my boxes"], ["buy", "To buy"]] as [k, v] (k)}
+        {#each Object.entries(tsg.showsShort) as [k, v] (k)}
           <button class="pill" class:sel={show === k} onclick={() => (show = k as Show)}>{v}</button>
         {/each}
       </div>
-      <h4 class="f-h">Order</h4>
+      <h4 class="f-h">{tsg.order}</h4>
       <div class="chips">
-        {#each [["edhrec", "EDHREC order"], ["owned", "Owned first"], ["inclusion", "Most played"], ["synergy", "Most synergy"], ["cheap", "Cheapest"], ["mv", "Mana value"]] as [k, v] (k)}
+        {#each Object.entries(tsg.orders) as [k, v] (k)}
           <button class="pill" class:sel={sort === k} onclick={() => (sort = k as Sort)}>{v}</button>
         {/each}
       </div>
     {/if}
-    <h4 class="f-h">Role</h4>
+    <h4 class="f-h">{tsg.role}</h4>
     <div class="chips">
       {#each Object.entries(ROLE_NAMES) as [k, v] (k)}
         <button class="pill" class:sel={roles.includes(k)} onclick={() => (roles = toggle(roles, k))}>{v}</button>
       {/each}
     </div>
-    <h4 class="f-h">Mana value</h4>
+    <h4 class="f-h">{tsg.manaValue}</h4>
     <div class="chips">
       {#each MVS as m (m)}
         <button class="pill mv" class:sel={mvs.includes(m)} onclick={() => (mvs = toggle(mvs, m))}>{m === 6 ? "6+" : m}</button>
       {/each}
     </div>
-    <h4 class="f-h">Card type</h4>
+    <h4 class="f-h">{tsg.cardType}</h4>
     <div class="chips">
-      {#each TYPES as t (t)}
-        <button class="pill" class:sel={types.includes(t)} onclick={() => (types = toggle(types, t))}>{t}</button>
+      {#each TYPES as ty (ty)}
+        <button class="pill" class:sel={types.includes(ty)} onclick={() => (types = toggle(types, ty))}>{t.collection.typeNames[ty] ?? ty}</button>
       {/each}
     </div>
-    <h4 class="f-h">Price limit for cards to buy</h4>
+    <h4 class="f-h">{tsg.priceLimit}</h4>
     <div class="chips">
       {#each [null, 1, 2, 5, 10, 20] as p (p)}
-        <button class="pill" class:sel={maxPrice === p} onclick={() => (maxPrice = p)}>{p == null ? "No limit" : `≤ ${p} €`}</button>
+        <button class="pill" class:sel={maxPrice === p} onclick={() => (maxPrice = p)}>{p == null ? tsg.noLimit : `≤ ${p} €`}</button>
       {/each}
     </div>
-    <p class="f-note">Cards you own always show; cards without a price are hidden by a limit.</p>
+    <p class="f-note">{tsg.priceNote}</p>
     <label class="f-check"><input type="checkbox" bind:checked={hidePicked} /> Hide “{pickedLabel}”</label>
     <div class="f-acts">
-      <button class="pill" onclick={reset}>Clear</button>
+      <button class="pill" onclick={reset}>{tsg.clear}</button>
       <button class="primary" onclick={() => (filtersOpen = false)}>Show {shown.length} card{shown.length === 1 ? "" : "s"}</button>
     </div>
   </Sheet>
@@ -249,7 +243,7 @@
   {#each sections as [section, list] (section)}
     <section class="lpanel bpanel" data-section={section}>
       <button class="lhead" onclick={() => (folded[section] = !folded[section])} aria-expanded={!folded[section]}>
-        <span class="ltt"><b>{section} <small>{list.length}</small></b></span>
+        <span class="ltt"><b>{t.build.sections[section] ?? section} <small>{list.length}</small></b></span>
         <span class="chev" class:shut={folded[section]}><ChevronDown size={18} /></span>
       </button>
       {#if !folded[section]}
@@ -261,7 +255,7 @@
               <span class="lt">
                 <span>{s.name}</span>
                 <small>
-                  {s.cmc} · {kind(s.type_line)}{#if s.inclusion}{" · "}{Math.round(s.inclusion)}% of decks · <span class="syn" class:low={s.synergy < 0.03}>{s.synergy >= 0 ? "+" : ""}{Math.round(s.synergy * 100)}%</span>{/if}
+                  {s.cmc} · {kind(s.type_line)}{#if s.inclusion}{" · "}{tsg.pctDecks(Math.round(s.inclusion))} · <span class="syn" class:low={s.synergy < 0.03}>{s.synergy >= 0 ? "+" : ""}{Math.round(s.synergy * 100)}%</span>{/if}
                 </small>
                 <span class="btags"><span class="btag {st}">{where_}</span>{#each s.roles as r (r)}<span class="btag role">{ROLE_NAMES[r] ?? r}</span>{/each}</span>
               </span>
@@ -270,8 +264,8 @@
               class="bpick"
               class:on={picked(s)}
               disabled={busy || (picked(s) && !unpick)}
-              onclick={() => run(() => onaction(s), picked(s) ? `${s.name}: removed from the picks.` : `${s.name}: ${doneText}.`)}
-              aria-label={picked(s) ? `${pickedLabel}: tap to undo` : actionLabel}
+              onclick={() => run(() => onaction(s), picked(s) ? tsg.removedPicks(s.name) : `${s.name} : ${doneText}.`)}
+              aria-label={picked(s) ? tsg.tapUndo(pickedLabel) : actionLabel}
               title={picked(s) ? pickedLabel : actionLabel}
             >
               {#if picked(s)}<Check size={19} />{:else}<Plus size={19} />{/if}
@@ -281,11 +275,11 @@
       {/if}
     </section>
   {:else}
-    <p class="hint">Nothing matches these filters.</p>
+    <p class="hint">{tsg.nothing}</p>
   {/each}
 {:else}
 {#each sections as [section, list] (section)}
-  <h4 data-section={section}>{section} <span class="count">{list.length}</span></h4>
+  <h4 data-section={section}>{t.build.sections[section] ?? section} <span class="count">{list.length}</span></h4>
   <ul>
     {#each list as s (s.name)}
       <li class:owned={s.owned > 0}>
@@ -295,7 +289,7 @@
         <button class="info" onclick={() => onopen?.(s, order)}>
           <strong>{s.name}</strong>
           <small>
-            {#if s.inclusion || s.synergy}{Math.round(s.inclusion)} % of decks · synergy {s.synergy >= 0 ? "+" : ""}{Math.round(s.synergy * 100)} %{:else}{s.type_line}{/if}{#if s.price_eur != null}<span class="price">&nbsp;· {euros(s.price_eur)}</span>{/if}
+            {#if s.inclusion || s.synergy}{tsg.pctSynergy(Math.round(s.inclusion), `${s.synergy >= 0 ? "+" : ""}${Math.round(s.synergy * 100)}`)}{:else}{s.type_line}{/if}{#if s.price_eur != null}<span class="price">&nbsp;· {euros(s.price_eur)}</span>{/if}
           </small>
           <small class="where">{where(s)}</small>
           {#if s.roles.length}
@@ -304,15 +298,15 @@
         </button>
         <div class="acts">
           {#if picked(s) && unpick}
-            <button class="on" disabled={busy} onclick={() => run(() => onaction(s), `${s.name}: removed from the picks.`)}>{pickedLabel} ✓</button>
+            <button class="on" disabled={busy} onclick={() => run(() => onaction(s), tsg.removedPicks(s.name))}>{pickedLabel} ✓</button>
           {:else if picked(s)}
             <span class="done">{pickedLabel}</span>
           {:else}
-            <button disabled={busy} onclick={() => run(() => onaction(s), `${s.name}: ${doneText}.`)}>{actionLabel}</button>
+            <button disabled={busy} onclick={() => run(() => onaction(s), `${s.name} : ${doneText}.`)}>{actionLabel}</button>
           {/if}
           {#if s.owned === 0}
-            <button class="link" disabled={busy} onclick={() => run(() => addToWishlist(s.oracle_id!), `${s.name} added to the wishlist.`)}
-              >Wishlist</button
+            <button class="link" disabled={busy} onclick={() => run(() => addToWishlist(s.oracle_id!), tsg.addedWishlist(s.name))}
+              >{tsg.wishlist}</button
             >
           {/if}
         </div>
@@ -320,7 +314,7 @@
     {/each}
   </ul>
 {:else}
-  <p class="hint">Nothing matches these filters.</p>
+  <p class="hint">{tsg.nothing}</p>
 {/each}
 {/if}
 

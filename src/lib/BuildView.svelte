@@ -18,6 +18,8 @@
   // 3. Create the deck (a planned deck: only the list), with basic lands from the curve, the bracket
   //    aimed for, and the cards to buy put on the wishlist if wanted.
   import { onMount, tick, untrack } from "svelte";
+  import { locale, t } from "$lib/i18n";
+  const tb = t.build;
   import { scrollBox, tabActive } from "$lib/tabs";
   import { backable } from "$lib/back";
   import { pager } from "$lib/pager";
@@ -118,7 +120,7 @@
   $effect(() => keep("buildColours", colours));
   $effect(() => keep("buildBoxesOnly", boxesOnly));
   $effect(() => keep("buildOrder", order));
-  const ORDERS: Record<Order, string> = { edhrec: "Most EDHREC decks", name: "Name", recent: "Recently added" };
+  const ORDERS = tb.orders as Record<Order, string>;
   let showColours = $state(false);
   // Mine: commanders owned. All commanders: every card that can lead a deck (the offline list kept by
   // the weekly refresh), owned or not, to build a deck before owning its cards.
@@ -174,7 +176,7 @@
       ),
   );
   const shown = $derived(scope === "all" ? shownOnline : shownCandidates);
-  const whereOf = (c: Candidate) => (unowned(c) ? "Not owned" : c.leads.length ? `Leads ${c.leads.join(", ")}` : c.in_boxes ? "In a box" : "In a deck");
+  const whereOf = (c: Candidate) => (unowned(c) ? tb.notOwned : c.leads.length ? tb.leads(c.leads.join(", ")) : c.in_boxes ? tb.inABox : tb.inADeck);
   // PC: the commander chosen with a click or the arrows, previewed on the right.
   let focusCand = $state<string | null>(null);
   const focused = $derived(shown.find((c) => c.oracle_id === focusCand) ?? null);
@@ -201,7 +203,7 @@
   const ago = (ms?: number) => {
     if (!ms) return "";
     const d = Math.floor((Date.now() - ms) / 86_400_000);
-    return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`;
+    return d <= 0 ? tb.today : d === 1 ? tb.yesterday : tb.daysAgo(d);
   };
 
   onMount(async () => {
@@ -240,7 +242,7 @@
   $effect(() => {
     if (!lists.includes(list)) list = "edhrec";
   });
-  const LIST_NAMES: Record<List, string> = { edhrec: "EDHREC picks", owned: "All I own", picked: "Picked", search: "Search" };
+  const LIST_NAMES = tb.listNames as Record<List, string>;
 
   let partnerFor = $state<Candidate[] | null>(null);
   let partnerFind = $state("");
@@ -323,7 +325,7 @@
     }
   }
   let themesAll = $state(false);
-  const themeName = $derived(filter.theme ? (sug?.themes.find((t) => t.slug === filter.theme)?.name ?? filter.theme) : "Any theme");
+  const themeName = $derived(filter.theme ? (sug?.themes.find((t) => t.slug === filter.theme)?.name ?? filter.theme) : tb.anyTheme);
   function setFilter(f: Partial<EdhrecFilter>) {
     draft.filter = { ...filter, ...f };
     if ("bracket" in f) keep("buildBracket", f.bracket ?? null);
@@ -422,7 +424,7 @@
     if (i < 0) return;
     const gone = draft.picked[i];
     draft.picked = draft.picked.filter((_, j) => j !== i);
-    offerLocalUndo(`${gone.name} taken out`, () => {
+    offerLocalUndo(tb.takenOut(gone.name), () => {
       if (!isPicked(gone)) draft.picked = [...draft.picked.slice(0, i), gone, ...draft.picked.slice(i)];
     });
   }
@@ -478,12 +480,12 @@
     return t;
   });
   const CELLS: { key: keyof Tally; label: string; of: number; low?: number }[] = [
-    { key: "cards", label: "Cards", of: 100 },
-    { key: "ramp", label: "Ramp", of: 10, low: 5 },
-    { key: "draw", label: "Draw", of: 10, low: 5 },
-    { key: "removal", label: "Removal", of: 8, low: 4 },
-    { key: "board_wipe", label: "Wipes", of: 3, low: 2 },
-    { key: "lands", label: "Lands", of: 36 },
+    { key: "cards", label: tb.bars.cards, of: 100 },
+    { key: "ramp", label: tb.bars.ramp, of: 10, low: 5 },
+    { key: "draw", label: tb.bars.draw, of: 10, low: 5 },
+    { key: "removal", label: tb.bars.removal, of: 8, low: 4 },
+    { key: "board_wipe", label: tb.bars.board_wipe, of: 3, low: 2 },
+    { key: "lands", label: tb.bars.lands, of: 36 },
   ];
   // Picked, by EDHREC's type sections.
   const SECTION_ORDER = ["Creatures", "Instants", "Sorceries", "Artifacts", "Enchantments", "Planeswalkers", "Battles", "Lands", "Other"];
@@ -501,10 +503,10 @@
   let pickedFolded = $state<Record<string, boolean>>({});
   const statusOf = (p: Suggestion): [string, string] =>
     now(p).owned === 0
-      ? ["buy", now(p).price_eur != null ? euros(now(p).price_eur!) : "To buy"]
+      ? ["buy", now(p).price_eur != null ? euros(now(p).price_eur!) : tb.toBuy]
       : p.in_boxes > 0
-        ? ["box", "In a box"]
-        : ["deck", p.in_decks.length ? `In ${p.in_decks.join(", ")}` : "Owned"];
+        ? ["box", tb.inABox]
+        : ["deck", p.in_decks.length ? tb.inDecks(p.in_decks.join(", ")) : tb.owned];
   async function copyPicked() {
     const lines = [
       ...draft.commanders.map((c) => `1 ${c.name}`),
@@ -514,7 +516,7 @@
         .map(([n, q]) => `${q} ${n}`),
     ];
     await navigator.clipboard.writeText(lines.join("\n"));
-    message = "The list is copied.";
+    message = tb.copied;
     setTimeout(() => (message = ""), 2500);
   }
 
@@ -601,7 +603,7 @@
     if (dl?.basics.length) draft.basics = Object.fromEntries(dl.basics);
     draft.at = Date.now();
     decklistOpen = false;
-    message = `${add.length} cards ${dlReplace ? "now make your picks" : "added to your picks"}.`;
+    message = tb.dlDone(add.length, dlReplace);
     setTimeout(() => (message = ""), 3000);
   }
 
@@ -725,9 +727,9 @@
 <svelte:window onkeydown={onkey} />
 
 {#snippet boxesSeg()}
-  <div class="seg boxes" role="group" aria-label="Where the card is">
-    <button class:soft={boxesOnly} onclick={() => (boxesOnly = true)}>Boxes</button>
-    <button class:soft={!boxesOnly} onclick={() => (boxesOnly = false)}>Boxes + decks</button>
+  <div class="seg boxes" role="group" aria-label={tb.whereCard}>
+    <button class:soft={boxesOnly} onclick={() => (boxesOnly = true)}>{tb.boxes}</button>
+    <button class:soft={!boxesOnly} onclick={() => (boxesOnly = false)}>{tb.boxesDecks}</button>
   </div>
 {/snippet}
 
@@ -735,7 +737,7 @@
   {#if cmdCards.length}
     <section class="lpanel ctext">
       <button class="lhead fold" onclick={() => (textShut = !textShut)} aria-expanded={!textShut}>
-        <span class="ltt"><b>{cmdCards.length > 1 ? "What they do" : "What it does"}</b></span>
+        <span class="ltt"><b>{cmdCards.length > 1 ? tb.whatTheyDo : tb.whatItDoes}</b></span>
         <span class="chev" class:shut={textShut}><ChevronDown size={18} /></span>
       </button>
       {#if !textShut}
@@ -743,7 +745,7 @@
           {#each facesOf(d) as f, i (i)}
             <div class="face">
               <div class="fname"><b>{f.name}</b><ManaCost cost={f.mana_cost} /></div>
-              <small class="muted">{f.type_line}{#if f.power != null}{` · ${f.power}/${f.toughness}`}{:else if f.loyalty != null}{` · Loyalty ${f.loyalty}`}{/if}</small>
+              <small class="muted">{f.type_line}{#if f.power != null}{` · ${f.power}/${f.toughness}`}{:else if f.loyalty != null}{tb.loyalty(f.loyalty)}{/if}</small>
               <RulesText text={f.oracle_text} />
             </div>
           {/each}
@@ -770,12 +772,12 @@
 
 {#snippet actions(withMenu: boolean)}
   <div class="acts">
-    {#if draft.commanders.length === 1}<button class="pill" disabled={busy} onclick={findPartners}><Plus size={15} /> Partner</button>{/if}
-    <button class="pill" onclick={openDecklist}><FileText size={15} /> Decklist</button>
+    {#if draft.commanders.length === 1}<button class="pill" disabled={busy} onclick={findPartners}><Plus size={15} /> {tb.partner}</button>{/if}
+    <button class="pill" onclick={openDecklist}><FileText size={15} /> {tb.decklist}</button>
     {#if withMenu}
-      <button class="pill" onclick={() => (showMenu = true)} aria-label="More"><Ellipsis size={16} /></button>
+      <button class="pill" onclick={() => (showMenu = true)} aria-label={tb.more}><Ellipsis size={16} /></button>
     {:else}
-      <button class="pill" onclick={() => (leaving = "drop")}>Start over</button>
+      <button class="pill" onclick={() => (leaving = "drop")}>{tb.startOver}</button>
     {/if}
   </div>
 {/snippet}
@@ -789,17 +791,17 @@
         <small class="muted">{sug.num_decks.toLocaleString()} decks match</small>
         <span class="chev up"><ChevronDown size={18} /></span>
       </button>
-      <h4>Theme</h4>
+      <h4>{tb.theme}</h4>
       <div class="chips wrap">
-        <button class="pill" class:soft={!filter.theme} onclick={() => setFilter({ theme: null })}>Any</button>
+        <button class="pill" class:soft={!filter.theme} onclick={() => setFilter({ theme: null })}>{tb.any}</button>
         {#each sug.themes.slice(0, themesAll ? 40 : 7) as t (t.slug)}
           <button class="pill" class:soft={filter.theme === t.slug} onclick={() => setFilter({ theme: t.slug })}>
             {t.name} <small class="muted">{t.count.toLocaleString()}</small>
           </button>
         {/each}
-        {#if sug.themes.length > 7 && !themesAll}<button class="pill" onclick={() => (themesAll = true)}>More ▾</button>{/if}
+        {#if sug.themes.length > 7 && !themesAll}<button class="pill" onclick={() => (themesAll = true)}>{tb.moreThemes}</button>{/if}
       </div>
-      <h4>Bracket <small class="muted">the one you aim for</small></h4>
+      <h4>{tb.bracket} <small class="muted">{tb.aimFor}</small></h4>
       <div class="hexes">
         {#each BRACKETS as [n, label, colour] (n)}
           <button class="hex" class:on={filter.bracket === n} onclick={() => setFilter({ bracket: filter.bracket === n ? null : n })}>
@@ -808,19 +810,19 @@
         {/each}
       </div>
       <div class="budget">
-        <h4>Budget</h4>
+        <h4>{tb.budget}</h4>
         <div class="seg">
-          {#each [[null, "Any"], ["budget", "Budget"], ["expensive", "Expensive"]] as [k, l] (l)}
+          {#each [[null, tb.budgets.any], ["budget", tb.budgets.budget], ["expensive", tb.budgets.expensive]] as [k, l] (l)}
             <button class:soft={filter.budget === k} onclick={() => setFilter({ budget: k })}>{l}</button>
           {/each}
         </div>
       </div>
-      <p class="muted small">From {sug.num_decks.toLocaleString()} decks. <button class="link" onclick={() => openUrl(sug!.url)}>Open on EDHREC</button></p>
+      <p class="muted small">{tb.fromDecks(sug.num_decks.toLocaleString(locale))} <button class="link" onclick={() => openUrl(sug!.url)}>{tb.openEdhrec}</button></p>
     </div>
   {:else}
     <button class="lpanel eline" onclick={() => (showFilters = true)} disabled={!sug}>
       <SlidersHorizontal size={16} />
-      <span>{themeName} · {filter.bracket ? `Bracket ${filter.bracket}` : "Any bracket"} · {filter.budget === "budget" ? "Budget" : filter.budget === "expensive" ? "Expensive" : "Any budget"}</span>
+      <span>{themeName} · {filter.bracket ? tb.bracketN(filter.bracket) : tb.anyBracket} · {filter.budget === "budget" ? tb.budgets.budget : filter.budget === "expensive" ? tb.budgets.expensive : tb.anyBudget}</span>
       <small class="muted">{edhrecBusy ? "…" : sug ? sug.num_decks.toLocaleString() : ""}</small>
       <span class="chev"><ChevronDown size={18} /></span>
     </button>
@@ -833,12 +835,12 @@
       <small>{draft.picked.length} picked · {inBoxes} in boxes · {inDecks} in other decks</small>
       <b>{#if toBuy.length}<span class="buy">{toBuy.length} to buy</span> · {euros(toBuyEur)}{:else}Nothing to buy{/if}</b>
     </span>
-    <button class="pill" onclick={copyPicked}><Copy size={15} /> Copy</button>
+    <button class="pill" onclick={copyPicked}><Copy size={15} /> {tb.copy}</button>
   </div>
   {#each pickedGroups as [g, cards] (g)}
     <section class="lpanel">
       <button class="lhead fold" onclick={() => (pickedFolded[g] = !pickedFolded[g])}>
-        <span class="ltt"><b>{g} <small>{cards.length}</small></b></span>
+        <span class="ltt"><b>{tb.sections[g] ?? g} <small>{cards.length}</small></b></span>
         <span class="chev" class:shut={pickedFolded[g]}><ChevronDown size={18} /></span>
       </button>
       {#if !pickedFolded[g]}
@@ -849,22 +851,22 @@
               {#if p.scryfall_id}<img class="lth" src={cardImage(p.scryfall_id, "art_crop")} alt="" loading="lazy" />{/if}
               <span class="lt">
                 <span>{p.name}</span>
-                {#if !compact}<small>{p.cmc} · {shortType(p.type_line)}{#if p.inclusion}{" · "}{Math.round(p.inclusion)}% of decks{/if}</small>{/if}
+                {#if !compact}<small>{p.cmc} · {shortType(p.type_line)}{#if p.inclusion}{" · "}{tb.pctDecks(Math.round(p.inclusion))}{/if}</small>{/if}
               </span>
             </button>
             <span class="st {st}">● {w}</span>
-            {#if !screen.finger}<button class="lrb" onclick={() => unpick(p)} aria-label="Take out"><X size={15} /></button>{/if}
+            {#if !screen.finger}<button class="lrb" onclick={() => unpick(p)} aria-label={tb.takeOut}><X size={15} /></button>{/if}
           </div>
         {/each}
         {#if g === "Lands" && basicCount}<p class="muted small">+ {Object.entries(draft.basics).filter(([, q]) => q > 0).map(([n, q]) => `${q} ${n}`).join(" · ")}</p>{/if}
       {/if}
     </section>
   {:else}
-    <p class="hint">No card picked yet: tap + on a card of EDHREC picks or All I own.</p>
+    <p class="hint">{tb.nonePicked}</p>
   {/each}
   {#if !pickedGroups.some(([g]) => g === "Lands")}
     <div class="lpanel">
-      <div class="lhead"><span class="ltt"><b>Lands <small>{pickedLands} + {basicCount} basics</small></b><small>{basicCount ? Object.entries(draft.basics).filter(([, q]) => q > 0).map(([n, q]) => `${n} ${q}`).join(" · ") : "Basics are set when you finish"}</small></span></div>
+      <div class="lhead"><span class="ltt"><b>{tb.lands} <small>{pickedLands} + {tb.basicsN(basicCount)}</small></b><small>{basicCount ? Object.entries(draft.basics).filter(([, q]) => q > 0).map(([n, q]) => `${n} ${q}`).join(" · ") : tb.basicsLater}</small></span></div>
     </div>
   {/if}
 {/snippet}
@@ -872,7 +874,7 @@
 {#snippet listBody()}
   <div class="types-bar" bind:this={stickyEl}>
     {#if lists.length > 1}
-      <nav class="subtabs" aria-label="Lists">
+      <nav class="subtabs" aria-label={tb.lists}>
         {#each lists as l (l)}
           <button class:on={list === l} onclick={() => (list = l)}>
             {LIST_NAMES[l]}{#if l === "owned" && owned}<sup>{boxesOnly ? owned.filter((c) => c.in_boxes > 0).length : owned.length}</sup>{:else if l === "picked"}<sup>{draft.picked.length}</sup>{/if}
@@ -881,9 +883,9 @@
       </nav>
     {/if}
     {#if list !== "picked" && types.length > 1}
-      <nav class="types" aria-label="Card types">
-        {#each types as t (t)}
-          <button class="pill" class:soft={current === t} data-type={t} onclick={() => jump(t)}>{t}</button>
+      <nav class="types" aria-label={tb.cardTypes}>
+        {#each types as ty (ty)}
+          <button class="pill" class:soft={current === ty} data-type={ty} onclick={() => jump(ty)}>{tb.sections[ty] ?? ty}</button>
         {/each}
       </nav>
     {/if}
@@ -902,15 +904,15 @@
         {#if l === "edhrec"}
           {@render filtersPanel()}
           {#if sug}
-            {#if !sug.roles_known}<p class="hint">Roles (ramp, draw…) appear once the weekly Scryfall lists are downloaded.</p>{/if}
+            {#if !sug.roles_known}<p class="hint">{tb.rolesLater}</p>{/if}
             <SuggestionList
               panels
               cards={sug.cards}
-              actionLabel="Pick"
+              actionLabel={tb.pick}
               doneText="picked"
               onaction={togglePick}
               picked={isPicked}
-              pickedLabel="Picked"
+              pickedLabel={tb.picked}
               unpick
               sel={list === l ? sel : null}
               bind:visible={() => visible, (v) => list === l && (visible = v)}
@@ -918,7 +920,7 @@
               onopen={(s, o) => ((detail = s.oracle_id), (detailList = o))}
             />
           {:else if edhrecBusy}
-            <p class="hint">Asking EDHREC…</p>
+            <p class="hint">{tb.askingEdhrec}</p>
           {/if}
         {:else if l === "owned"}
           {#if owned}
@@ -926,11 +928,11 @@
             <SuggestionList
               panels
               cards={boxesOnly ? owned.filter((c) => c.in_boxes > 0) : owned}
-              actionLabel="Pick"
+              actionLabel={tb.pick}
               doneText="picked"
               onaction={togglePick}
               picked={isPicked}
-              pickedLabel="Picked"
+              pickedLabel={tb.picked}
               unpick
               sel={list === l ? sel : null}
               bind:visible={() => visible, (v) => list === l && (visible = v)}
@@ -938,18 +940,18 @@
               onopen={(s, o) => ((detail = s.oracle_id), (detailList = o))}
             />
           {:else}
-            <p class="hint">Loading your cards…</p>
+            <p class="hint">{tb.loadingCards}</p>
           {/if}
         {:else if l === "search" && found}
           <p class="hint">“{query}”: most played first.</p>
           <SuggestionList
             panels
             cards={found}
-            actionLabel="Pick"
+            actionLabel={tb.pick}
             doneText="picked"
             onaction={togglePick}
             picked={isPicked}
-            pickedLabel="Picked"
+            pickedLabel={tb.picked}
             unpick
             sel={list === l ? sel : null}
             bind:visible={() => visible, (v) => list === l && (visible = v)}
@@ -961,12 +963,12 @@
         {/if}
         {#if l !== "picked"}
           <form class="scry" onsubmit={(e) => (e.preventDefault(), runSearch())}>
-            <span class="muted small">Not here? Every card in these colours, from Scryfall:</span>
+            <span class="muted small">{tb.notHere}</span>
             <label class="find">
               <SearchIcon size={16} />
-              <input type="search" bind:value={query} placeholder="Name or Scryfall search (t:creature, o:draw…)" enterkeyhint="search" />
+              <input type="search" bind:value={query} placeholder={tb.searchPlaceholder} enterkeyhint="search" />
             </label>
-            {#if searching}<span class="muted small">Searching…</span>{/if}
+            {#if searching}<span class="muted small">{tb.searching}</span>{/if}
           </form>
         {/if}
       </div>
@@ -993,9 +995,9 @@
   {#if error}<p class="error">{error}</p>{/if}
   {#if created}
     <div class="lpanel created">
-      <span class="lsum"><b>“{created.name}” is created</b><small>A planned deck: its cards show where they are, and “Pull everything from boxes” fills it.</small></span>
-      {#if opendeck}<button class="pill soft" onclick={() => (opendeck(created!.id), (created = null))}>Open it</button>{/if}
-      <button class="lrb" onclick={() => (created = null)} aria-label="Close"><X size={15} /></button>
+      <span class="lsum"><b>{tb.created(created.name)}</b><small>{tb.createdNote}</small></span>
+      {#if opendeck}<button class="pill soft" onclick={() => (opendeck(created!.id), (created = null))}>{tb.openIt}</button>{/if}
+      <button class="lrb" onclick={() => (created = null)} aria-label={t.common.close}><X size={15} /></button>
     </div>
   {/if}
 
@@ -1004,7 +1006,7 @@
     <div class="step1">
       {#if pc}
         <aside class="lpanel cfilters">
-          <h4>Colours</h4>
+          <h4>{tb.colours}</h4>
           <div class="cpips">
             {#each ["W", "U", "B", "R", "G", "C"] as k (k)}
               <button class="cpip" class:on={colours.includes(k)} onclick={() => (colours = colours.includes(k) ? colours.filter((x) => x !== k) : [...colours, k])} aria-pressed={colours.includes(k)} aria-label={k}>
@@ -1013,9 +1015,9 @@
             {/each}
           </div>
           {#if scope === "mine"}
-            <h4>Where the card is</h4>
+            <h4>{tb.whereCard}</h4>
             {@render boxesSeg()}
-            <h4>Order</h4>
+            <h4>{tb.order}</h4>
             <div class="vnav">
               {#each Object.entries(ORDERS) as [k, l] (k)}
                 <button class:on={order === k} onclick={() => (order = k as Order)}>{l}</button>
@@ -1023,9 +1025,9 @@
             </div>
           {/if}
           <div class="keys">
-            <span><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> move</span>
-            <span><kbd>Enter</kbd> start a deck</span>
-            <span><kbd>/</kbd> search</span>
+            <span><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> {tb.keysStep1[0]}</span>
+            <span><kbd>Enter</kbd> {tb.keysStep1[1]}</span>
+            <span><kbd>/</kbd> {tb.keysStep1[2]}</span>
           </div>
         </aside>
       {/if}
@@ -1033,36 +1035,36 @@
         {#if draft.commanders.length}
           <div class="lpanel resume">
             <img src={cardImage(draft.commanders[0].scryfall_id, "art_crop")} alt="" />
-            <span class="lsum"><b>Carry on with {names}</b><small>{draft.picked.length} card{draft.picked.length === 1 ? "" : "s"} picked{draft.at ? ` · ${ago(draft.at)}` : ""}</small></span>
-            <button class="primary" onclick={carryOn}>Carry on</button>
-            <button class="lrb" onclick={() => (draft.picked.length ? (leaving = "drop") : drop())} aria-label="Drop it"><X size={15} /></button>
+            <span class="lsum"><b>{tb.carryOnWith(names)}</b><small>{tb.pickedN(draft.picked.length)}{draft.at ? ` · ${ago(draft.at)}` : ""}</small></span>
+            <button class="primary" onclick={carryOn}>{tb.carryOn}</button>
+            <button class="lrb" onclick={() => (draft.picked.length ? (leaving = "drop") : drop())} aria-label={tb.dropIt}><X size={15} /></button>
           </div>
         {/if}
-        <div class="seg scope" role="group" aria-label="Which commanders">
-          <button class:soft={scope === "mine"} onclick={() => (scope = "mine")}>Mine</button>
-          <button class:soft={scope === "all"} onclick={() => (scope = "all")}>All commanders</button>
+        <div class="seg scope" role="group" aria-label={tb.whichCommanders}>
+          <button class:soft={scope === "mine"} onclick={() => (scope = "mine")}>{tb.mine}</button>
+          <button class:soft={scope === "all"} onclick={() => (scope = "all")}>{tb.allCommanders}</button>
         </div>
         <label class="find csearch">
           <SearchIcon size={18} />
-          <input type="search" bind:value={search} placeholder={scope === "all" ? "Any commander's name" : "Search your commanders"} />
-          {#if scope === "mine" && (colours.length || boxesOnly)}<small class="muted">{shownCandidates.length} of {candidates.length}</small>{/if}
+          <input type="search" bind:value={search} placeholder={scope === "all" ? tb.anyName : tb.searchYours} />
+          {#if scope === "mine" && (colours.length || boxesOnly)}<small class="muted">{tb.nOf(shownCandidates.length, candidates.length)}</small>{/if}
         </label>
         {#if !pc}
           {#if scope === "mine"}{@render boxesSeg()}{/if}
           <div class="chips">
             <button class="pill" class:soft={colours.length > 0} onclick={() => (showColours = true)}>
-              {#if colours.length}{#each colours as k (k)}<i class="ms ms-{k.toLowerCase()} ms-cost"></i>{/each}{:else}All colours{/if} ▾
+              {#if colours.length}{#each colours as k (k)}<i class="ms ms-{k.toLowerCase()} ms-cost"></i>{/each}{:else}{tb.allColours}{/if} ▾
             </button>
             {#if scope === "mine"}<button class="pill" onclick={() => (order = order === "edhrec" ? "name" : order === "name" ? "recent" : "edhrec")}><ArrowUpDown size={13} /> {ORDERS[order]}</button>{/if}
           </div>
         {/if}
         <p class="hint">
           {#if scope === "all"}
-            {#if search.trim().length < 2}Type a commander's name: every card that can lead a deck, owned or not.
-            {:else if onlineBusy}Searching…
-            {:else}{shownOnline.length} found{#if shownOnline.some(unowned)}{" · "}{shownOnline.filter(unowned).length} not owned: EDHREC's picks show what to buy{/if}{/if}
+            {#if search.trim().length < 2}{tb.typeName}
+            {:else if onlineBusy}{tb.searching}
+            {:else}{tb.found(shownOnline.length)}{#if shownOnline.some(unowned)}{" · "}{tb.notOwnedBuy(shownOnline.filter(unowned).length)}{/if}{/if}
           {:else}
-          {candidates.length} commander{candidates.length === 1 ? "" : "s"} you own{#if candidates.some((c) => c.leads.length)}{" · "}{candidates.filter((c) => c.leads.length).length} already lead a deck{/if}
+          {tb.commandersOwned(candidates.length)}{#if candidates.some((c) => c.leads.length)}{" · "}{tb.alreadyLead(candidates.filter((c) => c.leads.length).length)}{/if}
           {/if}
         </p>
         <div class="ctiles">
@@ -1084,8 +1086,8 @@
               </span>
             </button>
           {:else}
-            {#if scope === "mine"}<p class="hint">{candidates.length ? "No commander matches." : "No card you own can lead a deck yet."}</p>
-            {:else if search.trim().length >= 2 && !onlineBusy}<p class="hint">No commander matches.</p>{/if}
+            {#if scope === "mine"}<p class="hint">{candidates.length ? tb.noMatch : tb.noneOwned}</p>
+            {:else if search.trim().length >= 2 && !onlineBusy}<p class="hint">{tb.noMatch}</p>{/if}
           {/each}
         </div>
       </div>
@@ -1108,31 +1110,31 @@
               {/if}
               <div class="lpanel">
                 {#if preview}
-                  <div class="prow1"><span>On EDHREC</span><span class="muted">{preview.num_decks.toLocaleString()} decks</span></div>
+                  <div class="prow1"><span>{tb.onEdhrec}</span><span class="muted">{tb.nDecks(preview.num_decks.toLocaleString(locale))}</span></div>
                   {#if preview.themes.length}
-                    <h4>Most played themes</h4>
+                    <h4>{tb.mostThemes}</h4>
                     <div class="chips wrap">{#each preview.themes.slice(0, 4) as t (t.slug)}<span class="pill">{t.name} <small class="muted">{t.count.toLocaleString()}</small></span>{/each}</div>
                   {/if}
                   {#if preview.average_total}
-                    <p>You own <b>{preview.average_owned}</b> of its average deck's {preview.average_total} cards</p>
+                    <p>{tb.youOwnOf(preview.average_owned, preview.average_total)}</p>
                     <span class="own"><i style:width="{(100 * preview.average_owned) / preview.average_total}%"></i></span>
                   {/if}
                 {:else if previewError}
                   <p class="muted small">EDHREC: {previewError}</p>
                 {:else}
-                  <p class="muted small">Asking EDHREC…</p>
+                  <p class="muted small">{tb.askingEdhrec}</p>
                 {/if}
               </div>
               <div class="pacts">
                 {#if draft.commanders[0]?.oracle_id === focused.oracle_id}
-                  <button class="primary" onclick={carryOn}>Carry on · {draft.picked.length} picked</button>
+                  <button class="primary" onclick={carryOn}>{tb.carryOnN(draft.picked.length)}</button>
                 {:else}
-                  <button class="primary" onclick={() => choose(focused!)}>Start a deck</button>
+                  <button class="primary" onclick={() => choose(focused!)}>{tb.startDeck}</button>
                 {/if}
               </div>
             </div>
           {:else}
-            <p class="hint center">Choose a commander to see it here; Enter or a second click starts the deck.</p>
+            <p class="hint center">{tb.chooseHint}</p>
           {/if}
         </aside>
       {/if}
@@ -1142,22 +1144,22 @@
     {#if pc}
       <div class="step2 three">
         <aside class="lpanel side" style:--art="url({cardImage(draft.commanders[0].scryfall_id, 'art_crop')})">
-          <button class="lrb back" onclick={goBack} aria-label="Back to the commanders"><ChevronLeft size={20} /></button>
+          <button class="lrb back" onclick={goBack} aria-label={tb.backToCommanders}><ChevronLeft size={20} /></button>
           <div class="sbody">
             <h2>{names}</h2>
-            <small class="muted"><span>{#each pips(identity) as p}<i class="ms ms-{p} ms-cost ms-shadow"></i>{/each}</span> {sug ? `${sug.num_decks.toLocaleString()} decks on EDHREC` : ""}</small>
+            <small class="muted"><span>{#each pips(identity) as p}<i class="ms ms-{p} ms-cost ms-shadow"></i>{/each}</span> {sug ? tb.decksOnEdhrec(sug.num_decks.toLocaleString(locale)) : ""}</small>
             {@render actions(false)}
             {@render tallyPanel()}
             {@render cmdText()}
             <div class="keys">
-              <span><kbd>1</kbd>–<kbd>{lists.length}</kbd> lists</span><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Space</kbd> pick</span>
-              <span><kbd>Enter</kbd> card details</span><span><kbd>/</kbd> find</span><span><kbd>Esc</kbd> back</span>
+              <span><kbd>1</kbd>–<kbd>{lists.length}</kbd> {tb.keysStep2[0]}</span><span><kbd>↑</kbd><kbd>↓</kbd> {tb.keysStep2[1]}</span><span><kbd>Space</kbd> {tb.keysStep2[2]}</span>
+              <span><kbd>Enter</kbd> {tb.keysStep2[3]}</span><span><kbd>/</kbd> {tb.keysStep2[4]}</span><span><kbd>Esc</kbd> {tb.keysStep2[5]}</span>
             </div>
           </div>
         </aside>
         <div class="mid">{@render listBody()}</div>
         <aside class="lpanel pickpane">
-          <div class="phead"><b>Picked</b><small class="muted">{draft.picked.length}{toBuy.length ? ` · ${toBuy.length} to buy · ${euros(toBuyEur)}` : ""}</small></div>
+          <div class="phead"><b>{tb.listNames.picked}</b><small class="muted">{draft.picked.length}{toBuy.length ? ` · ${tb.toBuyN(toBuy.length)} · ${euros(toBuyEur)}` : ""}</small></div>
           <div class="pscroll">{@render pickedRows(true)}</div>
           <button class="primary finish" onclick={openFinish}>Finish · {total} card{total === 1 ? "" : "s"}</button>
         </aside>
@@ -1165,10 +1167,10 @@
     {:else}
       <header class="bhero" class:card={!phone}>
         <div class="hart" style:background-image="url({cardImage(draft.commanders[0].scryfall_id, 'art_crop')})"></div>
-        <button class="lrb back" onclick={goBack} aria-label="Back to the commanders"><ChevronLeft size={20} /></button>
+        <button class="lrb back" onclick={goBack} aria-label={tb.backToCommanders}><ChevronLeft size={20} /></button>
         <div class="htext">
           <h2>{names}</h2>
-          <small><span>{#each pips(identity) as p}<i class="ms ms-{p} ms-cost ms-shadow"></i>{/each}</span> {sug ? `${sug.num_decks.toLocaleString()} decks on EDHREC` : edhrecBusy ? "asking EDHREC…" : ""}</small>
+          <small><span>{#each pips(identity) as p}<i class="ms ms-{p} ms-cost ms-shadow"></i>{/each}</span> {sug ? tb.decksOnEdhrec(sug.num_decks.toLocaleString(locale)) : edhrecBusy ? tb.askingLower : ""}</small>
           {@render actions(true)}
         </div>
         {#if !phone}<div class="htally">{@render tallyPanel()}</div>{/if}
@@ -1182,7 +1184,7 @@
         <div class="step2 two">
           <div class="mid">{@render listBody()}</div>
           <aside class="lpanel pickpane">
-            <div class="phead"><b>Picked</b><small class="muted">{draft.picked.length}{toBuy.length ? ` · ${toBuy.length} to buy` : ""}</small></div>
+            <div class="phead"><b>{tb.listNames.picked}</b><small class="muted">{draft.picked.length}{toBuy.length ? ` · ${tb.toBuyN(toBuy.length)}` : ""}</small></div>
             <div class="pscroll">{@render pickedRows(true)}</div>
             <button class="primary finish" onclick={openFinish}>Finish · {total} card{total === 1 ? "" : "s"}</button>
           </aside>
@@ -1194,9 +1196,9 @@
 </div>
 
 {#if showColours}
-  <Sheet label="Colours" onclose={() => (showColours = false)}>
-    <h3>Colours</h3>
-    <p class="muted small">Commanders that have every colour chosen.</p>
+  <Sheet label={tb.colours} onclose={() => (showColours = false)}>
+    <h3>{tb.colours}</h3>
+    <p class="muted small">{tb.coloursHint}</p>
     <div class="cpips big">
       {#each ["W", "U", "B", "R", "G", "C"] as k (k)}
         <button class="cpip" class:on={colours.includes(k)} onclick={() => (colours = colours.includes(k) ? colours.filter((x) => x !== k) : [...colours, k])} aria-pressed={colours.includes(k)} aria-label={k}>
@@ -1205,30 +1207,30 @@
       {/each}
     </div>
     <div class="sheet-acts">
-      <button class="pill" onclick={() => (colours = [])}>All colours</button>
+      <button class="pill" onclick={() => (colours = [])}>{tb.allColours}</button>
       <button class="primary" onclick={() => (showColours = false)}>Show {shownCandidates.length}</button>
     </div>
   </Sheet>
 {/if}
 
 {#if showMenu}
-  <Sheet label="More" onclose={() => (showMenu = false)}>
+  <Sheet label={tb.more} onclose={() => (showMenu = false)}>
     <div class="menu">
-      <button onclick={() => ((showMenu = false), (detail = draft.commanders[0].oracle_id), (detailList = draft.commanders.map((c) => c.oracle_id)))}>Card details of {draft.commanders[0].name}</button>
-      {#if sug}<button onclick={() => ((showMenu = false), openUrl(sug!.url))}>Open on EDHREC</button>{/if}
-      <button onclick={() => ((showMenu = false), copyPicked())}>Copy the list</button>
-      <button class="danger" onclick={() => ((showMenu = false), (leaving = "drop"))}>Start over</button>
+      <button onclick={() => ((showMenu = false), (detail = draft.commanders[0].oracle_id), (detailList = draft.commanders.map((c) => c.oracle_id)))}>{tb.detailsOf(draft.commanders[0].name)}</button>
+      {#if sug}<button onclick={() => ((showMenu = false), openUrl(sug!.url))}>{tb.openEdhrec}</button>{/if}
+      <button onclick={() => ((showMenu = false), copyPicked())}>{tb.copyList}</button>
+      <button class="danger" onclick={() => ((showMenu = false), (leaving = "drop"))}>{tb.startOver}</button>
     </div>
   </Sheet>
 {/if}
 
 {#if partnerFor}
-  <Sheet label="Partner" onclose={() => (partnerFor = null)}>
-    <h3>Together with {draft.commanders[0].name}</h3>
+  <Sheet label={tb.partner} onclose={() => (partnerFor = null)}>
+    <h3>{tb.together(draft.commanders[0].name)}</h3>
     {#if partnerFor.length}
-      <p class="muted">{partnerFor.filter((c) => !unowned(c)).length} you own{partnerFor.some(unowned) ? ` · ${partnerFor.filter(unowned).length} not owned` : ""}</p>
+      <p class="muted">{tb.youOwnN(partnerFor.filter((c) => !unowned(c)).length)}{partnerFor.some(unowned) ? tb.notOwnedN(partnerFor.filter(unowned).length) : ""}</p>
       {#if partnerFor.length > 8}
-        <label class="find"><SearchIcon size={18} /><input type="search" bind:value={partnerFind} placeholder="Find a partner" /></label>
+        <label class="find"><SearchIcon size={18} /><input type="search" bind:value={partnerFind} placeholder={tb.findPartner} /></label>
       {/if}
       <div class="ctiles small">
         {#each partnersShown as c (c.oracle_id)}
@@ -1245,72 +1247,72 @@
 {/if}
 
 {#if leaving}
-  <Sheet label="Start over?" onclose={() => (leaving = null)}>
-    <h3>{leaving === "drop" ? "Start over?" : `Start a deck with ${leaving.replace.name}?`}</h3>
-    <p class="muted">The {draft.picked.length} card{draft.picked.length === 1 ? "" : "s"} picked for {names} will be forgotten.</p>
+  <Sheet label={tb.startOverQ} onclose={() => (leaving = null)}>
+    <h3>{leaving === "drop" ? tb.startOverQ : tb.startWith(leaving.replace.name)}</h3>
+    <p class="muted">{tb.forgotten(draft.picked.length, names)}</p>
     <div class="sheet-acts">
-      <button class="pill" onclick={() => (leaving = null)}>Keep them</button>
+      <button class="pill" onclick={() => (leaving = null)}>{tb.keepThem}</button>
       <button class="primary" onclick={() => (leaving === "drop" ? drop() : start((leaving as { replace: Candidate }).replace))}>
-        {leaving === "drop" ? "Start over" : "Start the new deck"}
+        {leaving === "drop" ? tb.startOver : tb.startNew}
       </button>
     </div>
   </Sheet>
 {/if}
 
 {#if finishing}
-  <Sheet label="Create the deck" onclose={() => (finishing = false)} width={560}>
-    <h3>Create the deck</h3>
-    <label class="field"><span class="muted small">Name</span><input bind:value={draft.name} /></label>
+  <Sheet label={tb.create} onclose={() => (finishing = false)} width={560}>
+    <h3>{tb.create}</h3>
+    <label class="field"><span class="muted small">{tb.name}</span><input bind:value={draft.name} /></label>
     <div class="bhead">
-      <span class="muted small">Basic lands</span>
-      <small class="muted">{landAdvice.fromCurve ? `${landAdvice.lands} lands suit this curve (Karsten)` : "36 lands until 15 spells are picked"}</small>
+      <span class="muted small">{tb.basicLands}</span>
+      <small class="muted">{landAdvice.fromCurve ? tb.landsCurve(landAdvice.lands) : tb.lands36}</small>
     </div>
     {#each basicNames as b (b)}
       <div class="trow">
         <span>{b}</span>
         <span class="stepper">
-          <button onclick={() => (draft.basics[b] = Math.max(0, (draft.basics[b] ?? 0) - 1))} aria-label="One fewer"><Minus size={14} /></button>
+          <button onclick={() => (draft.basics[b] = Math.max(0, (draft.basics[b] ?? 0) - 1))} aria-label={tb.oneFewer}><Minus size={14} /></button>
           <b>{draft.basics[b] ?? 0}</b>
-          <button onclick={() => (draft.basics[b] = (draft.basics[b] ?? 0) + 1)} aria-label="One more"><Plus size={14} /></button>
+          <button onclick={() => (draft.basics[b] = (draft.basics[b] ?? 0) + 1)} aria-label={tb.oneMore}><Plus size={14} /></button>
         </span>
       </div>
     {/each}
     <div class="chips wrap">
       <button class="pill" onclick={() => resetBasics("lands")}>Lands to {landAdvice.lands}</button>
-      <button class="pill" onclick={() => resetBasics("deck")}>Fill to 100</button>
+      <button class="pill" onclick={() => resetBasics("deck")}>{tb.fill100}</button>
     </div>
     <div class="lpanel fsum">
-      <div><span>{total} cards</span><small class="muted">{draft.commanders.length} commander{draft.commanders.length > 1 ? "s" : ""} · {draft.picked.length} + {basicCount} basics</small></div>
-      <div class="cols"><span class="box">{inBoxes} in boxes</span><span class="deck">{inDecks} in other decks</span>{#if toBuy.length}<span class="buy">{toBuy.length} to buy · {euros(toBuyEur)}</span>{/if}</div>
-      {#if filter.bracket}<small class="muted">Aims for bracket {filter.bracket} (from your EDHREC choice)</small>{/if}
+      <div><span>{tb.nCards(total)}</span><small class="muted">{tb.commanders(draft.commanders.length)} · {draft.picked.length} + {tb.basicsN(basicCount)}</small></div>
+      <div class="cols"><span class="box">{tb.inBoxesN(inBoxes)}</span><span class="deck">{tb.inOtherDecksN(inDecks)}</span>{#if toBuy.length}<span class="buy">{tb.toBuyN(toBuy.length)} · {euros(toBuyEur)}</span>{/if}</div>
+      {#if filter.bracket}<small class="muted">{tb.aimsFor(filter.bracket)}</small>{/if}
     </div>
     {#if toBuy.length}
-      <label class="trow"><span>Put the {toBuy.length} to buy on the wishlist, for this deck</span><input class="toggle" type="checkbox" role="switch" bind:checked={toWishlist} /></label>
+      <label class="trow"><span>{tb.toWishlist(toBuy.length)}</span><input class="toggle" type="checkbox" role="switch" bind:checked={toWishlist} /></label>
     {/if}
-    <p class="muted small">Created as a planned deck: only the list. Its “Pull everything from boxes” fetches the cards.</p>
+    <p class="muted small">{tb.plannedNote}</p>
     <div class="sheet-acts">
-      <button class="pill" onclick={() => (finishing = false)}>Back</button>
-      <button class="primary" disabled={busy || !draft.name.trim()} onclick={create}>Create the deck</button>
+      <button class="pill" onclick={() => (finishing = false)}>{t.common.back}</button>
+      <button class="primary" disabled={busy || !draft.name.trim()} onclick={create}>{tb.create}</button>
     </div>
   </Sheet>
 {/if}
 
 {#if decklistOpen}
-  <Sheet label="Start from a decklist" onclose={() => (decklistOpen = false)} width={560}>
-    <h3>Start from a decklist</h3>
+  <Sheet label={tb.fromDecklist} onclose={() => (decklistOpen = false)} width={560}>
+    <h3>{tb.fromDecklist}</h3>
     <div class="seg">
-      <button class:soft={dlSource === "average"} onclick={() => ((dlSource = "average"), loadAverage())}>EDHREC average</button>
-      <button class:soft={dlSource === "paste"} onclick={() => ((dlSource = "paste"), (dl = null), checkText(dlText))}>Paste</button>
-      <button class:soft={dlSource === "file"} onclick={() => ((dlSource = "file"), (dl = null))}>File</button>
+      <button class:soft={dlSource === "average"} onclick={() => ((dlSource = "average"), loadAverage())}>{tb.average}</button>
+      <button class:soft={dlSource === "paste"} onclick={() => ((dlSource = "paste"), (dl = null), checkText(dlText))}>{tb.paste}</button>
+      <button class:soft={dlSource === "file"} onclick={() => ((dlSource = "file"), (dl = null))}>{tb.file}</button>
     </div>
     {#if dlSource === "paste"}
-      <textarea rows="6" bind:value={dlText} placeholder={"1 Sol Ring\n1 Swords to Plowshares\n…"} onblur={() => checkText(dlText)}></textarea>
-      <button class="pill" onclick={() => checkText(dlText)}>Check the list</button>
+      <textarea rows="6" bind:value={dlText} placeholder={tb.dlPlaceholder} onblur={() => checkText(dlText)}></textarea>
+      <button class="pill" onclick={() => checkText(dlText)}>{tb.checkList}</button>
     {:else if dlSource === "file"}
       <input type="file" accept=".txt,.dec,.dck,text/plain" onchange={async (e) => { const f = (e.currentTarget as HTMLInputElement).files?.[0]; if (f) checkText(await f.text()); }} />
     {/if}
     {#if dlBusy}
-      <p class="muted">Checking the cards…</p>
+      <p class="muted">{tb.checkingCards}</p>
     {:else if dlError}
       <p class="error">{dlError}</p>
     {:else if dl}
@@ -1318,28 +1320,28 @@
         {#if dlSource === "average"}
           <div class="dlhead">
             <img src={cardImage(draft.commanders[0].scryfall_id, "art_crop")} alt="" />
-            <span class="lsum"><b>Average {draft.commanders[0].name.split(",")[0]} deck</b><small>{themeName} · {filter.bracket ? `bracket ${filter.bracket}` : "any bracket"}{sug ? ` · from ${sug.num_decks.toLocaleString()} decks` : ""}</small></span>
+            <span class="lsum"><b>{tb.averageOf(draft.commanders[0].name.split(",")[0])}</b><small>{themeName} · {filter.bracket ? tb.bracketLower(filter.bracket) : tb.anyBracketLower}{sug ? tb.fromN(sug.num_decks.toLocaleString(locale)) : ""}</small></span>
           </div>
         {/if}
         <div class="stats">
-          <div><b class="box">{dlStats.owned}</b><small>you own</small></div>
-          <div><b>{dlStats.already}</b><small>already picked</small></div>
-          <div><b class="buy">{dlStats.buy.length}</b><small>to buy</small></div>
+          <div><b class="box">{dlStats.owned}</b><small>{tb.youOwn}</small></div>
+          <div><b>{dlStats.already}</b><small>{tb.alreadyPicked}</small></div>
+          <div><b class="buy">{dlStats.buy.length}</b><small>{tb.toBuyLower}</small></div>
         </div>
         <small class="muted center">
-          {dlCards.length} cards{#if dl.basics.length}{` + ${dl.basics.reduce((n, [, q]) => n + q, 0)} basic lands`}{/if}{#if dlStats.buy.length}{` · to buy ≈ ${euros(dlStats.buy.reduce((n, c) => n + (c.price_eur ?? 0), 0))}`}{/if}
+          {tb.nCards(dlCards.length)}{#if dl.basics.length}{tb.plusBasics(dl.basics.reduce((n, [, q]) => n + q, 0))}{/if}{#if dlStats.buy.length}{tb.toBuyAbout(euros(dlStats.buy.reduce((n, c) => n + (c.price_eur ?? 0), 0)))}{/if}
         </small>
         {#if dl.unknown.length}<small class="muted">Not found: {dl.unknown.join(", ")}</small>{/if}
       </div>
-      <label class="trow"><span>Only the cards I own</span><input class="toggle" type="checkbox" role="switch" bind:checked={dlOwnedOnly} /></label>
+      <label class="trow"><span>{tb.onlyOwned}</span><input class="toggle" type="checkbox" role="switch" bind:checked={dlOwnedOnly} /></label>
       <div class="seg">
-        <button class:soft={!dlReplace} onclick={() => (dlReplace = false)}>Add to my picks</button>
-        <button class:soft={dlReplace} onclick={() => (dlReplace = true)}>Replace my picks</button>
+        <button class:soft={!dlReplace} onclick={() => (dlReplace = false)}>{tb.addPicks}</button>
+        <button class:soft={dlReplace} onclick={() => (dlReplace = true)}>{tb.replacePicks}</button>
       </div>
       <div class="sheet-acts">
-        <button class="pill" onclick={() => (decklistOpen = false)}>Cancel</button>
+        <button class="pill" onclick={() => (decklistOpen = false)}>{t.common.cancel}</button>
         <button class="primary" disabled={!dlCards.length} onclick={applyDecklist}>
-          {dlReplace ? `Use these ${dlCards.length} cards` : `Add ${dlCards.filter((c) => !isPicked(c)).length} cards`}
+          {dlReplace ? tb.useN(dlCards.length) : tb.addN(dlCards.filter((c) => !isPicked(c)).length)}
         </button>
       </div>
     {/if}
@@ -1349,12 +1351,12 @@
 {#snippet forDeck(o: string)}
   {@const s = everything.find((c) => c.oracle_id === o) ?? draft.picked.find((c) => c.oracle_id === o)}
   {#if s && !draft.commanders.some((c) => c.oracle_id === o)}
-    {@const [st, w] = s.owned === 0 ? ["buy", `Not owned${s.price_eur != null ? ` · ${euros(s.price_eur)}` : ""}`] : s.in_boxes > 0 ? ["box", "In a box"] : ["deck", `In ${s.in_decks.join(", ")}`]}
+    {@const [st, w] = s.owned === 0 ? ["buy", `${tb.notOwned}${s.price_eur != null ? ` · ${euros(s.price_eur)}` : ""}`] : s.in_boxes > 0 ? ["box", tb.inABox] : ["deck", tb.inDecks(s.in_decks.join(", "))]}
     <div class="lpanel fordeck">
       <span class="lsum">
-        <b>For {draft.commanders[0].name.split(",")[0]}</b>
+        <b>{tb.forCommander(draft.commanders[0].name.split(",")[0])}</b>
         <small>
-          {#if s.inclusion}{Math.round(s.inclusion)}% of decks · <span class="syn">{s.synergy >= 0 ? "+" : ""}{Math.round(s.synergy * 100)}% synergy</span>{:else}{shortType(s.type_line)}{/if}
+          {#if s.inclusion}{tb.pctDecks(Math.round(s.inclusion))} · <span class="syn">{tb.synergy(`${s.synergy >= 0 ? "+" : ""}${Math.round(s.synergy * 100)}`)}</span>{:else}{shortType(s.type_line)}{/if}
           {#each s.roles as r (r)} · {ROLE_NAMES[r] ?? r}{/each}
         </small>
         <span class="tagline"><span class="btag {st}">{w}</span></span>
@@ -1378,7 +1380,7 @@
     action={(o) => {
       if (draft.commanders.some((c) => c.oracle_id === o)) return null;
       const s = everything.find((c) => c.oracle_id === o) ?? draft.picked.find((c) => c.oracle_id === o);
-      return s ? { label: isPicked(s) ? "Picked ✓ · tap to take out" : "+ Pick", done: isPicked(s), run: () => togglePick(s) } : null;
+      return s ? { label: isPicked(s) ? tb.pickedTake : tb.plusPick, done: isPicked(s), run: () => togglePick(s) } : null;
     }}
     onclose={() => (detail = null)}
   />
