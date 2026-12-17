@@ -1,5 +1,7 @@
 <script lang="ts">
   import { prefs } from "$lib/prefs.svelte";
+  import { t } from "$lib/i18n";
+  const tsh = t.shop;
   // Lists › Proxies (round 39): the proxy list in panels (Cards, Tokens, Copies, Ratadrabik copies), each
   // with a box ticking or unticking the whole panel. Make the PDF prints the ticked entries on A4 (9 cards
   // a page, 63 × 88 mm, cut marks); the others wait in the list. Beside the list (tablet, PC): the sheet as
@@ -101,7 +103,7 @@
   async function removeTicked() {
     const n = ticked.length;
     await removeProxies(ticked.map((e) => e.id));
-    message = `${n} entr${n === 1 ? "y" : "ies"} removed from the proxy list.`;
+    message = tsh.removedN(n);
     await load();
   }
 
@@ -111,21 +113,21 @@
   $effect(() => void (loaded && oncount?.(cards)));
 
   const SECTIONS: { kind: ProxyEntry["kind"]; name: string }[] = [
-    { kind: "card", name: "Cards" },
-    { kind: "token", name: "Tokens" },
-    { kind: "copy_token", name: "Copies" },
-    { kind: "zombie_copy", name: "Ratadrabik copies" },
+    { kind: "card", name: tsh.sections.card },
+    { kind: "token", name: tsh.sections.token },
+    { kind: "copy_token", name: tsh.sections.copy_token },
+    { kind: "zombie_copy", name: tsh.sections.zombie_copy },
   ];
   const sections = $derived(SECTIONS.map((s) => ({ ...s, rows: entries.filter((e) => e.kind === s.kind) })).filter((s) => s.rows.length));
   const flat = $derived(sections.flatMap((s) => s.rows));
 
   function sub(e: ProxyEntry) {
     const parts: string[] = [];
-    if (e.kind === "token") parts.push("official token");
-    if (e.kind === "copy_token") parts.push("copy, not legendary");
-    if (e.kind === "zombie_copy") parts.push("Zombie 2/2 copy");
-    if (e.faces > 1) parts.push("two faces");
-    if (e.deck_name) parts.push(`for ${e.deck_name}`);
+    if (e.kind === "token") parts.push(tsh.officialToken);
+    if (e.kind === "copy_token") parts.push(tsh.copyNotLegendary);
+    if (e.kind === "zombie_copy") parts.push(tsh.zombieCopy);
+    if (e.faces > 1) parts.push(tsh.twoFaces);
+    if (e.deck_name) parts.push(tsh.forDeck(e.deck_name));
     return parts.join(" · ");
   }
 
@@ -156,7 +158,7 @@
     printed = null;
     try {
       // First make the PDF; only then ask where to save it.
-      message = "Making the PDF (downloading the high-resolution pictures the first time)…";
+      message = tsh.making;
       const done = new Set<string>();
       for (const e of ticked.filter(isDrawn)) {
         if (done.has(keyOf(e))) continue;
@@ -168,15 +170,15 @@
       const day = new Date().toISOString().slice(0, 10);
       const path = await chooseSavePath(`proxies-${day}.pdf`, "PDF", "pdf");
       if (!path) {
-        message = "Not saved.";
+        message = tsh.notSaved;
         return;
       }
       await savePreparedProxies(path);
       printed = sheet;
-      message = `Saved: ${sheet.cards} card${sheet.cards === 1 ? "" : "s"} on ${sheet.pages} page${sheet.pages === 1 ? "" : "s"}. Print at 100 % (actual size), not "fit to page".`;
-      if (sheet.fallback_english.length) message += ` In English (no printing in the chosen language): ${sheet.fallback_english.join(", ")}.`;
+      message = tsh.savedPdf(sheet.cards, sheet.pages);
+      if (sheet.fallback_english.length) message += ` ${tsh.inEnglish(sheet.fallback_english.join(", "))}`;
     } catch (e) {
-      message = `Could not make the PDF: ${e}`;
+      message = tsh.pdfFailed(String(e));
     } finally {
       busy = false;
     }
@@ -186,7 +188,7 @@
     if (!printed) return;
     await removeProxies(printed.entry_ids);
     printed = null;
-    message = "Printed entries removed from the list.";
+    message = tsh.printedRemoved;
     await load();
   }
 
@@ -219,13 +221,13 @@
 {#snippet makeButtons(wide: boolean)}
   <button class="primary make" disabled={busy || cards === 0} onclick={print}>
     <Printer size={17} />
-    {cards ? `Make the PDF · ${cards} card${cards === 1 ? "" : "s"}, ${pages} page${pages === 1 ? "" : "s"}` : "Tick cards to print"}
+    {cards ? tsh.makePdf(cards, pages) : tsh.tickToPrint}
   </button>
   {#if printed}
     {#if wide}
-      <button class="pill gone" onclick={removePrinted}><Trash size={15} /> Remove printed from the list</button>
+      <button class="pill gone" onclick={removePrinted}><Trash size={15} /> {tsh.removePrinted}</button>
     {:else}
-      <button class="round gone" onclick={removePrinted} aria-label="Remove the printed entries from the list"><Trash size={18} /></button>
+      <button class="round gone" onclick={removePrinted} aria-label={tsh.removePrintedLabel}><Trash size={18} /></button>
     {/if}
   {/if}
 {/snippet}
@@ -233,12 +235,12 @@
 {#snippet pane()}
   <div class="preview">
     <div class="phead">
-      <span>Print preview</span>
+      <span>{tsh.preview}</span>
       {#if pages > 1}
         <span class="pages">
-          <button class="plain" disabled={page === 0} onclick={() => page--} aria-label="Previous page"><ChevronLeft size={16} /></button>
-          page {page + 1} of {pages}
-          <button class="plain" disabled={page >= pages - 1} onclick={() => page++} aria-label="Next page"><ChevronRight size={16} /></button>
+          <button class="plain" disabled={page === 0} onclick={() => page--} aria-label={tsh.prevPage}><ChevronLeft size={16} /></button>
+          {tsh.pageOf(page + 1, pages)}
+          <button class="plain" disabled={page >= pages - 1} onclick={() => page++} aria-label={tsh.nextPage}><ChevronRight size={16} /></button>
         </span>
       {/if}
     </div>
@@ -247,7 +249,7 @@
         <img src={c.src} alt="" class:drawn={c.drawn} />
       {/each}
     </div>
-    <p class="muted note">A4 · 63 × 88 mm · cut marks · pictures never altered{lang !== "en" ? " · shown in English here" : ""}</p>
+    <p class="muted note">{tsh.note(lang !== "en")}</p>
     <div class="paneacts">{@render makeButtons(true)}</div>
   </div>
 {/snippet}
@@ -255,16 +257,16 @@
 {#snippet list()}
   <div class="top">
     <label class="lang">
-      <Languages size={15} /> New proxies in
+      <Languages size={15} /> {tsh.newIn}
       <select bind:value={prefs.proxyLang}>
         {#each PROXY_LANGS as l}<option value={l}>{l.toUpperCase()}</option>{/each}
       </select>
     </label>
     {#if entries.length}
-      <button class="pill" onclick={() => selectAllProxies(true).then(load)}>Tick all</button>
-      <button class="pill" onclick={() => selectAllProxies(false).then(load)}>Untick all</button>
+      <button class="pill" onclick={() => selectAllProxies(true).then(load)}>{tsh.tickAll}</button>
+      <button class="pill" onclick={() => selectAllProxies(false).then(load)}>{tsh.untickAll}</button>
       {#if ticked.length}
-        <button class="pill danger" onclick={removeTicked}><Trash size={14} /> Remove ticked ({ticked.length})</button>
+        <button class="pill danger" onclick={removeTicked}><Trash size={14} /> {tsh.removeTicked(ticked.length)}</button>
       {/if}
     {/if}
   </div>
@@ -272,8 +274,7 @@
   {#if error}<p class="error">{error}</p>{/if}
   {#if loaded && !entries.length && !error}
     <p class="lnote">
-      The list is empty. Add cards from a card's details ("Add to proxy list"), a deck ("Add missing cards", or "Zombie copies" for
-      Ratadrabik of Urborg) or a deck's tokens (Stats tab).
+      {tsh.empty}
     </p>
   {/if}
 
@@ -284,52 +285,52 @@
       <div class="lhead">
         <span class="ltt">
           <b>{s.name}</b>
-          <small>{on.reduce((n, e) => n + e.qty, 0)} of {s.rows.reduce((n, e) => n + e.qty, 0)} ticked</small>
+          <small>{tsh.ticked(on.reduce((n, e) => n + e.qty, 0), s.rows.reduce((n, e) => n + e.qty, 0))}</small>
         </span>
         <button
           class="chk"
           class:on={on.length > 0}
           class:some={on.length > 0 && !all}
           onclick={() => tickMany(s.rows, !all)}
-          aria-label={all ? `Untick all ${s.name}` : `Tick all ${s.name}`}
+          aria-label={all ? tsh.untickAllName(s.name) : tsh.tickAllName(s.name)}
         >
           {#if all}<Check size={16} />{:else if on.length}<Minus size={16} />{/if}
         </button>
       </div>
       {#each s.rows as e (e.id)}
         <div class="lrow" class:sel={focusId === e.id} class:off={!e.selected} data-proxy={e.id} use:swipeAway={() => remove(e)}>
-          <button class="chk" class:on={e.selected} onclick={() => change(e, { selected: !e.selected })} aria-label="Print this">
+          <button class="chk" class:on={e.selected} onclick={() => change(e, { selected: !e.selected })} aria-label={tsh.printThis}>
             {#if e.selected}<Check size={16} />{/if}
           </button>
           {#if isDrawn(e)}
-            <button class="thumb" onclick={() => (big = flat.indexOf(e))} aria-label="Show the token">
+            <button class="thumb" onclick={() => (big = flat.indexOf(e))} aria-label={tsh.showToken}>
               <img loading="lazy" decoding="async" src={previews[keyOf(e)] ?? cardImage(e.scryfall_id, "art_crop")} alt="" />
             </button>
           {:else}
-            <button class="thumb" onclick={() => (big = flat.indexOf(e))} aria-label="Show the card">
+            <button class="thumb" onclick={() => (big = flat.indexOf(e))} aria-label={tsh.showCard}>
               <img src={cardImage(e.scryfall_id, "small")} alt="" loading="lazy" />
             </button>
           {/if}
           <span class="lt"><span>{e.name}</span><small>{sub(e)}</small></span>
           {#if e.kind === "card"}
-            <select class="tag" value={e.lang} onchange={(ev) => change(e, { lang: (ev.currentTarget as HTMLSelectElement).value })} aria-label="Language">
+            <select class="tag" value={e.lang} onchange={(ev) => change(e, { lang: (ev.currentTarget as HTMLSelectElement).value })} aria-label={tsh.language}>
               {#each PROXY_LANGS as l}<option value={l}>{l.toUpperCase()}</option>{/each}
             </select>
           {/if}
           <span class="stepper">
-            <button disabled={e.qty <= 1} onclick={() => change(e, { qty: e.qty - 1 })} aria-label="One less"><Minus size={14} /></button>
+            <button disabled={e.qty <= 1} onclick={() => change(e, { qty: e.qty - 1 })} aria-label={tsh.oneLess}><Minus size={14} /></button>
             <b>{e.qty}</b>
-            <button onclick={() => change(e, { qty: e.qty + 1 })} aria-label="One more"><Plus size={14} /></button>
+            <button onclick={() => change(e, { qty: e.qty + 1 })} aria-label={tsh.oneMore}><Plus size={14} /></button>
           </span>
           {#if !screen.finger}
-            <button class="del" onclick={() => remove(e)} aria-label="Remove"><X size={15} /></button>
+            <button class="del" onclick={() => remove(e)} aria-label={tsh.remove}><X size={15} /></button>
           {/if}
         </div>
       {/each}
     </div>
   {/each}
   {#if entries.length}
-    <p class="lnote foot">Swipe an entry sideways to remove it.</p>
+    <p class="lnote foot">{tsh.swipeRemove}</p>
   {/if}
   {#if !screen.panes && entries.length}
     <div class="bottom">{@render makeButtons(false)}</div>

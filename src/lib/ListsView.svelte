@@ -3,6 +3,8 @@
   // list (cards to print), opponents' profiles. Phone and tablet: sub-tabs with counts, swiped sideways;
   // PC: the four lists in a column on the left (keys 1 to 4). Each list keeps its state once opened.
   import { keep, remember } from "$lib/api";
+  import { t } from "$lib/i18n";
+  const tl = t.lists;
   import Heart from "@lucide/svelte/icons/heart";
   import ShoppingCart from "@lucide/svelte/icons/shopping-cart";
   import Printer from "@lucide/svelte/icons/printer";
@@ -23,7 +25,7 @@
 
   const LISTS = ["wishlist", "shopping", "proxies", "opponents"] as const;
   type List = (typeof LISTS)[number];
-  const LABEL: Record<List, string> = { wishlist: "Wishlist", shopping: "Shopping", proxies: "Proxies", opponents: "Opponents" };
+  const LABEL = tl.names as Record<List, string>;
   const ICON = { wishlist: Heart, shopping: ShoppingCart, proxies: Printer, opponents: Swords };
   let which = $state<List>(remember("listsTab", "wishlist"));
   $effect(() => keep("listsTab", which));
@@ -60,7 +62,7 @@
 <div class="lists" class:pc>
   {#if pc}
     <aside class="side glass">
-      <small class="muted">Lists</small>
+      <small class="muted">{t.nav.lists}</small>
       {#each LISTS as l, i (l)}
         {@const Icon = ICON[l]}
         <button class:on={which === l} onclick={() => go(l)}>
@@ -70,7 +72,7 @@
         </button>
       {/each}
       {#if !screen.finger}
-        <p class="keys muted"><kbd>1</kbd>–<kbd>4</kbd> lists · <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Esc</kbd> close</p>
+        <p class="keys muted"><kbd>1</kbd>–<kbd>4</kbd> {tl.keys[0]} · <kbd>↑</kbd><kbd>↓</kbd> {tl.keys[1]} · <kbd>Esc</kbd> {tl.keys[2]}</p>
       {/if}
     </aside>
   {:else}

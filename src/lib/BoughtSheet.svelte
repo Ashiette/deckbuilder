@@ -3,6 +3,8 @@
   // are now: the deck they were for (first choice) or a box. In a deck they replace its proxies.
   // The wishlist then asks for that many fewer.
   import { onMount } from "svelte";
+  import { t } from "$lib/i18n";
+  const tl = t.lists;
   import Minus from "@lucide/svelte/icons/minus";
   import Plus from "@lucide/svelte/icons/plus";
   import Sparkles from "@lucide/svelte/icons/sparkles";
@@ -67,7 +69,7 @@
   }
 
   const place = $derived(to === "box" ? box : to);
-  const placeName = $derived(to === "box" ? `box ${boxes.find((b) => b.id === box)?.name ?? ""}` : (decks.find((d) => d.id === to)?.name ?? ""));
+  const placeName = $derived(to === "box" ? tl.boxName(boxes.find((b) => b.id === box)?.name ?? "") : (decks.find((d) => d.id === to)?.name ?? ""));
 
   async function save() {
     if (place === null) return;
@@ -76,8 +78,8 @@
     try {
       if (to === "box") keep("boughtBox", box);
       const r = await bought(sid, qty, foil, place, wishId);
-      let m = `${qty > 1 ? `${qty} ${name}` : name}: in ${placeName}.`;
-      if (r.proxies_removed) m += ` ${r.proxies_removed} prox${r.proxies_removed > 1 ? "ies" : "y"} taken out.`;
+      let m = tl.boughtWhere(qty > 1 ? `${qty} ${name}` : name, placeName);
+      if (r.proxies_removed) m += ` ${tl.proxiesOut(r.proxies_removed)}`;
       ondone(m);
     } catch (e) {
       error = String(e);
@@ -87,27 +89,27 @@
   }
 </script>
 
-<Sheet label="I bought it" {onclose} width={520}>
+<Sheet label={tl.iBought} {onclose} width={520}>
   <div class="head">
     <img src={cardImage(sid, "art_crop")} alt="" />
-    <span><strong>{name}</strong><small class="muted">You bought it: where is it now?</small></span>
+    <span><strong>{name}</strong><small class="muted">{tl.boughtLead}</small></span>
   </div>
 
   <div class="row">
-    <span>How many</span>
+    <span>{tl.howMany}</span>
     <span class="qty">
-      <button class="round q" disabled={qty <= 1} onclick={() => qty--} aria-label="One fewer"><Minus size={15} /></button>
+      <button class="round q" disabled={qty <= 1} onclick={() => qty--} aria-label={tl.oneLess}><Minus size={15} /></button>
       <b>{qty}</b>
-      <button class="round q" onclick={() => qty++} aria-label="One more"><Plus size={15} /></button>
+      <button class="round q" onclick={() => qty++} aria-label={tl.oneMore}><Plus size={15} /></button>
     </span>
   </div>
   <div class="row">
-    <button class="mini" onclick={showPrintings}>{label || "Printing…"}</button>
-    <button class="mini" class:on={foil} aria-pressed={foil} onclick={() => (foil = !foil)}><Sparkles size={13} /> Foil</button>
+    <button class="mini" onclick={showPrintings}>{label || tl.printingDots}</button>
+    <button class="mini" class:on={foil} aria-pressed={foil} onclick={() => (foil = !foil)}><Sparkles size={13} /> {tl.foil}</button>
   </div>
   {#if choosing}
     {#if !printings}
-      <p class="muted small">Loading the printings…</p>
+      <p class="muted small">{tl.loadingPrintings}</p>
     {:else}
       <div class="prints">
         {#each printings as p (p.scryfall_id)}
@@ -120,27 +122,27 @@
     {/if}
   {/if}
 
-  <div class="choices" role="radiogroup" aria-label="Where is it now">
+  <div class="choices" role="radiogroup" aria-label={tl.whereNow}>
     {#each decks as d (d.id)}
       <button role="radio" aria-checked={to === d.id} class:on={to === d.id} onclick={() => (to = d.id)}>
-        <b>In {d.name}</b><small>The deck it was for (it takes the place of a proxy there, if any)</small>
+        <b>{tl.inDeck(d.name)}</b><small>{tl.deckFor}</small>
       </button>
     {/each}
     <button role="radio" aria-checked={to === "box"} class:on={to === "box"} onclick={() => (to = "box")}>
-      <b>In a box</b>
+      <b>{tl.inABox}</b>
       {#if boxes.length}
-        <select bind:value={box} onclick={(e) => e.stopPropagation()} aria-label="Box">
+        <select bind:value={box} onclick={(e) => e.stopPropagation()} aria-label={tl.box}>
           {#each boxes as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
         </select>
       {:else}
-        <small>No box yet: add one from Collection › +</small>
+        <small>{tl.noBox}</small>
       {/if}
     </button>
   </div>
   {#if error}<p class="error">{error}</p>{/if}
   <div class="acts">
-    <button class="primary" disabled={busy || place === null} onclick={save}>Done</button>
-    <button onclick={onclose}>Cancel</button>
+    <button class="primary" disabled={busy || place === null} onclick={save}>{tl.done}</button>
+    <button onclick={onclose}>{t.common.cancel}</button>
   </div>
 </Sheet>
 

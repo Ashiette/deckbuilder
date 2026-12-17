@@ -4,6 +4,8 @@
   // or a chosen one), the deck it is for, Cardmarket (opened in the browser), card details, remove.
   // Swipe it sideways for the next or previous card.
   import X from "@lucide/svelte/icons/x";
+  import { t } from "$lib/i18n";
+  const tl = t.lists;
   import Star from "@lucide/svelte/icons/star";
   import Minus from "@lucide/svelte/icons/minus";
   import Plus from "@lucide/svelte/icons/plus";
@@ -81,7 +83,7 @@
     try {
       printings = await cardPrintings(entry.oracle_id);
     } catch (e) {
-      message = `Could not get the printings: ${e}`;
+      message = tl.noPrintings(String(e));
       choosing = false;
     }
   }
@@ -96,7 +98,7 @@
     <div class="art"><img src={art} alt="" /></div>
   {/if}
   {#if closable && layout !== "sheet"}
-    <button class="round x" onclick={onclose} aria-label="Close"><X size={18} /></button>
+    <button class="round x" onclick={onclose} aria-label={t.common.close}><X size={18} /></button>
   {/if}
   <div class="info">
     <div class="top">
@@ -106,23 +108,23 @@
       <div class="what">
         <h3>{entry.name}</h3>
         <small class="muted">{entry.type_line}</small>
-        <b class="price">{entry.price != null ? euros(entry.price) : "No price"}</b>
-        <small class="muted">{entry.pinned ? "each, this printing" : "each, cheapest printing"} (Cardmarket trend)</small>
+        <b class="price">{entry.price != null ? euros(entry.price) : tl.noPrice}</b>
+        <small class="muted">{tl.each(entry.pinned)}</small>
         <span class="qty">
-          <span class="muted">How many</span>
+          <span class="muted">{tl.howMany}</span>
           <span class="stepper">
-            <button disabled={entry.qty <= 1} onclick={() => act(() => updateWish(entry.id, entry.qty - 1, pin()))} aria-label="One less"
+            <button disabled={entry.qty <= 1} onclick={() => act(() => updateWish(entry.id, entry.qty - 1, pin()))} aria-label={tl.oneLess}
               ><Minus size={15} /></button
             >
             <b>{entry.qty}</b>
-            <button onclick={() => act(() => updateWish(entry.id, entry.qty + 1, pin()))} aria-label="One more"><Plus size={15} /></button>
+            <button onclick={() => act(() => updateWish(entry.id, entry.qty + 1, pin()))} aria-label={tl.oneMore}><Plus size={15} /></button>
           </span>
         </span>
       </div>
     </div>
 
     <label class="trow">
-      <span class="star" class:on={entry.buy_first}><Star size={18} /> Buy first</span>
+      <span class="star" class:on={entry.buy_first}><Star size={18} /> {tl.buyFirst}</span>
       <input
         class="toggle"
         type="checkbox"
@@ -132,23 +134,23 @@
       />
     </label>
     <button class="trow" onclick={showPrintings}>
-      <span>Printing</span>
-      <span class="muted">{entry.pinned ? `${entry.set_code.toUpperCase()} #${entry.collector_number}` : "Any (cheapest)"} <ChevronRight size={15} /></span>
+      <span>{tl.printing}</span>
+      <span class="muted">{entry.pinned ? `${entry.set_code.toUpperCase()} #${entry.collector_number}` : tl.anyCheapest} <ChevronRight size={15} /></span>
     </button>
     {#if choosing}
       <div class="prints">
         {#if !printings}
-          <p class="muted">Getting the printings…</p>
+          <p class="muted">{tl.gettingPrintings}</p>
         {:else}
           <button class="print" class:on={!entry.pinned} onclick={() => choose(null)}>
-            <span class="pt"><strong>Any printing</strong><small class="muted">the cheapest one</small></span>
+            <span class="pt"><strong>{tl.anyPrinting}</strong><small class="muted">{tl.theCheapest}</small></span>
           </button>
           {#each printings as p (p.scryfall_id)}
             <button class="print" class:on={entry.pinned && entry.scryfall_id === p.scryfall_id} onclick={() => choose(p)}>
               <img src={cardImage(p.scryfall_id)} alt="" loading="lazy" />
               <span class="pt">
                 <strong>{p.set_code.toUpperCase()} #{p.collector_number}</strong>
-                <small class="muted">{p.set_name}{p.owned ? ` · ${p.owned} owned` : ""}</small>
+                <small class="muted">{p.set_name}{p.owned ? ` · ${tl.owned(p.owned)}` : ""}</small>
               </span>
               <span>{p.price_eur != null ? euros(p.price_eur) : "–"}</span>
             </button>
@@ -157,7 +159,7 @@
       </div>
     {/if}
     <label class="trow">
-      <span>For deck</span>
+      <span>{tl.forDeckLabel}</span>
       <select
         value={entry.deck_id ?? ""}
         onchange={(e) => {
@@ -165,24 +167,24 @@
           act(() => setWishDeck(entry.id, v ? Number(v) : null));
         }}
       >
-        <option value="">No deck</option>
-        {#each decks as d (d.id)}<option value={d.id}>{d.name}{d.planned ? " (planned)" : ""}</option>{/each}
+        <option value="">{tl.noDeck}</option>
+        {#each decks as d (d.id)}<option value={d.id}>{d.name}{d.planned ? tl.plannedTag : ""}</option>{/each}
       </select>
     </label>
 
     <div class="acts">
       <button class="primary" onclick={() => openUrl(entry.cardmarket_url).catch((e) => (message = String(e)))}
-        ><ExternalLink size={16} /> Open on Cardmarket</button
+        ><ExternalLink size={16} /> {tl.openCardmarket}</button
       >
-      <button class="pill" onclick={() => (buying = true)}><ShoppingBag size={16} /> I bought it</button>
-      <button class="pill" onclick={() => ondetails(entry.oracle_id)}><Info size={16} /> Card details</button>
-      <button class="pill danger" onclick={() => act(() => removeWishes([entry.id]))}><Trash size={16} /> Remove</button>
+      <button class="pill" onclick={() => (buying = true)}><ShoppingBag size={16} /> {tl.iBought}</button>
+      <button class="pill" onclick={() => ondetails(entry.oracle_id)}><Info size={16} /> {tl.cardDetails}</button>
+      <button class="pill danger" onclick={() => act(() => removeWishes([entry.id]))}><Trash size={16} /> {tl.remove}</button>
     </div>
     {#if message}<p class="msg">{message}</p>{/if}
     {#if keys}
-      <p class="keys muted"><kbd>↑</kbd><kbd>↓</kbd> card · <kbd>S</kbd> Buy first · <kbd>+</kbd><kbd>−</kbd> how many · <kbd>Enter</kbd> details · <kbd>Del</kbd> remove</p>
+      <p class="keys muted"><kbd>↑</kbd><kbd>↓</kbd> {tl.cardKeys[0]} · <kbd>S</kbd> {tl.cardKeys[1]} · <kbd>+</kbd><kbd>−</kbd> {tl.cardKeys[2]} · <kbd>Enter</kbd> {tl.cardKeys[3]} · <kbd>Del</kbd> {tl.cardKeys[4]}</p>
     {:else if layout !== "sheet"}
-      <p class="keys muted">Swipe for the next or previous card</p>
+      <p class="keys muted">{tl.swipeHint}</p>
     {/if}
   </div>
 </div>

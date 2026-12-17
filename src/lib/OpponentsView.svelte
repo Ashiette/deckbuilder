@@ -4,6 +4,8 @@
   // a full screen on the phone, the pane beside the list elsewhere. Your own profile is in Settings.
   // Keys: ↑ ↓ profile, Enter open, N new profile, Esc close.
   import { onMount, tick } from "svelte";
+  import { t } from "$lib/i18n";
+  const top = t.opponents;
   import UserPlus from "@lucide/svelte/icons/user-plus";
   import Skull from "@lucide/svelte/icons/skull";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
@@ -120,19 +122,19 @@
   {#if paneProfile}
     {@render page(paneProfile, false)}
   {:else}
-    <p class="muted empty-pane">Add the people you play with.</p>
+    <p class="muted empty-pane">{top.addPeople}</p>
   {/if}
 {/snippet}
 
 {#snippet body()}
   <form class="new glass" onsubmit={(e) => (e.preventDefault(), add())}>
     <UserPlus size={18} />
-    <input bind:this={nameEl} bind:value={newName} placeholder="New profile: a name" autocapitalize="words" />
-    <button class="primary" type="submit" disabled={!newName.trim()}>Add</button>
+    <input bind:this={nameEl} bind:value={newName} placeholder={top.newProfile} autocapitalize="words" />
+    <button class="primary" type="submit" disabled={!newName.trim()}>{top.add}</button>
   </form>
   {#if error}<p class="error">{error}</p>{/if}
   {#if sorted.length === 0}
-    <p class="lnote">No opponents yet. Add the people you play with, here or while logging a game.</p>
+    <p class="lnote">{top.none}</p>
   {/if}
   <div class="grid" class:two={screen.size === "pc"}>
     {#each sorted as p (p.id)}
@@ -142,21 +144,21 @@
         <span class="lhead">
           <span class="face" style:background="hsl({faceHue(p.name)}, 45%, 45%)">{p.name.charAt(0).toUpperCase()}</span>
           <span class="ltt">
-            <b>{p.name} {#if p.id === nemesis}<span class="badge"><Skull size={11} /> Nemesis</span>{/if}</b>
-            <small>{p.games ? `${p.games} game${p.games === 1 ? "" : "s"} together · you ${p.wins}–${p.losses}` : "No game together yet"}</small>
+            <b>{p.name} {#if p.id === nemesis}<span class="badge"><Skull size={11} /> {top.nemesis}</span>{/if}</b>
+            <small>{p.games ? top.together(p.games, p.wins, p.losses) : top.noGame}</small>
           </span>
           <ChevronRight size={18} class="chev" />
         </span>
         <span class="foot">
           <span class="arts">
-            {#each arts as x (x.oracle_id)}<img loading="lazy" decoding="async" src={cardImage(x.scryfall_id!, "art_crop")} alt={x.name} />{:else}<small class="muted">No commander yet</small>{/each}
+            {#each arts as x (x.oracle_id)}<img loading="lazy" decoding="async" src={cardImage(x.scryfall_id!, "art_crop")} alt={x.name} />{:else}<small class="muted">{top.noCommander}</small>{/each}
           </span>
           {#if r != null}<span class="rate" class:good={r >= 50}>{r}% wins</span>{/if}
         </span>
       </button>
     {/each}
   </div>
-  {#if sorted.length}<p class="lnote foot-note">Your own profile is in Settings.</p>{/if}
+  {#if sorted.length}<p class="lnote foot-note">{top.ownInSettings}</p>{/if}
 {/snippet}
 
 <div bind:this={root}>

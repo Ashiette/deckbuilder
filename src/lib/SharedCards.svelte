@@ -2,6 +2,8 @@
   // Cards that two or more decks list: Warren says, deck by deck, whether the real card,
   // a proxy or nothing is there. Once saved, a card leaves the list.
   import { onDataChanged } from "$lib/undo.svelte";
+  import { t } from "$lib/i18n";
+  const top = t.opponents;
   import { onMount } from "svelte";
   import { cardImage, resolveSharedCard, sharedCards, type Holding, type SharedCard } from "$lib/api";
 
@@ -33,9 +35,9 @@
     Object.values(choices[card.oracle_id] ?? {}).filter((h) => h === "real").length;
 
   const labels: [Holding, string][] = [
-    ["real", "Real card"],
-    ["proxy", "Proxy"],
-    ["absent", "Not here"],
+    ["real", top.sharedLabels.real],
+    ["proxy", top.sharedLabels.proxy],
+    ["absent", top.sharedLabels.absent],
   ];
 
   onMount(load);
@@ -44,13 +46,12 @@
 </script>
 
 <section>
-  <h2>Shared cards <small>{loaded ? `${cards.length} to sort out` : ""}</small></h2>
+  <h2>{top.shared} <small>{loaded ? top.toSort(cards.length) : ""}</small></h2>
   {#if loaded && cards.length === 0}
-    <p class="hint">No card is listed by two decks without being sorted out.</p>
+    <p class="hint">{top.noneShared}</p>
   {:else}
     <p class="hint">
-      These cards are in several decklists. For each deck, say what is physically there. A deck marked
-      “Not here” keeps the card in its list; the app will show it as being in another deck.
+      {top.sharedHint}
     </p>
   {/if}
 
@@ -60,7 +61,7 @@
       <div class="body">
         <strong>{card.name}</strong>
         <small>
-          {card.decks.length} decks · {realCount(card)} marked real{card.in_boxes ? ` · ${card.in_boxes} more in boxes` : ""}
+          {top.sharedLine(card.decks.length, realCount(card), card.in_boxes)}
         </small>
         {#each card.decks as d (d.deck_id)}
           <div class="row">
@@ -75,7 +76,7 @@
             </div>
           </div>
         {/each}
-        <button class="save" onclick={() => save(card)}>Save</button>
+        <button class="save" onclick={() => save(card)}>{t.common.save}</button>
       </div>
     </div>
   {/each}

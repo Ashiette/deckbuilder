@@ -5,6 +5,8 @@
   // Panels: Buy first (starred), one per deck, No deck; deck chips keep only some decks. Tap a card for
   // its options (a sheet on the phone, the pane beside the list elsewhere). Keys: ↑ ↓, Enter, S, + −, Del, Esc.
   import { onMount, untrack } from "svelte";
+  import { t } from "$lib/i18n";
+  const tl = t.lists;
   import Star from "@lucide/svelte/icons/star";
   import Copy from "@lucide/svelte/icons/copy";
   import Download from "@lucide/svelte/icons/download";
@@ -79,7 +81,7 @@
   // The chips: decks with wished cards (A–Z), then No deck.
   const chips = $derived.by(() => {
     const seen = new Map<DeckKey, string>();
-    for (const e of entries) seen.set(keyOf(e), e.deck_name ?? "No deck");
+    for (const e of entries) seen.set(keyOf(e), e.deck_name ?? tl.noDeck);
     return [...seen]
       .sort(([a, x], [b, y]) => (a === "none" ? 1 : b === "none" ? -1 : x.localeCompare(y)))
       .map(([key, name]) => ({ key, name, art: key === "none" ? null : artOf(deckOf(key)) }));
@@ -94,13 +96,13 @@
   const sections = $derived.by(() => {
     const out: Section[] = [];
     const buy = visible.filter((e) => e.buy_first);
-    if (buy.length) out.push({ key: "buy", kind: "buy", name: "Buy first", deck: null, rows: buy });
+    if (buy.length) out.push({ key: "buy", kind: "buy", name: tl.buyFirst, deck: null, rows: buy });
     for (const c of chips) {
       const rows = visible.filter((e) => !e.buy_first && keyOf(e) === c.key);
       if (!rows.length) continue;
       out.push(
         c.key === "none"
-          ? { key: "none", kind: "none", name: "No deck", deck: null, rows }
+          ? { key: "none", kind: "none", name: tl.noDeck, deck: null, rows }
           : { key: `d${c.key}`, kind: "deck", name: c.name, deck: deckOf(c.key), rows },
       );
     }
@@ -160,7 +162,7 @@
   const chosenCount = $derived(entries.filter((e) => picker.has(e.id)).reduce((n, e) => n + e.qty, 0));
   const removeChosen = () => {
     const n = chosenCount;
-    return act(() => removeWishes([...picker.ids]), `${n} card${n === 1 ? "" : "s"} removed from the wishlist.`).then(() => picker.stop());
+    return act(() => removeWishes([...picker.ids]), tl.removedN(n)).then(() => picker.stop());
   };
   const starChosen = (on: boolean) => act(() => setWishBuyFirst([...picker.ids], on)).then(() => picker.stop());
   const remove = (e: WishEntry) => act(() => removeWishes([e.id]));
@@ -169,7 +171,7 @@
   async function copy(ids: number[], what: string) {
     try {
       await navigator.clipboard.writeText(await wishlistText(ids));
-      message = `${what} copied: paste it into a Cardmarket wants list (Wants › Add cards from a list).`;
+      message = tl.copied(what);
     } catch (e) {
       message = String(e);
     }
@@ -177,10 +179,10 @@
   async function save(ids: number[], name: string) {
     try {
       const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-      const path = await chooseSavePath(`wishlist-${slug}-${day()}.txt`, "Text", "txt");
+      const path = await chooseSavePath(`wishlist-${slug}-${day()}.txt`, tl.text, "txt");
       if (!path) return;
       await saveText(path, await wishlistText(ids));
-      message = "Saved.";
+      message = tl.saved;
     } catch (e) {
       message = String(e);
     }
@@ -188,9 +190,9 @@
   const fold = (k: string) => (folded = folded.includes(k) ? folded.filter((x) => x !== k) : [...folded, k]);
 
   function sub(e: WishEntry, s: Section) {
-    const parts = [e.pinned ? `${e.set_code.toUpperCase()} #${e.collector_number}` : "Any printing"];
-    if (s.kind === "buy") parts.push(e.deck_name ? `for ${e.deck_name}` : "no deck");
-    if (e.owned) parts.push(`${e.owned} owned`);
+    const parts = [e.pinned ? `${e.set_code.toUpperCase()} #${e.collector_number}` : tl.anyPrinting];
+    if (s.kind === "buy") parts.push(e.deck_name ? tl.forDeck(e.deck_name) : tl.noDeckLower);
+    if (e.owned) parts.push(tl.owned(e.owned));
     return parts.join(" · ");
   }
 
@@ -236,7 +238,7 @@
   {#if paneEntry}
     {@render card(paneEntry, screen.size === "pc" ? "bleed" : "pane")}
   {:else}
-    <p class="muted empty-pane">Tap a card for its options.</p>
+    <p class="muted empty-pane">{tl.tapCard}</p>
   {/if}
 {/snippet}
 
@@ -245,31 +247,30 @@
     <p class="error">{error}</p>
   {:else if loaded && !entries.length}
     <p class="muted">
-      The wishlist is empty. Add cards from a card's details (“Add to wishlist”), from a deck (“Add missing cards to the
-      wishlist”) or from Shopping.
+      {tl.empty}
     </p>
   {:else if loaded}
     <div class="lpanel ltotal">
       <span class="lsum">
         <small>
-          {someHidden ? `${shownDecks} of ${chips.length} · ${qty(visible)} of ${allCards} cards` : `Everything · ${allCards} card${allCards === 1 ? "" : "s"}`}
+          {someHidden ? tl.someShown(shownDecks, chips.length, qty(visible), allCards) : tl.everything(allCards)}
         </small>
         <b>{euros(sum(visible))}</b>
-        {#if unpriced}<small>{unpriced} without a price</small>{/if}
+        {#if unpriced}<small>{tl.noPriceN(unpriced)}</small>{/if}
       </span>
-      <button class="pill big" onclick={() => copy(visible.map((e) => e.id), someHidden ? "These cards" : "The wishlist")}
-        ><Copy size={16} /> {someHidden ? "Copy these" : "Copy all"}</button
+      <button class="pill big" onclick={() => copy(visible.map((e) => e.id), someHidden ? tl.theseCards : tl.theWishlist)}
+        ><Copy size={16} /> {someHidden ? tl.copyThese : tl.copyAll}</button
       >
-      <button class="lrb" onclick={() => save(visible.map((e) => e.id), someHidden ? "some decks" : "all")} aria-label="Save as a text file"
+      <button class="lrb" onclick={() => save(visible.map((e) => e.id), someHidden ? tl.someDecks : tl.all)} aria-label={tl.saveText}
         ><Download size={16} /></button
       >
-      <button class="lrb" class:on={picking} onclick={() => (picking ? picker.stop() : picker.start())} aria-pressed={picking} aria-label="Select several" title="Select several"
+      <button class="lrb" class:on={picking} onclick={() => (picking ? picker.stop() : picker.start())} aria-pressed={picking} aria-label={tl.selectSeveral} title={tl.selectSeveral}
         ><ListChecks size={16} /></button
       >
     </div>
     {#if chips.length > 1}
       <div class="dchips">
-        <button class="dchip" class:on={!someHidden} onclick={() => (hidden = [])}>All</button>
+        <button class="dchip" class:on={!someHidden} onclick={() => (hidden = [])}>{tl.allChip}</button>
         {#each chips as c (c.key)}
           <button class="dchip" class:on={someHidden && !hidden.includes(c.key)} class:off={hidden.includes(c.key)} onclick={() => toggleChip(c.key)}>
             {#if c.art}<img decoding="async" src={c.art} alt="" />{/if}{c.name}
@@ -280,19 +281,19 @@
     {#each bought.slice(0, 2) as b (b.id)}
       <p class="lnote alert">
         <CircleAlert size={13} />
-        {b.name}: you own {b.owned} now (bought?).
+        {tl.youOwnNow(b.name, b.owned)}
         {#if b.owned < b.qty}
-          <button onclick={() => act(() => updateWish(b.id, b.qty - b.owned, pin(b)))}>Lower to {b.qty - b.owned}</button>
+          <button onclick={() => act(() => updateWish(b.id, b.qty - b.owned, pin(b)))}>{tl.lowerTo(b.qty - b.owned)}</button>
         {:else}
-          <button onclick={() => remove(b)}>Remove it</button>
+          <button onclick={() => remove(b)}>{tl.removeIt}</button>
         {/if}
       </p>
     {/each}
     {#if bought.length > 2}
       <p class="lnote alert">
-        {bought.length - 2} more you own now.
-        <button onclick={() => act(() => removeWishes(bought.filter((b) => b.owned >= b.qty).map((b) => b.id)), "Removed.")}
-          >Remove those fully owned</button
+        {tl.moreOwned(bought.length - 2)}
+        <button onclick={() => act(() => removeWishes(bought.filter((b) => b.owned >= b.qty).map((b) => b.id)), tl.removed)}
+          >{tl.removeOwned}</button
         >
       </p>
     {/if}
@@ -309,30 +310,30 @@
           <button class="ltt plain" onclick={() => fold(s.key)}>
             <b>{s.name}</b>
             <small>
-              {qty(s.rows)} card{qty(s.rows) === 1 ? "" : "s"} · {euros(sum(s.rows))}{s.deck?.missing ? ` · ${s.deck.missing} missing${screen.size === "phone" ? "" : " in the deck"}` : ""}
+              {tl.nCards(qty(s.rows))} · {euros(sum(s.rows))}{s.deck?.missing ? ` · ${tl.missing(s.deck.missing, screen.size !== "phone")}` : ""}
             </small>
           </button>
-          <button class="lrb" onclick={() => copy(s.rows.map((e) => e.id), s.name)} aria-label="Copy {s.name}"><Copy size={15} /></button>
-          <button class="lrb" onclick={() => save(s.rows.map((e) => e.id), s.name)} aria-label="Save {s.name}"><Download size={15} /></button>
+          <button class="lrb" onclick={() => copy(s.rows.map((e) => e.id), s.name)} aria-label={tl.copyName(s.name)}><Copy size={15} /></button>
+          <button class="lrb" onclick={() => save(s.rows.map((e) => e.id), s.name)} aria-label={tl.saveName(s.name)}><Download size={15} /></button>
           {#if picking}
             {@const ids = s.rows.map((e) => e.id)}
             {@const all = picker.allOf(ids)}
             {@const some = !all && picker.someOf(ids)}
-            <button class="chk" class:on={all || some} class:some onclick={() => picker.setMany(ids, !all)} aria-label={all ? `Unselect ${s.name}` : `Select ${s.name}`}>
+            <button class="chk" class:on={all || some} class:some onclick={() => picker.setMany(ids, !all)} aria-label={all ? tl.unselectName(s.name) : tl.selectName(s.name)}>
               {#if all}<Check size={16} />{:else if some}<Minus size={16} />{/if}
             </button>
           {/if}
-          <button class="chev plain" class:shut={!open} onclick={() => fold(s.key)} aria-label={open ? "Fold" : "Unfold"}><ChevronDown size={18} /></button>
+          <button class="chev plain" class:shut={!open} onclick={() => fold(s.key)} aria-label={open ? tl.fold : tl.unfold}><ChevronDown size={18} /></button>
         </div>
         {#if open}
           {#each s.rows as e (e.id)}
             <div class="lrow" class:sel={picking ? picker.has(e.id) : screen.panes && paneEntry?.id === e.id} data-wish={e.id} use:swipeAway={() => remove(e)}>
               {#if picking}
-                <button class="chk" class:on={picker.has(e.id)} onclick={() => picker.toggle(e.id)} aria-label="Select {e.name}" aria-pressed={picker.has(e.id)}>
+                <button class="chk" class:on={picker.has(e.id)} onclick={() => picker.toggle(e.id)} aria-label={tl.selectName(e.name)} aria-pressed={picker.has(e.id)}>
                   {#if picker.has(e.id)}<Check size={16} />{/if}
                 </button>
               {:else}
-                <button class="star plain" class:on={e.buy_first} onclick={() => star(e)} aria-label={e.buy_first ? "Not first" : "Buy first"}
+                <button class="star plain" class:on={e.buy_first} onclick={() => star(e)} aria-label={e.buy_first ? tl.notFirst : tl.buyFirst}
                   ><Star size={19} /></button
                 >
               {/if}
@@ -347,17 +348,17 @@
       </div>
     {/each}
     {#if !sections.length}
-      <p class="lnote">No card for the decks chosen. <button onclick={() => (hidden = [])}>Show all</button></p>
+      <p class="lnote">{tl.noneForDecks} <button onclick={() => (hidden = [])}>{tl.showAll}</button></p>
     {/if}
 
     <p class="lnote foot">
       {#if confirmClear}
-        <button class="danger" onclick={() => act(() => removeWishes(entries.map((e) => e.id)), "Wishlist emptied.").then(() => (confirmClear = false))}
-          >Empty the whole wishlist</button
+        <button class="danger" onclick={() => act(() => removeWishes(entries.map((e) => e.id)), tl.emptied).then(() => (confirmClear = false))}
+          >{tl.emptyAll}</button
         >
-        · <button onclick={() => (confirmClear = false)}>Keep it</button>
+        · <button onclick={() => (confirmClear = false)}>{tl.keepIt}</button>
       {:else}
-        Star a card to put it in Buy first; swipe a card sideways to remove it, or select several with <ListChecks size={13} />. <button onclick={() => (confirmClear = true)}>Empty the wishlist…</button>
+        {tl.footHint} <ListChecks size={13} />. <button onclick={() => (confirmClear = true)}>{tl.emptyDots}</button>
       {/if}
     </p>
   {/if}
@@ -367,9 +368,9 @@
 
 {#if picking && shown}
   <SelectBar {picker} keys={visibleIds}>
-    <button onclick={() => starChosen(true)} disabled={!picker.count}><Star size={16} /> Buy first</button>
-    <button onclick={() => starChosen(false)} disabled={!picker.count}>Not first</button>
-    <button class="danger" onclick={removeChosen} disabled={!picker.count}><Trash size={16} /> Remove</button>
+    <button onclick={() => starChosen(true)} disabled={!picker.count}><Star size={16} /> {tl.buyFirst}</button>
+    <button onclick={() => starChosen(false)} disabled={!picker.count}>{tl.notFirst}</button>
+    <button class="danger" onclick={removeChosen} disabled={!picker.count}><Trash size={16} /> {tl.remove}</button>
   </SelectBar>
 {/if}
 

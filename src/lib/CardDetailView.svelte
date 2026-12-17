@@ -3,6 +3,7 @@
   // card on demand, rules text, flavour, the copies owned and where they are, and the decks whose list asks
   // for it. A copy row shows that printing; once chosen it can be made a proxy (or real) or moved.
   import { prefs, type CardPage } from "$lib/prefs.svelte";
+  const tcd = t.card;
   import { locale, t } from "$lib/i18n";
   import { onDataChanged } from "$lib/undo.svelte";
   import { onMount, untrack, type Snippet } from "svelte";
@@ -192,8 +193,8 @@
       const r = (await what()) as Partial<MoveResult> | undefined;
       const removed = r?.proxies_removed ?? 0;
       message = done;
-      if (removed) message += ` ${removed} proxy taken out of that deck.`;
-      if (r?.added_to_list) message += ` Added to that deck's list.`;
+      if (removed) message += ` ${tcd.proxyOut(removed)}`;
+      if (r?.added_to_list) message += ` ${tcd.addedToList}`;
       await load();
       onchange?.();
     } catch (e) {
@@ -208,13 +209,13 @@
     const to = Number(sel.value);
     sel.value = "";
     const place = where.find((p) => p.id === to);
-    if (place) act(() => moveCopy(c.copy_id, to), `One copy moved to ${place.name}.`);
+    if (place) act(() => moveCopy(c.copy_id, to), tcd.movedTo(place.name));
   }
 
   const toggleProxy = (c: OwnedCopy) =>
     act(
       () => setProxy(c.copy_id, !c.is_proxy),
-      c.qty > 1 ? `One copy marked as ${c.is_proxy ? "real" : "proxy"}.` : `Marked as ${c.is_proxy ? "real" : "proxy"}.`,
+      tcd.marked(c.qty > 1, c.is_proxy),
     );
 
   // "1 owned, now in Ratadrabik; also listed in 2 other decks"
@@ -225,10 +226,10 @@
     const holders = [...new Set(real.map((c) => c.location_name))];
     const proxyDecks = [...new Set(d.copies.filter((c) => c.is_proxy).map((c) => c.location_name))];
     const others = d.wanted_by.filter((w) => !holders.includes(w.name)).length;
-    let s = `${owned} owned`;
-    if (holders.length) s += `, now in ${holders.join(", ")}`;
-    if (proxyDecks.length) s += `; proxy in ${proxyDecks.join(", ")}`;
-    if (others) s += `; also listed in ${others} other deck${others > 1 ? "s" : ""}`;
+    let s = tcd.owned(owned);
+    if (holders.length) s += tcd.nowIn(holders.join(", "));
+    if (proxyDecks.length) s += tcd.proxyIn(proxyDecks.join(", "));
+    if (others) s += tcd.alsoListed(others);
     return s;
   });
 
@@ -236,7 +237,7 @@
     if (!shown || !d) return;
     try {
       await addToProxies(kind, shown, 1, null, proxyLang());
-      message = kind === "card" ? `${d.name} added to the proxy list.` : `A copy token of ${d.name} added to the proxy list.`;
+      message = kind === "card" ? tcd.addedProxies(d.name) : tcd.addedToken(d.name);
     } catch (e) {
       message = String(e);
     }
@@ -246,7 +247,7 @@
     if (!d) return;
     try {
       await addToWishlist(d.oracle_id, 1, null, pin ? shown : null);
-      message = pin ? `${d.name} (this printing) added to the wishlist.` : `${d.name} added to the wishlist.`;
+      message = pin ? tcd.addedWishPinned(d.name) : tcd.addedWish(d.name);
     } catch (e) {
       message = String(e);
     }
@@ -255,7 +256,7 @@
   const hasBack = $derived((d?.copies.find((c) => c.scryfall_id === shown)?.has_back ?? false) || (d?.faces.length ?? 0) > 1);
   const isToken = $derived(/Creature|Artifact|Enchantment|Planeswalker/.test(d?.type_line ?? ""));
   const statsOf = (f: { power: string | null; toughness: string | null; loyalty: string | null }) =>
-    f.power != null ? `${f.power} / ${f.toughness}` : f.loyalty != null ? `Loyalty ${f.loyalty}` : null;
+    f.power != null ? `${f.power} / ${f.toughness}` : f.loyalty != null ? tcd.loyalty(f.loyalty) : null;
   const euros = (n: number) => n.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
 
 
@@ -332,13 +333,13 @@
     if (can(dir)) (e.preventDefault(), step(dir));
   }}
 />
-<Sheet label={d?.name ?? "Card"} {onclose} width={620}>
+<Sheet label={d?.name ?? tcd.card} {onclose} width={620}>
   <!-- Swipe sideways: the previous or next card of the list this was opened from. -->
   <div class="aside" use:swipeAside={{ can, go: step }}>
   {#if picture}
     <div class="hero whole" bind:this={heroEl} use:pinch={{ onmove: paper, onend: letGo }} class:zooming={lifted !== null}>
       <img class="card" src={picture} alt="" />
-      <span class="hero-btns"><button class="round" onclick={onclose} aria-label="Close"><X size={18} /></button></span>
+      <span class="hero-btns"><button class="round" onclick={onclose} aria-label={t.common.close}><X size={18} /></button></span>
     </div>
   {:else if error}
     <p class="error">{error}</p>
@@ -362,9 +363,9 @@
         <span class="name plain"><strong>{d.name}</strong><ManaCost cost={d.mana_cost} /></span>
       {/if}
       <span class="hero-btns">
-        {#if shown}<button class="round" onclick={flipPicture} aria-label={whole ? "Show the art" : "Show the whole card"} title={whole ? "The art" : "The whole card"}><Image size={18} /></button>{/if}
-        {#if shown && hasBack}<button class="round" onclick={() => (back = !back)} aria-label="Turn over" title="Turn over"><RotateCw size={18} /></button>{/if}
-        <button class="round" onclick={onclose} aria-label="Close"><X size={18} /></button>
+        {#if shown}<button class="round" onclick={flipPicture} aria-label={whole ? tcd.showArt : tcd.showWhole} title={whole ? tcd.theArt : tcd.theWhole}><Image size={18} /></button>{/if}
+        {#if shown && hasBack}<button class="round" onclick={() => (back = !back)} aria-label={tcd.turnOver} title={tcd.turnOver}><RotateCw size={18} /></button>{/if}
+        <button class="round" onclick={onclose} aria-label={t.common.close}><X size={18} /></button>
       </span>
     </div>
 
@@ -373,7 +374,7 @@
       <div class="brief">
         <strong>{d.name}</strong>
         <small class="muted">{d.type_line}</small>
-        <button class="link" onclick={() => ((short = false), (whole = look().picture === "card"))}>All the details</button>
+        <button class="link" onclick={() => ((short = false), (whole = look().picture === "card"))}>{tcd.allDetails}</button>
       </div>
     {:else}
     <div class="text">
@@ -382,7 +383,7 @@
         <div class="type">
           <span>{f.type_line}</span>
           {#if statsOf(f)}<span class="pt">{statsOf(f)}</span>{/if}
-          {#if i === 0 && d.defense}<span class="pt">Defence {d.defense}</span>{/if}
+          {#if i === 0 && d.defense}<span class="pt">{tcd.defence(d.defense)}</span>{/if}
         </div>
         <RulesText text={f.oracle_text} />
       {/each}
@@ -390,7 +391,7 @@
       {#if d.game_changer || d.commander_legality === "banned"}
         <p class="tags">
           {#if d.game_changer}<span class="tag gc">Game Changer</span>{/if}
-          {#if d.commander_legality === "banned"}<span class="tag ban">Banned in Commander</span>{/if}
+          {#if d.commander_legality === "banned"}<span class="tag ban">{tcd.banned}</span>{/if}
         </p>
       {/if}
     </div>
@@ -400,19 +401,19 @@
         <div class="market-row">
           <span class="market-main">
             <small class="muted">Cardmarket{price ? ` · ${price.set_code.toUpperCase()}` : ""}</small>
-            <b>{price?.eur != null ? euros(price.eur) : cheapest?.eur != null ? `from ${euros(cheapest.eur)}` : "No price"}</b>
-            {#if price?.eur_foil != null}<small class="muted">Foil {euros(price.eur_foil)}</small>{/if}
+            <b>{price?.eur != null ? euros(price.eur) : cheapest?.eur != null ? tcd.from(euros(cheapest.eur)) : tcd.noPrice}</b>
+            {#if price?.eur_foil != null}<small class="muted">{tcd.foil(euros(price.eur_foil))}</small>{/if}
           </span>
           {#if cheapest && price && cheapest.scryfall_id !== price.scryfall_id && cheapest.eur != null}
             <span class="market-main">
-              <small class="muted">Cheapest · {cheapest.set_code.toUpperCase()}</small>
+              <small class="muted">{tcd.cheapest(cheapest.set_code.toUpperCase())}</small>
               <b>{euros(cheapest.eur)}</b>
             </span>
           {/if}
           <button class="pill" onclick={() => openUrl((price ?? cheapest ?? d!.prices[0]).cardmarket_url).catch((e) => (message = String(e)))}>Cardmarket ›</button>
         </div>
         {#if d.prices.length > 1}
-          <button class="link" onclick={() => (allPrintings = !allPrintings)}>{allPrintings ? "Fewer ‹" : `${d.prices.length} printings known ›`}</button>
+          <button class="link" onclick={() => (allPrintings = !allPrintings)}>{allPrintings ? tcd.fewer : tcd.printingsKnown(d.prices.length)}</button>
           {#if allPrintings}
             <table>
               <tbody>
@@ -425,7 +426,7 @@
                 {/each}
               </tbody>
             </table>
-            <p class="muted small">Only the printings the app has seen (your cards and suggestions). Foil in the last column.</p>
+            <p class="muted small">{tcd.printingsNote}</p>
           {/if}
         {/if}
       </div>
@@ -433,18 +434,18 @@
 
     {#if shown}
       <div class="chips">
-        <button class="pill" onclick={() => toProxies("card")}><Printer size={15} /> Proxy list</button>
-        {#if isToken}<button class="pill" onclick={() => toProxies("copy_token")}><Copy size={15} /> Copy token</button>{/if}
-        <button class="pill" onclick={() => toWishlist(false)}><Heart size={15} /> Wishlist</button>
-        <button class="pill" onclick={() => toWishlist(true)}><Pin size={15} /> Wishlist this printing</button>
-        <button class="pill" onclick={chooseDeck}><Layers size={15} /> Add to a deck…</button>
-        <button class="pill" onclick={() => (gotOne = true)}><PackagePlus size={15} /> I got one</button>
-        {#if d.can_lead}{@const id = d.oracle_id}<button class="pill" onclick={() => (buildDeckWith(id), onclose())}><Hammer size={15} /> Build a deck with it as commander</button>{/if}
+        <button class="pill" onclick={() => toProxies("card")}><Printer size={15} /> {tcd.proxyList}</button>
+        {#if isToken}<button class="pill" onclick={() => toProxies("copy_token")}><Copy size={15} /> {tcd.copyToken}</button>{/if}
+        <button class="pill" onclick={() => toWishlist(false)}><Heart size={15} /> {tcd.wishlist}</button>
+        <button class="pill" onclick={() => toWishlist(true)}><Pin size={15} /> {tcd.wishPrinting}</button>
+        <button class="pill" onclick={chooseDeck}><Layers size={15} /> {tcd.addToDeck}</button>
+        <button class="pill" onclick={() => (gotOne = true)}><PackagePlus size={15} /> {tcd.gotOne}</button>
+        {#if d.can_lead}{@const id = d.oracle_id}<button class="pill" onclick={() => (buildDeckWith(id), onclose())}><Hammer size={15} /> {tcd.buildWith}</button>{/if}
       </div>
     {/if}
     {#if message}<button class="message glass" onclick={() => (message = "")}>{message}</button>{/if}
 
-    <h3>Your copies</h3>
+    <h3>{tcd.yourCopies}</h3>
     <p class="muted small">{summary}</p>
     <div class="copies">
       {#each d.copies as c (c.copy_id)}
@@ -455,25 +456,25 @@
             <span class="copy-text">
               <span>{c.qty > 1 ? `${c.qty}× ` : ""}{c.set_code} #{c.collector_number} · {c.set_name}</span>
               <small class="muted">
-                {c.location_kind === "deck" ? "Deck" : "Box"} {c.location_name} · {c.rarity}{c.finish !== "normal" ? ` · ${c.finish}` : ""}{c.lang && c.lang !== "en" ? ` · ${c.lang}` : ""}
+                {c.location_kind === "deck" ? tcd.deck : tcd.box} {c.location_name} · {t.collection.rarities[c.rarity] ?? c.rarity}{c.finish !== "normal" ? ` · ${tcd.finishes[c.finish] ?? c.finish}` : ""}{c.lang && c.lang !== "en" ? ` · ${c.lang}` : ""}
               </small>
             </span>
-            {#if c.is_proxy}<span class="proxy">Proxy</span>{/if}
+            {#if c.is_proxy}<span class="proxy">{tcd.proxy}</span>{/if}
             {#if c.price_eur != null}<span class="price">{euros(c.price_eur)}</span>{/if}
           </button>
           {#if on}
             <div class="controls">
               {#if c.qty === 1}
-                <label class="pill"><input type="checkbox" checked={c.is_proxy} disabled={busy} onchange={() => toggleProxy(c)} /> Proxy</label>
+                <label class="pill"><input type="checkbox" checked={c.is_proxy} disabled={busy} onchange={() => toggleProxy(c)} /> {tcd.proxy}</label>
               {:else}
-                <button class="pill" disabled={busy} onclick={() => toggleProxy(c)}>Make one {c.is_proxy ? "real" : "a proxy"}</button>
+                <button class="pill" disabled={busy} onclick={() => toggleProxy(c)}>{tcd.makeOne(c.is_proxy)}</button>
               {/if}
-              <select disabled={busy} onchange={(e) => moveTo(c, e)} aria-label="Move one copy to">
-                <option value="">Move one to…</option>
-                <optgroup label="Decks">
+              <select disabled={busy} onchange={(e) => moveTo(c, e)} aria-label={tcd.moveOneTo}>
+                <option value="">{tcd.moveOne}</option>
+                <optgroup label={tcd.decks}>
                   {#each where.filter((p) => p.kind === "deck" && p.id !== c.location_id) as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
                 </optgroup>
-                <optgroup label="Boxes">
+                <optgroup label={tcd.boxes}>
                   {#each where.filter((p) => p.kind === "box" && p.id !== c.location_id) as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
                 </optgroup>
               </select>
@@ -481,12 +482,12 @@
           {/if}
         </div>
       {:else}
-        <p class="muted small">You don't own this card.</p>
+        <p class="muted small">{tcd.notOwned}</p>
       {/each}
     </div>
 
     {#if d.wanted_by.length}
-      <h3>In decklists</h3>
+      <h3>{tcd.inDecklists}</h3>
       <div class="lists">
         {#each d.wanted_by as w (w.deck_id)}
           {@const here = d.copies.filter((c) => c.location_id === w.deck_id)}
@@ -495,16 +496,16 @@
           <div class="list-row">
             <span class="list-name">
               {w.name}{w.qty > 1 ? ` (${w.qty})` : ""}
-              <small class="muted">{held >= w.qty ? "Here" : here.some((c) => c.is_proxy) ? "Proxy" : "Not in the deck"}</small>
+              <small class="muted">{held >= w.qty ? tcd.here : here.some((c) => c.is_proxy) ? tcd.proxy : tcd.notInDeck}</small>
             </span>
             {#if spare}
               <button
                 class="pill bring"
                 disabled={busy}
-                onclick={() => act(() => bringHere(w.deck_id, d!.oracle_id, spare.location_id), `One copy moved from ${spare.location_name} to ${w.name}.`)}
-                title="Move one real copy into this deck"
+                onclick={() => act(() => bringHere(w.deck_id, d!.oracle_id, spare.location_id), tcd.movedFromTo(spare.location_name, w.name))}
+                title={tcd.bringTitle}
               >
-                Bring one · from {spare.location_name}
+                {tcd.bringOne(spare.location_name)}
               </button>
             {/if}
             <RemoveFromDeck
@@ -527,15 +528,15 @@
     {/if}
 
     <button class="rulings-head" onclick={toggleRulings} aria-expanded={rulingsOpen}>
-      <h3>Rulings</h3><span class="muted">{rulingsOpen ? "‹" : "›"}</span>
+      <h3>{tcd.rulings}</h3><span class="muted">{rulingsOpen ? "‹" : "›"}</span>
     </button>
     {#if rulingsOpen}
       {#if rulingsError}
         <p class="error small">{rulingsError}</p>
       {:else if !rulings}
-        <p class="muted small">Asking Scryfall…</p>
+        <p class="muted small">{tcd.askingScryfall}</p>
       {:else if !rulings.length}
-        <p class="muted small">No rulings for this card.</p>
+        <p class="muted small">{tcd.noRulings}</p>
       {:else}
         {#each rulings as r, i (i)}
           <div class="ruling">
@@ -546,10 +547,10 @@
       {/if}
     {/if}
 
-    <p class="credit muted">Card data, rulings and images: Scryfall.</p>
+    <p class="credit muted">{tcd.credit}</p>
     {/if}
   {:else}
-    <p class="muted">Loading…</p>
+    <p class="muted">{t.common.loading}</p>
   {/if}
   </div>
   {#if act0}
@@ -561,16 +562,16 @@
 
 {#if deckChoice && d}
   {@const card = d.color_identity}
-  <Sheet label="Add to a deck" onclose={() => (deckChoice = null)} width={480}>
-    <h3 class="pick-title">Add {d.name} to…</h3>
+  <Sheet label={tcd.addToADeck} onclose={() => (deckChoice = null)} width={480}>
+    <h3 class="pick-title">{tcd.addNameTo(d.name)}</h3>
     <ul class="pick-decks">
       {#each deckChoice as k (k.id)}
         <li>
           <button onclick={() => pickDeck(k.id)}>
             {#if k.commanders[0]}<img src={cardImage(k.commanders[0].scryfall_id, "art_crop")} alt="" />{:else}<span class="noart"></span>{/if}
             <span class="pick-name"
-              ><strong>{k.name}{k.planned ? " · planned" : ""}</strong>
-              {#if !fits(k.color_identity, card)}<small class="muted">Outside its colours</small>{/if}</span
+              ><strong>{k.name}{k.planned ? tcd.planned : ""}</strong>
+              {#if !fits(k.color_identity, card)}<small class="muted">{tcd.outside}</small>{/if}</span
             >
             <Pips identity={k.color_identity} />
           </button>

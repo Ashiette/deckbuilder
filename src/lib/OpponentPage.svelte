@@ -5,6 +5,8 @@
   // Swipe it sideways for the next or previous profile; on the phone's full screen a swipe to the right
   // goes back to the list instead (like a deck's card pane).
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
+  import { locale, t } from "$lib/i18n";
+  const top = t.opponents;
   import Pencil from "@lucide/svelte/icons/pencil";
   import Trash from "@lucide/svelte/icons/trash-2";
   import Skull from "@lucide/svelte/icons/skull";
@@ -90,10 +92,10 @@
   const last = $derived(games[0]?.played_at ?? null);
   function ago(t: number) {
     const days = Math.floor((Date.now() / 1000 - t) / 86400);
-    if (days < 1) return "today";
-    if (days < 2) return "yesterday";
-    if (days < 7) return `${days} days ago`;
-    return new Date(t * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+    if (days < 1) return top.today;
+    if (days < 2) return top.yesterday;
+    if (days < 7) return top.daysAgo(days);
+    return new Date(t * 1000).toLocaleDateString(locale, { day: "numeric", month: "short" });
   }
   const theirs = (g: Game) => g.opponents.find((o) => o.profile === p.uid);
   const short = (c: CommanderRef[]) => c.map((x) => x.name.split(",")[0]).join(" + ");
@@ -102,13 +104,13 @@
 <div class="op" class:full data-noswipe={full ? "" : undefined} use:cardSwipe={{ vertical: false, horizontal: true, can: (d) => (full && d === -1) || can(d), step: (d) => (full && d === -1 ? onback?.() : step(d)) }}>
   {#if full}
     <div class="bar">
-      <button class="round" onclick={onback} aria-label="Back to the opponents"><ChevronLeft size={20} /></button>
-      <b>Opponents</b>
+      <button class="round" onclick={onback} aria-label={top.back}><ChevronLeft size={20} /></button>
+      <b>{top.title}</b>
       {#if confirmDelete}
-        <button class="pill danger" onclick={remove}>Delete {p.name}</button>
-        <button class="pill" onclick={() => (confirmDelete = false)}>Keep</button>
+        <button class="pill danger" onclick={remove}>{top.deleteName(p.name)}</button>
+        <button class="pill" onclick={() => (confirmDelete = false)}>{top.keep}</button>
       {:else}
-        <button class="round" onclick={() => (confirmDelete = true)} aria-label="Delete {p.name}"><Trash size={18} /></button>
+        <button class="round" onclick={() => (confirmDelete = true)} aria-label={top.deleteName(p.name)}><Trash size={18} /></button>
       {/if}
     </div>
   {/if}
@@ -119,38 +121,38 @@
         <form class="edit" onsubmit={(e) => (e.preventDefault(), rename())}>
           <!-- svelte-ignore a11y_autofocus -->
           <input bind:value={editName} autofocus />
-          <button class="primary" type="submit" disabled={!editName.trim()}>Save</button>
-          <button type="button" class="pill" onclick={() => (editing = false)}>Cancel</button>
+          <button class="primary" type="submit" disabled={!editName.trim()}>{t.common.save}</button>
+          <button type="button" class="pill" onclick={() => (editing = false)}>{t.common.cancel}</button>
         </form>
       {:else}
         <span class="ltt">
-          <b class="name">{p.name} {#if nemesis}<span class="badge"><Skull size={11} /> Nemesis</span>{/if}</b>
-          <small>{p.games ? `${p.games} game${p.games === 1 ? "" : "s"} together` : "No game together yet"}{last ? ` · last ${ago(last)}` : ""}</small>
+          <b class="name">{p.name} {#if nemesis}<span class="badge"><Skull size={11} /> {top.nemesis}</span>{/if}</b>
+          <small>{p.games ? top.gamesTogether(p.games) : top.noGame}{last ? top.last(ago(last)) : ""}</small>
         </span>
-        <button class="lrb" onclick={() => ((editing = true), (editName = p.name))} aria-label="Rename"><Pencil size={15} /></button>
+        <button class="lrb" onclick={() => ((editing = true), (editName = p.name))} aria-label={top.rename}><Pencil size={15} /></button>
       {/if}
     </div>
     {#if error}<p class="error">{error}</p>{/if}
 
     {#if p.games}
       <div class="stats">
-        <span><small>You won</small><b>{p.wins}</b></span>
-        <span><small>They won</small><b>{p.their_wins}</b></span>
-        <span><small>Others</small><b>{others}</b></span>
+        <span><small>{top.youWon}</small><b>{p.wins}</b></span>
+        <span><small>{top.theyWon}</small><b>{p.their_wins}</b></span>
+        <span><small>{top.others}</small><b>{others}</b></span>
       </div>
     {/if}
 
     <div class="h">
-      <span>Their commanders</span>
-      {#if !adding}<button class="link" onclick={() => ((adding = true), (pending = null))}><Plus size={14} /> Commander</button>{/if}
+      <span>{top.theirCommanders}</span>
+      {#if !adding}<button class="link" onclick={() => ((adding = true), (pending = null))}><Plus size={14} /> {top.commander}</button>{/if}
     </div>
     {#if adding}
       <div class="adder">
         {#if pending}
-          <p class="muted note">{pending.name}: <button class="link" onclick={finishOne}>save it alone</button>, or pick its partner below.</p>
+          <p class="muted note">{pending.name} : <button class="link" onclick={finishOne}>{top.saveAlone}</button>{top.orPartner}</p>
         {/if}
         <CommanderSearch onpick={pick} />
-        <button class="pill" onclick={() => ((adding = false), (pending = null))}>Cancel</button>
+        <button class="pill" onclick={() => ((adding = false), (pending = null))}>{t.common.cancel}</button>
       </div>
     {/if}
     {#each p.commanders as c (c.commanders.map((x) => x.oracle_id).join())}
@@ -161,44 +163,44 @@
         </span>
         <span class="lt">
           <span>{c.commanders.map((x) => x.name).join(" + ")}</span>
-          <small>{[c.games ? `${c.games} game${c.games === 1 ? "" : "s"}` : "", c.saved ? "saved" : ""].filter(Boolean).join(" · ")}</small>
+          <small>{[c.games ? top.nGames(c.games) : "", c.saved ? top.saved : ""].filter(Boolean).join(" · ")}</small>
         </span>
-        {#if !c.saved}<button class="link" onclick={() => saveList([...savedIds(), ids])}>Keep</button>{/if}
-        <button class="x" onclick={() => forget(ids, c.games > 0)} aria-label="Remove {c.commanders.map((x) => x.name).join(' + ')}"><X size={15} /></button>
+        {#if !c.saved}<button class="link" onclick={() => saveList([...savedIds(), ids])}>{top.keep}</button>{/if}
+        <button class="x" onclick={() => forget(ids, c.games > 0)} aria-label={top.removeName(c.commanders.map((x) => x.name).join(" + "))}><X size={15} /></button>
       </div>
     {:else}
-      {#if !adding}<p class="muted note">None yet: add one, or log a game with them.</p>{/if}
+      {#if !adding}<p class="muted note">{top.noneYet}</p>{/if}
     {/each}
     {#if p.hidden_commanders.length}
       <button class="link unhide" onclick={() => saveList(savedIds(), [])}>{p.hidden_commanders.length} hidden · show again</button>
     {/if}
 
     {#if games.length}
-      <div class="h"><span>Games together</span></div>
+      <div class="h"><span>{top.gamesTitle}</span></div>
       {#each games as g (g.id)}
         {@const o = theirs(g)}
         <div class="lrow">
           {#if g.commanders[0]?.scryfall_id}<img class="lth" src={cardImage(g.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
           <span class="lt">
-            <span>{g.deck_name}{o?.commanders.length ? ` vs ${short(o.commanders)}` : ""}</span>
-            <small>{ago(g.played_at)} · {g.players} players{o?.winner ? ` · ${p.name} won` : ""}</small>
+            <span>{g.deck_name}{o?.commanders.length ? top.vs(short(o.commanders)) : ""}</span>
+            <small>{ago(g.played_at)} · {top.players(g.players)}{o?.winner ? top.won(p.name) : ""}</small>
           </span>
-          <span class="res {g.result}">{g.result === "win" ? "Win" : g.result === "loss" ? "Loss" : "Draw"}</span>
+          <span class="res {g.result}">{t.when.result[g.result]}</span>
         </div>
       {/each}
     {/if}
 
     {#if !full}
       <div class="acts">
-        {#if onplay}<button class="primary" onclick={() => onplay(p.uid)}><Swords size={16} /> Play a game with {p.name}</button>{/if}
+        {#if onplay}<button class="primary" onclick={() => onplay(p.uid)}><Swords size={16} /> {top.playWith(p.name)}</button>{/if}
         {#if confirmDelete}
-          <button class="pill danger" onclick={remove}>Delete {p.name}</button>
-          <button class="pill" onclick={() => (confirmDelete = false)}>Keep</button>
+          <button class="pill danger" onclick={remove}>{top.deleteName(p.name)}</button>
+          <button class="pill" onclick={() => (confirmDelete = false)}>{top.keep}</button>
         {:else}
-          <button class="pill danger" onclick={() => (confirmDelete = true)}><Trash size={15} /> Delete</button>
+          <button class="pill danger" onclick={() => (confirmDelete = true)}><Trash size={15} /> {top.delete}</button>
         {/if}
       </div>
-      <p class="muted note">Deleting a profile keeps the games: they show the name it had.</p>
+      <p class="muted note">{top.deleteNote}</p>
     {/if}
   </div>
   {#if full && onplay}

@@ -5,6 +5,8 @@
   // Nothing is stored: it is worked out again each time; "All to the wishlist" keeps it.
   // Tap a card: its details on the phone, the pane beside the list elsewhere. Keys: ↑ ↓, Enter, Del, Esc.
   import { onMount } from "svelte";
+  import { t } from "$lib/i18n";
+  const tsh = t.shop;
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Copy from "@lucide/svelte/icons/copy";
   import Heart from "@lucide/svelte/icons/heart";
@@ -58,7 +60,7 @@
   $effect(() => keep("shopSkip", skipped));
   function skip(c: ShopCard) {
     skipped = [...skipped, c.oracle_id];
-    offerLocalUndo(`${c.name} left out of the shopping list`, () => (skipped = skipped.filter((x) => x !== c.oracle_id)));
+    offerLocalUndo(tsh.leftOut(c.name), () => (skipped = skipped.filter((x) => x !== c.oracle_id)));
   }
   const cards = $derived((list?.cards ?? []).filter((c) => !skipped.includes(c.oracle_id)));
   const hiddenHere = $derived((list?.cards.length ?? 0) - cards.length);
@@ -94,7 +96,7 @@
   async function copy() {
     try {
       await navigator.clipboard.writeText(text());
-      message = "Copied: paste it into a Cardmarket wants list.";
+      message = tsh.copied;
     } catch (e) {
       message = String(e);
     }
@@ -103,7 +105,7 @@
     busy = true;
     try {
       const n = await shoppingToWishlist(chosen, oneEach, skipped);
-      message = n ? `${n} card${n === 1 ? "" : "s"} added to the wishlist.` : "They are all on the wishlist already.";
+      message = n ? tsh.addedN(n) : tsh.allWished;
       await load();
     } catch (e) {
       message = String(e);
@@ -114,7 +116,7 @@
   async function wishOne(c: ShopCard) {
     try {
       await addToWishlist(c.oracle_id, c.qty);
-      message = `${c.name} added to the wishlist.`;
+      message = tsh.added(c.name);
       await load();
     } catch (e) {
       message = String(e);
@@ -163,53 +165,52 @@
   {#if paneCard}
     {@const c = paneCard}
     <div class="pane" use:cardSwipe={{ vertical: false, horizontal: true, can, step }}>
-      {#if focusId}<button class="round x" onclick={() => (focusId = null)} aria-label="Close"><X size={18} /></button>{/if}
+      {#if focusId}<button class="round x" onclick={() => (focusId = null)} aria-label={t.common.close}><X size={18} /></button>{/if}
       {#if c.scryfall_id}<img loading="lazy" decoding="async" class="card" src={cardImage(c.scryfall_id, "normal")} alt={c.name} />{/if}
       <h3>{c.qty > 1 ? `${c.qty}× ` : ""}{c.name}</h3>
-      <b class="price">{c.price != null ? euros(c.price * c.qty) : "No price"}</b>
-      <small class="muted">{c.qty > 1 && c.price != null ? `${euros(c.price)} each, ` : ""}cheapest printing (Cardmarket trend)</small>
-      <p class="needs"><span class="muted">Needed by</span> {c.decks.join(", ")}</p>
-      {#if c.wished}<p class="muted small">Already on the wishlist.</p>{/if}
+      <b class="price">{c.price != null ? euros(c.price * c.qty) : tsh.noPrice}</b>
+      <small class="muted">{c.qty > 1 && c.price != null ? tsh.each(euros(c.price)) : ""}{tsh.cheapest}</small>
+      <p class="needs"><span class="muted">{tsh.neededBy}</span> {c.decks.join(", ")}</p>
+      {#if c.wished}<p class="muted small">{tsh.alreadyWished}</p>{/if}
       <div class="acts">
         <button class="primary" onclick={() => openUrl(c.cardmarket_url).catch((e) => (message = String(e)))}
-          ><ExternalLink size={16} /> Open on Cardmarket</button
+          ><ExternalLink size={16} /> {tsh.openCardmarket}</button
         >
-        {#if c.scryfall_id}<button class="pill" onclick={() => (buying = c)}><ShoppingBag size={16} /> I bought it</button>{/if}
-        {#if !c.wished}<button class="pill" onclick={() => wishOne(c)}><Heart size={16} /> To the wishlist</button>{/if}
-        <button class="pill" onclick={() => (detail = c.oracle_id)}><Info size={16} /> Card details</button>
-        <button class="pill" onclick={() => skip(c)}><EyeOff size={16} /> Leave out</button>
+        {#if c.scryfall_id}<button class="pill" onclick={() => (buying = c)}><ShoppingBag size={16} /> {tsh.iBought}</button>{/if}
+        {#if !c.wished}<button class="pill" onclick={() => wishOne(c)}><Heart size={16} /> {tsh.toWishlist}</button>{/if}
+        <button class="pill" onclick={() => (detail = c.oracle_id)}><Info size={16} /> {tsh.cardDetails}</button>
+        <button class="pill" onclick={() => skip(c)}><EyeOff size={16} /> {tsh.leaveOut}</button>
       </div>
       <p class="keys muted">
-        {#if screen.size === "pc" && !screen.finger}<kbd>↑</kbd><kbd>↓</kbd> card · <kbd>Enter</kbd> details · <kbd>Del</kbd> leave out{:else}Swipe for
-          the next or previous card{/if}
+        {#if screen.size === "pc" && !screen.finger}<kbd>↑</kbd><kbd>↓</kbd> {tsh.keys[0]} · <kbd>Enter</kbd> {tsh.keys[1]} · <kbd>Del</kbd> {tsh.keys[2]}{:else}{tsh.swipeHint}{/if}
       </p>
     </div>
   {:else}
-    <p class="muted empty-pane">Nothing to buy for these decks.</p>
+    <p class="muted empty-pane">{tsh.nothingForDecks}</p>
   {/if}
 {/snippet}
 
 {#snippet body()}
   <div class="lpanel first">
     <div class="lhead">
-      <span class="ltt"><b>For these decks</b><small>{chosen.length} of {decks.length} · tap a deck to leave it out</small></span>
-      <button class="link" onclick={() => (off = [])}>All</button>
+      <span class="ltt"><b>{tsh.forDecks}</b><small>{tsh.chosen(chosen.length, decks.length)}</small></span>
+      <button class="link" onclick={() => (off = [])}>{tsh.all}</button>
       <span class="muted">·</span>
-      <button class="link" onclick={() => (off = decks.map((d) => d.id))}>None</button>
+      <button class="link" onclick={() => (off = decks.map((d) => d.id))}>{tsh.none}</button>
     </div>
     <div class="dchips wrap">
       {#each decks as d (d.id)}
         <button class="dchip" class:on={!off.includes(d.id)} class:off={off.includes(d.id)} onclick={() => toggle(d.id)}>
           {#if d.commanders[0]?.scryfall_id}<img decoding="async" src={cardImage(d.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
-          {d.name}{d.planned ? " · planned" : ""}
+          {d.name}{d.planned ? tsh.planned : ""}
         </button>
       {/each}
     </div>
     <label class="switch">
       <span>
-        One copy of each card
+        {tsh.oneEach}
         <small class="muted">
-          {oneEach ? "A card several decks use is bought once: you move it between them." : "Off: each deck gets its own (two decks with Sol Ring = two)."}
+          {oneEach ? tsh.oneEachOn : tsh.oneEachOff}
         </small>
       </span>
       <input class="toggle" type="checkbox" role="switch" bind:checked={oneEach} />
@@ -221,19 +222,19 @@
   {:else if list}
     <div class="lpanel ltotal">
       <span class="lsum">
-        <small>To buy · {count} card{count === 1 ? "" : "s"}{unpriced ? ` · ${unpriced} without a price` : ""}</small>
+        <small>{tsh.toBuy(count, unpriced)}</small>
         <b>{euros(total)}</b>
       </span>
       {#if cards.length}
-        <button class="lrb" onclick={copy} aria-label="Copy as text"><Copy size={16} /></button>
-        <button class="primary towish" disabled={busy} onclick={toWishlist}><Heart size={16} /> All to the wishlist</button>
+        <button class="lrb" onclick={copy} aria-label={tsh.copyText}><Copy size={16} /></button>
+        <button class="primary towish" disabled={busy} onclick={toWishlist}><Heart size={16} /> {tsh.allToWishlist}</button>
       {/if}
     </div>
     {#if message}<button class="msg" onclick={() => (message = "")}>{message}</button>{/if}
     {#if hiddenHere}
       <p class="lnote">
-        {hiddenHere} left out (swiped away).
-        <button onclick={() => (skipped = skipped.filter((x) => !list?.cards.some((c) => c.oracle_id === x)))}>Show again</button>
+        {tsh.hidden(hiddenHere)}
+        <button onclick={() => (skipped = skipped.filter((x) => !list?.cards.some((c) => c.oracle_id === x)))}>{tsh.showAgain}</button>
       </p>
     {/if}
     {#if cards.length}
@@ -244,12 +245,12 @@
               {#if c.scryfall_id}<img class="lth" src={cardImage(c.scryfall_id, "art_crop")} alt="" loading="lazy" />{/if}
               <span class="lt">
                 <span>{c.qty > 1 ? `${c.qty}× ` : ""}{c.name}</span>
-                <small>{c.decks.join(", ")}{c.wished ? " · on the wishlist" : ""}</small>
+                <small>{c.decks.join(", ")}{c.wished ? tsh.onWishlist : ""}</small>
               </span>
               <span class="lpr">{c.price != null ? euros(c.price * c.qty) : "–"}</span>
             </button>
             {#if c.scryfall_id}
-              <button class="cm" onclick={() => (buying = c)} aria-label="I bought it" title="I bought it"><ShoppingBag size={16} /></button>
+              <button class="cm" onclick={() => (buying = c)} aria-label={tsh.iBought} title={tsh.iBought}><ShoppingBag size={16} /></button>
             {/if}
             <button class="cm" onclick={() => openUrl(c.cardmarket_url).catch((e) => (message = String(e)))} aria-label="Cardmarket" title="Cardmarket">
               <ExternalLink size={16} />
@@ -258,9 +259,9 @@
         {/each}
       </div>
     {:else}
-      <p class="lnote">Nothing to buy: you own every card these decks need.</p>
+      <p class="lnote">{tsh.ownAll}</p>
     {/if}
-    <p class="lnote foot">Real copies you own anywhere count; basic lands left out. Swipe a card sideways to leave it out.</p>
+    <p class="lnote foot">{tsh.foot}</p>
   {/if}
 {/snippet}
 
