@@ -35,6 +35,8 @@
   import DeckInfoView from "$lib/DeckInfoView.svelte";
   import DeckBuildView from "$lib/DeckBuildView.svelte";
   import DeckImport from "$lib/DeckImport.svelte";
+  import AddCardSheet from "$lib/AddCardSheet.svelte";
+  import WhereSheet, { type WhereCard } from "$lib/WhereSheet.svelte";
   import DeckColours from "$lib/DeckColours.svelte";
   import { pager, slide } from "$lib/pager";
   import { SvelteSet } from "svelte/reactivity";
@@ -137,6 +139,10 @@
   });
   let busy = $state(false);
   let importing = $state(false);
+  // "+ Add card", then "Where is it?" (also after importing cards into the deck).
+  let addingCards = $state(false);
+  let whereCards = $state<WhereCard[] | null>(null);
+  let whereListed = $state(false);
   let more = $state(false);
   let readyCheck = $state(false);
   // The full-screen Playmat: "carry" goes on with the saved game, "new" deals a new one.
@@ -351,7 +357,8 @@
     <button class="pill" class:on={picker.on} aria-pressed={picker.on} onclick={() => (picker.on ? picker.stop() : picker.start())}
       ><ListChecks size={15} /> Select</button
     >
-    <button class="pill" onclick={() => ((importing = true), (message = ""))}><Plus size={15} /> Import cards</button>
+    <button class="pill" onclick={() => ((addingCards = true), (message = ""))}><Plus size={15} /> Add card</button>
+    <button class="pill" onclick={() => ((importing = true), (message = ""))}>Import cards</button>
     <button class="pill" disabled={busy || !pullable} onclick={pullAll}>Pull from boxes{pullable ? ` (${pullable})` : ""}</button>
     <button class="pill" disabled={busy || !counts.missing} onclick={missingToWishlist}>Missing → wishlist</button>
     <button class="pill" disabled={busy || !counts.missing} onclick={missingToProxies}>Missing → proxies</button>
@@ -568,8 +575,27 @@
 {#if importing && deck}
   <Sheet label="Import cards" onclose={() => (importing = false)} width={640}>
     <h3 class="sheet-title">Import into {deck.name}</h3>
-    <DeckImport deckId={deck.id} ondone={(m) => ((message = m), (importing = false), load())} />
+    <DeckImport
+      deckId={deck.id}
+      ondone={(m) => ((message = m), (importing = false), load())}
+      onadded={(cards) => ((whereListed = true), (whereCards = cards))}
+    />
   </Sheet>
+{/if}
+
+{#if addingCards && deck}
+  <AddCardSheet {deck} onclose={() => (addingCards = false)} onnext={(cards) => ((addingCards = false), (whereListed = false), (whereCards = cards))} />
+{/if}
+
+{#if whereCards && deck}
+  <WhereSheet
+    {deck}
+    cards={whereCards}
+    listed={whereListed}
+    title={whereListed ? `Where are the ${whereCards.reduce((n, c) => n + c.qty, 0)} cards just added?` : ""}
+    onclose={() => (whereCards = null)}
+    ondone={(m) => ((message = m), (whereCards = null), load())}
+  />
 {/if}
 
 <style>

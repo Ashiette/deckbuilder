@@ -40,6 +40,7 @@
   import Package from "@lucide/svelte/icons/package";
   import Check from "@lucide/svelte/icons/check";
   import Minus from "@lucide/svelte/icons/minus";
+  import Plus from "@lucide/svelte/icons/plus";
   import ListChecks from "@lucide/svelte/icons/list-checks";
   import Trash from "@lucide/svelte/icons/trash-2";
   import type { Picker } from "$lib/picker.svelte";
@@ -58,6 +59,7 @@
     proxyLang,
     remember,
     removeManyFromDeck,
+    oneLessInDeck,
     setSlotBoard,
     setSlotPrinting,
     type CardDetail,
@@ -71,6 +73,7 @@
   import ManaCost from "$lib/ManaCost.svelte";
   import CardDetailView from "$lib/CardDetailView.svelte";
   import RemoveFromDeck from "$lib/RemoveFromDeck.svelte";
+  import WhereSheet from "$lib/WhereSheet.svelte";
   import Sheet from "$lib/Sheet.svelte";
   import { press } from "$lib/press";
   import { swipeAside } from "$lib/pager";
@@ -213,8 +216,8 @@
   async function act(what: () => Promise<unknown>, done: string) {
     busy = true;
     try {
-      const r = (await what()) as Partial<MoveResult> | undefined;
-      let m = done;
+      const r = (await what()) as (Partial<MoveResult> & { note?: string }) | undefined;
+      let m = done + (r?.note ?? "");
       if (r?.proxies_removed) m += ` ${r.proxies_removed} proxy taken out of the deck.`;
       if (r?.added_to_list) m += " Added to the deck's list.";
       menu = null;
@@ -292,6 +295,31 @@
       picker?.stop();
       return `${plural2(chosen.length, "card")} added to the proxy list.`;
     });
+
+  // − / + on a card (main deck): + asks "Where is it?" for the extra copy; − drops a proxy first,
+  // else a real copy goes to a box (asked in the menu, the last box used chosen).
+  let moreOf = $state<SlotView | null>(null);
+  let fewerAsk = $state(false);
+  $effect(() => {
+    if (!menu) fewerAsk = false;
+  });
+  const fewerNeedsBox = (s: SlotView) => !/^Basic /.test(s.type_line) && s.proxies === 0 && s.here > s.qty - 1;
+  async function fewer(s: SlotView) {
+    if (fewerNeedsBox(s) && !fewerAsk) {
+      fewerAsk = true;
+      boxes = (await places()).filter((p) => p.kind === "box");
+      if (box === null || !boxes.some((b) => b.id === box)) box = boxes[0]?.id ?? null;
+      return;
+    }
+    const toBox = fewerNeedsBox(s) ? box : null;
+    if (toBox !== null) keep("removeToBox", toBox);
+    fewerAsk = false;
+    await act(async () => {
+      const r = await oneLessInDeck(deck.id, s.slot_id, toBox);
+      if (r.moved) return { note: ` The copy went to box ${boxes.find((b) => b.id === toBox)?.name ?? ""}.` };
+      if (r.discarded) return { note: s.proxies ? " A proxy was taken out." : "" };
+    }, `${s.name}: ${s.qty - 1} in the deck.`);
+  }
 
   // Removing: real copies in the deck go to a box, chosen once for all of them.
   let removing = $state(false);
@@ -424,6 +452,29 @@
     </div>
     <div class="menu">
       <button onclick={() => ((fullDetail = s.oracle_id), (menu = null))}><Info size={19} /> Card details</button>
+      {#if s.board === "main"}
+        <div class="qty">
+          <span>Copies in the deck</span>
+          <button class="round" disabled={busy || s.qty <= 1} onclick={() => fewer(s)} aria-label="One fewer"><Minus size={18} /></button>
+          <b>{s.qty}</b>
+          <button class="round" disabled={busy} onclick={() => ((moreOf = s), (menu = null))} aria-label="One more"><Plus size={18} /></button>
+        </div>
+        {#if fewerAsk}
+          <div class="fewer">
+            <label class="boxpick">
+              The real copy goes to box
+              <select bind:value={box}>
+                {#each boxes as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
+              </select>
+            </label>
+            {#if !boxes.length}<p class="error">Create a box first (Settings › Import): real cards need somewhere to go.</p>{/if}
+            <div class="sheet-acts">
+              <button class="primary" disabled={busy || box === null} onclick={() => fewer(s)}>One fewer</button>
+              <button onclick={() => (fewerAsk = false)}>Cancel</button>
+            </div>
+          </div>
+        {/if}
+      {/if}
       {#if picker}<button onclick={() => (picker.start(s.slot_id), (menu = null), (open = null))}><ListChecks size={19} /> Select several…</button>{/if}
       <button disabled={busy} onclick={() => act(() => addToWishlist(s.oracle_id, Math.max(1, s.qty - s.here), deck.id), `${s.name} added to the wishlist.`)}
         ><Heart size={19} /> Add to wishlist</button
@@ -485,6 +536,17 @@
     <button disabled={busy || !chosen.length} onclick={chosenToProxies}><Printer size={16} /> Proxy list</button>
     <button class="danger" disabled={busy || !chosen.length} onclick={askRemove}><Trash size={16} /> Remove…</button>
   </SelectBar>
+{/if}
+
+{#if moreOf}
+  {@const m = moreOf}
+  <WhereSheet
+    {deck}
+    cards={[{ oracle_id: m.oracle_id, name: m.name, scryfall_id: m.scryfall_id, qty: 1, in_boxes: m.elsewhere.filter((e) => e.kind === "box").reduce((n, e) => n + e.qty, 0), in_decks: m.elsewhere.filter((e) => e.kind === "deck").map((e) => e.name) }]}
+    title={`One more ${m.name}: where is it?`}
+    onclose={() => (moreOf = null)}
+    ondone={async (msg) => ((moreOf = null), notify(msg), await onchange())}
+  />
 {/if}
 
 {#if removing}
@@ -829,6 +891,24 @@
   }
   .remove {
     padding: 8px 4px;
+  }
+  .qty {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 4px;
+  }
+  .qty span {
+    flex: 1;
+    font-size: 16px;
+  }
+  .qty b {
+    min-width: 2ch;
+    text-align: center;
+    font-size: 18px;
+  }
+  .fewer {
+    padding: 4px 4px 10px;
   }
   .remove :global(.remove) {
     background: none;

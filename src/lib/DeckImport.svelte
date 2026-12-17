@@ -17,8 +17,18 @@
     type DeckPreview,
     type LocationSummary,
   } from "$lib/api";
+  import type { WhereCard } from "$lib/WhereSheet.svelte";
 
-  let { deckId = null, ondone }: { deckId?: number | null; ondone: (message: string) => void } = $props();
+  let {
+    deckId = null,
+    ondone,
+    onadded,
+  }: {
+    deckId?: number | null;
+    ondone: (message: string) => void;
+    /** Cards added to an existing deck's list (main deck), so the deck can ask where they are. */
+    onadded?: (cards: WhereCard[]) => void;
+  } = $props();
 
   /** One list waiting to be imported; `crowned` = the line numbers chosen as commanders (null = as in the text). */
   type Item = {
@@ -168,17 +178,26 @@
   async function run() {
     const done: string[] = [];
     const failed: Item[] = [];
+    let added: WhereCard[] | null = null;
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
       busy = `Importing ${i + 1} of ${items.length}…`;
       try {
         if (existing && mode === "add") {
           const n = await applyAddToDeck(existing.id, it.text);
-          done.push(
-            n
-              ? `${n} card${n > 1 ? "s" : ""} added to ${existing.name}. Each shows where it is; “Pull everything from boxes” brings in the ones in boxes.`
-              : `Nothing to add: ${existing.name} already has every card of the list.`,
-          );
+          done.push(n ? `${n} card${n > 1 ? "s" : ""} added to ${existing.name}.` : `Nothing to add: ${existing.name} already has every card of the list.`);
+          // The new main-deck cards: the deck then asks where they are.
+          const fresh = (it.add?.lines ?? [])
+            .filter((l) => l.board === "main" && l.qty > l.in_deck)
+            .map((l) => ({
+              oracle_id: l.oracle_id,
+              name: l.name,
+              scryfall_id: l.scryfall_id,
+              qty: l.qty - l.in_deck,
+              in_boxes: l.in_boxes,
+              in_decks: l.in_other_decks ? [`${l.in_other_decks} other deck${l.in_other_decks > 1 ? "s" : ""}`] : [],
+            }));
+          if (n && fresh.length && onadded && deckId !== null) added = fresh;
         } else {
           await applyDeckImport(it.name, it.text, it.crowned, it.physical);
           done.push(existing ? `${existing.name}: list replaced.` : `Deck “${it.name}” created.`);
@@ -192,6 +211,7 @@
     items = failed;
     decks = (await listLocations()).filter((l) => l.kind === "deck");
     if (done.length) ondone(done.join(" ") + (failed.length ? ` ${failed.length} failed (see below).` : ""));
+    if (added) onadded?.(added);
   }
 </script>
 

@@ -558,7 +558,30 @@ pub fn remove_many_from_deck(state: AppStateRef<'_>, deck_id: i64, oracle_ids: V
 #[tauri::command]
 pub fn mark_owned(state: AppStateRef<'_>, deck_id: i64, oracle_ids: Vec<String>) -> Result<decks::OwnedResult> {
     let label = format!("Marked as owned in {}", place_name(&*lock(&state)?, deck_id));
-    undoable(&state, label, |c| decks::mark_owned(c, deck_id, &oracle_ids))
+    undoable(&state, label, |c| decks::mark_owned(c, deck_id, &oracle_ids, false))
+}
+
+/// "Here, in the deck" for cards already on the deck's list (after an import): real copies are
+/// recorded even when another copy is in a box (Warren says this one is in the deck).
+#[tauri::command]
+pub fn mark_here(state: AppStateRef<'_>, deck_id: i64, oracle_ids: Vec<String>) -> Result<decks::OwnedResult> {
+    let label = format!("Marked as here in {}", place_name(&*lock(&state)?, deck_id));
+    undoable(&state, label, |c| decks::mark_owned(c, deck_id, &oracle_ids, true))
+}
+
+/// "+ Add card": cards added to the main deck (qty each); those in `here` get real copies in it.
+#[tauri::command]
+pub fn add_cards_to_deck(state: AppStateRef<'_>, deck_id: i64, items: Vec<(String, i64)>, here: Vec<String>) -> Result<decks::OwnedResult> {
+    let n: i64 = items.iter().map(|(_, q)| q).sum();
+    let label = if n == 1 { format!("Added to {}", place_name(&*lock(&state)?, deck_id)) } else { format!("{n} cards added to {}", place_name(&*lock(&state)?, deck_id)) };
+    undoable(&state, label, |c| decks::add_cards(c, deck_id, &items, &here))
+}
+
+/// The − button on a deck's card (see `decks::one_less`).
+#[tauri::command]
+pub fn one_less_in_deck(state: AppStateRef<'_>, deck_id: i64, slot_id: i64, to_box: Option<i64>) -> Result<RemoveResult> {
+    let label = format!("One fewer in {}", place_name(&*lock(&state)?, deck_id));
+    undoable(&state, label, |c| decks::one_less(c, deck_id, slot_id, to_box))
 }
 
 /// Deletes several decks; their real cards go to `to_box`, or are deleted too when None.

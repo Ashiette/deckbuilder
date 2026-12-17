@@ -782,8 +782,9 @@ pub struct OwnedResult {
 
 /// "Mark as owned" (several cards at once): the chosen cards of a deck become real copies in it.
 /// Proxies there turn real first, then new copies of the printing the deck shows are recorded for
-/// the rest. Cards with a real copy somewhere else are left alone, so nothing is counted twice.
-pub fn mark_owned(conn: &mut Connection, deck: i64, oracle_ids: &[String]) -> Result<OwnedResult> {
+/// the rest. Cards with a real copy somewhere else are left alone, so nothing is counted twice,
+/// unless `even_elsewhere` (Warren said "Here, in the deck" for them: that copy is another one).
+pub fn mark_owned(conn: &mut Connection, deck: i64, oracle_ids: &[String], even_elsewhere: bool) -> Result<OwnedResult> {
     let view = deck_view(conn, deck)?;
     let tx = conn.transaction()?;
     let mut out = OwnedResult::default();
@@ -792,7 +793,7 @@ pub fn mark_owned(conn: &mut Connection, deck: i64, oracle_ids: &[String]) -> Re
         if short <= 0 {
             continue;
         }
-        if s.type_line.starts_with("Basic ") || !s.elsewhere.is_empty() {
+        if s.type_line.starts_with("Basic ") || (!even_elsewhere && !s.elsewhere.is_empty()) {
             out.skipped.push(s.name.clone());
             continue;
         }
@@ -889,6 +890,71 @@ pub fn add_to_list(conn: &Connection, deck: i64, oracle_id: &str, board: &str) -
         )?,
     };
     Ok(())
+}
+
+/// "+ Add card" (one or several): each card is wanted `qty` more times in the main deck, then the
+/// ones in `here` get real copies recorded in the deck (Warren has them there). Nothing moves out
+/// of a box: "In a box" and "I don't have it" only change the list.
+pub fn add_cards(conn: &mut Connection, deck: i64, items: &[(String, i64)], here: &[String]) -> Result<OwnedResult> {
+    let tx = conn.transaction()?;
+    tx.execute("INSERT OR IGNORE INTO deck (location_id) VALUES (?1)", [deck])?;
+    for (oracle, qty) in items.iter().filter(|(_, q)| *q > 0) {
+        let slot: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM deck_slot WHERE deck_id = ?1 AND oracle_id = ?2 AND board IN ('main', 'commander')
+                 ORDER BY board = 'main' DESC LIMIT 1",
+                params![deck, oracle],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match slot {
+            Some(id) => tx.execute("UPDATE deck_slot SET qty = qty + ?2 WHERE id = ?1", params![id, qty])?,
+            None => tx.execute("INSERT INTO deck_slot (deck_id, oracle_id, qty, board) VALUES (?1, ?2, ?3, 'main')", params![deck, oracle, qty])?,
+        };
+    }
+    tx.commit()?;
+    if here.is_empty() {
+        return Ok(OwnedResult::default());
+    }
+    mark_owned(conn, deck, here, true)
+}
+
+/// The − button: the deck wants one copy fewer (never below one: removing is "Remove…").
+/// When the deck then holds more than it wants, a proxy is dropped first, else one real copy
+/// goes to `to_box` (a basic land is simply dropped).
+pub fn one_less(conn: &mut Connection, deck: i64, slot_id: i64, to_box: Option<i64>) -> Result<RemoveResult> {
+    let view = deck_view(conn, deck)?;
+    let s = view.slots.iter().find(|s| s.slot_id == slot_id).ok_or_else(|| Error::Other("this card is no longer in the deck".into()))?;
+    if s.qty <= 1 {
+        return Err(Error::Other("one copy left: use Remove to take the card out".into()));
+    }
+    let basic = s.type_line.starts_with("Basic ");
+    let tx = conn.transaction()?;
+    tx.execute("UPDATE deck_slot SET qty = qty - 1 WHERE id = ?1", [slot_id])?;
+    let mut out = RemoveResult { moved: 0, discarded: 0 };
+    if s.here + s.proxies > s.qty - 1 {
+        let id: i64 = tx.query_row(
+            "SELECT cp.id FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+             WHERE cp.location_id = ?1 AND p.oracle_id = ?2 ORDER BY cp.is_proxy DESC, cp.id DESC LIMIT 1",
+            params![deck, s.oracle_id],
+            |r| r.get(0),
+        )?;
+        let c = copy_row(&tx, id)?;
+        if c.is_proxy || basic {
+            take_one(&tx, &c)?;
+            out.discarded = 1;
+        } else {
+            let to = to_box.ok_or_else(|| Error::Other("a real copy comes out of the deck: choose the box it goes to".into()))?;
+            if location_kind(&tx, to)? != "box" {
+                return Err(Error::Other("copies taken out of a deck go to a box".into()));
+            }
+            take_one(&tx, &c)?;
+            put_one(&tx, &c, to, false)?;
+            out.moved = 1;
+        }
+    }
+    tx.commit()?;
+    Ok(out)
 }
 
 /// Brings a list into a deck's list without moving copies: each card ends up wanted at least as
@@ -1219,6 +1285,36 @@ mod tests {
     }
 
     #[test]
+    fn add_cards_and_one_less() {
+        let (mut conn, _rata, other, red) = setup();
+        add(&conn, "o-cult", "Cultivate", "Sorcery", "G", "p-cult");
+        add(&conn, "o-rats", "Relentless Rats", "Creature — Rat", "B", "p-rats");
+        // Cultivate: here (two copies); Arcane Signet (a copy in a box): "Here" records another one;
+        // Relentless Rats: not owned, the list only.
+        let items: Vec<(String, i64)> = [("o-cult", 2), ("o-signet", 1), ("o-rats", 3)].iter().map(|(o, q)| (o.to_string(), *q)).collect();
+        let here: Vec<String> = ["o-cult", "o-signet"].iter().map(|s| s.to_string()).collect();
+        let r = add_cards(&mut conn, other, &items, &here).unwrap();
+        // Arcane Signet was already on the list once: "Here" covers both copies now wanted.
+        assert_eq!(r.added, 4);
+        let v = deck_view(&conn, other).unwrap();
+        assert_eq!((slot(&v, "Cultivate").qty, slot(&v, "Cultivate").here), (2, 2));
+        assert_eq!((slot(&v, "Arcane Signet").qty, slot(&v, "Arcane Signet").here), (2, 2));
+        assert_eq!((slot(&v, "Relentless Rats").qty, slot(&v, "Relentless Rats").here), (3, 0));
+
+        // −: Rats only on the list, nothing to take out.
+        let rats = slot(&v, "Relentless Rats").slot_id;
+        assert_eq!(one_less(&mut conn, other, rats, None).unwrap().moved, 0);
+        // −: Cultivate is here twice, so one real copy goes to a box (refused without one).
+        let cult = slot(&v, "Cultivate").slot_id;
+        assert!(one_less(&mut conn, other, cult, None).is_err());
+        assert_eq!(one_less(&mut conn, other, cult, Some(red)).unwrap().moved, 1);
+        let v = deck_view(&conn, other).unwrap();
+        assert_eq!((slot(&v, "Cultivate").qty, slot(&v, "Cultivate").here, slot(&v, "Relentless Rats").qty), (1, 1, 2));
+        // Never below one.
+        assert!(one_less(&mut conn, other, cult, Some(red)).is_err());
+    }
+
+    #[test]
     fn mark_owned_and_delete_decks() {
         let (mut conn, rata, other, red) = setup();
         add(&conn, "o-cult", "Cultivate", "Sorcery", "G", "p-cult");
@@ -1227,12 +1323,12 @@ mod tests {
         add_to_list(&conn, other, "o-stp", "main").unwrap();
         add_proxy(&mut conn, other, "o-stp").unwrap();
         let ids: Vec<String> = ["o-cult", "o-stp", "o-signet"].iter().map(|s| s.to_string()).collect();
-        let r = mark_owned(&mut conn, other, &ids).unwrap();
+        let r = mark_owned(&mut conn, other, &ids, false).unwrap();
         assert_eq!((r.added, r.made_real), (1, 1));
         assert_eq!(r.skipped, vec!["Arcane Signet".to_string()], "the box's copy is not counted twice");
         let v = deck_view(&conn, other).unwrap();
         assert_eq!((slot(&v, "Cultivate").here, slot(&v, "Swords to Plowshares").here, slot(&v, "Swords to Plowshares").proxies), (1, 1, 0));
-        assert_eq!(mark_owned(&mut conn, other, &ids).unwrap().added, 0, "nothing left to mark");
+        assert_eq!(mark_owned(&mut conn, other, &ids, false).unwrap().added, 0, "nothing left to mark");
 
         // Deleting: real cards to the box, or with the deck.
         assert!(delete_decks(&mut conn, &[red], None).is_err(), "a box is not a deck");

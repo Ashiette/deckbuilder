@@ -341,6 +341,14 @@ export const removeManyFromDeck = (deckId: number, oracleIds: string[], toBox: n
 /** New real copies, proxies turned real, and cards left alone (a real copy is elsewhere, or a basic land). */
 export type OwnedResult = { added: number; made_real: number; skipped: string[] };
 export const markOwned = (deckId: number, oracleIds: string[]) => invoke<OwnedResult>("mark_owned", { deckId, oracleIds });
+/** "Here, in the deck" for cards already on the list: real copies recorded, even if another copy is in a box. */
+export const markHere = (deckId: number, oracleIds: string[]) => invoke<OwnedResult>("mark_here", { deckId, oracleIds });
+/** "+ Add card": [oracle ID, copies] added to the main deck; those in `here` get real copies in it. */
+export const addCardsToDeck = (deckId: number, items: [string, number][], here: string[]) =>
+  invoke<OwnedResult>("add_cards_to_deck", { deckId, items, here });
+/** The − button: one copy fewer wanted (a proxy is dropped first, else a real copy goes to `toBox`). */
+export const oneLessInDeck = (deckId: number, slotId: number, toBox: number | null) =>
+  invoke<RemoveResult>("one_less_in_deck", { deckId, slotId, toBox });
 /** Deletes decks; their real cards go to `toBox`, or are deleted with them when null. Returns the copies moved. */
 export const deleteDecks = (ids: number[], toBox: number | null) => invoke<number>("delete_decks", { ids, toBox });
 export const setProxy = (copyId: number, isProxy: boolean) => invoke<void>("set_proxy", { copyId, isProxy });
