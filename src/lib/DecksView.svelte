@@ -481,6 +481,13 @@
   .menu button:hover {
     background: var(--glass-strong);
   }
+  /* As tall as its neighbours (New deck, the sort, the colours). */
+  .selbtn {
+    flex: none;
+    height: 32px;
+    padding: 0 12px;
+    font-size: 14px;
+  }
   .sel {
     flex: none;
     display: inline-flex;

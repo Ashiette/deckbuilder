@@ -97,8 +97,19 @@
     const rest = data.decks.filter((d) => !d.planned && !played.includes(d));
     return [...played, ...rest];
   });
-  // One deck at a time, like a photo carousel; ‹ › on the bigger screens.
-  const page = (dir: number) => toPanel(Math.max(0, Math.min(panels.length - 1, front + dir)));
+  // Tablet sideways and PC: three at a time, ‹ › move by three.
+  const page = (dir: number) => toPanel(Math.max(0, Math.min(panels.length - 1, front + 3 * dir)));
+  // Dots like a photo carousel: at most 7, sliding with the deck in front; the ones at the edges of
+  // the window shrink when more decks lie beyond them.
+  const DOTS = 7;
+  const dotStart = $derived(Math.max(0, Math.min(panels.length - DOTS, front - Math.floor(DOTS / 2))));
+  const dotSize = (i: number) => {
+    const n = panels.length;
+    if (n <= DOTS) return "";
+    const fromStart = i - dotStart, fromEnd = dotStart + DOTS - 1 - i;
+    const edge = (k: number, more: boolean) => (!more ? "" : k === 0 ? "tiny" : k === 1 ? "small" : "");
+    return edge(fromStart, dotStart > 0) || edge(fromEnd, dotStart + DOTS < n);
+  };
   const recent = $derived(
     (data?.recently_played ?? [])
       .map(byId)
@@ -222,7 +233,7 @@
         <section class="a-most">
           <div class="most-head">
             <h3 class="label">{data.most_played.length ? "Your decks, most played first" : "Your decks"}</h3>
-            {#if (wide || short || middle) && panels.length > 1}
+            {#if (wide || short) && panels.length > 3}
               <span class="pager">
                 <button class="round small" onclick={() => page(-1)} aria-label="Previous decks"><ChevronLeft size={16} /></button>
                 <button class="round small" onclick={() => page(1)} aria-label="Next decks"><ChevronRight size={16} /></button>
@@ -244,11 +255,12 @@
               </button>
             {/each}
           </div>
-          {#if panels.length > 8}
-            <p class="count">{front + 1} / {panels.length}</p>
-          {:else if panels.length > 1}
+          {#if panels.length > 1 && !wide && !short}
             <div class="dots">
-              {#each panels as d, i (d.id)}<button class:on={i === front} onclick={() => toPanel(i)} aria-label="Show {d.name}"></button>{/each}
+              {#each panels.slice(dotStart, dotStart + DOTS) as d, k (d.id)}
+                {@const i = dotStart + k}
+                <button class="{dotSize(i)}" class:on={i === front} onclick={() => toPanel(i)} aria-label="Show {d.name}"></button>
+              {/each}
             </div>
           {/if}
         </section>
@@ -598,7 +610,10 @@
     scroll-padding-inline: 0;
   }
   .home.short .panel {
-    aspect-ratio: 16 / 9;
+    flex: 0 0 calc((100% - 24px) / 3);
+    width: auto;
+    max-width: none;
+    aspect-ratio: 0.55;
   }
   .home.short .rows {
     grid-template-columns: 1fr;
@@ -667,10 +682,9 @@
     color: var(--muted);
     margin: 0 4px 8px;
   }
-  /* The gap is the two side margins, so the next deck stays out of sight. */
   .panels {
     display: flex;
-    gap: 28px;
+    gap: 12px;
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
@@ -683,20 +697,23 @@
     padding: 0;
     scroll-padding-inline: 0;
   }
-  /* One at a time, the whole width (4:5 on the phone, like a photo post). */
   .panel {
     position: relative;
-    flex: 0 0 100%;
-    aspect-ratio: 4 / 5;
+    flex: none;
+    width: 62vw;
+    max-width: 280px;
+    aspect-ratio: 0.8;
     padding: 0;
     overflow: hidden;
     scroll-snap-align: start;
     text-align: center;
     border-radius: 22px;
   }
-  .wide .panel,
-  .home.middle .panel {
-    aspect-ratio: 16 / 10;
+  .wide .panel {
+    flex: 0 0 calc((100% - 24px) / 3);
+    width: auto;
+    max-width: none;
+    aspect-ratio: 0.95;
   }
   .panel img {
     position: absolute;
@@ -758,12 +775,6 @@
     width: 32px;
     height: 32px;
   }
-  .count {
-    margin: 8px 0 0;
-    text-align: center;
-    font-size: 12.5px;
-    color: var(--muted);
-  }
   .dots {
     display: flex;
     justify-content: center;
@@ -777,6 +788,17 @@
     border: none;
     border-radius: 4px;
     background: var(--faint);
+  }
+  .dots button {
+    transition:
+      width 0.2s,
+      transform 0.2s;
+  }
+  .dots button.small {
+    transform: scale(0.7);
+  }
+  .dots button.tiny {
+    transform: scale(0.45);
   }
   .dots button.on {
     width: 22px;
