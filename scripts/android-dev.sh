@@ -21,6 +21,9 @@ KEY_ALIAS="${KEY_ALIAS:-deckbuilder}"
 FEATURES="${FEATURES-sync}"
 
 : "${ANDROID_HOME:?ANDROID_HOME is not set: see docs/LOCAL_BUILD.md}"
+# Gradle refuses two different SDK paths; Arch's android-sdk-cmdline-tools package sets
+# ANDROID_SDK_ROOT=/opt/android-sdk in /etc/profile.d. ANDROID_HOME is the one used.
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
 [ -f "$KEYSTORE" ] || { echo "Keystore not found: $KEYSTORE (set KEYSTORE=...)"; exit 1; }
 if [ -z "${KEYSTORE_PASSWORD:-}" ]; then
   # Gradle cannot ask for it, so ask here (not shown, not saved).
