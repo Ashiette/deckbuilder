@@ -16,7 +16,8 @@
   import { cardImage, home, keep, openUrl, refreshWishPrices, remember, type HomeData, type HomeDeck } from "$lib/api";
   import TrendingDown from "@lucide/svelte/icons/trending-down";
   import { euros as euros2 } from "$lib/euros";
-  import { BAR, BAR_NAME } from "$lib/grouping";
+  import { BAR } from "$lib/grouping";
+  import { locale, t } from "$lib/i18n";
   import { showCommander, refreshMostPlayed } from "$lib/theme.svelte";
   import { sync } from "$lib/sync.svelte";
   import Hex from "$lib/Hex.svelte";
@@ -76,7 +77,7 @@
       await sync.run();
       const n = await refreshWishPrices(true).catch(() => 0);
       await load();
-      pullNote = sync.error && sync.enabled ? "Sync failed" : n ? "Prices updated" : "Up to date";
+      pullNote = sync.error && sync.enabled ? t.home.syncFailed : n ? t.home.pricesUpdated : t.home.upToDate;
     } finally {
       refreshing = false;
       setTimeout(() => (pullNote = ""), 1800);
@@ -150,8 +151,8 @@
 
 
   const winRate = (d: HomeDeck) => (d.record.games ? Math.round((100 * d.record.wins) / d.record.games) : null);
-  const euros = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 0 }) + " €";
-  const count = (n: number) => n.toLocaleString();
+  const euros = (n: number) => n.toLocaleString(locale, { maximumFractionDigits: 0 }) + " €";
+  const count = (n: number) => n.toLocaleString(locale);
 
 
   // "Last 20 games": a running score (win +1, loss −1), drawn as a smooth line.
@@ -178,16 +179,15 @@
   const streak = $derived.by(() => {
     const s = data?.games.streak;
     if (!s || s[1] < 2) return null;
-    const word = s[0] === "win" ? "wins" : s[0] === "loss" ? "losses" : "draws";
-    return { text: `${s[1]} ${word} in a row`, kind: s[0] };
+    return { text: t.home.streak(s[1], s[0]), kind: s[0] };
   });
   const pending = $derived.by(() => {
     if (!data) return [];
     const items: { label: string; sub: string; act: () => void }[] = [];
-    if (data.proxies_to_print) items.push({ label: "Proxies to print", sub: `${data.proxies_to_print} ticked`, act: () => (keep("listsTab", "proxies"), go("lists")) });
-    if (data.shared_to_sort) items.push({ label: "Shared cards", sub: `${data.shared_to_sort} to sort out`, act: () => go("import") });
-    if (sync.conflicts) items.push({ label: "Sync", sub: `${sync.conflicts} conflict${sync.conflicts > 1 ? "s" : ""} to check`, act: () => go("settings") });
-    if (data.nemesis) items.push({ label: "Nemesis", sub: `${data.nemesis.name} · ${data.nemesis.their_wins} wins`, act: () => (keep("listsTab", "opponents"), go("lists")) });
+    if (data.proxies_to_print) items.push({ label: t.home.proxiesToPrint, sub: t.home.ticked(data.proxies_to_print), act: () => (keep("listsTab", "proxies"), go("lists")) });
+    if (data.shared_to_sort) items.push({ label: t.home.sharedCards, sub: t.home.toSortOut(data.shared_to_sort), act: () => go("import") });
+    if (sync.conflicts) items.push({ label: t.home.sync, sub: t.home.conflicts(sync.conflicts), act: () => go("settings") });
+    if (data.nemesis) items.push({ label: t.home.nemesis, sub: t.home.nemesisWins(data.nemesis.name, data.nemesis.their_wins), act: () => (keep("listsTab", "opponents"), go("lists")) });
     return items;
   });
 
@@ -221,12 +221,12 @@
     <div class="main-col">
       <section class="collection a-coll">
         <button class="title-row" onclick={() => go("collection")}>
-          <h2>Collection</h2>
-          <span class="muted">{count(data.collection.cards)} cards · {euros(data.collection.value)}</span>
+          <h2>{t.home.collection}</h2>
+          <span class="muted">{t.home.cardsAndValue(count(data.collection.cards), euros(data.collection.value))}</span>
         </button>
-        <div class="bar" role="img" aria-label="Cards by colour">
+        <div class="bar" role="img" aria-label={t.home.byColour}>
           {#each data.collection.colors.filter(([, n]) => n > 0) as [c, n] (c)}
-            <span style:flex-grow={n} style:background={BAR[c]} title="{BAR_NAME[c]}: {n}"></span>
+            <span style:flex-grow={n} style:background={BAR[c]} title="{t.colours[c]}: {n}"></span>
           {/each}
         </div>
       </section>
@@ -234,11 +234,11 @@
       {#if panels.length}
         <section class="a-most">
           <div class="most-head">
-            <h3 class="label">{data.most_played.length ? "Your decks, most played first" : "Your decks"}</h3>
+            <h3 class="label">{data.most_played.length ? t.home.decksMostPlayed : t.home.yourDecks}</h3>
             {#if (wide || short) && panels.length > 3}
               <span class="pager">
-                <button class="round small" onclick={() => page(-1)} aria-label="Previous decks"><ChevronLeft size={16} /></button>
-                <button class="round small" onclick={() => page(1)} aria-label="Next decks"><ChevronRight size={16} /></button>
+                <button class="round small" onclick={() => page(-1)} aria-label={t.home.previousDecks}><ChevronLeft size={16} /></button>
+                <button class="round small" onclick={() => page(1)} aria-label={t.home.nextDecks}><ChevronRight size={16} /></button>
               </span>
             {/if}
           </div>
@@ -247,12 +247,12 @@
               <button class="panel glass" class:front={i === front} use:press={() => (held = d)} onclick={() => openDeck(d.id)}>
                 {#if d.commanders[0]}<img src={cardImage(d.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
                 <span class="panel-top">
-                  {#if winRate(d) !== null}<span class="pill rate">{winRate(d)}% wins</span>{/if}
+                  {#if winRate(d) !== null}<span class="pill rate">{t.home.winsPct(winRate(d) ?? 0)}</span>{/if}
                   <Hex n={d.bracket} size={30} />
                 </span>
                 <span class="panel-name">
                   <strong>{d.name}</strong>
-                  <small>{d.record.games ? `${d.record.games} game${d.record.games > 1 ? "s" : ""}` : `${d.cards} cards`}</small>
+                  <small>{d.record.games ? t.common.games(d.record.games) : t.common.cards(d.cards)}</small>
                 </span>
               </button>
             {/each}
@@ -261,20 +261,20 @@
             <div class="dots">
               {#each panels.slice(dotStart, dotStart + DOTS) as d, k (d.id)}
                 {@const i = dotStart + k}
-                <button class="{dotSize(i)}" class:on={i === front} onclick={() => toPanel(i)} aria-label="Show {d.name}"></button>
+                <button class="{dotSize(i)}" class:on={i === front} onclick={() => toPanel(i)} aria-label={t.home.show(d.name)}></button>
               {/each}
             </div>
           {/if}
         </section>
       {:else}
-        <p class="glass empty">No decks yet. <button class="link" onclick={() => go("import")}>Import a deck</button> or <button class="link" onclick={() => go("build")}>build one</button>.</p>
+        <p class="glass empty">{t.home.noDecks} <button class="link" onclick={() => go("import")}>{t.home.importDeck}</button> {t.home.or} <button class="link" onclick={() => go("build")}>{t.home.buildOne}</button>.</p>
       {/if}
 
       {#if recent.length}
         <section class="a-recent">
           <div class="sec">
-            <h2>Recently played</h2>
-            <button class="link muted" onclick={() => (history = true)}>All games ›</button>
+            <h2>{t.home.recentlyPlayed}</h2>
+            <button class="link muted" onclick={() => (history = true)}>{t.home.allGames}</button>
           </div>
           <div class="rows">
             {#each recent as d (d.id)}
@@ -284,7 +284,7 @@
                   <strong>{d.name}</strong>
                   <small class="muted">
                     {relativeDay(d.record.last_played ?? 0)} ·
-                    <span class={d.record.last_result}>{RESULT_LABEL[d.record.last_result ?? "draw"]}</span> · {d.record.last_players}p
+                    <span class={d.record.last_result}>{RESULT_LABEL[d.record.last_result ?? "draw"]}</span> · {t.home.players(d.record.last_players ?? 0)}
                   </small>
                 </span>
                 <span class="row-hex"><Hex n={d.bracket} size={46} /></span>
@@ -298,44 +298,44 @@
     <div class="side-col">
       <section class="games glass a-games">
         <div class="sec in">
-          <h2>Your games</h2>
-          <button class="pill" onclick={() => (history = true)}><Trophy size={14} /> {data.games.games} game{data.games.games === 1 ? "" : "s"} ›</button>
+          <h2>{t.home.yourGames}</h2>
+          <button class="pill" onclick={() => (history = true)}><Trophy size={14} /> {t.home.gamesLink(data.games.games)}</button>
         </div>
         {#if data.games.games}
           <div class="figures">
-            <span><small class="muted">Win rate</small><b>{Math.round((100 * data.games.wins) / data.games.games)}%</b></span>
-            <span><small class="muted">This month</small><b>{data.games.this_month}</b></span>
-            <span><small class="muted">Decks</small><b>{data.games.decks}</b></span>
+            <span><small class="muted">{t.home.winRate}</small><b>{Math.round((100 * data.games.wins) / data.games.games)}%</b></span>
+            <span><small class="muted">{t.home.thisMonth}</small><b>{data.games.this_month}</b></span>
+            <span><small class="muted">{t.home.decks}</small><b>{data.games.decks}</b></span>
           </div>
           {#if spark}
             <div class="spark-head">
-              <small class="muted">Last {data.games.last.length} games</small>
+              <small class="muted">{t.home.lastGames(data.games.last.length)}</small>
               {#if streak}<small class={streak.kind}>{streak.kind === "win" ? "↑" : streak.kind === "loss" ? "↓" : ""} {streak.text}</small>{/if}
             </div>
-            <svg viewBox="0 0 {spark.W} {spark.H}" class="spark" aria-label="Running score of the last games: a win goes up, a loss goes down">
+            <svg viewBox="0 0 {spark.W} {spark.H}" class="spark" aria-label={t.home.sparkLabel}>
               <path d={spark.d} />
               <line x1={spark.end[0]} x2={spark.end[0]} y1={spark.end[1]} y2={spark.H} />
               <circle cx={spark.end[0]} cy={spark.end[1]} r="5" />
             </svg>
           {/if}
         {:else}
-          <p class="muted">No game logged yet. Log your games to see your win rate, most played decks and nemesis here.</p>
+          <p class="muted">{t.home.noGames}</p>
         {/if}
       </section>
 
       <section class="actions-sec a-actions">
-        <h2 class="sec-title">Quick actions</h2>
-        <button class="play primary" onclick={onplay}><Play size={20} /> {live ? "Game in progress · Continue" : "Play a game"}</button>
+        <h2 class="sec-title">{t.home.quickActions}</h2>
+        <button class="play primary" onclick={onplay}><Play size={20} /> {live ? t.home.continueGame : t.home.playGame}</button>
         <div class="actions">
           <button class="action glass" onclick={() => (logging = true)}>
             <span class="ic"><Swords size={40} /></span>
-            <strong>Log a game</strong>
-            <small class="muted">{data.games.games} logged</small>
+            <strong>{t.home.logGame}</strong>
+            <small class="muted">{t.home.logged(data.games.games)}</small>
           </button>
           <button class="action glass" onclick={() => go("build")}>
             <span class="ic"><Hammer size={40} /></span>
-            <strong>{short ? "New deck" : "Build a new deck"}</strong>
-            <small class="muted">{data.owned_commanders} commander{data.owned_commanders === 1 ? "" : "s"}</small>
+            <strong>{short ? t.home.newDeck : t.home.buildNewDeck}</strong>
+            <small class="muted">{t.home.commanders(data.owned_commanders)}</small>
           </button>
           <button class="action glass" onclick={() => go("decks")}>
             {#if data.missing_preview.length}
@@ -345,8 +345,8 @@
             {:else}
               <span class="ic"><CircleCheck size={40} /></span>
             {/if}
-            <strong>{short ? "Missing" : "Cards missing"}</strong>
-            <small class="muted">{data.missing_cards ? `${data.missing_cards} in ${data.missing_decks} deck${data.missing_decks === 1 ? "" : "s"}` : "None"}</small>
+            <strong>{short ? t.home.missingShort : t.home.cardsMissing}</strong>
+            <small class="muted">{data.missing_cards ? t.home.missingIn(data.missing_cards, data.missing_decks) : t.common.none}</small>
           </button>
           <button class="action glass" onclick={() => (keep("listsTab", "wishlist"), go("lists"))}>
             {#if data.wishlist_preview.length}
@@ -356,28 +356,28 @@
             {:else}
               <span class="ic"><Heart size={40} /></span>
             {/if}
-            <strong>Wishlist</strong>
-            <small class="muted">{data.wishlist_cards ? `${data.wishlist_cards}${data.wishlist_value ? ` · about ${euros(data.wishlist_value)}` : ""}` : "Empty"}</small>
+            <strong>{t.home.wishlist}</strong>
+            <small class="muted">{data.wishlist_cards ? `${data.wishlist_cards}${data.wishlist_value ? ` · ${t.home.about(euros(data.wishlist_value))}` : ""}` : t.home.empty}</small>
           </button>
         </div>
       </section>
 
       {#if data.price_drops.length}
         <section class="pending-sec a-drops">
-          <h2 class="sec-title">Price drops <small class="muted">wishlist</small></h2>
+          <h2 class="sec-title">{t.home.priceDrops} <small class="muted">{t.home.wishlistNote}</small></h2>
           <div class="drops">
             {#each data.price_drops.slice(0, 4) as d (d.oracle_id)}
               <button class="drop glass" onclick={() => openUrl(d.cardmarket_url).catch((e) => (error = String(e)))}>
                 <img src={cardImage(d.scryfall_id, "art_crop")} alt="" loading="lazy" />
                 <span class="drop-txt">
                   <strong>{d.name}</strong>
-                  <small class="muted">{euros2(d.price)} · usually {euros2(d.average)}</small>
+                  <small class="muted">{t.home.usually(euros2(d.price), euros2(d.average))}</small>
                 </span>
                 <span class="drop-pct"><TrendingDown size={15} /> {d.percent} %</span>
               </button>
             {/each}
             {#if data.price_drops.length > 4}
-              <button class="more" onclick={() => (keep("listsTab", "wishlist"), go("lists"))}>{data.price_drops.length - 4} more on the wishlist ›</button>
+              <button class="more" onclick={() => (keep("listsTab", "wishlist"), go("lists"))}>{t.home.moreOnWishlist(data.price_drops.length - 4)}</button>
             {/if}
           </div>
         </section>
@@ -385,7 +385,7 @@
 
       {#if pending.length}
         <section class="pending-sec a-pending">
-          <h2 class="sec-title">Pending</h2>
+          <h2 class="sec-title">{t.home.pending}</h2>
           <div class="pending">
             {#each pending as p (p.label)}
               <button class="glass" onclick={p.act}><strong>{p.label}</strong><small class="muted">{p.sub}</small></button>

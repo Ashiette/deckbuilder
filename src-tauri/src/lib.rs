@@ -12,6 +12,7 @@ pub mod games;
 pub mod home;
 pub mod decks;
 pub mod error;
+pub mod i18n;
 pub mod images;
 pub mod import;
 pub mod library;
@@ -120,6 +121,7 @@ macro_rules! all_handlers {
             commands::deck_stats,
             commands::set_target_bracket,
             commands::deck_themes,
+            commands::set_language,
             commands::set_deck_theme,
             commands::refresh_card_lists,
             commands::save_text,

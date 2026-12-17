@@ -972,6 +972,12 @@ pub async fn deck_themes(state: AppStateRef<'_>, deck_id: i64) -> Result<DeckThe
     Ok(DeckThemes { themes: page.themes, theme: aim.theme })
 }
 
+/// The interface's language, for the messages written here.
+#[tauri::command]
+pub fn set_language(lang: String) {
+    crate::i18n::set(&lang);
+}
+
 #[tauri::command]
 pub fn set_deck_theme(state: AppStateRef<'_>, deck_id: i64, theme: Option<String>) -> Result<()> {
     crate::stats::set_deck_theme(&*lock(&state)?, deck_id, theme.as_deref())

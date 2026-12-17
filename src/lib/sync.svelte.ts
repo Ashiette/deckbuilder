@@ -1,6 +1,7 @@
 // Sync state shared by the header and the Settings tab (sync builds only).
 // Syncs at start, when the app comes back to the foreground, and with the Sync button.
 import { syncNow, type FirstSync, type SyncOutcome } from "$lib/api";
+import { locale, t } from "$lib/i18n";
 
 class Sync {
   enabled = $state(false);
@@ -22,25 +23,25 @@ class Sync {
     if (auto && Date.now() - this.lastAuto < 30_000) return;
     this.lastAuto = Date.now();
     this.running = true;
-    this.label = "Syncing…";
+    this.label = t.sync.syncing;
     try {
       const out = await syncNow(first);
       this.last = out;
       this.error = "";
       if (out.result === "needs_choice") {
         this.needsChoice = out.server_records;
-        this.label = "Sync: choose in Settings";
+        this.label = t.sync.choose;
       } else if (out.result === "done") {
         this.needsChoice = null;
         this.conflicts += out.conflicts;
         if (out.received > 0) this.dataVersion++;
-        const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-        this.label = `Synced ${t}`;
+        const time = new Date().toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+        this.label = t.sync.synced(time);
       }
     } catch (e) {
       this.error = String(e);
       // Not configured yet: stay quiet in the header.
-      this.label = this.error.includes("Sync settings first") ? "" : "Sync failed";
+      this.label = this.error.includes("Sync settings first") ? "" : t.sync.failed;
     } finally {
       this.running = false;
     }

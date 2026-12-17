@@ -35,15 +35,16 @@
   import { buildWith } from "$lib/buildwith.svelte";
   import ResumeGame from "$lib/ResumeGame.svelte";
   import { modeName, outcome, restart, type Table } from "$lib/table";
+  import { t } from "$lib/i18n";
 
   startTheme();
 
   const TABS = [
-    { id: "home", label: "Home", icon: House },
-    { id: "collection", label: "Collection", icon: LibraryBig },
-    { id: "decks", label: "Decks", icon: Layers },
-    { id: "build", label: "Build", icon: Hammer },
-    { id: "lists", label: "Lists", icon: ListChecks },
+    { id: "home", label: t.nav.home, icon: House },
+    { id: "collection", label: t.nav.collection, icon: LibraryBig },
+    { id: "decks", label: t.nav.decks, icon: Layers },
+    { id: "build", label: t.nav.build, icon: Hammer },
+    { id: "lists", label: t.nav.lists, icon: ListChecks },
   ] as const;
   type Tab = (typeof TABS)[number]["id"] | "settings";
   const order = (t: Tab) => (t === "settings" ? TABS.length : TABS.findIndex((x) => x.id === t));
@@ -196,7 +197,7 @@
       rematchTimer = setTimeout(() => (rematch = null), 20000);
     }
     if (!saved && ended) {
-      offerLocalUndo("Game not logged", () => {
+      offerLocalUndo(t.app.gameNotLogged, () => {
         saveLiveGame(JSON.stringify(ended.table))
           .then(() => ((live = ended), (homeVersion++)))
           .catch((e) => (notice = String(e)));
@@ -271,15 +272,15 @@
       <span class="name">
         <strong>Khonsu</strong>
         {#if sync.enabled && sync.label}
-          <small class:bad={!!sync.error}>{sync.label}{#if sync.conflicts} · {sync.conflicts} to check{/if}</small>
+          <small class:bad={!!sync.error}>{sync.label}{#if sync.conflicts} · {t.sync.toCheck(sync.conflicts)}{/if}</small>
         {/if}
       </span>
     </button>
     {#if wide}<nav class="tabs">{@render tabs()}</nav>{/if}
-    <button class="round" onclick={() => (searching = true)} aria-label="Search" title="Search (Ctrl K)">
+    <button class="round" onclick={() => (searching = true)} aria-label={t.nav.search} title={t.nav.searchKey}>
       <SearchIcon size={20} />
     </button>
-    <button class="round" class:on={tab === "settings"} onclick={() => go("settings")} aria-label="Settings">
+    <button class="round" class:on={tab === "settings"} onclick={() => go("settings")} aria-label={t.nav.settings}>
       <Settings size={20} />
     </button>
   </header>
@@ -362,7 +363,7 @@
     <nav class="bar glass">
       <button class="round" onclick={() => (searching = true)} aria-label="Search"><SearchIcon size={20} /></button>
       <span class="row-tabs">{@render tabs()}</span>
-      <button class="round" class:on={tab === "settings"} onclick={() => go("settings")} aria-label="Settings"><Settings size={20} /></button>
+      <button class="round" class:on={tab === "settings"} onclick={() => go("settings")} aria-label={t.nav.settings}><Settings size={20} /></button>
     </nav>
   {:else if !wide}
     <nav class="bar glass">{@render tabs()}</nav>
@@ -405,9 +406,9 @@
 {/if}
 {#if rematch && !play && !logFrom}
   <div class="rematch glass" role="status">
-    <span>Game logged.</span>
-    <button class="primary" onclick={() => { const t = rematch!; rematch = null; startGame(restart(t)); }}>Rematch</button>
-    <button class="round" onclick={() => (rematch = null)} aria-label="Close">×</button>
+    <span>{t.app.gameLogged}</span>
+    <button class="primary" onclick={() => { const game = rematch!; rematch = null; startGame(restart(game)); }}>{t.app.rematch}</button>
+    <button class="round" onclick={() => (rematch = null)} aria-label={t.common.close}>×</button>
   </div>
 {/if}
 {#if logFrom}{#await import("$lib/LogGame.svelte") then { default: LogGame }}<LogGame initial={logFrom} onclose={gameLogged} />{/await}{/if}

@@ -51,6 +51,8 @@
     type SyncState,
   } from "$lib/api";
   import { sync } from "$lib/sync.svelte";
+  import { langChoice, locale, setLang, t, type LangChoice } from "$lib/i18n";
+  const ts = t.settings;
 
   let { page = $bindable("main") }: { page?: "main" | "import" } = $props();
 
@@ -66,24 +68,23 @@
   });
   // Each section: its key, name, icon and a line saying what it holds now (the phone's list).
   const SECTIONS: [Section, string, typeof ImageIcon, () => string][] = [
-    ["cards", "Cards", ImageIcon, () => (prefs.cardScope === "global" ? lookText(prefs.values.cardGlobal) : "Set for each page")],
-    ["look", "Look", Palette, () => `${MODES.find(([m]) => m === theme.mode)?.[1]} · ${Math.round(prefs.uiScale * 100)} %${prefs.motion === "off" ? " · no animations" : ""}`],
-    ["feel", "Feel", Hand, () => `Opens on ${prefs.openOn === "home" ? "Home" : "the last tab"}${screen.touch ? (prefs.haptics ? " · vibration" : " · no vibration") : ""}`],
-    ["play", "Play a game", Swords, () => `${prefs.startLife} life${prefs.keepAwake ? " · screen stays on" : ""}`],
-    ["proxies", "Proxies", Printer, () => LANG_NAMES[prefs.proxyLang] ?? prefs.proxyLang],
-    ["profile", "Your profile", UserRound, () => meName || "Your name at the table"],
-    ["import", "Import", Download, () => "Decklists, ManaBox CSV, shared cards"],
-    ["sync", "Sync with flavros", RefreshCw, () => (sync.running ? "Syncing…" : st ? `Last: ${when(st.last_sync_at, true)}` : "")],
-    ["backup", "Backup", Archive, () => "Export or restore everything"],
-    ["data", "Data and storage", HardDrive, () => "Card data, pictures, EDHREC"],
-    ["about", "About", Info, () => (info ? `Version ${info.version}` : "")],
+    ["cards", ts.sections.cards, ImageIcon, () => (prefs.cardScope === "global" ? lookText(prefs.values.cardGlobal) : ts.sub.perPage)],
+    ["look", ts.sections.look, Palette, () => `${LANGS.find(([l]) => l === langChoice)?.[1]} · ${MODES.find(([m]) => m === theme.mode)?.[1]} · ${Math.round(prefs.uiScale * 100)} %${prefs.motion === "off" ? ` · ${ts.sub.noAnimations}` : ""}`],
+    ["feel", ts.sections.feel, Hand, () => `${ts.sub.opensOn(prefs.openOn === "home")}${screen.touch ? ` · ${prefs.haptics ? ts.sub.vibration : ts.sub.noVibration}` : ""}`],
+    ["play", ts.sections.play, Swords, () => `${ts.sub.life(prefs.startLife)}${prefs.keepAwake ? ` · ${ts.sub.screenOn}` : ""}`],
+    ["proxies", ts.sections.proxies, Printer, () => LANG_NAMES[prefs.proxyLang] ?? prefs.proxyLang],
+    ["profile", ts.sections.profile, UserRound, () => meName || ts.sub.yourName],
+    ["import", ts.sections.import, Download, () => ts.sub.importWhat],
+    ["sync", ts.sections.sync, RefreshCw, () => (sync.running ? t.sync.syncing : st ? ts.sub.lastSync(when(st.last_sync_at, true)) : "")],
+    ["backup", ts.sections.backup, Archive, () => ts.sub.backupWhat],
+    ["data", ts.sections.data, HardDrive, () => ts.sub.dataWhat],
+    ["about", ts.sections.about, Info, () => (info ? ts.sub.version(info.version) : "")],
   ];
-  const LANG_NAMES: Record<string, string> = {
-    en: "English", fr: "French", de: "German", it: "Italian", es: "Spanish", pt: "Portuguese",
-    ja: "Japanese", ko: "Korean", ru: "Russian", zhs: "Chinese (simplified)", zht: "Chinese (traditional)",
-  };
+  const LANG_NAMES = ts.langNames;
+  // The interface's language (the app restarts in it).
+  const LANGS: [LangChoice, string][] = [["system", ts.systemLang], ["en", "English"], ["fr", "Français"]];
   const SCALES: [number, string][] = [[0.9, "90 %"], [1, "100 %"], [1.1, "110 %"], [1.25, "125 %"]];
-  const lookText = (l: CardLook) => `${l.picture === "art" ? "Art" : "Whole card"} · ${l.details === "all" ? "all details" : "picture only"}`;
+  const lookText = (l: CardLook) => ts.lookText(l.picture === "art", l.details === "all");
 
   // Data and storage.
   let storage = $state<StorageInfo | null>(null);
@@ -95,7 +96,7 @@
   });
   async function dataTask(run: () => Promise<string>) {
     dataBusy = true;
-    dataMsg = "Working…";
+    dataMsg = t.common.working;
     try {
       dataMsg = await run();
     } catch (e) {
@@ -106,9 +107,9 @@
     }
   }
   const ago = (sec: number | null) => {
-    if (!sec) return "never";
+    if (!sec) return t.common.never;
     const d = Math.floor((Date.now() / 1000 - sec) / 86_400);
-    return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`;
+    return d <= 0 ? ts.ago.today : d === 1 ? ts.ago.yesterday : ts.ago.days(d);
   };
   const otherLife = $derived(![20, 30, 40].includes(prefs.startLife));
 
@@ -122,7 +123,7 @@
   async function saveMe() {
     try {
       meId = await saveProfile(meId, meName, true);
-      meMsg = "Saved.";
+      meMsg = t.common.saved;
     } catch (e) {
       meMsg = String(e);
     }
@@ -138,15 +139,11 @@
       .filter((c) => !seen.has(c.art) && seen.add(c.art));
   });
   const MODES: [Mode, string][] = [
-    ["dark", "Dark"],
-    ["light", "Light"],
-    ["auto", "Auto"],
+    ["dark", ts.modes.dark],
+    ["light", ts.modes.light],
+    ["auto", ts.modes.auto],
   ];
-  const NO_DECK: [NoDeck, string, string][] = [
-    ["last", "Last deck viewed", "Follows what you looked at last"],
-    ["most", "Most played deck", "From your logged games (the last deck viewed until there are some)"],
-    ["chosen", "A commander I choose", "Always the same colours"],
-  ];
+  const NO_DECK: [NoDeck, string, string][] = (["last", "most", "chosen"] as NoDeck[]).map((k) => [k, ...ts.noDeck[k]]);
 
   let st = $state<SyncState | null>(null);
   let url = $state("");
@@ -181,17 +178,17 @@
     try {
       st = await setSyncSettings(url, token || null, deviceName);
       token = "";
-      syncMsg = "Saved.";
+      syncMsg = t.common.saved;
     } catch (e) {
       syncMsg = String(e);
     }
   }
 
   async function test() {
-    syncMsg = "Testing…";
+    syncMsg = ts.testing;
     try {
       const s = await checkSyncServer();
-      syncMsg = `Connected: the server holds ${s.records} records.`;
+      syncMsg = ts.connected(s.records);
     } catch (e) {
       syncMsg = String(e);
     }
@@ -204,8 +201,8 @@
   }
 
   function when(ms: number | null, seconds = false) {
-    if (!ms) return "never";
-    return new Date(seconds ? ms * 1000 : ms).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+    if (!ms) return t.common.never;
+    return new Date(seconds ? ms * 1000 : ms).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
   }
 
   async function doExport() {
@@ -215,7 +212,7 @@
       const path = await chooseSavePath(`deckbuilder-backup-${day}.json`, "Backup", "json");
       if (!path) return;
       await saveText(path, await backupJson());
-      backupMsg = "Backup saved.";
+      backupMsg = ts.backupSaved;
     } catch (e) {
       backupMsg = String(e);
     }
@@ -232,10 +229,10 @@
   async function doRestore() {
     if (restoreText === null) return;
     busy = true;
-    backupMsg = "Restoring…";
+    backupMsg = ts.restoring;
     try {
       const r = await importBackup(restoreText);
-      backupMsg = `Restored ${r.records} records.` + (r.skipped.length ? ` Left out: ${r.skipped.join("; ")}` : "");
+      backupMsg = ts.restored(r.records) + (r.skipped.length ? ` ${ts.leftOut(r.skipped.join("; "))}` : "");
       restoreText = null;
       sync.dataVersion++;
     } catch (e) {
@@ -248,13 +245,13 @@
 
 {#if page === "import"}
   <div class="view">
-    <button class="back" onclick={() => (page = "main")}><ChevronLeft size={18} /> Settings</button>
+    <button class="back" onclick={() => (page = "main")}><ChevronLeft size={18} /> {ts.title}</button>
     <ImportView />
   </div>
 {:else}
   <div class="settings" class:wide>
     {#if wide || section === null}
-      <nav class="list" aria-label="Settings">
+      <nav class="list" aria-label={ts.title}>
         {#each SECTIONS as [k, label, Icon, sub] (k)}
           {#if k !== "sync" || sync.enabled}
             <button class="srow" class:on={wide && shown === k} onclick={() => (section = k)}>
@@ -270,7 +267,7 @@
     {/if}
     {#if wide || section !== null}
       <div class="detail">
-        {#if !wide}<button class="back" onclick={() => (section = null)}><ChevronLeft size={18} /> Settings</button>{/if}
+        {#if !wide}<button class="back" onclick={() => (section = null)}><ChevronLeft size={18} /> {ts.title}</button>{/if}
         {#if shown === "cards"}{@render cards()}
         {:else if shown === "look"}{@render look()}
         {:else if shown === "feel"}{@render feel()}
@@ -297,34 +294,34 @@
 {/snippet}
 
 {#snippet lookRows(l: CardLook, set: (c: Partial<CardLook>) => void, name: string)}
-  {@render seg(l.picture, [["art", "Art"], ["card", "Whole card"]], (v) => set({ picture: v as CardLook["picture"] }), `${name}: picture`)}
-  {@render seg(l.details, [["all", "All details"], ["brief", "Picture only"]], (v) => set({ details: v as CardLook["details"] }), `${name}: details`)}
+  {@render seg(l.picture, [["art", ts.art], ["card", ts.wholeCard]], (v) => set({ picture: v as CardLook["picture"] }), ts.picture(name))}
+  {@render seg(l.details, [["all", ts.allDetails], ["brief", ts.pictureOnly]], (v) => set({ details: v as CardLook["details"] }), ts.details(name))}
 {/snippet}
 
 {#snippet cards()}
   <section class="panel glass">
-    <h2><ImageIcon size={18} /> Cards</h2>
-    <p class="hint">How a card opens: its art (with the name over it) or the whole card, never cropped; all its details, or only the picture with "All the details" a tap away. The picture button at the top right of a card switches it on the spot, and is remembered here.</p>
+    <h2><ImageIcon size={18} /> {ts.sections.cards}</h2>
+    <p class="hint">{ts.cardsHint}</p>
     <div class="setting">
-      <span><strong>Applies to</strong></span>
-      {@render seg(prefs.cardScope, [["global", "Every page"], ["page", "Each page"]], (v) => (prefs.cardScope = v as "global" | "page"), "Applies to")}
+      <span><strong>{ts.appliesTo}</strong></span>
+      {@render seg(prefs.cardScope, [["global", ts.everyPage], ["page", ts.eachPage]], (v) => (prefs.cardScope = v as "global" | "page"), ts.appliesTo)}
     </div>
     {#if prefs.cardScope === "global"}
       <div class="setting stack">
-        <span><strong>Every page</strong><small>{lookText(prefs.card("collection"))}</small></span>
-        <div class="segs">{@render lookRows(prefs.values.cardGlobal, (c) => prefs.setCard("global", c), "Every page")}</div>
+        <span><strong>{ts.everyPage}</strong><small>{lookText(prefs.card("collection"))}</small></span>
+        <div class="segs">{@render lookRows(prefs.values.cardGlobal, (c) => prefs.setCard("global", c), ts.everyPage)}</div>
       </div>
     {:else}
-      {#each CARD_PAGES as [pg, label] (pg)}
+      {#each CARD_PAGES.map(([p]) => [p, ts.pageNames[p]] as const) as [pg, label] (pg)}
         <div class="setting stack">
           <span><strong>{label}</strong><small>{lookText(prefs.pageCard(pg))}</small></span>
           <div class="segs">{@render lookRows(prefs.pageCard(pg), (c) => prefs.setPageCard(pg as CardPage, c), label)}</div>
         </div>
       {/each}
     {/if}
-    <h3>Collection</h3>
+    <h3>{ts.collection}</h3>
     <label class="setting">
-      <span><strong>Rarity glow</strong><small>A glow around each card in its rarity's colour</small></span>
+      <span><strong>{ts.rarityGlow}</strong><small>{ts.rarityGlowSub}</small></span>
       <input class="toggle" type="checkbox" role="switch" bind:checked={prefs.rarityGlow} />
     </label>
   </section>
@@ -332,25 +329,29 @@
 
 {#snippet look()}
   <section class="panel glass">
-    <h2><Palette size={18} /> Look</h2>
+    <h2><Palette size={18} /> {ts.sections.look}</h2>
     <div class="setting">
-      <span><strong>Theme</strong><small>Auto follows the system</small></span>
-      {@render seg(theme.mode, MODES, (v) => (theme.mode = v), "Theme")}
+      <span><strong>{ts.language}</strong><small>{ts.languageSub}</small></span>
+      {@render seg(langChoice, LANGS, (v) => v !== langChoice && setLang(v), ts.language)}
     </div>
     <div class="setting">
-      <span><strong>Interface size</strong><small>Text, buttons and pictures together</small></span>
-      {@render seg(prefs.uiScale, SCALES, (v) => (prefs.uiScale = v), "Interface size")}
+      <span><strong>{ts.theme}</strong><small>{ts.themeSub}</small></span>
+      {@render seg(theme.mode, MODES, (v) => (theme.mode = v), ts.theme)}
     </div>
     <div class="setting">
-      <span><strong>Animations</strong><small>Slides, a deck's art growing, sheets; the system's "reduce motion" is always followed</small></span>
-      {@render seg(prefs.motion, [["system", "On"], ["off", "Off"]], (v) => (prefs.motion = v as "system" | "off"), "Animations")}
+      <span><strong>{ts.size}</strong><small>{ts.sizeSub}</small></span>
+      {@render seg(prefs.uiScale, SCALES, (v) => (prefs.uiScale = v), ts.size)}
+    </div>
+    <div class="setting">
+      <span><strong>{ts.animations}</strong><small>{ts.animationsSub}</small></span>
+      {@render seg(prefs.motion, [["system", t.common.on], ["off", t.common.off]], (v) => (prefs.motion = v as "system" | "off"), ts.animations)}
     </div>
     <label class="setting">
-      <span><strong>Colours from the commander</strong><small>Each deck takes its colours from its commander's art</small></span>
+      <span><strong>{ts.commanderColours}</strong><small>{ts.commanderColoursSub}</small></span>
       <input class="toggle" type="checkbox" role="switch" bind:checked={theme.dynamic} />
     </label>
     {#if theme.dynamic}
-      <h3>Collection, Lists and Build use</h3>
+      <h3>{ts.otherTabsUse}</h3>
       <div class="options">
         {#each NO_DECK as [k, label, sub] (k)}
           <label class="option" class:on={theme.noDeck === k}>
@@ -367,7 +368,7 @@
               <span>{c.name}</span>
             </button>
           {:else}
-            <p class="hint">No deck with a commander yet.</p>
+            <p class="hint">{ts.noCommander}</p>
           {/each}
         </div>
       {/if}
@@ -377,14 +378,14 @@
 
 {#snippet feel()}
   <section class="panel glass">
-    <h2><Hand size={18} /> Feel</h2>
+    <h2><Hand size={18} /> {ts.sections.feel}</h2>
     <div class="setting">
-      <span><strong>Open the app on</strong><small>Home every time, or the tab you left</small></span>
-      {@render seg(prefs.openOn, [["home", "Home"], ["last", "Last tab"]], (v) => (prefs.openOn = v as "home" | "last"), "Open the app on")}
+      <span><strong>{ts.openOn}</strong><small>{ts.openOnSub}</small></span>
+      {@render seg(prefs.openOn, [["home", ts.home], ["last", ts.lastTab]], (v) => (prefs.openOn = v as "home" | "last"), ts.openOn)}
     </div>
     {#if screen.touch}
       <label class="setting">
-        <span><strong>Vibration</strong><small>A short buzz on long presses, swipes, pull to refresh and the next turn</small></span>
+        <span><strong>{ts.vibrationTitle}</strong><small>{ts.vibrationSub}</small></span>
         <input class="toggle" type="checkbox" role="switch" bind:checked={prefs.haptics} />
       </label>
     {/if}
@@ -393,16 +394,16 @@
 
 {#snippet play()}
   <section class="panel glass">
-    <h2><Swords size={18} /> Play a game</h2>
+    <h2><Swords size={18} /> {ts.sections.play}</h2>
     <div class="setting stack">
-      <span><strong>Starting life</strong><small>Offered first when setting up a table (it can still be changed there)</small></span>
+      <span><strong>{ts.startLife}</strong><small>{ts.startLifeSub}</small></span>
       <div class="segs">
-        {@render seg(otherLife ? -1 : prefs.startLife, [[20, "20"], [30, "30"], [40, "40"], [-1, "Other"]], (v) => (prefs.startLife = v === -1 ? 25 : v), "Starting life")}
-        {#if otherLife}<input class="life" type="number" min="1" max="999" bind:value={prefs.startLife} aria-label="Starting life" />{/if}
+        {@render seg(otherLife ? -1 : prefs.startLife, [[20, "20"], [30, "30"], [40, "40"], [-1, t.common.other]], (v) => (prefs.startLife = v === -1 ? 25 : v), ts.startLife)}
+        {#if otherLife}<input class="life" type="number" min="1" max="999" bind:value={prefs.startLife} aria-label={ts.startLife} />{/if}
       </div>
     </div>
     <label class="setting">
-      <span><strong>Keep the screen on</strong><small>While the table is open</small></span>
+      <span><strong>{ts.keepOn}</strong><small>{ts.keepOnSub}</small></span>
       <input class="toggle" type="checkbox" role="switch" bind:checked={prefs.keepAwake} />
     </label>
   </section>
@@ -410,9 +411,9 @@
 
 {#snippet proxies()}
   <section class="panel glass">
-    <h2><Printer size={18} /> Proxies</h2>
+    <h2><Printer size={18} /> {ts.sections.proxies}</h2>
     <label class="setting">
-      <span><strong>Language</strong><small>New proxies are printed in it when Scryfall has that printing (else in English); also in Lists › Proxies</small></span>
+      <span><strong>{ts.proxyLang}</strong><small>{ts.proxyLangSub}</small></span>
       <select bind:value={prefs.proxyLang}>
         {#each PROXY_LANGS as l (l)}<option value={l}>{LANG_NAMES[l] ?? l.toUpperCase()}</option>{/each}
       </select>
@@ -422,11 +423,11 @@
 
 {#snippet profile()}
   <section class="panel glass">
-    <h2><UserRound size={18} /> Your profile</h2>
-    <p class="hint">Your name at the table in Play a game. Opponents' profiles are in Lists › Opponents.</p>
+    <h2><UserRound size={18} /> {ts.sections.profile}</h2>
+    <p class="hint">{ts.profileHint}</p>
     <form class="inline" onsubmit={(e) => (e.preventDefault(), saveMe())}>
-      <input bind:value={meName} placeholder="Your name" autocapitalize="words" oninput={() => (meMsg = "")} />
-      <button type="submit" disabled={!meName.trim()}>{meId ? "Save" : "Create my profile"}</button>
+      <input bind:value={meName} placeholder={ts.yourNamePh} autocapitalize="words" oninput={() => (meMsg = "")} />
+      <button type="submit" disabled={!meName.trim()}>{meId ? t.common.save : ts.createProfile}</button>
     </form>
     {#if meMsg}<p class="hint">{meMsg}</p>{/if}
   </section>
@@ -434,9 +435,9 @@
 
 {#snippet importPanel()}
   <section class="panel glass">
-    <h2><Download size={18} /> Import</h2>
+    <h2><Download size={18} /> {ts.sections.import}</h2>
     <button class="link-row" onclick={() => (page = "import")}>
-      <span><strong>Import a deck or a box</strong><small>Decklists, ManaBox CSV, shared cards</small></span>
+      <span><strong>{ts.importDeckOrBox}</strong><small>{ts.sub.importWhat}</small></span>
       <ChevronRight size={18} />
     </button>
   </section>
@@ -444,100 +445,96 @@
 
 {#snippet syncPanel()}
     <section class="panel glass">
-      <h2><RefreshCw size={18} /> Sync with flavros</h2>
+      <h2><RefreshCw size={18} /> {ts.sections.sync}</h2>
 
       {#if sync.needsChoice !== null}
         <div class="choice">
           <p>
-            <strong>First sync.</strong> The server already holds {sync.needsChoice} records, and this device has
-            boxes and decks of its own.
+            <strong>{ts.firstSync}</strong>{ts.firstSyncText(sync.needsChoice)}
           </p>
           <button class="primary" disabled={sync.running} onclick={() => sync.run("replace")}>
-            Replace this device's data with the server's
+            {ts.replaceWithServer}
           </button>
-          <p class="hint">Recommended when the other device holds the same imports. This device's boxes and decks are dropped.</p>
-          <button disabled={sync.running} onclick={() => sync.run("merge")}>Keep both</button>
-          <p class="hint">
-            Boxes and decks with the same name become one (their cards are added together); the rest is added.
-            Only for data that exists on this device alone.
-          </p>
+          <p class="hint">{ts.replaceHint}</p>
+          <button disabled={sync.running} onclick={() => sync.run("merge")}>{ts.keepBoth}</button>
+          <p class="hint">{ts.keepBothHint}</p>
         </div>
       {/if}
 
       <div class="setting">
         <span>
-          <strong>{sync.running ? "Syncing…" : "Sync"}</strong>
-          {#if st}<small>Last sync: {when(st.last_sync_at, true)} · {st.pending} change{st.pending === 1 ? "" : "s"} to send</small>{/if}
+          <strong>{sync.running ? t.sync.syncing : ts.syncTitle}</strong>
+          {#if st}<small>{ts.lastSyncLine(when(st.last_sync_at, true), st.pending)}</small>{/if}
         </span>
         <button class="primary" disabled={sync.running || !st?.url || !st?.has_token} onclick={() => sync.run()}>
-          {sync.running ? "Syncing…" : "Sync now"}
+          {sync.running ? t.sync.syncing : ts.syncNow}
         </button>
       </div>
       {#if sync.error}<p class="error">{sync.error}</p>{/if}
       {#if sync.last?.result === "done" && sync.last.skipped.length}
-        <p class="warn">Left out: {sync.last.skipped.join("; ")}</p>
+        <p class="warn">{ts.leftOut(sync.last.skipped.join("; "))}</p>
       {/if}
 
-      <h3>Server</h3>
+      <h3>{ts.server}</h3>
       <div class="fields">
-        <label>Address <input bind:value={url} placeholder="http://10.0.0.1:8787" autocapitalize="off" spellcheck="false" /></label>
+        <label>{ts.address} <input bind:value={url} placeholder="http://10.0.0.1:8787" autocapitalize="off" spellcheck="false" /></label>
         <label>
-          Token
+          {ts.token}
           <input
             type="password"
             bind:value={token}
-            placeholder={st?.has_token ? "saved (type to replace)" : "from /etc/deckbuilder-sync.env"}
+            placeholder={st?.has_token ? ts.tokenSaved : ts.tokenFrom}
             autocapitalize="off"
             spellcheck="false"
           />
         </label>
-        <label>This device's name <input bind:value={deviceName} placeholder="Phone" /></label>
+        <label>{ts.deviceName} <input bind:value={deviceName} placeholder={ts.devicePh} /></label>
       </div>
       <div class="buttons">
-        <button onclick={save}>Save</button>
-        <button disabled={!st?.url || !st?.has_token} onclick={test}>Test connection</button>
+        <button onclick={save}>{t.common.save}</button>
+        <button disabled={!st?.url || !st?.has_token} onclick={test}>{ts.testConnection}</button>
       </div>
       {#if syncMsg}<p class="hint">{syncMsg}</p>{/if}
 
-      <h3>Conflicts {#if sync.conflicts}<span class="badge">{sync.conflicts} new</span>{/if}</h3>
+      <h3>{ts.conflicts} {#if sync.conflicts}<span class="badge">{ts.newCount(sync.conflicts)}</span>{/if}</h3>
       {#if conflicts.length === 0}
-        <p class="hint">None. A conflict is a record changed on two devices before they synced; the later change wins.</p>
+        <p class="hint">{ts.noConflicts}</p>
       {:else}
         <ul class="conflicts">
           {#each conflicts as c (c.id)}
             <li class:new={!c.seen}><small>{when(c.at, true)}</small> {c.summary}</li>
           {/each}
         </ul>
-        {#if sync.conflicts}<button onclick={seen}>Mark as read</button>{/if}
+        {#if sync.conflicts}<button onclick={seen}>{ts.markRead}</button>{/if}
       {/if}
     </section>
 {/snippet}
 
 {#snippet backup()}
   <section class="panel glass">
-    <h2><Archive size={18} /> Backup</h2>
+    <h2><Archive size={18} /> {ts.sections.backup}</h2>
     <div class="setting">
       <span>
-        <strong>Export a backup</strong>
-        <small>One JSON file with every box, deck, copy and decklist. Card data and images are downloaded again from Scryfall.</small>
+        <strong>{ts.exportBackup}</strong>
+        <small>{ts.exportSub}</small>
       </span>
-      <button onclick={doExport}>Export</button>
+      <button onclick={doExport}>{ts.export}</button>
     </div>
     <div class="setting">
-      <span><strong>Restore a backup</strong><small>Replaces all boxes and decks{#if sync.enabled}, on your other devices too{/if}</small></span>
+      <span><strong>{ts.restoreBackup}</strong><small>{ts.restoreSub(sync.enabled)}</small></span>
       <label class="pick">
-        Choose a file…
+        {ts.chooseFile}
         <input type="file" accept=".json,application/json" onchange={pickBackup} disabled={busy} />
       </label>
     </div>
     {#if restoreText !== null}
       <div class="choice">
         <p>
-          Restore <strong>{restoreName}</strong>? It <strong>replaces all boxes and decks</strong> on this device{#if sync.enabled}, and on your other devices at the next sync{/if}.
+          {ts.restoreAsk} <strong>{restoreName}</strong>{ts.restoreIt}<strong>{ts.restoreReplaces}</strong>{ts.restoreQ(sync.enabled)}
         </p>
         <div class="buttons">
-          <button class="danger" disabled={busy} onclick={doRestore}>Replace everything</button>
-          <button disabled={busy} onclick={() => (restoreText = null)}>Cancel</button>
+          <button class="danger" disabled={busy} onclick={doRestore}>{ts.replaceEverything}</button>
+          <button disabled={busy} onclick={() => (restoreText = null)}>{t.common.cancel}</button>
         </div>
       </div>
     {/if}
@@ -547,23 +544,23 @@
 
 {#snippet data()}
   <section class="panel glass">
-    <h2><HardDrive size={18} /> Data and storage</h2>
-    <p class="hint">What this device keeps besides your boxes and decks. Everything here comes back from Scryfall, EDHREC or Commander Spellbook when needed.</p>
+    <h2><HardDrive size={18} /> {ts.sections.data}</h2>
+    <p class="hint">{ts.dataHint}</p>
     <div class="setting">
-      <span><strong>Card data</strong><small>{storage ? `${storage.cards.toLocaleString()} cards, ${storage.printings.toLocaleString()} printings: text, prices, legality` : "…"}</small></span>
-      <button disabled={dataBusy} onclick={() => dataTask(async () => { const r = await refreshCardData(1); return `Checked ${r.checked}, updated ${r.updated}.`; })}>Update now</button>
+      <span><strong>{ts.cardData}</strong><small>{storage ? ts.cardDataSub(storage.cards.toLocaleString(locale), storage.printings.toLocaleString(locale)) : "…"}</small></span>
+      <button disabled={dataBusy} onclick={() => dataTask(async () => { const r = await refreshCardData(1); return ts.checkedUpdated(r.checked, r.updated); })}>{ts.updateNow}</button>
     </div>
     <div class="setting">
-      <span><strong>Card lists</strong><small>Possible commanders, mass land denial, extra turns (rule checks, bracket, All commanders) · updated {storage ? ago(storage.lists_at) : "…"}, every week by itself</small></span>
-      <button disabled={dataBusy} onclick={() => dataTask(async () => { const r = await refreshCardLists(true); return `Updated: ${r.refreshed.length} list${r.refreshed.length === 1 ? "" : "s"}.`; })}>Update now</button>
+      <span><strong>{ts.cardLists}</strong><small>{ts.cardListsSub(storage ? ago(storage.lists_at) : "…")}</small></span>
+      <button disabled={dataBusy} onclick={() => dataTask(async () => { const r = await refreshCardLists(true); return ts.listsUpdated(r.refreshed.length); })}>{ts.updateNow}</button>
     </div>
     <div class="setting">
-      <span><strong>Pictures</strong><small>{storage ? `${storage.image_files.toLocaleString()} files · ${storage.image_megabytes} MB` : "…"}; downloaded again when shown. Copy tokens are kept.</small></span>
-      <button disabled={dataBusy} onclick={() => dataTask(async () => `${await clearCache("images")} pictures deleted.`)}>Clear</button>
+      <span><strong>{ts.pictures}</strong><small>{storage ? ts.picturesSub(storage.image_files.toLocaleString(locale), storage.image_megabytes) : "…"}{ts.picturesTail}</small></span>
+      <button disabled={dataBusy} onclick={() => dataTask(async () => ts.picturesDeleted(await clearCache("images")))}>{t.common.clear}</button>
     </div>
     <div class="setting">
-      <span><strong>EDHREC and Commander Spellbook</strong><small>{storage ? `${storage.web_entries} answers kept · ${storage.web_megabytes} MB` : "…"}; EDHREC for 7 days, combos for 1 day</small></span>
-      <button disabled={dataBusy} onclick={() => dataTask(async () => `${await clearCache("web")} answers deleted.`)}>Clear</button>
+      <span><strong>{ts.web}</strong><small>{storage ? ts.webSub(storage.web_entries, storage.web_megabytes) : "…"}{ts.webTail}</small></span>
+      <button disabled={dataBusy} onclick={() => dataTask(async () => ts.answersDeleted(await clearCache("web")))}>{t.common.clear}</button>
     </div>
     {#if dataMsg}<p class="hint" role="status">{dataMsg}</p>{/if}
   </section>
@@ -571,12 +568,12 @@
 
 {#snippet about()}
   <section class="panel glass">
-    <h2><Info size={18} /> About</h2>
+    <h2><Info size={18} /> {ts.sections.about}</h2>
     {#if info}<p><strong>Khonsu : MTG Commander Deckbuilder</strong></p>
-    <p>Version {info.version} · {info.platform} · sync {info.sync_enabled ? "on" : "off"}</p>{/if}
-    <p class="hint">Free software under the GNU General Public License, version 3 or later: github.com/Ashiette/deckbuilder</p>
-    <p class="hint">Card data and pictures from Scryfall; prices are Scryfall's Cardmarket euros. Suggestions, themes and average decks from EDHREC; combos from Commander Spellbook. Nothing is sent to them but the card or commander asked about.</p>
-    <p class="hint">Khonsu : MTG Commander Deckbuilder is unofficial Fan Content permitted under the Fan Content Policy. Not approved or endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.</p>
+    <p>{ts.versionLine(info.version, info.platform, info.sync_enabled)}</p>{/if}
+    <p class="hint">{ts.licence}</p>
+    <p class="hint">{ts.sources}</p>
+    <p class="hint">{ts.fanContent}</p>
   </section>
 {/snippet}
 
