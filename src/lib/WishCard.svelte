@@ -11,6 +11,8 @@
   import Trash from "@lucide/svelte/icons/trash-2";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import ShoppingBag from "@lucide/svelte/icons/shopping-bag";
+  import BoughtSheet from "$lib/BoughtSheet.svelte";
   import {
     cardImage,
     cardPrintings,
@@ -54,6 +56,7 @@
   let message = $state("");
   let printings = $state<PrintingChoice[] | null>(null);
   let choosing = $state(false);
+  let buying = $state(false);
   // Another card: close the printings and the message.
   $effect(() => {
     void entry.id;
@@ -171,6 +174,7 @@
       <button class="primary" onclick={() => openUrl(entry.cardmarket_url).catch((e) => (message = String(e)))}
         ><ExternalLink size={16} /> Open on Cardmarket</button
       >
+      <button class="pill" onclick={() => (buying = true)}><ShoppingBag size={16} /> I bought it</button>
       <button class="pill" onclick={() => ondetails(entry.oracle_id)}><Info size={16} /> Card details</button>
       <button class="pill danger" onclick={() => act(() => removeWishes([entry.id]))}><Trash size={16} /> Remove</button>
     </div>
@@ -182,6 +186,19 @@
     {/if}
   </div>
 </div>
+
+{#if buying}
+  <BoughtSheet
+    name={entry.name}
+    oracleId={entry.oracle_id}
+    scryfallId={entry.scryfall_id}
+    qty={entry.qty}
+    decks={entry.deck_id != null ? [{ id: entry.deck_id, name: entry.deck_name ?? "" }] : []}
+    wishId={entry.id}
+    onclose={() => (buying = false)}
+    ondone={() => ((buying = false), onchanged())}
+  />
+{/if}
 
 <style>
   .wc {

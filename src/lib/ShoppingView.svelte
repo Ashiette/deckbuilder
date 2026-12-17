@@ -11,6 +11,8 @@
   import Info from "@lucide/svelte/icons/info";
   import EyeOff from "@lucide/svelte/icons/eye-off";
   import X from "@lucide/svelte/icons/x";
+  import ShoppingBag from "@lucide/svelte/icons/shopping-bag";
+  import BoughtSheet from "$lib/BoughtSheet.svelte";
   import {
     addToWishlist,
     cardImage,
@@ -119,6 +121,9 @@
     }
   }
 
+  // "I bought it" on a card.
+  let buying = $state<ShopCard | null>(null);
+
   // The card in the pane (tablet, phone sideways, PC): the one tapped, else the first.
   let focusId = $state<string | null>(null);
   const focus = $derived(cards.find((c) => c.oracle_id === focusId) ?? null);
@@ -169,6 +174,7 @@
         <button class="primary" onclick={() => openUrl(c.cardmarket_url).catch((e) => (message = String(e)))}
           ><ExternalLink size={16} /> Open on Cardmarket</button
         >
+        {#if c.scryfall_id}<button class="pill" onclick={() => (buying = c)}><ShoppingBag size={16} /> I bought it</button>{/if}
         {#if !c.wished}<button class="pill" onclick={() => wishOne(c)}><Heart size={16} /> To the wishlist</button>{/if}
         <button class="pill" onclick={() => (detail = c.oracle_id)}><Info size={16} /> Card details</button>
         <button class="pill" onclick={() => skip(c)}><EyeOff size={16} /> Leave out</button>
@@ -242,6 +248,9 @@
               </span>
               <span class="lpr">{c.price != null ? euros(c.price * c.qty) : "–"}</span>
             </button>
+            {#if c.scryfall_id}
+              <button class="cm" onclick={() => (buying = c)} aria-label="I bought it" title="I bought it"><ShoppingBag size={16} /></button>
+            {/if}
             <button class="cm" onclick={() => openUrl(c.cardmarket_url).catch((e) => (message = String(e)))} aria-label="Cardmarket" title="Cardmarket">
               <ExternalLink size={16} />
             </button>
@@ -257,6 +266,18 @@
 
 <ListPanes list={body} {pane} />
 
+{#if buying?.scryfall_id}
+  {@const b = buying}
+  <BoughtSheet
+    name={b.name}
+    oracleId={b.oracle_id}
+    scryfallId={b.scryfall_id ?? ""}
+    qty={b.qty}
+    decks={b.deck_ids.map((id, i) => ({ id, name: b.decks[i] }))}
+    onclose={() => (buying = null)}
+    ondone={(m) => ((buying = null), (message = m), load())}
+  />
+{/if}
 {#if detail}<CardDetailView page="lists" oracleId={detail} list={cards.map((c) => c.oracle_id)} onclose={() => (detail = null)} />{/if}
 
 <style>

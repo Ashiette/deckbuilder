@@ -956,6 +956,39 @@ pub fn one_less(conn: &mut Connection, deck: i64, slot_id: i64, to_box: Option<i
     Ok(out)
 }
 
+/// "I bought it": new real copies arrive in a deck or a box. In a deck they take the place of
+/// proxies of the card there, and the list grows when it asked for fewer.
+pub fn receive(conn: &mut Connection, to: i64, scryfall_id: &str, qty: i64, foil: bool) -> Result<MoveResult> {
+    if qty < 1 {
+        return Err(Error::Other("nothing to add".into()));
+    }
+    let tx = conn.transaction()?;
+    let kind = location_kind(&tx, to)?;
+    let oracle = oracle_of(&tx, scryfall_id)?;
+    let added_at: String = tx.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now')", [], |r| r.get(0))?;
+    let template = CopyRow {
+        id: 0,
+        scryfall_id: scryfall_id.to_string(),
+        location_id: to,
+        qty: 1,
+        finish: if foil { "foil" } else { "normal" }.into(),
+        condition: None,
+        lang: None,
+        is_proxy: false,
+        purchase_price: None,
+        added_at: Some(added_at),
+    };
+    put_n(&tx, &template, to, false, qty)?;
+    let r = if kind == "deck" {
+        let proxies_removed = drop_surplus_proxies(&tx, to, &oracle)?;
+        MoveResult { proxies_removed, added_to_list: grow_list(&tx, to, &oracle, scryfall_id)? }
+    } else {
+        MoveResult { proxies_removed: 0, added_to_list: false }
+    };
+    tx.commit()?;
+    Ok(r)
+}
+
 /// Brings a list into a deck's list without moving copies: each card ends up wanted at least as
 /// many times as the list says (a card already in the deck is not doubled). Cards for the
 /// maybeboard are skipped when the deck already has them anywhere. Returns the cards added.
@@ -1317,6 +1350,25 @@ mod tests {
         let v = deck_view(&conn, rata).unwrap();
         let qty = |b: &str| v.slots.iter().filter(|s| s.oracle_id == cmd.oracle_id && s.board == b).map(|s| s.qty).sum::<i64>();
         assert_eq!((qty("commander"), qty("main")), (1, 1));
+    }
+
+    #[test]
+    fn receive_in_a_deck_replaces_proxies() {
+        let (mut conn, rata, _other, red) = setup();
+        add(&conn, "o-cult", "Cultivate", "Sorcery", "G", "p-cult");
+        add_to_list(&conn, rata, "o-cult", "main").unwrap();
+        add_proxy(&mut conn, rata, "o-cult").unwrap();
+        let r = receive(&mut conn, rata, "p-cult", 1, true).unwrap();
+        assert_eq!((r.proxies_removed, r.added_to_list), (1, false));
+        let s = deck_view(&conn, rata).unwrap().slots.into_iter().find(|s| s.oracle_id == "o-cult").unwrap();
+        assert_eq!((s.qty, s.here, s.proxies), (1, 1, 0));
+        // A second one: the list grows. In a box: just recorded.
+        assert!(receive(&mut conn, rata, "p-cult", 1, false).unwrap().added_to_list);
+        receive(&mut conn, red, "p-cult", 2, false).unwrap();
+        let in_red: i64 = conn.query_row("SELECT qty FROM copy WHERE location_id = ?1 AND scryfall_id = 'p-cult'", [red], |r| r.get(0)).unwrap();
+        assert_eq!(in_red, 2);
+        let when: String = conn.query_row("SELECT added_at FROM copy WHERE location_id = ?1 AND scryfall_id = 'p-cult'", [red], |r| r.get(0)).unwrap();
+        assert!(when.ends_with('Z') && when.contains('T'), "{when}");
     }
 
     #[test]

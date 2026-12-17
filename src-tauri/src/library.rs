@@ -274,8 +274,10 @@ pub fn add_to_box(conn: &mut Connection, box_id: Option<i64>, new_box: Option<&s
         match same {
             Some(c) => tx.execute("UPDATE copy SET qty = qty + ?1 WHERE id = ?2", params![qty, c])?,
             None => tx.execute(
-                "INSERT INTO copy (scryfall_id, location_id, qty, finish, is_proxy, added_at) VALUES (?1, ?2, ?3, ?4, 0, ?5)",
-                params![sid, id, qty, finish, now()],
+                // The date as ManaBox writes it (2026-12-09T11:33:40.531Z).
+                "INSERT INTO copy (scryfall_id, location_id, qty, finish, is_proxy, added_at)
+                 VALUES (?1, ?2, ?3, ?4, 0, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+                params![sid, id, qty, finish],
             )?,
         };
         added += qty;

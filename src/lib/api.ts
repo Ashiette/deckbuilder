@@ -313,6 +313,7 @@ export type ShopCard = {
   price: number | null;
   cardmarket_url: string;
   decks: string[];
+  deck_ids: number[];
   wished: boolean;
 };
 export type ShoppingList = { cards: ShopCard[]; total_eur: number; unpriced: number };
@@ -323,6 +324,10 @@ export const shoppingToWishlist = (decks: number[], oneEach: boolean, skip: stri
   invoke<number>("shopping_to_wishlist", { decks, oneEach, skip });
 export const deckView = (deckId: number) => invoke<DeckView>("deck_view", { deckId });
 export const places = () => invoke<Place[]>("places");
+/** "I bought it": real copies of a printing arrive in a deck or box (replacing proxies in a deck), and the
+ *  wishlist asks for that many fewer (`wishId` first). */
+export const bought = (scryfallId: string, qty: number, foil: boolean, to: number, wishId: number | null) =>
+  invoke<MoveResult>("bought", { scryfallId, qty, foil, to, wishId });
 export type Ruling = { source: string; published_at: string; comment: string };
 /** Scryfall's rulings for a card (kept 30 days). */
 export const cardRulings = (oracleId: string) => invoke<Ruling[]>("card_rulings", { oracleId });

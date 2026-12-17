@@ -229,8 +229,9 @@ pub struct ShopCard {
     pub scryfall_id: Option<String>,
     pub price: Option<f64>,
     pub cardmarket_url: String,
-    /// The chosen decks that need it.
+    /// The chosen decks that need it, and their ids (same order).
     pub decks: Vec<String>,
+    pub deck_ids: Vec<i64>,
     /// Already on the wishlist.
     pub wished: bool,
 }
@@ -248,23 +249,24 @@ pub struct ShoppingList {
 /// several decks use is bought once (to move between them).
 pub fn shopping_list(conn: &Connection, decks: &[i64], one_each: bool) -> Result<ShoppingList> {
     use std::collections::BTreeMap;
-    let mut need: BTreeMap<String, (String, i64, Vec<String>)> = BTreeMap::new();
+    let mut need: BTreeMap<String, (String, i64, Vec<String>, Vec<i64>)> = BTreeMap::new();
     let mut st = conn.prepare(
-        "SELECT s.oracle_id, c.name, l.name, SUM(s.qty) FROM deck_slot s
+        "SELECT s.oracle_id, c.name, l.name, SUM(s.qty), l.id FROM deck_slot s
          JOIN card c ON c.oracle_id = s.oracle_id JOIN location l ON l.id = s.deck_id
          WHERE s.deck_id = ?1 AND s.board <> 'maybe' AND c.type_line NOT LIKE 'Basic %'
          GROUP BY s.oracle_id",
     )?;
     for &d in decks {
-        for row in st.query_map([d], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?)))? {
-            let (oracle, name, deck, qty) = row?;
-            let e = need.entry(oracle).or_insert((name, 0, Vec::new()));
+        for row in st.query_map([d], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?, r.get::<_, i64>(4)?)))? {
+            let (oracle, name, deck, qty, deck_id) = row?;
+            let e = need.entry(oracle).or_insert((name, 0, Vec::new(), Vec::new()));
             e.1 = if one_each { e.1.max(qty) } else { e.1 + qty };
             e.2.push(deck);
+            e.3.push(deck_id);
         }
     }
     let mut cards = Vec::new();
-    for (oracle, (name, demand, decks)) in need {
+    for (oracle, (name, demand, decks, deck_ids)) in need {
         let owned: i64 = conn.query_row(
             "SELECT COALESCE(SUM(cp.qty), 0) FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
              WHERE p.oracle_id = ?1 AND NOT cp.is_proxy",
@@ -295,6 +297,7 @@ pub fn shopping_list(conn: &Connection, decks: &[i64], one_each: bool) -> Result
             scryfall_id: sid,
             price,
             decks,
+            deck_ids,
             wished,
         });
     }
@@ -305,6 +308,30 @@ pub fn shopping_list(conn: &Connection, decks: &[i64], one_each: bool) -> Result
     let total: f64 = cards.iter().map(|c| c.price.unwrap_or(0.0) * c.qty as f64).sum::<f64>() + 0.0;
     let unpriced = cards.iter().filter(|c| c.price.is_none()).count() as i64;
     Ok(ShoppingList { cards, total_eur: (total * 100.0).round() / 100.0, unpriced })
+}
+
+/// Copies bought: the wishlist asks for that many fewer. The entry given first (if any), then the
+/// card's other entries, the one for `deck` before the others; an entry down to 0 goes.
+pub fn bought(conn: &Connection, oracle_id: &str, mut qty: i64, entry: Option<i64>, deck: Option<i64>) -> Result<()> {
+    let ids: Vec<(i64, i64)> = conn
+        .prepare(
+            "SELECT id, qty FROM wish_entry WHERE oracle_id = ?1
+             ORDER BY id = ?2 DESC, deck_id IS ?3 DESC, added_at",
+        )?
+        .query_map(params![oracle_id, entry, deck], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<std::result::Result<_, _>>()?;
+    for (id, has) in ids {
+        if qty <= 0 {
+            break;
+        }
+        if has <= qty {
+            conn.execute("DELETE FROM wish_entry WHERE id = ?1", [id])?;
+        } else {
+            conn.execute("UPDATE wish_entry SET qty = qty - ?1 WHERE id = ?2", params![qty, id])?;
+        }
+        qty -= has;
+    }
+    Ok(())
 }
 
 /// Puts the shopping list's cards that are not on the wishlist yet on it. Returns how many.
@@ -419,6 +446,20 @@ mod tests {
             params![sid, oracle, price, format!(r#"{{"purchase_uris":{{"cardmarket":"https://cm.example/{sid}"}}}}"#)],
         )
         .unwrap();
+    }
+
+    #[test]
+    fn bought_lowers_the_wishlist() {
+        let conn = db::open_in_memory().unwrap();
+        card(&conn, "o1", "Sol Ring", "p1", 2.0);
+        card(&conn, "o2", "Fire // Ice", "p3", 0.5);
+        add(&conn, "o1", 3, None, None).unwrap();
+        add(&conn, "o2", 1, None, None).unwrap();
+        bought(&conn, "o1", 1, None, None).unwrap();
+        let qty = |o: &str| list(&conn).unwrap().iter().filter(|e| e.oracle_id == o).map(|e| e.qty).sum::<i64>();
+        assert_eq!((qty("o1"), qty("o2")), (2, 1));
+        bought(&conn, "o1", 5, None, None).unwrap();
+        assert_eq!((qty("o1"), qty("o2")), (0, 1), "down to 0: the entry goes");
     }
 
     #[test]

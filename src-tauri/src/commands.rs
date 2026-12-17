@@ -838,6 +838,21 @@ pub fn remove_wishes(state: AppStateRef<'_>, ids: Vec<i64>) -> Result<()> {
     undoable(&state, "Removed from the wishlist".into(), |c| crate::wishlist::remove(c, &ids))
 }
 
+/// "I bought it" (wishlist, shopping list): `qty` real copies of the printing arrive in `to` (a deck
+/// or a box) and the wishlist asks for that many fewer (`wish_id` first). One undoable step.
+#[tauri::command]
+pub fn bought(state: AppStateRef<'_>, scryfall_id: String, qty: i64, foil: bool, to: i64, wish_id: Option<i64>) -> Result<decks::MoveResult> {
+    use rusqlite::OptionalExtension;
+    let label = format!("Bought, in {}", place_name(&*lock(&state)?, to));
+    undoable(&state, label, |c| {
+        let r = decks::receive(c, to, &scryfall_id, qty, foil)?;
+        let oracle: String = c.query_row("SELECT oracle_id FROM printing WHERE scryfall_id = ?1", [&scryfall_id], |r| r.get(0))?;
+        let deck: Option<i64> = c.query_row("SELECT id FROM location WHERE id = ?1 AND kind = 'deck'", [to], |r| r.get(0)).optional()?;
+        crate::wishlist::bought(c, &oracle, qty, wish_id, deck)?;
+        Ok(r)
+    })
+}
+
 #[tauri::command]
 pub fn add_missing_to_wishlist(state: AppStateRef<'_>, deck_id: i64) -> Result<i64> {
     undoable(&state, "Added to the wishlist".into(), |c| crate::wishlist::add_missing(c, deck_id))
