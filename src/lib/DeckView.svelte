@@ -8,6 +8,7 @@
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Plus from "@lucide/svelte/icons/plus";
+  import Package from "@lucide/svelte/icons/package";
   import Trophy from "@lucide/svelte/icons/trophy";
   import {
     addMissingToProxies,
@@ -141,6 +142,8 @@
   let importing = $state(false);
   // "+ Add card", then "Where is it?".
   let addingCards = $state(false);
+  // "N missing ›": what to do with the cards found nowhere.
+  let missingSheet = $state(false);
   let whereCards = $state<WhereCard[] | null>(null);
   let more = $state(false);
   let readyCheck = $state(false);
@@ -328,7 +331,7 @@
             {/if}
             <div class="pills">
               <span class="pill">{counts.cards} cards</span>
-              {#if counts.missing}<span class="pill bad">{counts.missing} missing</span>{/if}
+              {#if counts.missing}<button class="pill bad" onclick={() => (missingSheet = true)}>{counts.missing} missing</button>{/if}
               {#if counts.in_box}<span class="pill box">{counts.in_box} in a box</span>{/if}
               {#if counts.other_deck}<span class="pill deckp">{counts.other_deck} in other decks</span>{/if}
               {#if counts.proxy}<span class="pill proxy">{counts.proxy} prox{counts.proxy === 1 ? "y" : "ies"}</span>{/if}
@@ -353,15 +356,13 @@
 
 {#snippet chips()}
   <div class="chips">
+    <button class="pill" onclick={() => ((addingCards = true), (message = ""))}><Plus size={15} /> Add card</button>
     <button class="pill" class:on={picker.on} aria-pressed={picker.on} onclick={() => (picker.on ? picker.stop() : picker.start())}
       ><ListChecks size={15} /> Select</button
     >
-    <button class="pill" onclick={() => ((addingCards = true), (message = ""))}><Plus size={15} /> Add card</button>
-    <button class="pill" onclick={() => ((importing = true), (message = ""))}>Import cards</button>
-    <button class="pill" disabled={busy || !pullable} onclick={pullAll}>Pull from boxes{pullable ? ` (${pullable})` : ""}</button>
-    <button class="pill" disabled={busy || !counts.missing} onclick={missingToWishlist}>Missing → wishlist</button>
-    <button class="pill" disabled={busy || !counts.missing} onclick={missingToProxies}>Missing → proxies</button>
     <button class="pill" class:on={onlyNotHere} aria-pressed={onlyNotHere} onclick={() => (onlyNotHere = !onlyNotHere)}>Only not here</button>
+    {#if pullable}<button class="pill" disabled={busy} onclick={pullAll}><Package size={15} /> Pull from boxes ({pullable})</button>{/if}
+    {#if counts.missing}<button class="pill bad" disabled={busy} onclick={() => (missingSheet = true)}>{counts.missing} missing ›</button>{/if}
   </div>
 {/snippet}
 
@@ -536,6 +537,18 @@
       </aside>
     {/if}
   </div>
+{/if}
+
+{#if missingSheet && deck}
+  <Sheet label="Missing cards" onclose={() => (missingSheet = false)}>
+    <h3 class="sheet-title">{counts.missing} card{counts.missing > 1 ? "s" : ""} missing from {deck.name}</h3>
+    <p class="muted msheet-note">Not in the deck, not in a box, not in another deck.</p>
+    <div class="menu">
+      <button disabled={busy} onclick={() => ((missingSheet = false), missingToWishlist())}>Add them to the wishlist</button>
+      <button disabled={busy} onclick={() => ((missingSheet = false), missingToProxies())}>Add them to the proxy list</button>
+      <button onclick={() => ((missingSheet = false), (onlyNotHere = true))}>Show only the cards not here</button>
+    </div>
+  </Sheet>
 {/if}
 
 {#if more && deck}
@@ -890,6 +903,10 @@
   }
   .sheet-title {
     margin: 0 0 10px;
+  }
+  .msheet-note {
+    margin: -6px 0 6px;
+    font-size: 13px;
   }
   .error {
     color: var(--danger);
