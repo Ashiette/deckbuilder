@@ -97,8 +97,8 @@
     const rest = data.decks.filter((d) => !d.planned && !played.includes(d));
     return [...played, ...rest];
   });
-  // Tablet sideways and PC: three at a time, ‹ › scroll by a screenful.
-  const page = (dir: number) => strip?.scrollBy({ left: dir * strip.clientWidth, behavior: stillMotion() ? "auto" : "smooth" });
+  // One deck at a time, like a photo carousel; ‹ › on the bigger screens.
+  const page = (dir: number) => toPanel(Math.max(0, Math.min(panels.length - 1, front + dir)));
   const recent = $derived(
     (data?.recently_played ?? [])
       .map(byId)
@@ -119,11 +119,16 @@
     if (!strip) return;
     const first = strip.firstElementChild as HTMLElement | null;
     if (!first) return;
-    front = Math.max(0, Math.min(panels.length - 1, Math.round(strip.scrollLeft / (first.offsetWidth + 12))));
+    const step = ((first.nextElementSibling as HTMLElement | null)?.offsetLeft ?? first.offsetLeft + first.offsetWidth) - first.offsetLeft;
+    front = Math.max(0, Math.min(panels.length - 1, Math.round(strip.scrollLeft / step)));
   }
+  // Scrolls only the strip (scrollIntoView could move the page too).
   function toPanel(i: number) {
     const el = strip?.children[i] as HTMLElement | undefined;
-    el?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
+    if (!strip || !el) return;
+    const pad = parseFloat(getComputedStyle(strip).scrollPaddingLeft) || 0;
+    const left = strip.scrollLeft + el.getBoundingClientRect().left - strip.getBoundingClientRect().left - pad;
+    strip.scrollTo({ left, behavior: stillMotion() ? "auto" : "smooth" });
   }
 
   function openDeck(id: number) {
@@ -217,7 +222,7 @@
         <section class="a-most">
           <div class="most-head">
             <h3 class="label">{data.most_played.length ? "Your decks, most played first" : "Your decks"}</h3>
-            {#if (wide || short) && panels.length > 3}
+            {#if (wide || short || middle) && panels.length > 1}
               <span class="pager">
                 <button class="round small" onclick={() => page(-1)} aria-label="Previous decks"><ChevronLeft size={16} /></button>
                 <button class="round small" onclick={() => page(1)} aria-label="Next decks"><ChevronRight size={16} /></button>
@@ -239,9 +244,9 @@
               </button>
             {/each}
           </div>
-          {#if panels.length > 8 && !wide && !short}
+          {#if panels.length > 8}
             <p class="count">{front + 1} / {panels.length}</p>
-          {:else if panels.length > 1 && !wide && !short}
+          {:else if panels.length > 1}
             <div class="dots">
               {#each panels as d, i (d.id)}<button class:on={i === front} onclick={() => toPanel(i)} aria-label="Show {d.name}"></button>{/each}
             </div>
@@ -593,10 +598,7 @@
     scroll-padding-inline: 0;
   }
   .home.short .panel {
-    flex: 0 0 calc((100% - 24px) / 3);
-    width: auto;
-    max-width: none;
-    aspect-ratio: 0.55;
+    aspect-ratio: 16 / 9;
   }
   .home.short .rows {
     grid-template-columns: 1fr;
@@ -665,9 +667,10 @@
     color: var(--muted);
     margin: 0 4px 8px;
   }
+  /* The gap is the two side margins, so the next deck stays out of sight. */
   .panels {
     display: flex;
-    gap: 12px;
+    gap: 28px;
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
@@ -680,23 +683,20 @@
     padding: 0;
     scroll-padding-inline: 0;
   }
+  /* One at a time, the whole width (4:5 on the phone, like a photo post). */
   .panel {
     position: relative;
-    flex: none;
-    width: 62vw;
-    max-width: 280px;
-    aspect-ratio: 0.8;
+    flex: 0 0 100%;
+    aspect-ratio: 4 / 5;
     padding: 0;
     overflow: hidden;
     scroll-snap-align: start;
     text-align: center;
     border-radius: 22px;
   }
-  .wide .panel {
-    flex: 0 0 calc((100% - 24px) / 3);
-    width: auto;
-    max-width: none;
-    aspect-ratio: 0.95;
+  .wide .panel,
+  .home.middle .panel {
+    aspect-ratio: 16 / 10;
   }
   .panel img {
     position: absolute;
