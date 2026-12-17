@@ -3,6 +3,8 @@
   // selected tabs, highlights) is Default (computed), one of the art's main colours, the opposite of the
   // computed one, or any colour on the slider. The whole app previews it live; Use saves it (synced).
   import { onMount } from "svelte";
+  import { t } from "$lib/i18n";
+  const tdc = t.deckColours;
   import Check from "@lucide/svelte/icons/check";
   import X from "@lucide/svelte/icons/x";
   import { artColours, artPalette, cardImage, setDeckAccent, type DeckView } from "$lib/api";
@@ -59,57 +61,43 @@
   }
 
   const NAMES: [number, string][] = [
-    [12, "Red"],
-    [35, "Orange"],
-    [52, "Gold"],
-    [68, "Yellow"],
-    [100, "Lime"],
-    [150, "Green"],
-    [178, "Teal"],
-    [200, "Cyan"],
-    [222, "Steel blue"],
-    [245, "Blue"],
-    [270, "Indigo"],
-    [292, "Violet"],
-    [315, "Magenta"],
-    [340, "Pink"],
-    [360, "Red"],
+    ...[12, 35, 52, 68, 100, 150, 178, 200, 222, 245, 270, 292, 315, 340, 360].map((max, i): [number, string] => [max, tdc.hues[i]]),
   ];
-  const nameOf = (h: number) => NAMES.find(([max]) => h <= max)?.[1] ?? "Red";
+  const nameOf = (h: number) => NAMES.find(([max]) => h <= max)?.[1] ?? tdc.hues[0];
   const swatch = (h: number) => `linear-gradient(135deg, hsl(${h}, 75%, 60%), hsl(${(h + 20) % 360}, 70%, 46%))`;
-  const label = $derived(hue === null ? "the default" : nameOf(hue).toLowerCase());
+  const label = $derived(hue === null ? tdc.theDefault : nameOf(hue));
 </script>
 
-<Sheet label="{deck.name}'s colours" onclose={() => close(false)}>
+<Sheet label={tdc.title(deck.name)} onclose={() => close(false)}>
   <header>
-    <h2>{deck.name}'s colours</h2>
-    <button class="round" onclick={() => close(false)} aria-label="Close"><X size={20} /></button>
+    <h2>{tdc.title(deck.name)}</h2>
+    <button class="round" onclick={() => close(false)} aria-label={t.common.close}><X size={20} /></button>
   </header>
-  <p class="muted lead">The background tint always comes from the art. Choose the accent: buttons, selected tabs, highlights.</p>
+  <p class="muted lead">{tdc.lead}</p>
 
-  <h3>Accent</h3>
+  <h3>{tdc.accent}</h3>
   <div class="swatches">
     {#if computed !== null}
       <button class="sw" class:on={hue === null} onclick={() => (hue = null)}>
         <span class="dot" style:background={swatch(computed)}>{#if hue === null}<Check size={22} />{/if}</span>
-        <span>Default</span><small class="muted">computed</small>
+        <span>{tdc.default}</span><small class="muted">{tdc.computed}</small>
       </button>
     {/if}
     {#each fromArt as h (h)}
       <button class="sw" class:on={hue === h} onclick={() => (hue = h)}>
         <span class="dot" style:background={swatch(h)}>{#if hue === h}<Check size={22} />{/if}</span>
-        <span>{nameOf(h)}</span><small class="muted">from the art</small>
+        <span>{nameOf(h)}</span><small class="muted">{tdc.fromArt}</small>
       </button>
     {/each}
     {#if opposite !== null}
       <button class="sw" class:on={hue === opposite} onclick={() => (hue = opposite)}>
         <span class="dot" style:background={swatch(opposite)}>{#if hue === opposite}<Check size={22} />{/if}</span>
-        <span>{nameOf(opposite)}</span><small class="muted">opposite</small>
+        <span>{nameOf(opposite)}</span><small class="muted">{tdc.opposite}</small>
       </button>
     {/if}
   </div>
 
-  <h3>Any colour</h3>
+  <h3>{tdc.anyColour}</h3>
   <input
     class="slider"
     type="range"
@@ -117,24 +105,24 @@
     max="359"
     value={hue ?? computed ?? 280}
     oninput={(e) => (hue = Number((e.target as HTMLInputElement).value))}
-    aria-label="Accent hue"
+    aria-label={tdc.hue}
   />
 
-  <h3>Preview</h3>
+  <h3>{tdc.preview}</h3>
   <div class="preview">
     {#if art}<img src={cardImage(art, "art_crop")} alt="" />{/if}
     <div class="pv">
       <strong>{deck.name}</strong>
-      <span class="chips"><span class="chip solid">{record}</span><span class="chip on">Cards</span><span class="chip">Stats</span></span>
+      <span class="chips"><span class="chip solid">{record}</span><span class="chip on">{tdc.cards}</span><span class="chip">{tdc.stats}</span></span>
       <span class="bar"><span></span></span>
     </div>
   </div>
-  <p class="muted note">Bracket, win/loss and mana colours never change. Synced with your other devices.</p>
+  <p class="muted note">{tdc.note}</p>
   {#if error}<p class="error">{error}</p>{/if}
 
   <div class="actions">
-    <button class="big" disabled={busy || hue === null} onclick={() => (hue = null)}>Back to default</button>
-    <button class="big primary" disabled={busy || hue === deck.accent} onclick={use}>Use {label}</button>
+    <button class="big" disabled={busy || hue === null} onclick={() => (hue = null)}>{tdc.backToDefault}</button>
+    <button class="big primary" disabled={busy || hue === deck.accent} onclick={use}>{tdc.use(label)}</button>
   </div>
 </Sheet>
 

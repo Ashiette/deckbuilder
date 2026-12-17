@@ -46,4 +46,5 @@ export function setLang(v: LangChoice) {
 }
 
 /** A number written the language's way (1,240 / 1 240). */
-export const num = (n: number, digits = 0) => n.toLocaleString(locale, { maximumFractionDigits: digits });
+/** A number in the language shown, with exactly `digits` decimals (2,5 in French). */
+export const num = (n: number, digits = 0) => n.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });

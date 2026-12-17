@@ -3,6 +3,8 @@
   // commander (cards you own first; "Show all" opens the full list with its filters), and its combos
   // (Commander Spellbook).
   import Plus from "@lucide/svelte/icons/plus";
+  import { locale, t } from "$lib/i18n";
+  const ta = t.advice;
   import Check from "@lucide/svelte/icons/check";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import {
@@ -100,7 +102,7 @@
   // Which EDHREC page the suggestions come from, e.g. "Bracket 3 · Reanimator".
   const themeName = (slug: string | null) => (slug ? (sug?.themes.find((t) => t.slug === slug)?.name ?? slug.replace(/-/g, " ")) : "");
   const pageName = $derived(
-    sug ? [sug.filter?.bracket ? `Bracket ${sug.filter.bracket}` : "", themeName(sug.filter?.theme ?? null)].filter(Boolean).join(" · ") || "all brackets and themes" : "",
+    sug ? [sug.filter?.bracket ? ta.bracketN(sug.filter.bracket) : "", themeName(sug.filter?.theme ?? null)].filter(Boolean).join(" · ") || ta.allPages : "",
   );
   // The theme chosen has no EDHREC page (for this bracket): a broader one was used.
   const themeMissing = $derived(!!sug?.filter && !!theme && sug.filter.theme !== theme);
@@ -123,16 +125,16 @@
   const piece = (o: string) => combos?.missing.find((m) => m.oracle_id === o);
   let added = $state<Record<string, boolean>>({});
   const tag = (c: Combo) =>
-    ({ R: "Ruthless", S: "Spicy", P: "Powerful", O: "Oddball", C: "Casual", E: "Exhibition", B: "Bracket 2-ish" })[c.bracket_tag ?? ""] ?? "";
+    ta.tags[c.bracket_tag ?? ""] ?? "";
 
   // The usual skeleton of a 100-card deck: the number to reach (the bar is full there), and the least
   // that still counts as enough.
   const SKELETON: { key: keyof Tally; label: string; goal: number; min: number }[] = [
-    { key: "ramp", label: "Ramp", goal: 10, min: 9 },
-    { key: "draw", label: "Card draw", goal: 10, min: 9 },
-    { key: "removal", label: "Removal", goal: 8, min: 8 },
-    { key: "board_wipe", label: "Board wipes", goal: 3, min: 2 },
-    { key: "lands", label: "Lands", goal: 36, min: 35 },
+    { key: "ramp", label: ta.skeleton.ramp, goal: 10, min: 9 },
+    { key: "draw", label: ta.skeleton.draw, goal: 10, min: 9 },
+    { key: "removal", label: ta.skeleton.removal, goal: 8, min: 8 },
+    { key: "board_wipe", label: ta.skeleton.board_wipe, goal: 3, min: 2 },
+    { key: "lands", label: ta.skeleton.lands, goal: 36, min: 35 },
   ];
 
   let role = $state("");
@@ -146,10 +148,10 @@
       .slice(0, 6),
   );
   function place(s: Suggestion): { text: string; kind: string } {
-    if (s.in_boxes) return { text: "In a box", kind: "box" };
-    if (s.in_decks.length) return { text: `In ${s.in_decks[0]}`, kind: "deck" };
-    if (s.owned) return { text: "Owned", kind: "box" };
-    return { text: "Not owned", kind: "none" };
+    if (s.in_boxes) return { text: ta.inABox, kind: "box" };
+    if (s.in_decks.length) return { text: ta.inDeck(s.in_decks[0]), kind: "deck" };
+    if (s.owned) return { text: ta.owned, kind: "box" };
+    return { text: ta.notOwned, kind: "none" };
   }
   async function add(s: Suggestion) {
     adding = s.oracle_id;
@@ -187,21 +189,21 @@
 
 <!-- ---------- Skeleton ---------- -->
 {#if sug?.tally}
-  {@const t = sug.tally}
+  {@const tl = sug.tally}
   <section class="card glass">
-    <h3>Against a usual skeleton <small class="muted">{t.cards} cards</small></h3>
+    <h3>{ta.skeletonTitle} <small class="muted">{ta.nCards(tl.cards)}</small></h3>
     {#if sug.roles_known}
       {#each SKELETON as k (k.key)}
-        <div class="bar" class:low={t[k.key] < k.min}>
+        <div class="bar" class:low={tl[k.key] < k.min}>
           <span>{k.label}</span>
-          <b>{t[k.key]} / {k.goal}</b>
-          <span class="track"><span style:width="{Math.min(100, (100 * t[k.key]) / k.goal)}%"></span></span>
+          <b>{tl[k.key]} / {k.goal}</b>
+          <span class="track"><span style:width="{Math.min(100, (100 * tl[k.key]) / k.goal)}%"></span></span>
         </div>
       {/each}
-      <p class="sub">Roles come from Scryfall's community tags; a card can count in several.</p>
+      <p class="sub">{ta.rolesNote}</p>
     {:else}
-      <p class="sub">Ramp, card draw, removal and board wipes come from Scryfall's tags, downloaded once a week.</p>
-      <button class="pill act" disabled={rolesBusy} onclick={getRoles}>{rolesBusy ? "Downloading (about a minute)…" : "Download them now"}</button>
+      <p class="sub">{ta.rolesMissing}</p>
+      <button class="pill act" disabled={rolesBusy} onclick={getRoles}>{rolesBusy ? ta.downloading : ta.downloadNow}</button>
     {/if}
   </section>
 {/if}
@@ -209,27 +211,27 @@
 <!-- ---------- Swaps ---------- -->
 {#if swapList.length}
   <section class="card glass">
-    <h3>Swaps to consider <small class="muted">cards in your boxes</small></h3>
-    <p class="muted small">Each card in a box beside the card of the same kind that EDHREC's {sug?.num_decks.toLocaleString()} decks ({pageName}) play the least. The card out goes to that box.</p>
+    <h3>{ta.swaps} <small class="muted">{ta.inYourBoxes}</small></h3>
+    <p class="muted small">{ta.swapsNote((sug?.num_decks ?? 0).toLocaleString(locale), pageName)}</p>
     {#each swapList.slice(0, swapsShown) as w (w.in.oracle_id)}
       <div class="swap">
         <div class="pair">
         <button class="swap-card" onclick={() => ((detail = w.out.oracle_id), (detailList = swapIds))}>
           <img src={cardImage(w.out.scryfall_id, "art_crop")} alt="" loading="lazy" />
-          <span><span class="nm">{w.out.name}</span><small class="muted">{w.out.inclusion == null ? "not on EDHREC" : `${Math.round(w.out.inclusion)} % of decks`}</small></span>
+          <span><span class="nm">{w.out.name}</span><small class="muted">{w.out.inclusion == null ? ta.notOnEdhrec : ta.pctDecks(Math.round(w.out.inclusion))}</small></span>
         </button>
         <button class="swap-card" onclick={() => ((detail = w.in.oracle_id), (detailList = swapIds))}>
           <ArrowRight size={16} class="arrow" />
           {#if w.in.scryfall_id}<img src={cardImage(w.in.scryfall_id, "art_crop")} alt="" loading="lazy" />{/if}
-          <span><span class="nm">{w.in.name}</span><small class="good">{Math.round(w.in.inclusion)} % of decks</small></span>
+          <span><span class="nm">{w.in.name}</span><small class="good">{ta.pctDecks(Math.round(w.in.inclusion))}</small></span>
         </button>
         </div>
-        <button class="pill" disabled={swapBusy} onclick={() => swap(w.out.oracle_id, w.in.oracle_id)}>Swap</button>
+        <button class="pill" disabled={swapBusy} onclick={() => swap(w.out.oracle_id, w.in.oracle_id)}>{ta.swap}</button>
       </div>
     {/each}
     {#if swapMessage}<p class="error small">{swapMessage}</p>{/if}
     {#if swapList.length > swapsShown}
-      <button class="link" onclick={() => (swapsShown = swapList.length)}>Show {swapList.length - swapsShown} more ›</button>
+      <button class="link" onclick={() => (swapsShown = swapList.length)}>{ta.showMore(swapList.length - swapsShown)}</button>
     {/if}
   </section>
 {/if}
@@ -237,12 +239,12 @@
 <!-- ---------- EDHREC ---------- -->
 <section class="card glass">
   <h3>
-    Suggestions
+    {ta.suggestions}
     {#if sug && !showAll}
       <label class="pill sel">
-        <select bind:value={role} aria-label="Role">
-          <option value="">Any role</option>
-          {#each Object.entries(ROLE_NAMES) as [k, v] (k)}<option value={k}>{v}</option>{/each}
+        <select bind:value={role} aria-label={ta.role}>
+          <option value="">{ta.anyRole}</option>
+          {#each Object.entries(ta.roles) as [k, v] (k)}<option value={k}>{v}</option>{/each}
         </select>
       </label>
     {/if}
@@ -250,13 +252,13 @@
   {#if sugError}
     <p class="error">{sugError}</p>
   {:else if !sug}
-    <p class="sub">Asking EDHREC (and Scryfall for cards this device has not seen yet)…</p>
+    <p class="sub">{ta.asking}</p>
   {:else if showAll}
-    <p class="sub">From {sug.num_decks.toLocaleString()} decks with {sug.commanders.join(" + ")} ({pageName}).</p>
+    <p class="sub">{ta.fromDecks(sug.num_decks.toLocaleString(locale), sug.commanders.join(" + "), pageName)}</p>
     <SuggestionList
       cards={sug.cards}
-      actionLabel="Add to deck"
-      doneText="added to the deck"
+      actionLabel={ta.addToDeck}
+      doneText={ta.addedToDeck}
       onaction={async (s) => {
         await addToDeckList(deckId, s.oracle_id!);
         s.in_deck = true;
@@ -265,50 +267,50 @@
       }}
       onopen={(s, o) => ((detail = s.oracle_id), (detailList = o))}
     />
-    <p class="links"><button class="link" onclick={() => (showAll = false)}>Show fewer</button> · <button class="link" onclick={() => openUrl(sug!.url)}>Open on EDHREC</button></p>
+    <p class="links"><button class="link" onclick={() => (showAll = false)}>{ta.showFewer}</button> · <button class="link" onclick={() => openUrl(sug!.url)}>{ta.openEdhrec}</button></p>
   {:else}
-    <p class="sub">From EDHREC ({sug.num_decks.toLocaleString()} decks · {pageName}), cards you own first.</p>
-    {#if themeMissing}<p class="sub">EDHREC has no {themeName(theme)} page for this commander: these come from a broader page.</p>{/if}
+    <p class="sub">{ta.fromEdhrec(sug.num_decks.toLocaleString(locale), pageName)}</p>
+    {#if themeMissing}<p class="sub">{ta.noThemePage(themeName(theme))}</p>{/if}
     {#each top as s (s.oracle_id)}
       {@const p = place(s)}
       <div class="sug">
-        <button class="sug-main" onclick={() => ((detail = s.oracle_id), (detailList = top.map((t) => t.oracle_id).filter((o): o is string => !!o)))}>
+        <button class="sug-main" onclick={() => ((detail = s.oracle_id), (detailList = top.map((x) => x.oracle_id).filter((o): o is string => !!o)))}>
           {#if s.scryfall_id}<img src={cardImage(s.scryfall_id, "art_crop")} alt="" loading="lazy" />{:else}<span class="noimg"></span>{/if}
-          <span class="sug-text"><span>{s.name}</span><small class="muted">In {Math.round(s.inclusion)}% of decks</small></span>
+          <span class="sug-text"><span>{s.name}</span><small class="muted">{ta.inPct(Math.round(s.inclusion))}</small></span>
         </button>
         <span class="where {p.kind}">{p.text}</span>
-        <button class="round plus" disabled={adding === s.oracle_id || s.in_deck} onclick={() => add(s)} aria-label="Add {s.name} to the deck">
+        <button class="round plus" disabled={adding === s.oracle_id || s.in_deck} onclick={() => add(s)} aria-label={ta.addName(s.name)}>
           {#if s.in_deck}<Check size={18} />{:else}<Plus size={18} />{/if}
         </button>
       </div>
     {:else}
-      <p class="sub">Nothing left to suggest{role ? " for this role" : ""}.</p>
+      <p class="sub">{ta.nothingLeft(!!role)}</p>
     {/each}
-    <p class="links"><button class="link" onclick={() => (showAll = true)}>Show all</button> · <button class="link" onclick={() => openUrl(sug!.url)}>Open on EDHREC</button></p>
+    <p class="links"><button class="link" onclick={() => (showAll = true)}>{ta.showAll}</button> · <button class="link" onclick={() => openUrl(sug!.url)}>{ta.openEdhrec}</button></p>
   {/if}
 </section>
 
 <!-- ---------- Combos ---------- -->
 <section class="card glass">
-  <h3>Combos <small class="muted">Commander Spellbook</small></h3>
+  <h3>{ta.combos} <small class="muted">Commander Spellbook</small></h3>
   {#if comboError}
-    <p class="error">Could not reach Commander Spellbook: {comboError}</p>
+    <p class="error">{ta.spellbookDown(comboError)}</p>
   {:else if !combos}
-    <p class="sub">Looking for combos…</p>
+    <p class="sub">{ta.lookingCombos}</p>
   {:else}
-    <h4>In this deck · {combos.included.length}</h4>
+    <h4>{ta.inThisDeck(combos.included.length)}</h4>
     {#each combos.included as c (c.id)}
       {@render combo(c)}
     {:else}
-      <p class="sub">No known combo in this deck.</p>
+      <p class="sub">{ta.noCombo}</p>
     {/each}
     {#if combos.almost.length}
-      <h4>One card away · {combos.almost.length}</h4>
+      <h4>{ta.oneAway(combos.almost.length)}</h4>
       {#each combos.almost.slice(0, open.__more ? undefined : 6) as c (c.id)}
         {@render combo(c)}
       {/each}
       {#if combos.almost.length > 6 && !open.__more}
-        <button class="link" onclick={() => (open.__more = true)}>Show all {combos.almost.length}</button>
+        <button class="link" onclick={() => (open.__more = true)}>{ta.showAllN(combos.almost.length)}</button>
       {/if}
     {/if}
   {/if}
@@ -329,21 +331,21 @@
           {#if tag(c)}<small class="muted">{tag(c)}</small>{/if}
         </span>
       </button>
-      <button class="ext" onclick={() => openUrl(c.url)} aria-label="Open on Commander Spellbook"><ExternalLink size={18} /></button>
+      <button class="ext" onclick={() => openUrl(c.url)} aria-label={ta.openSpellbook}><ExternalLink size={18} /></button>
     </div>
     {#each c.missing as m (m)}
       {@const o = owned(m)}
       <p class="missing">
-        Missing:
+        {ta.missing}
         {#if o?.oracle_id}
           {@const id = o.oracle_id}
           <button class="piece" onclick={() => ((detail = id), (detailList = missingIds))}>{m}</button>
         {:else}<strong>{m}</strong>{/if}
-        {#if o?.owned}<span class="have">({o.in_boxes ? `${o.in_boxes} in your boxes` : "you own it, in another deck"})</span>{:else}<span class="not">(not owned)</span>{/if}
+        {#if o?.owned}<span class="have">{o.in_boxes ? ta.inBoxes(o.in_boxes) : ta.otherDeck}</span>{:else}<span class="not">{ta.notOwnedParen}</span>{/if}
       </p>
     {/each}
     {#if open[c.id]}
-      {#if c.prerequisites}<p class="pre"><em>Needs:</em> {c.prerequisites}</p>{/if}
+      {#if c.prerequisites}<p class="pre"><em>{ta.needs}</em> {c.prerequisites}</p>{/if}
       <pre>{c.steps}</pre>
     {/if}
   </div>
@@ -361,13 +363,13 @@
       const m = s ? undefined : piece(o);
       if (m) {
         return added[o]
-          ? { label: "In the deck ✓", done: true, run: () => {} }
-          : { label: adding === o ? "Adding…" : "Add to deck", run: () => addPiece(o) };
+          ? { label: ta.inTheDeck, done: true, run: () => {} }
+          : { label: adding === o ? ta.adding : ta.addToDeck, run: () => addPiece(o) };
       }
       if (!s) return null;
       return s.in_deck
-        ? { label: "In the deck ✓", done: true, run: () => {} }
-        : { label: adding === o ? "Adding…" : "Add to deck", run: () => add(s) };
+        ? { label: ta.inTheDeck, done: true, run: () => {} }
+        : { label: adding === o ? ta.adding : ta.addToDeck, run: () => add(s) };
     }}
     onclose={() => ((detail = null), (detailList = []))}
   />

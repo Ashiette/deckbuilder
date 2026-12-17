@@ -2,6 +2,8 @@
   // "+ Add card" in a deck: find cards (the ones Warren owns in the deck's colours first, then
   // Scryfall), tick one or several, then "Where is it?" (WhereSheet) says where they are.
   import { onMount } from "svelte";
+  import { t } from "$lib/i18n";
+  const tac = t.addCards;
   import SearchIcon from "@lucide/svelte/icons/search";
   import Check from "@lucide/svelte/icons/check";
   import Sheet from "$lib/Sheet.svelte";
@@ -65,8 +67,8 @@
   }
   const where = (c: Suggestion) =>
     c.owned === 0
-      ? "Not owned"
-      : [c.in_boxes ? `${c.in_boxes} in ${c.in_boxes > 1 ? "boxes" : "a box"}` : "", c.in_decks.length ? `in ${c.in_decks.join(", ")}` : ""].filter(Boolean).join(" · ");
+      ? tac.notOwned
+      : [c.in_boxes ? tac.inBoxes(c.in_boxes) : "", c.in_decks.length ? tac.inPlaces(c.in_decks.join(", ")) : ""].filter(Boolean).join(" · ");
 </script>
 
 {#snippet row(c: Suggestion)}
@@ -75,41 +77,41 @@
       <img src={cardImage(c.scryfall_id ?? "", "art_crop")} alt="" loading="lazy" />
       <span class="nm">
         <b>{c.name}</b>
-        <small class="muted">{where(c)}{inDeck.has(c.oracle_id!) ? ` · ×${inDeck.get(c.oracle_id!)} in this deck` : ""}</small>
+        <small class="muted">{where(c)}{inDeck.has(c.oracle_id!) ? ` · ${tac.xInDeck(inDeck.get(c.oracle_id!) ?? 0)}` : ""}</small>
       </span>
       <span class="tick">{#if isPicked(c)}<Check size={16} />{/if}</span>
     </button>
   </li>
 {/snippet}
 
-<Sheet label="Add cards" {onclose} width={560}>
-  <h3 class="sheet-title">Add cards to {deck.name}</h3>
+<Sheet label={tac.addCards} {onclose} width={560}>
+  <h3 class="sheet-title">{tac.addCardsTo(deck.name)}</h3>
   <form class="find" onsubmit={(e) => (e.preventDefault(), scryfall())}>
     <SearchIcon size={16} />
-    <input bind:this={input} type="search" bind:value={q} oninput={() => (found = null)} placeholder="Card name" aria-label="Card name" />
+    <input bind:this={input} type="search" bind:value={q} oninput={() => (found = null)} placeholder={tac.cardName} aria-label={tac.cardName} />
   </form>
   {#if words.length}
     {#if mine.length}
-      <h4>Yours</h4>
+      <h4>{tac.yours}</h4>
       <ul>{#each mine as c (c.oracle_id)}{@render row(c)}{/each}</ul>
     {:else if owned.length}
-      <p class="muted small">None of your cards in these colours matches.</p>
+      <p class="muted small">{tac.noneMatch}</p>
     {/if}
     {#if found === null}
-      <button class="pill more" disabled={busy || q.trim().length < 2} onclick={scryfall}><SearchIcon size={15} /> {busy ? "Searching…" : "Search every card (Scryfall)"}</button>
+      <button class="pill more" disabled={busy || q.trim().length < 2} onclick={scryfall}><SearchIcon size={15} /> {busy ? tac.searching : tac.searchEvery}</button>
     {:else if others.length}
-      <h4>Every card</h4>
+      <h4>{tac.everyCard}</h4>
       <ul>{#each others as c (c.oracle_id)}{@render row(c)}{/each}</ul>
     {:else}
-      <p class="muted small">Scryfall has nothing else in the deck's colours.</p>
+      <p class="muted small">{tac.nothingElse}</p>
     {/if}
   {:else}
-    <p class="muted small">Your cards in the deck's colours come first; Enter searches every card.</p>
+    <p class="muted small">{tac.hint}</p>
   {/if}
   {#if error}<p class="error">{error}</p>{/if}
   <div class="sheet-acts">
-    <button class="primary" disabled={!picked.length} onclick={next}>{picked.length > 1 ? `Next · ${picked.length} cards` : "Next"}</button>
-    <button onclick={onclose}>Cancel</button>
+    <button class="primary" disabled={!picked.length} onclick={next}>{tac.nextN(picked.length)}</button>
+    <button onclick={onclose}>{t.common.cancel}</button>
   </div>
 </Sheet>
 

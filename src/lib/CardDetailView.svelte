@@ -3,6 +3,7 @@
   // card on demand, rules text, flavour, the copies owned and where they are, and the decks whose list asks
   // for it. A copy row shows that printing; once chosen it can be made a proxy (or real) or moved.
   import { prefs, type CardPage } from "$lib/prefs.svelte";
+  import { locale, t } from "$lib/i18n";
   import { onDataChanged } from "$lib/undo.svelte";
   import { onMount, untrack, type Snippet } from "svelte";
   import { swipeAside } from "$lib/pager";
@@ -255,7 +256,7 @@
   const isToken = $derived(/Creature|Artifact|Enchantment|Planeswalker/.test(d?.type_line ?? ""));
   const statsOf = (f: { power: string | null; toughness: string | null; loyalty: string | null }) =>
     f.power != null ? `${f.power} / ${f.toughness}` : f.loyalty != null ? `Loyalty ${f.loyalty}` : null;
-  const euros = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+  const euros = (n: number) => n.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
 
 
   const faces = $derived(

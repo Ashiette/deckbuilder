@@ -4,6 +4,8 @@
   // what was not found), 3. "Where are they?" (WhereSheet, as for "+ Add card"), which adds them.
   // A card already in the deck is not doubled: only the copies missing from it come in.
   import FileText from "@lucide/svelte/icons/file-text";
+  import { t } from "$lib/i18n";
+  const tdi = t.deckImport;
   import ClipboardPaste from "@lucide/svelte/icons/clipboard-paste";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
@@ -32,7 +34,7 @@
   const notFound = $derived([...(preview?.unmatched ?? []), ...(preview?.errors ?? [])]);
 
   const whereText = (l: Line) =>
-    l.in_boxes ? `${l.in_boxes} in ${l.in_boxes > 1 ? "boxes" : "a box"}` : l.in_other_decks ? `in ${l.in_other_decks} other deck${l.in_other_decks > 1 ? "s" : ""}` : "not owned";
+    l.in_boxes ? tdi.inBoxes(l.in_boxes) : l.in_other_decks ? tdi.inOtherDecks(l.in_other_decks) : tdi.notOwned;
   const whereCls = (l: Line) => (l.in_boxes ? "box" : l.in_other_decks ? "deck" : "none");
 
   async function pick(e: Event) {
@@ -47,7 +49,7 @@
 
   async function check() {
     if (!text.trim()) return;
-    busy = "Checking the list…";
+    busy = tdi.checkingList;
     error = "";
     try {
       [preview, deck] = await Promise.all([previewAddToDeck(deckId, text), deckView(deckId)]);
@@ -65,7 +67,7 @@
       scryfall_id: l.scryfall_id,
       qty: missing(l),
       in_boxes: l.in_boxes,
-      in_decks: l.in_other_decks ? [`${l.in_other_decks} other deck${l.in_other_decks > 1 ? "s" : ""}`] : [],
+      in_decks: l.in_other_decks ? [tdi.otherDecks(l.in_other_decks)] : [],
     })),
   );
 
@@ -78,52 +80,52 @@
       error = String(e);
       return;
     }
-    ondone(message + (maybe.length ? ` ${maybe.length} on the maybeboard.` : ""));
+    ondone(message + (maybe.length ? ` ${tdi.onMaybe(maybe.length)}` : ""));
   }
 
   async function next() {
     if (fresh.length) asking = true;
-    else await finish(`${maybe.length ? "" : "Nothing new: "}${deck?.name ?? "The deck"} already has every card of the list.`);
+    else await finish(tdi.hasAll(!maybe.length, deck?.name ?? tdi.theDeck));
   }
 </script>
 
 <div class="imp">
   {#if !preview}
-    <div class="seg" role="tablist" aria-label="Where the list comes from">
-      <button role="tab" aria-selected={source === "paste"} class:on={source === "paste"} onclick={() => (source = "paste")}><ClipboardPaste size={16} /> Paste</button>
-      <button role="tab" aria-selected={source === "file"} class:on={source === "file"} onclick={() => (source = "file")}><FileText size={16} /> File</button>
+    <div class="seg" role="tablist" aria-label={tdi.source}>
+      <button role="tab" aria-selected={source === "paste"} class:on={source === "paste"} onclick={() => (source = "paste")}><ClipboardPaste size={16} /> {tdi.paste}</button>
+      <button role="tab" aria-selected={source === "file"} class:on={source === "file"} onclick={() => (source = "file")}><FileText size={16} /> {tdi.file}</button>
     </div>
     {#if source === "paste"}
-      <textarea bind:value={text} rows="8" placeholder={"1 Sol Ring\n1 Arcane Signet\n2 Counterspell\n…"} aria-label="The list"></textarea>
-      <p class="hint">One card a line, the number first. From EDHREC: Export › Plain text.</p>
-      <button class="primary" disabled={!!busy || !text.trim()} onclick={check}>{busy || "Check the list"}</button>
+      <textarea bind:value={text} rows="8" placeholder={tdi.placeholder} aria-label={tdi.theList}></textarea>
+      <p class="hint">{tdi.pasteHint}</p>
+      <button class="primary" disabled={!!busy || !text.trim()} onclick={check}>{busy || tdi.checkList}</button>
     {:else}
       <label class="drop">
         <FileText size={26} />
-        <b>{busy || "Choose a file"}</b>
-        <small>A TXT decklist or a ManaBox CSV</small>
+        <b>{busy || tdi.chooseFile}</b>
+        <small>{tdi.fileKinds}</small>
         <input type="file" accept=".txt,.csv,text/plain,text/csv" onchange={pick} disabled={!!busy} />
       </label>
     {/if}
-    {#if onreplace}<button class="link" onclick={onreplace}>Replace the deck's whole list instead…</button>{/if}
+    {#if onreplace}<button class="link" onclick={onreplace}>{tdi.replaceInstead}</button>{/if}
   {:else}
-    <button class="back" onclick={() => ((preview = null), (showSame = false))}><ChevronLeft size={18} /> {fileName || "Change the list"}</button>
+    <button class="back" onclick={() => ((preview = null), (showSame = false))}><ChevronLeft size={18} /> {fileName || tdi.changeList}</button>
     <div class="sum">
-      <span class="chip new"><b>{freshCount}</b> new</span>
-      {#if same.length}<span class="chip"><b>{same.length}</b> already in the deck</span>{/if}
-      {#if maybe.length}<span class="chip"><b>{maybe.length}</b> maybeboard</span>{/if}
-      {#if notFound.length}<span class="chip bad"><b>{notFound.length}</b> not found</span>{/if}
+      <span class="chip new"><b>{freshCount}</b> {tdi.new}</span>
+      {#if same.length}<span class="chip"><b>{same.length}</b> {tdi.alreadyIn}</span>{/if}
+      {#if maybe.length}<span class="chip"><b>{maybe.length}</b> {tdi.maybeboard}</span>{/if}
+      {#if notFound.length}<span class="chip bad"><b>{notFound.length}</b> {tdi.notFound}</span>{/if}
     </div>
 
     {#if notFound.length}
       <div class="warn">
         <TriangleAlert size={18} />
-        <span><b>Not found, left out:</b> {notFound.join(" · ")}</span>
+        <span><b>{tdi.notFoundLeft}</b> {notFound.join(" · ")}</span>
       </div>
     {/if}
 
     {#if fresh.length}
-      <h4>New to the deck</h4>
+      <h4>{tdi.newToDeck}</h4>
       <ul>
         {#each fresh as l (l.oracle_id)}
           <li>
@@ -135,7 +137,7 @@
       </ul>
     {/if}
     {#if maybe.length}
-      <h4>Maybeboard</h4>
+      <h4>{tdi.maybeTitle}</h4>
       <ul>
         {#each maybe as l (l.oracle_id)}
           <li>
@@ -147,7 +149,7 @@
       </ul>
     {/if}
     {#if same.length}
-      <button class="link" onclick={() => (showSame = !showSame)}>{showSame ? "Hide" : "Show"} the {same.length} already in the deck</button>
+      <button class="link" onclick={() => (showSame = !showSame)}>{tdi.toggleSame(showSame, same.length)}</button>
       {#if showSame}
         <ul class="same">
           {#each same as l (l.oracle_id + l.board)}<li><span class="nm">{l.name}</span></li>{/each}
@@ -157,7 +159,7 @@
     {#if error}<p class="error">{error}</p>{/if}
     <div class="acts">
       <button class="primary" disabled={!!busy} onclick={next}>
-        {fresh.length ? `Next · where ${freshCount > 1 ? "are they" : "is it"}?` : maybe.length ? "Add to the maybeboard" : "Done"}
+        {fresh.length ? tdi.nextWhere(freshCount > 1) : maybe.length ? tdi.addMaybe : tdi.done}
       </button>
     </div>
   {/if}
@@ -168,7 +170,7 @@
   <WhereSheet
     {deck}
     cards={whereCards}
-    title={freshCount > 1 ? `Where are these ${freshCount} cards?` : ""}
+    title={freshCount > 1 ? tdi.whereAre(freshCount) : ""}
     onclose={() => (asking = false)}
     ondone={finish}
   />

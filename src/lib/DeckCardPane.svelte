@@ -4,6 +4,8 @@
   // copies are. × goes back to the commander. Swipe it up or down (`vertical`) for the next or previous
   // card of the list: it follows the finger, then the next card comes in from the other side.
   import X from "@lucide/svelte/icons/x";
+  import { t } from "$lib/i18n";
+  const tk = t.deck;
   import Info from "@lucide/svelte/icons/info";
   import ImageIcon from "@lucide/svelte/icons/image";
   import { prefs } from "$lib/prefs.svelte";
@@ -60,8 +62,8 @@
     if (!d) return null;
     const f = d.faces[0] ?? d;
     if (d.power !== null || f.power) return `${d.power ?? f.power} / ${d.toughness ?? f.toughness}`;
-    if (d.loyalty ?? f.loyalty) return `Loyalty ${d.loyalty ?? f.loyalty}`;
-    if (d.defense) return `Defence ${d.defense}`;
+    if (d.loyalty ?? f.loyalty) return tk.loyalty(String(d.loyalty ?? f.loyalty));
+    if (d.defense) return tk.defence(d.defense);
     return null;
   });
 
@@ -75,8 +77,8 @@
       <img src={cardImage(slot.scryfall_id, "art_crop")} alt={slot.name} />
     {/if}
     <div class="tools">
-      <button class="round" onclick={() => prefs.setCard("decks", { picture: whole ? "art" : "card" })} aria-label={whole ? "Show the art" : "Show the whole card"} title={whole ? "The art" : "The whole card"}><ImageIcon size={18} /></button>
-      {#if closable}<button class="round" onclick={onclose} aria-label="Back to the commander"><X size={18} /></button>{/if}
+      <button class="round" onclick={() => prefs.setCard("decks", { picture: whole ? "art" : "card" })} aria-label={whole ? tk.showArt : tk.showWhole} title={whole ? tk.theArt : tk.theWhole}><ImageIcon size={18} /></button>
+      {#if closable}<button class="round" onclick={onclose} aria-label={tk.backToCommander}><X size={18} /></button>{/if}
     </div>
   </div>
   <div class="panel glass">
@@ -97,9 +99,9 @@
     {/if}
     <div class="where"><span class="status {slot.status}">{slotPill(slot)}</span><small>{slotWhere(slot)}</small></div>
     <small class="credit">{slot.set_code} #{slot.collector_number}{#if slot.artist} · Art: {slot.artist}{/if}</small>
-    <button class="pill more" onclick={() => ondetails(slot.oracle_id)}><Info size={15} /> Card details</button>
+    <button class="pill more" onclick={() => ondetails(slot.oracle_id)}><Info size={15} /> {tk.cardDetails}</button>
   </div>
-  {#if vertical && (can(1) || can(-1))}<p class="hint">Swipe up or down for the next or previous card</p>{/if}
+  {#if vertical && (can(1) || can(-1))}<p class="hint">{tk.swipeVertical}</p>{/if}
 </div>
 
 <style>

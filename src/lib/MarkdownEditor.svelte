@@ -2,6 +2,8 @@
   // A note field that speaks Markdown (deck notes, game notes): buttons for bold, italic, a list and a
   // heading around the selection, and Write / Preview. Mana symbols like {G} or {T} show as icons.
   import Bold from "@lucide/svelte/icons/bold";
+  import { t } from "$lib/i18n";
+  const tdi = t.deckImport;
   import Italic from "@lucide/svelte/icons/italic";
   import List from "@lucide/svelte/icons/list";
   import Heading from "@lucide/svelte/icons/heading";
@@ -46,19 +48,19 @@
 <div class="md-editor">
   <div class="bar">
     {#if !preview}
-      <button type="button" onclick={() => wrap("**", "**", "bold")} aria-label="Bold" title="Bold"><Bold size={16} /></button>
-      <button type="button" onclick={() => wrap("*", "*", "italic")} aria-label="Italic" title="Italic"><Italic size={16} /></button>
-      <button type="button" onclick={() => lines("- ")} aria-label="List" title="List"><List size={16} /></button>
-      <button type="button" onclick={() => lines("## ")} aria-label="Heading" title="Heading"><Heading size={16} /></button>
+      <button type="button" onclick={() => wrap("**", "**", "bold")} aria-label={tdi.bold} title={tdi.bold}><Bold size={16} /></button>
+      <button type="button" onclick={() => wrap("*", "*", "italic")} aria-label={tdi.italic} title={tdi.italic}><Italic size={16} /></button>
+      <button type="button" onclick={() => lines("- ")} aria-label={tdi.list} title={tdi.list}><List size={16} /></button>
+      <button type="button" onclick={() => lines("## ")} aria-label={tdi.heading} title={tdi.heading}><Heading size={16} /></button>
     {/if}
     <span class="tabs">
-      <button type="button" class:on={!preview} onclick={() => (preview = false)}>Write</button>
-      <button type="button" class:on={preview} onclick={() => (preview = true)}>Preview</button>
+      <button type="button" class:on={!preview} onclick={() => (preview = false)}>{tdi.write}</button>
+      <button type="button" class:on={preview} onclick={() => (preview = true)}>{tdi.preview}</button>
     </span>
   </div>
   {#if preview}
     <div class="preview md">
-      {#if value.trim()}{@html markdown(value)}{:else}<p class="muted">Nothing written yet.</p>{/if}
+      {#if value.trim()}{@html markdown(value)}{:else}<p class="muted">{tdi.nothingYet}</p>{/if}
     </div>
   {:else}
     <textarea bind:this={area} bind:value {rows} {placeholder} oninput={() => oninput?.()}></textarea>

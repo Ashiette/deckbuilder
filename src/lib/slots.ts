@@ -1,19 +1,21 @@
 // How a deck's card stands: the short status ("Here", "In a box", "In Teysa"…) and the sentence
 // saying where its copies are. Used by the card list and the deck's card pane.
 import type { SlotView } from "$lib/api";
+import { t } from "$lib/i18n";
+const tsl = t.slots;
 
 export function slotPill(s: SlotView): string {
   switch (s.status) {
     case "here":
-      return "Here";
+      return tsl.here;
     case "proxy":
-      return "Proxy";
+      return tsl.proxy;
     case "in_box":
-      return "In a box";
+      return tsl.inABox;
     case "other_deck":
-      return `In ${s.elsewhere.find((e) => e.kind === "deck")?.name ?? "a deck"}`;
+      return tsl.inDeck(s.elsewhere.find((e) => e.kind === "deck")?.name ?? tsl.aDeck);
     case "missing":
-      return "Missing";
+      return tsl.missing;
   }
 }
 
@@ -23,14 +25,14 @@ export function slotWhere(s: SlotView): string {
   const names = (l: typeof s.elsewhere) => l.map((e) => `${e.name}${e.qty > 1 ? ` (${e.qty})` : ""}`).join(", ");
   switch (s.status) {
     case "here":
-      return s.qty > 1 ? `All ${s.qty} copies are in this deck` : "Your copy is in this deck";
+      return s.qty > 1 ? tsl.allHere(s.qty) : tsl.yoursHere;
     case "proxy":
-      return `A proxy stands in here${boxes.length || decks.length ? ` · real copy in ${names([...boxes, ...decks])}` : ""}`;
+      return tsl.proxyHere(boxes.length || decks.length ? names([...boxes, ...decks]) : "");
     case "in_box":
-      return `In box ${names(boxes)}${decks.length ? ` · also in ${names(decks)}` : ""}`;
+      return tsl.inBox(names(boxes), decks.length ? names(decks) : "");
     case "other_deck":
-      return decks.length === 1 && decks[0].qty === 1 ? `Your only copy is in the ${decks[0].name} deck` : `In ${names(decks)}`;
+      return decks.length === 1 && decks[0].qty === 1 ? tsl.onlyIn(decks[0].name) : tsl.inPlaces(names(decks));
     case "missing":
-      return "Not in your collection";
+      return tsl.notOwned;
   }
 }

@@ -3,6 +3,8 @@
   // Real copies still in the deck must go somewhere, so a box is chosen first;
   // proxies and basic lands there are simply dropped. One confirming tap either way.
   import { onMount } from "svelte";
+  import { t } from "$lib/i18n";
+  const tk = t.deck;
   import { keep, places, remember, removeFromDeck, type Place } from "$lib/api";
 
   let {
@@ -33,7 +35,6 @@
   let error = $state("");
 
   const needsBox = $derived(real > 0 && !basic);
-  const droppedWord = (n: number) => (basic ? (n > 1 ? "basic lands" : "basic land") : n > 1 ? "proxies" : "proxy");
   const dropped = $derived(proxies + (basic ? real : 0));
 
   onMount(async () => {
@@ -48,9 +49,9 @@
       if (needsBox && box !== null) keep("removeToBox", box);
       const r = await removeFromDeck(deckId, oracleId, needsBox ? box : null);
       const boxName = boxes.find((b) => b.id === box)?.name ?? "";
-      let m = `${cardName} removed from ${deckName}.`;
-      if (r.moved) m += ` ${r.moved} ${r.moved > 1 ? "copies" : "copy"} moved to box ${boxName}.`;
-      if (r.discarded) m += ` ${r.discarded} ${droppedWord(r.discarded)} dropped.`;
+      let m = tk.removed(cardName, deckName);
+      if (r.moved) m += ` ${tk.movedToBox(r.moved, boxName)}`;
+      if (r.discarded) m += ` ${tk.droppedN(r.discarded, basic)}`;
       asking = false;
       onremoved(m);
     } catch (e) {
@@ -62,26 +63,26 @@
 </script>
 
 {#if !asking}
-  <button class="remove" onclick={() => (asking = true)}>Remove from deck</button>
+  <button class="remove" onclick={() => (asking = true)}>{tk.removeFromDeck}</button>
 {:else}
   <span class="ask">
     {#if needsBox}
       {#if boxes.length}
         <span>
-          {real > 1 ? `The ${real} copies here go` : "The copy here goes"} to box
-          <select bind:value={box} aria-label="Box">
+          {tk.copiesGo(real)}
+          <select bind:value={box} aria-label={tk.box}>
             {#each boxes as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
           </select>
         </span>
       {:else}
-        <span class="error">A copy is still in this deck and there is no box to put it in: import a box first.</span>
+        <span class="error">{tk.noBoxForCopy}</span>
       {/if}
     {/if}
     {#if dropped}
-      <span>{dropped} {droppedWord(dropped)} in the deck will be dropped.</span>
+      <span>{tk.willDrop(dropped, basic)}</span>
     {/if}
-    <button class="danger" disabled={busy || (needsBox && box === null)} onclick={remove}>Remove {cardName}</button>
-    <button onclick={() => ((asking = false), (error = ""))}>Keep</button>
+    <button class="danger" disabled={busy || (needsBox && box === null)} onclick={remove}>{tk.removeName(cardName)}</button>
+    <button onclick={() => ((asking = false), (error = ""))}>{tk.keep}</button>
     {#if error}<span class="error">{error}</span>{/if}
   </span>
 {/if}

@@ -4,6 +4,8 @@
   // colour and bracket filters. Planned decks (a list only) come last, dashed, greyed art.
   // PC: the same rows, several across, planned decks in a side column.
   import { onDataChanged } from "$lib/undo.svelte";
+  import { t } from "$lib/i18n";
+  const td = t.decks;
   import { onMount, tick } from "svelte";
   import Plus from "@lucide/svelte/icons/plus";
   import ArrowUpDown from "@lucide/svelte/icons/arrow-up-down";
@@ -43,7 +45,7 @@
   const short = $derived(screen.size === "short");
 
   type Sort = "played" | "name" | "games" | "bracket";
-  const SORTS: Record<Sort, string> = { played: "Last played", name: "Name", games: "Most played", bracket: "Bracket" };
+  const SORTS = td.sorts as Record<Sort, string>;
   let sort = $state<Sort>(remember("deckSort", "played"));
   let colours = $state<string[]>([]);
   let bracket = $state<number | null>(null);
@@ -111,23 +113,23 @@
 
   function recordLine(d: HomeDeck): string {
     const r = d.record;
-    if (!r.games) return "No game yet";
+    if (!r.games) return td.noGame;
     const rate = Math.round((100 * r.wins) / r.games);
-    return `${r.wins}–${r.losses} · ${rate}% · ${relativeDay(r.last_played ?? 0)}`;
+    return td.record(r.wins, r.losses, rate, relativeDay(r.last_played ?? 0));
   }
 
   type Pill = { text: string; kind: "bad" | "box" | "deck" | "proxy"; title?: string };
   function pills(d: HomeDeck): Pill[] {
     const out: Pill[] = [];
     if (d.failed_rules.length)
-      out.push({ text: `Fails ${d.failed_rules.length} rule${d.failed_rules.length > 1 ? "s" : ""}`, kind: "bad", title: d.failed_rules.join("\n") });
-    if (d.missing) out.push({ text: `${d.missing} missing`, kind: "bad" });
-    if (d.in_box) out.push({ text: `${d.in_box} in a box`, kind: "box" });
-    if (d.other_deck) out.push({ text: `${d.other_deck} in other decks`, kind: "deck" });
-    if (d.proxies) out.push({ text: `${d.proxies} prox${d.proxies > 1 ? "ies" : "y"}`, kind: "proxy" });
+      out.push({ text: td.failsRules(d.failed_rules.length), kind: "bad", title: d.failed_rules.join("\n") });
+    if (d.missing) out.push({ text: td.missing(d.missing), kind: "bad" });
+    if (d.in_box) out.push({ text: td.inBox(d.in_box), kind: "box" });
+    if (d.other_deck) out.push({ text: td.inOtherDecks(d.other_deck), kind: "deck" });
+    if (d.proxies) out.push({ text: td.proxies(d.proxies), kind: "proxy" });
     return out;
   }
-  const artists = (d: HomeDeck) => (d.commanders.length ? `Art: ${d.commanders.map((c) => c.artist ?? "unknown").join(" · ")}` : undefined);
+  const artists = (d: HomeDeck) => (d.commanders.length ? td.art(d.commanders.map((c) => c.artist ?? td.unknown).join(" · ")) : undefined);
   // Undo changed the data: show it again.
   onMount(() => onDataChanged(load));
 
@@ -194,13 +196,13 @@
 {#snippet plannedList()}
   {#if planned.length}
     <div class="sec">
-      <h2>Planned decks</h2>
-      <small class="muted">list only · {planned.length}</small>
+      <h2>{td.planned}</h2>
+      <small class="muted">{td.listOnly(planned.length)}</small>
       {#if picking}
         {@const ids = planned.map((d) => d.id)}
         {@const all = picker.allOf(ids)}
         {@const some = !all && picker.someOf(ids)}
-        <button class="chk" class:on={all || some} class:some onclick={() => picker.setMany(ids, !all)} aria-label={all ? "Unselect the planned decks" : "Select the planned decks"}>
+        <button class="chk" class:on={all || some} class:some onclick={() => picker.setMany(ids, !all)} aria-label={all ? td.unselectPlanned : td.selectPlanned}>
           {#if all}<Check size={16} />{:else if some}<Minus size={16} />{/if}
         </button>
       {/if}
@@ -211,7 +213,7 @@
           {@render art(d)}
           <span class="text">
             <span class="name"><strong>{d.name}</strong><Pips identity={d.color_identity} /></span>
-            <small class="muted">{d.cards} / 100{d.missing ? ` · ${d.missing} to buy` : ""}{d.in_box ? ` · ${d.in_box} in boxes` : ""}</small>
+            <small class="muted">{d.cards} / 100{d.missing ? ` · ${td.toBuy(d.missing)}` : ""}{d.in_box ? ` · ${td.inBoxes(d.in_box)}` : ""}</small>
           </span>
           <span class="chev"><ChevronRight size={20} /></span>
         </button>
@@ -242,40 +244,40 @@
 <div class="list-layer" class:behind={open !== null} bind:this={listEl}>
   <div class="decks" class:wide class:tiles={middle} class:short>
     <div class="toolbar">
-      <button class="new" onclick={() => (newMenu = !newMenu)} aria-expanded={newMenu}><Plus size={17} /> New deck</button>
+      <button class="new" onclick={() => (newMenu = !newMenu)} aria-expanded={newMenu}><Plus size={17} /> {td.newDeck}</button>
       {#if decks.length}
         <button class="pill selbtn" class:on={picking} aria-pressed={picking} onclick={() => (picking ? picker.stop() : picker.start())}
-          ><ListChecks size={15} /> Select</button
+          ><ListChecks size={15} /> {td.select}</button
         >
       {/if}
       <label class="pill sel">
         <ArrowUpDown size={15} />
-        <select bind:value={sort} aria-label="Sort">
+        <select bind:value={sort} aria-label={td.sort}>
           {#each Object.entries(SORTS) as [k, label] (k)}<option value={k}>{label}</option>{/each}
         </select>
       </label>
       <span class="colours">
         {#each ["W", "U", "B", "R", "G", "C"] as c (c)}
-          <button class="pip" class:on={colours.includes(c)} onclick={() => toggleColour(c)} aria-label="Colour {c}" aria-pressed={colours.includes(c)}
+          <button class="pip" class:on={colours.includes(c)} onclick={() => toggleColour(c)} aria-label={td.colour(c)} aria-pressed={colours.includes(c)}
             ><i class="ms ms-{c.toLowerCase()} ms-cost"></i></button
           >
         {/each}
       </span>
       <label class="pill sel" class:set={bracket !== null}>
-        <select bind:value={bracket} aria-label="Bracket">
-          <option value={null}>Bracket</option>
+        <select bind:value={bracket} aria-label={td.bracket}>
+          <option value={null}>{td.bracket}</option>
           {#each [1, 2, 3, 4, 5] as n (n)}<option value={n}>Bracket {n}</option>{/each}
         </select>
       </label>
       {#if colours.length || bracket !== null}
-        <button class="pill clear" onclick={() => ((colours = []), (bracket = null))}><X size={14} /> Clear</button>
+        <button class="pill clear" onclick={() => ((colours = []), (bracket = null))}><X size={14} /> {td.clear}</button>
       {/if}
       {#if wide}<small class="muted count">{real.length} deck{real.length === 1 ? "" : "s"}</small>{/if}
     </div>
     {#if newMenu}
       <div class="menu glass">
-        <button onclick={() => go("build")}>Build from a commander I own</button>
-        <button onclick={() => go("import")}>Import a decklist</button>
+        <button onclick={() => go("build")}>{td.buildFromOwned}</button>
+        <button onclick={() => go("import")}>{td.importList}</button>
       </div>
     {/if}
 
@@ -283,8 +285,8 @@
       <p class="error">{error}</p>
     {:else if loaded && decks.length === 0}
       <p class="glass empty">
-        No decks yet. <button class="link" onclick={() => go("import")}>Import a decklist</button> or
-        <button class="link" onclick={() => go("build")}>build one</button> from a commander you own.
+        {td.noDecks} <button class="link" onclick={() => go("import")}>{td.importList}</button> {td.or}
+        <button class="link" onclick={() => go("build")}>{td.buildOne}</button> {td.fromOwned}
       </p>
     {:else}
       <div class="body">
@@ -306,7 +308,7 @@
                 <span class="hex"><Hex n={d.bracket} size={wide ? 52 : 48} name={named === d.id ? "deck-hex" : undefined} /></span>
               </button>
             {:else}
-              {#if loaded && decks.some((d) => !d.planned)}<p class="muted empty">No deck matches these filters.</p>{/if}
+              {#if loaded && decks.some((d) => !d.planned)}<p class="muted empty">{td.noMatch}</p>{/if}
             {/each}
           </div>
           {#if !wide || middle}{@render plannedList()}{/if}
@@ -330,40 +332,39 @@
 
 {#if picking && open === null}
   <SelectBar {picker} keys={shownIds} noun="deck">
-    <button class="danger" disabled={!picker.count} onclick={() => askDelete(decks.filter((d) => picker.has(d.id)))}><Trash size={16} /> Delete…</button>
+    <button class="danger" disabled={!picker.count} onclick={() => askDelete(decks.filter((d) => picker.has(d.id)))}><Trash size={16} /> {td.deleteDots}</button>
   </SelectBar>
 {/if}
 
 {#if deleting}
-  <Sheet label="Delete decks" onclose={() => (deleting = null)}>
-    <h3 class="del-title">Delete {deleting.length === 1 ? deleting[0].name : `${deleting.length} decks`}?</h3>
+  <Sheet label={td.deleteDecks} onclose={() => (deleting = null)}>
+    <h3 class="del-title">{td.deleteQ(deleting.length === 1 ? deleting[0].name : td.nDecks(deleting.length))}</h3>
     <p class="muted small">
-      {deleting.length === 1 ? "Its list, notes and colours go" : "Their lists, notes and colours go"}; logged games stay in the history. Undo brings
-      {deleting.length === 1 ? "it" : "them"} back.
+      {td.deleteText(deleting.length === 1)}
     </p>
     {#if withCards.length}
       <div class="del-opts">
         <label class="del-opt">
           <input type="radio" bind:group={keepCards} value={true} />
           <span>
-            Move the real cards to box
+            {td.moveToBox}
             <select bind:value={box} disabled={!keepCards}>
               {#each boxes as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
             </select>
-            <small class="muted">Proxies and basic lands are dropped.</small>
+            <small class="muted">{td.dropped}</small>
           </span>
         </label>
         <label class="del-opt">
           <input type="radio" bind:group={keepCards} value={false} />
-          <span>Delete the cards too <small class="muted">They leave the collection.</small></span>
+          <span>{td.deleteCards} <small class="muted">{td.leaveCollection}</small></span>
         </label>
       </div>
-      {#if keepCards && !boxes.length}<p class="error">No box yet: create one in Settings › Import, or delete the cards too.</p>{/if}
+      {#if keepCards && !boxes.length}<p class="error">{td.noBox}</p>{/if}
     {/if}
     {#if deleteError}<p class="error">{deleteError}</p>{/if}
     <div class="del-acts">
-      <button class="danger" disabled={deleteBusy || (withCards.length > 0 && keepCards && box === null)} onclick={confirmDelete}><Trash size={16} /> Delete</button>
-      <button onclick={() => (deleting = null)}>Cancel</button>
+      <button class="danger" disabled={deleteBusy || (withCards.length > 0 && keepCards && box === null)} onclick={confirmDelete}><Trash size={16} /> {td.delete}</button>
+      <button onclick={() => (deleting = null)}>{t.common.cancel}</button>
     </div>
   </Sheet>
 {/if}

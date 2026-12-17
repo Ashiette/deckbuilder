@@ -5,6 +5,8 @@
   // Into an existing deck the list is either added (cards already there are not doubled,
   // nothing moves) or replaces the deck's list.
   import { onMount } from "svelte";
+  import { t } from "$lib/i18n";
+  const tdi = t.deckImport;
   import {
     applyAddToDeck,
     applyDeckImport,
@@ -65,7 +67,7 @@
 
   async function usePasted() {
     // A list from EDHREC or elsewhere: a plan, the cards are wherever they are.
-    items = [item("", newName.trim() || "New deck", pasteText, false, 0)];
+    items = [item("", newName.trim() || tdi.newDeck, pasteText, false, 0)];
     pasteText = "";
     await checkAll();
   }
@@ -95,7 +97,7 @@
 
   async function checkAll() {
     for (let i = 0; i < items.length; i++) {
-      busy = `Checking ${i + 1} of ${items.length}…`;
+      busy = tdi.checkingN(i + 1, items.length);
       await check(items[i]);
     }
     busy = "";
@@ -119,7 +121,7 @@
       const both = current.length === 1 && (await canPair(idOf(current[0]), idOf(line)).catch(() => false));
       it.crowned = both ? [current[0], line] : [line];
     }
-    busy = "Checking…";
+    busy = tdi.checking;
     await check(it);
     busy = "";
   }
@@ -145,10 +147,10 @@
   }
 
   function where(l: AddPreview["lines"][number]) {
-    if (l.in_deck >= l.qty || (l.board === "maybe" && l.in_deck > 0)) return { cls: "here", text: "already in the deck" };
-    if (l.in_boxes) return { cls: "box", text: `in a box (${l.in_boxes})` };
-    if (l.in_other_decks) return { cls: "other", text: "in another deck" };
-    return { cls: "missing", text: "not owned" };
+    if (l.in_deck >= l.qty || (l.board === "maybe" && l.in_deck > 0)) return { cls: "here", text: tdi.alreadyIn };
+    if (l.in_boxes) return { cls: "box", text: tdi.inABox(l.in_boxes) };
+    if (l.in_other_decks) return { cls: "other", text: tdi.inAnotherDeck };
+    return { cls: "missing", text: tdi.notOwned };
   }
   const addSorted = (a: AddPreview) =>
     [...a.lines].sort((x, y) => Number(where(x).cls === "here") - Number(where(y).cls === "here"));
@@ -160,10 +162,10 @@
     if (!items.length) return "";
     if (existing && mode === "add") {
       const n = items[0].add?.new_cards ?? 0;
-      return `Add ${n} card${n === 1 ? "" : "s"} to ${existing.name}`;
+      return tdi.addNTo(n, existing.name);
     }
-    if (existing) return `Replace the list of ${existing.name}`;
-    return items.length === 1 ? `Create the deck “${items[0].name}”` : `Create ${items.length} decks`;
+    if (existing) return tdi.replaceListOf(existing.name);
+    return items.length === 1 ? tdi.createDeck(items[0].name) : tdi.createN(items.length);
   });
 
   async function run() {
@@ -171,14 +173,14 @@
     const failed: Item[] = [];
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
-      busy = `Importing ${i + 1} of ${items.length}…`;
+      busy = tdi.importingN(i + 1, items.length);
       try {
         if (existing && mode === "add") {
           const n = await applyAddToDeck(existing.id, it.text);
-          done.push(n ? `${n} card${n > 1 ? "s" : ""} added to ${existing.name}.` : `Nothing to add: ${existing.name} already has every card of the list.`);
+          done.push(n ? tdi.addedTo(n, existing.name) : tdi.nothingToAdd(existing.name));
         } else {
           await applyDeckImport(it.name, it.text, it.crowned, it.physical);
-          done.push(existing ? `${existing.name}: list replaced.` : `Deck “${it.name}” created.`);
+          done.push(existing ? tdi.replaced(existing.name) : tdi.created(it.name));
         }
       } catch (e) {
         it.error = String(e);
@@ -188,7 +190,7 @@
     busy = "";
     items = failed;
     decks = (await listLocations()).filter((l) => l.kind === "deck");
-    if (done.length) ondone(done.join(" ") + (failed.length ? ` ${failed.length} failed (see below).` : ""));
+    if (done.length) ondone(done.join(" ") + (failed.length ? ` ${tdi.failed(failed.length)}` : ""));
   }
 </script>
 
@@ -198,18 +200,18 @@
       <span class="n">1</span>
       <div>
         <label>
-          Into which deck?
+          {tdi.intoWhich}
           <select bind:value={target} onchange={retarget} disabled={!!busy}>
-            <option value="new">A new deck</option>
+            <option value="new">{tdi.aNewDeck}</option>
             {#each decks as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
           </select>
         </label>
         {#if target === "new"}
           <label class="name">
-            Its name
-            <input bind:value={newName} placeholder="New deck" onchange={() => items.length === 1 && !items[0].file && checkAll()} />
+            {tdi.itsName}
+            <input bind:value={newName} placeholder={tdi.newDeck} onchange={() => items.length === 1 && !items[0].file && checkAll()} />
           </label>
-          <p class="hint">Several TXT files at once make one deck each, named after the file.</p>
+          <p class="hint">{tdi.severalHint}</p>
         {/if}
       </div>
     </div>
@@ -223,8 +225,8 @@
   {:else}
   {#if existing}
     <p class="replacing">
-      Replacing the whole list of {existing.name}.
-      <button class="link" onclick={() => ((mode = "add"), (items = []))}>Add cards to it instead</button>
+      {tdi.replacing(existing.name)}
+      <button class="link" onclick={() => ((mode = "add"), (items = []))}>{tdi.addInstead}</button>
     </p>
   {/if}
 
@@ -232,12 +234,12 @@
     <span class="n">{deckId === null ? 2 : 1}</span>
     <div>
       <label class="pick">
-        Choose {existing ? "a file" : "files"} (TXT decklist{existing && mode === "add" ? " or ManaBox CSV" : ""})…
+        {tdi.chooseFiles(!!existing, !!existing && mode === "add")}
         <input type="file" multiple={!existing} onchange={pickFiles} disabled={!!busy} />
       </label>
-      <p class="or">or paste a list (EDHREC: Export › Plain text):</p>
-      <textarea bind:value={pasteText} rows="5" placeholder={"1 Sol Ring\n1 Arcane Signet\n…"}></textarea>
-      <button disabled={!!busy || !pasteText.trim()} onclick={usePasted}>Check this list</button>
+      <p class="or">{tdi.orPaste}</p>
+      <textarea bind:value={pasteText} rows="5" placeholder={tdi.pastePlaceholder}></textarea>
+      <button disabled={!!busy || !pasteText.trim()} onclick={usePasted}>{tdi.checkThis}</button>
     </div>
   </div>
 
@@ -247,45 +249,45 @@
     <div class="pending">
       {#if it.file}<p class="file">{it.file}</p>{/if}
       {#if target === "new" && it.file}
-        <label>Deck name <input bind:value={it.name} onchange={() => check(it)} /></label>
+        <label>{tdi.deckName} <input bind:value={it.name} onchange={() => check(it)} /></label>
       {/if}
       {#if it.error}<p class="error">{it.error}</p>{/if}
 
       {#if it.add}
         {@const a = it.add}
-        <p>{a.lines.reduce((n, l) => n + l.qty, 0)} cards in the list · <strong>{a.new_cards} new to this deck</strong></p>
+        <p>{tdi.inList(a.lines.reduce((n, l) => n + l.qty, 0))} · <strong>{tdi.newToThis(a.new_cards)}</strong></p>
         <ul class="lines">
           {#each addSorted(a) as l (l.oracle_id + l.board)}
             {@const w = where(l)}
             <li>
-              <span>{l.qty > 1 ? `${l.qty} ` : ""}{l.name}{l.board === "maybe" ? " (maybeboard)" : ""}</span>
+              <span>{l.qty > 1 ? `${l.qty} ` : ""}{l.name}{l.board === "maybe" ? tdi.maybeTag : ""}</span>
               <span class="tag {w.cls}">{w.text}</span>
             </li>
           {/each}
         </ul>
-        {#if a.unmatched.length}<p class="error">No card found for: {a.unmatched.join("; ")}</p>{/if}
-        {#if a.errors.length}<p class="error">Unreadable lines: {a.errors.join("; ")}</p>{/if}
+        {#if a.unmatched.length}<p class="error">{tdi.noCardFor(a.unmatched.join("; "))}</p>{/if}
+        {#if a.errors.length}<p class="error">{tdi.unreadable(a.errors.join("; "))}</p>{/if}
       {:else if it.preview}
         {@const p = it.preview}
         {@const o = owned(p)}
         <p>
-          {p.total_cards} cards ·
+          {tdi.nCards(p.total_cards)} ·
           {#if p.commanders.length}
-            Commander: {p.commanders.join(" + ")}
+            {tdi.commander(p.commanders.join(" + "))}
           {:else}
-            <span class="warn">no commander yet: tap a crown below</span>
+            <span class="warn">{tdi.noCommander}</span>
           {/if}
-          {#if p.exists && !existing}· <strong>a deck with this name exists: it will be replaced</strong>{/if}
+          {#if p.exists && !existing}· <strong>{tdi.exists}</strong>{/if}
         </p>
-        <p class="hint">You own: {o.boxes} in boxes · {o.inDecks} in decks · {o.missing} missing (basic lands included).</p>
+        <p class="hint">{tdi.youOwn(o.boxes, o.inDecks, o.missing)}</p>
         <label class="tick">
           <input type="checkbox" bind:checked={it.physical} />
-          These cards are already together in a real deck
+          {tdi.together}
         </label>
         <p class="hint">
           {it.physical
-            ? "Each card is recorded as being in the deck (a ManaBox list of a deck you have built)."
-            : "Only the list is recorded: each card shows where it is, and “Pull everything from boxes” fills the deck."}
+            ? tdi.physical
+            : tdi.listOnly}
         </p>
         <ul class="crowns">
           {#each crownLines(it) as l (l.line)}
@@ -293,7 +295,7 @@
               <button
                 class="crown"
                 class:on={l.board === "commander"}
-                title={l.board === "commander" ? "Commander (tap to demote)" : "Make this the commander"}
+                title={l.board === "commander" ? tdi.demote : tdi.makeCommander}
                 aria-pressed={l.board === "commander"}
                 disabled={!!busy}
                 onclick={() => crown(it, l.line)}>♛</button
@@ -301,16 +303,16 @@
               {l.qty > 1 ? `${l.qty} ` : ""}{l.name}
             </li>
           {:else}
-            <li class="hint">No card here can lead a deck.</li>
+            <li class="hint">{tdi.noLeader}</li>
           {/each}
         </ul>
         <button class="link" onclick={() => (it.showAll = !it.showAll)}>
-          {it.showAll ? "Only possible commanders" : `Crown another card (all ${p.lines.length})`}
+          {it.showAll ? tdi.onlyCommanders : tdi.crownAnother(p.lines.length)}
         </button>
-        {#if p.unmatched.length}<p class="error">No card found for: {p.unmatched.join("; ")}</p>{/if}
-        {#if p.errors.length}<p class="error">Unreadable lines: {p.errors.join("; ")}</p>{/if}
+        {#if p.unmatched.length}<p class="error">{tdi.noCardFor(p.unmatched.join("; "))}</p>{/if}
+        {#if p.errors.length}<p class="error">{tdi.unreadable(p.errors.join("; "))}</p>{/if}
       {/if}
-      <button class="link" onclick={() => items.splice(i, 1)}>Leave out</button>
+      <button class="link" onclick={() => items.splice(i, 1)}>{tdi.leaveOut}</button>
     </div>
   {/each}
 

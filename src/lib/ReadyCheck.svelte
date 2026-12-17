@@ -3,6 +3,8 @@
   // one is: another deck, a box, nowhere (missing). Proxies count as in the deck. One tap brings a
   // card in; boxes can be emptied in one go.
   import { onMount } from "svelte";
+  import { t } from "$lib/i18n";
+  const tg = t.gather;
   import CircleCheck from "@lucide/svelte/icons/circle-check";
   import Sheet from "$lib/Sheet.svelte";
   import {
@@ -58,74 +60,74 @@
   const bring = (s: SlotView, from: { location_id: number; name: string }) =>
     run(async () => {
       await bringHere(deckId, s.oracle_id, from.location_id);
-      return `${s.name}: moved from ${from.name}.`;
+      return tg.movedFrom(s.name, from.name);
     });
   const pullAll = () =>
     run(async () => {
       const r = await pullFromBoxes(deckId);
-      return `${r.moved} card${r.moved === 1 ? "" : "s"} pulled from boxes.`;
+      return tg.pulled(r.moved);
     });
   const toProxies = () =>
-    run(async () => `${await addMissingToProxies(deckId, proxyLang())} added to the proxy list.`);
-  const toWishlist = () => run(async () => `${await addMissingToWishlist(deckId)} added to the wishlist.`);
+    run(async () => tg.addedProxies(await addMissingToProxies(deckId, proxyLang())));
+  const toWishlist = () => run(async () => tg.addedWishlist(await addMissingToWishlist(deckId)));
 </script>
 
-<Sheet label="Ready to play?" {onclose} width={560}>
-  <h3 class="title">Ready to play?</h3>
+<Sheet label={tg.ready} {onclose} width={560}>
+  <h3 class="title">{tg.ready}</h3>
   {#if error}
     <p class="error">{error}</p>
   {:else if !deck}
-    <p class="muted">Loading…</p>
+    <p class="muted">{t.common.loading}</p>
   {:else}
     <div class="score glass" class:ok={ready === total}>
       {#if ready === total}
         <CircleCheck size={26} />
-        <span><strong>Everything is in {deck.name}.</strong><small class="muted">{total} cards, proxies included.</small></span>
+        <span><strong>{tg.allIn(deck.name)}</strong><small class="muted">{tg.proxiesIncluded(total)}</small></span>
       {:else}
         <span class="big">{ready}<small>/{total}</small></span>
-        <span><strong>{total - ready} card{total - ready === 1 ? "" : "s"} not in the deck</strong><small class="muted">Proxies count as in the deck.</small></span>
+        <span><strong>{tg.notInDeck(total - ready)}</strong><small class="muted">{tg.proxiesCount}</small></span>
       {/if}
     </div>
     {#if message}<p class="message">{message}</p>{/if}
 
     {#if otherDeck.length}
-      <h4>In another deck <span class="count">{n(otherDeck)}</span></h4>
+      <h4>{tg.inOtherDeck} <span class="count">{n(otherDeck)}</span></h4>
       {#each otherDeck as s (s.slot_id)}
         {@const from = s.elsewhere.find((e) => e.kind === "deck")}
         <div class="row">
           <img src={cardImage(s.scryfall_id, "art_crop")} alt="" loading="lazy" />
-          <span class="name"><span>{s.name}{lacking(s) > 1 ? ` ×${lacking(s)}` : ""}</span><small class="where deck">in {s.elsewhere.filter((e) => e.kind === "deck").map((e) => e.name).join(", ")}</small></span>
-          {#if from}<button class="pill" disabled={busy} onclick={() => bring(s, from)}>Take it</button>{/if}
+          <span class="name"><span>{s.name}{lacking(s) > 1 ? ` ×${lacking(s)}` : ""}</span><small class="where deck">{tg.inPlaces(s.elsewhere.filter((e) => e.kind === "deck").map((e) => e.name).join(", "))}</small></span>
+          {#if from}<button class="pill" disabled={busy} onclick={() => bring(s, from)}>{tg.takeIt}</button>{/if}
         </div>
       {/each}
     {/if}
 
     {#if inBox.length}
       <h4>
-        In a box <span class="count">{n(inBox)}</span>
-        <button class="pill right" disabled={busy} onclick={pullAll}>Pull all</button>
+        {tg.inABox} <span class="count">{n(inBox)}</span>
+        <button class="pill right" disabled={busy} onclick={pullAll}>{tg.pullAll}</button>
       </h4>
       {#each inBox as s (s.slot_id)}
         {@const from = s.elsewhere.find((e) => e.kind === "box")}
         <div class="row">
           <img src={cardImage(s.scryfall_id, "art_crop")} alt="" loading="lazy" />
-          <span class="name"><span>{s.name}{lacking(s) > 1 ? ` ×${lacking(s)}` : ""}</span><small class="where">in {s.elsewhere.filter((e) => e.kind === "box").map((e) => e.name).join(", ")}</small></span>
-          {#if from}<button class="pill" disabled={busy} onclick={() => bring(s, from)}>Pull</button>{/if}
+          <span class="name"><span>{s.name}{lacking(s) > 1 ? ` ×${lacking(s)}` : ""}</span><small class="where">{tg.inPlaces(s.elsewhere.filter((e) => e.kind === "box").map((e) => e.name).join(", "))}</small></span>
+          {#if from}<button class="pill" disabled={busy} onclick={() => bring(s, from)}>{tg.pull}</button>{/if}
         </div>
       {/each}
     {/if}
 
     {#if missing.length}
-      <h4>Not owned <span class="count">{n(missing)}</span></h4>
+      <h4>{tg.notOwned} <span class="count">{n(missing)}</span></h4>
       {#each missing as s (s.slot_id)}
         <div class="row">
           <img src={cardImage(s.scryfall_id, "art_crop")} alt="" loading="lazy" />
-          <span class="name"><span>{s.name}{lacking(s) > 1 ? ` ×${lacking(s)}` : ""}</span><small class="where bad">nowhere in the collection</small></span>
+          <span class="name"><span>{s.name}{lacking(s) > 1 ? ` ×${lacking(s)}` : ""}</span><small class="where bad">{tg.nowhere}</small></span>
         </div>
       {/each}
       <div class="acts">
-        <button class="pill" disabled={busy} onclick={toProxies}>All → proxy list</button>
-        <button class="pill" disabled={busy} onclick={toWishlist}>All → wishlist</button>
+        <button class="pill" disabled={busy} onclick={toProxies}>{tg.allProxies}</button>
+        <button class="pill" disabled={busy} onclick={toWishlist}>{tg.allWishlist}</button>
       </div>
     {/if}
   {/if}

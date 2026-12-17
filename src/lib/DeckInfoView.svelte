@@ -2,6 +2,8 @@
   // Info sub-tab (round 14): the bracket estimate (a minimum) with its reasons and the bracket aimed for,
   // the deck's Markdown notes (synced with the deck), the decklist (copy, save as TXT) and the value.
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
+  import { locale, t } from "$lib/i18n";
+  const ti = t.info;
   import CircleCheck from "@lucide/svelte/icons/circle-check";
   import CircleHelp from "@lucide/svelte/icons/circle-help";
   import Copy from "@lucide/svelte/icons/copy";
@@ -78,7 +80,7 @@
       themesMsg = "";
     } catch (e) {
       themes = [];
-      themesMsg = `EDHREC's themes need the network: ${e}`;
+      themesMsg = ti.themesOffline(String(e));
     }
   }
   $effect(() => {
@@ -110,7 +112,7 @@
     try {
       const { text } = await deckTxt(deckId);
       await navigator.clipboard.writeText(text);
-      exported = "Decklist copied.";
+      exported = ti.copied;
     } catch (e) {
       exported = String(e);
     }
@@ -119,10 +121,10 @@
   async function saveTxt() {
     try {
       const { name, text } = await deckTxt(deckId);
-      const path = await chooseSavePath(`${name}.txt`, "Decklist", "txt");
+      const path = await chooseSavePath(`${name}.txt`, ti.decklist, "txt");
       if (!path) return;
       await saveText(path, text);
-      exported = "Decklist saved.";
+      exported = ti.saved;
     } catch (e) {
       exported = String(e);
     }
@@ -130,8 +132,7 @@
 
   // Wizards' bracket names since 14 December 2026 (the old 4 and 5 merged into Unlimited).
   const NAMES = ["", "Exhibition", "Battlecruiser", "Clash", "High-Power", "Unlimited"];
-  const euros = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
-  const count = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+  const euros = (n: number) => n.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
 
   type Reason = { kind: "warn" | "ok" | "unknown"; text: string; sub?: string };
   const reasons = $derived.by((): Reason[] => {
@@ -140,30 +141,30 @@
     const out: Reason[] = [];
     out.push(
       b.game_changers.length
-        ? { kind: "warn", text: count(b.game_changers.length, "Game Changer"), sub: `${b.game_changers.join(", ")}. Bracket 3 allows three, bracket 4 six.` }
-        : { kind: "ok", text: "No Game Changers" },
+        ? { kind: "warn", text: ti.gameChangers(b.game_changers.length), sub: ti.gameChangersSub(b.game_changers.join(", ")) }
+        : { kind: "ok", text: ti.noGameChangers },
     );
     if (b.fast_mana.length)
-      out.push({ kind: "warn", text: `Fast mana: ${count(b.fast_mana.length, "Game Changer")}`, sub: `${b.fast_mana.join(", ")}. None in bracket 3, three in bracket 4.` });
-    if (!b.lists_known) out.push({ kind: "unknown", text: "Mass land denial and extra turns not checked", sub: "Their lists download once the phone is online." });
-    else if (!b.mass_land_denial.length && !b.extra_turns.length) out.push({ kind: "ok", text: "No mass land denial, no extra turns" });
+      out.push({ kind: "warn", text: ti.fastMana(b.fast_mana.length), sub: ti.fastManaSub(b.fast_mana.join(", ")) });
+    if (!b.lists_known) out.push({ kind: "unknown", text: ti.listsUnknown, sub: ti.listsUnknownSub });
+    else if (!b.mass_land_denial.length && !b.extra_turns.length) out.push({ kind: "ok", text: ti.noMldNoTurns });
     else {
-      if (b.mass_land_denial.length) out.push({ kind: "warn", text: `Mass land denial: ${count(b.mass_land_denial.length, "card")}`, sub: `${b.mass_land_denial.join(", ")}. Only in bracket 5.` });
-      if (b.mass_land_denial.length === 0) out.push({ kind: "ok", text: "No mass land denial" });
+      if (b.mass_land_denial.length) out.push({ kind: "warn", text: ti.mld(b.mass_land_denial.length), sub: ti.mldSub(b.mass_land_denial.join(", ")) });
+      if (b.mass_land_denial.length === 0) out.push({ kind: "ok", text: ti.noMld });
       if (b.extra_turns.length)
         out.push({
           kind: b.extra_turns.length > 1 ? "warn" : "ok",
-          text: `Extra turns: ${count(b.extra_turns.length, "card")}`,
-          sub: `${b.extra_turns.join(", ")}. ${b.extra_turns.length > 1 ? "More than one: bracket 4." : "One per deck is fine up to bracket 3."}`,
+          text: ti.extraTurns(b.extra_turns.length),
+          sub: ti.extraTurnsSub(b.extra_turns.join(", "), b.extra_turns.length > 1),
         });
-      else out.push({ kind: "ok", text: "No extra turns" });
+      else out.push({ kind: "ok", text: ti.noExtraTurns });
     }
-    if (!b.combos_known) out.push({ kind: "unknown", text: "Two-card combos not looked up yet", sub: "Open the Build sub-tab once online (Commander Spellbook)." });
+    if (!b.combos_known) out.push({ kind: "unknown", text: ti.combosUnknown, sub: ti.combosUnknownSub });
     else
       out.push(
         b.two_card_combos.length
-          ? { kind: "warn", text: count(b.two_card_combos.length, "two-card combo"), sub: `${b.two_card_combos.join(" · ")} (Commander Spellbook). None up to bracket 3.` }
-          : { kind: "ok", text: "No two-card combo" },
+          ? { kind: "warn", text: ti.combos(b.two_card_combos.length), sub: ti.combosSub(b.two_card_combos.join(" · ")) }
+          : { kind: "ok", text: ti.noCombo },
       );
     return out;
   });
@@ -172,16 +173,16 @@
 {#if error}
   <p class="error">{error}</p>
 {:else if !s}
-  <p class="muted">Loading…</p>
+  <p class="muted">{t.common.loading}</p>
 {:else}
   {@const b = s.bracket}
   <section class="card glass">
-    <h3>Bracket estimate</h3>
+    <h3>{ti.estimate}</h3>
     <div class="hero">
       <Hex n={b.minimum} size={58} />
       <span>
-        <strong>{NAMES[b.minimum]}{b.minimum < 5 ? " or higher" : ""}</strong>
-        <small class="muted">The lowest bracket this list fits. How it plays can still put it higher.</small>
+        <strong>{NAMES[b.minimum]}{b.minimum < 5 ? ti.orHigher : ""}</strong>
+        <small class="muted">{ti.lowest}</small>
       </span>
     </div>
     <ul class="reasons">
@@ -193,7 +194,7 @@
       {/each}
     </ul>
 
-    <h4>Bracket you aim for</h4>
+    <h4>{ti.aim}</h4>
     <div class="aims">
       {#each [1, 2, 3, 4, 5] as n (n)}
         <button class="aim" class:on={b.target === n} onclick={() => target(b.target === n ? null : n)} aria-pressed={b.target === n}>
@@ -203,16 +204,16 @@
       {/each}
     </div>
     {#if b.target !== null && b.target < b.minimum}
-      <p class="verdict bad">Above your target: this list fits bracket {b.minimum} at the lowest, you aim for {b.target}.</p>
+      <p class="verdict bad">{ti.above(b.minimum, b.target)}</p>
     {:else if b.target !== null}
-      <p class="verdict good">Bracket {b.target} ({NAMES[b.target]}): the list fits it.</p>
+      <p class="verdict good">{ti.fits(b.target, NAMES[b.target])}</p>
     {:else}
-      <p class="verdict muted">Tap a bracket to aim for it; tap it again to stop.</p>
+      <p class="verdict muted">{ti.tapBracket}</p>
     {/if}
 
-    <h4>Kind of deck</h4>
+    <h4>{ti.kind}</h4>
     {#if themes === null}
-      <p class="verdict muted">Asking EDHREC for this commander's themes…</p>
+      <p class="verdict muted">{ti.asking}</p>
     {:else}
       {#if shownThemes.length}
         <div class="themes">
@@ -221,29 +222,29 @@
               {t.name}{#if t.count}<small>{t.count.toLocaleString()}</small>{/if}
             </button>
           {/each}
-          {#if !allThemes && themes.length > 12}<button class="link" onclick={() => (allThemes = true)}>{themes.length - 12} more ›</button>{/if}
+          {#if !allThemes && themes.length > 12}<button class="link" onclick={() => (allThemes = true)}>{ti.moreThemes(themes.length - 12)}</button>{/if}
         </div>
       {/if}
       <p class="verdict muted">
         {#if themesMsg}{themesMsg}
-        {:else if theme}Build's suggestions and swaps follow EDHREC's {b.target ? `bracket ${b.target} ` : ""}{shownThemes.find((t) => t.slug === theme)?.name ?? theme} decks.
-        {:else if !themes.length}EDHREC lists no themes for this commander.
-        {:else}Pick one and Build's suggestions and swaps follow it{b.target ? ` (with bracket ${b.target})` : ""}; tap it again to stop. Number = EDHREC decks{b.target ? " in this bracket" : ""}.{/if}
+        {:else if theme}{ti.following(b.target, shownThemes.find((x) => x.slug === theme)?.name ?? theme)}
+        {:else if !themes.length}{ti.noThemes}
+        {:else}{ti.pickTheme(b.target)}{/if}
       </p>
     {/if}
   </section>
 
   <section class="card glass">
     <h3>
-      Notes
-      {#if !editing}<button class="link" onclick={() => ((draft = notes), (editing = true))}>{notes ? "Edit" : "Write notes"}</button>{/if}
+      {ti.notes}
+      {#if !editing}<button class="link" onclick={() => ((draft = notes), (editing = true))}>{notes ? ti.edit : ti.writeNotes}</button>{/if}
     </h3>
     {#if editing}
-      <MarkdownEditor bind:value={draft} rows={10} placeholder={"## Game plan\n- Ramp early\n- **Win** with {G}{G} tokens"} />
-      <p class="muted small">Markdown: # heading, - list, **bold**, *italics*, [link](https://…), {"{G}"} mana symbols.</p>
+      <MarkdownEditor bind:value={draft} rows={10} placeholder={ti.notesPlaceholder} />
+      <p class="muted small">{ti.mdHelp}</p>
       <div class="row">
-        <button class="primary" onclick={saveNotes}>Save</button>
-        <button onclick={() => (editing = false)}>Cancel</button>
+        <button class="primary" onclick={saveNotes}>{t.common.save}</button>
+        <button onclick={() => (editing = false)}>{t.common.cancel}</button>
       </div>
     {:else if notes}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -260,34 +261,34 @@
         {@html markdown(notes)}
       </div>
     {:else}
-      <p class="muted small">Game plan, combos to look for, mulligan rules… (Markdown).</p>
+      <p class="muted small">{ti.notesEmpty}</p>
     {/if}
     {#if notesMsg}<p class="error">{notesMsg}</p>{/if}
   </section>
 
   <section class="card glass">
-    <h3>Decklist</h3>
+    <h3>{ti.decklist}</h3>
     <div class="row">
-      <button class="pill act" onclick={copyTxt}><Copy size={16} /> Copy decklist</button>
-      <button class="pill act" onclick={saveTxt}><Download size={16} /> Save as TXT…</button>
+      <button class="pill act" onclick={copyTxt}><Copy size={16} /> {ti.copyList}</button>
+      <button class="pill act" onclick={saveTxt}><Download size={16} /> {ti.saveTxt}</button>
     </div>
     {#if exported}<p class="muted small">{exported}</p>{/if}
   </section>
 
   {#if oncolours}
     <section class="card glass">
-      <h3>Colours</h3>
+      <h3>{ti.colours}</h3>
       <div class="value">
-        <span class="muted small-top">The accent of buttons and highlights while this deck is open.</span>
-        <button class="pill act" onclick={oncolours}><Palette size={16} /> Deck colours…</button>
+        <span class="muted small-top">{ti.coloursNote}</span>
+        <button class="pill act" onclick={oncolours}><Palette size={16} /> {ti.deckColours}</button>
       </div>
     </section>
   {/if}
 
   <section class="card glass">
-    <h3>Value</h3>
-    <div class="value"><span>Whole deck</span><b>{euros(s.value.total_eur)}</b></div>
-    {#if s.value.unpriced.length}<p class="muted small">No price for {s.value.unpriced.length} card{s.value.unpriced.length === 1 ? "" : "s"}.</p>{/if}
+    <h3>{ti.value}</h3>
+    <div class="value"><span>{ti.wholeDeck}</span><b>{euros(s.value.total_eur)}</b></div>
+    {#if s.value.unpriced.length}<p class="muted small">{ti.noPrice(s.value.unpriced.length)}</p>{/if}
   </section>
 {/if}
 

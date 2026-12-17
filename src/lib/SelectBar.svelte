@@ -2,6 +2,8 @@
   // The bar shown while choosing several items of a list: how many, Select all / Unselect all,
   // the list's actions, and Done. Above the tab bar on the phone; Android's back gesture closes it.
   import type { Snippet } from "svelte";
+  import { t } from "$lib/i18n";
+  const td = t.decks;
   import { untrack } from "svelte";
   import X from "@lucide/svelte/icons/x";
   import { portal } from "$lib/portal";
@@ -41,12 +43,12 @@
 
 {#if active()}
 <div use:portal>
-  <div class="selbar" style:--below="{bottom}px" role="toolbar" aria-label="Selected {noun}s">
+  <div class="selbar" style:--below="{bottom}px" role="toolbar" aria-label={td.selectedLabel(noun)}>
     <div class="top">
-      <button class="close" onclick={() => picker.stop()} aria-label="Done"><X size={18} /></button>
-      <strong>{picker.count} {noun}{picker.count === 1 ? "" : "s"} selected</strong>
+      <button class="close" onclick={() => picker.stop()} aria-label={t.common.done}><X size={18} /></button>
+      <strong>{td.selected(noun, picker.count)}</strong>
       <button class="pill" onclick={() => (all ? picker.setMany(keys, false) : picker.setMany(keys, true))}>
-        {all ? "Unselect all" : "Select all"}
+        {all ? td.unselectAll : td.selectAll}
       </button>
     </div>
     <div class="acts">{@render children()}</div>

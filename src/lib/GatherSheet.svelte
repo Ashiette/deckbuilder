@@ -4,6 +4,8 @@
   // them; tick each one as you take it out. Ticks are kept if you leave; "Done with <box>" moves that
   // box's ticked cards into the deck (one undoable step).
   import { onMount } from "svelte";
+  import { t } from "$lib/i18n";
+  const tg = t.gather;
   import Check from "@lucide/svelte/icons/check";
   import Package from "@lucide/svelte/icons/package";
   import Sheet from "$lib/Sheet.svelte";
@@ -97,7 +99,7 @@
     try {
       const r = await gatherFromBoxes(deckId, items);
       for (const [oracle, box] of items) delete ticks[key(oracle, box)];
-      message = `${r.moved} card${r.moved === 1 ? "" : "s"} now in ${deck?.name}.${r.proxies_removed ? ` ${r.proxies_removed} prox${r.proxies_removed === 1 ? "y" : "ies"} taken out.` : ""}`;
+      message = `${tg.nowIn(r.moved, deck?.name ?? "")}${r.proxies_removed ? ` ${tg.proxiesOut(r.proxies_removed)}` : ""}`;
       await load();
       onchange?.();
     } catch (e) {
@@ -112,7 +114,7 @@
     try {
       const r = await pullFromBoxes(deckId);
       ticks = {};
-      message = `${r.moved} card${r.moved === 1 ? "" : "s"} pulled from boxes.`;
+      message = tg.pulled(r.moved);
       await load();
       onchange?.();
     } catch (e) {
@@ -131,18 +133,17 @@
   });
 </script>
 
-<Sheet label="Gather from boxes" {onclose} width={600}>
-  <h3 class="title">Gather from boxes</h3>
+<Sheet label={tg.title} {onclose} width={600}>
+  <h3 class="title">{tg.title}</h3>
   {#if error}
     <p class="error">{error}</p>
   {:else if !deck}
-    <p class="muted">Loading…</p>
+    <p class="muted">{t.common.loading}</p>
   {:else if !boxes.length}
-    <p class="done"><Check size={18} /> Nothing left to take from a box for {deck.name}.</p>
+    <p class="done"><Check size={18} /> {tg.nothingLeft(deck.name)}</p>
   {:else}
     <p class="muted intro">
-      {toTake} card{toTake === 1 ? "" : "s"} for {deck.name} in {boxes.length} box{boxes.length === 1 ? "" : "es"}. Tick each card as you take it out; your ticks are kept
-      until you move them.
+      {tg.intro(toTake, deck.name, boxes.length)}
     </p>
     {#if message}<p class="message" role="status">{message}</p>{/if}
     {#each boxes as b (b.id)}
@@ -153,14 +154,14 @@
           <Package size={16} />
           <strong>{b.name}</strong>
           <span class="muted">{n}/{b.rows.reduce((t, r) => t + r.can, 0)}</span>
-          <button class="link" onclick={() => tickBox(b.id, b.rows)}>{all ? "Untick all" : "Tick all"}</button>
+          <button class="link" onclick={() => tickBox(b.id, b.rows)}>{all ? tg.untickAll : tg.tickAll}</button>
         </header>
         <ul>
           {#each b.rows as r (r.s.oracle_id)}
-            {@const t = ticked(r.s.oracle_id, b.id)}
+            {@const tk = ticked(r.s.oracle_id, b.id)}
             <li>
-              <button class="row" class:on={t >= r.can} class:part={t > 0 && t < r.can} aria-pressed={t >= r.can} onclick={() => tap(r, b.id)}>
-                <span class="tick">{#if t >= r.can}<Check size={15} />{:else if t}{t}{/if}</span>
+              <button class="row" class:on={tk >= r.can} class:part={tk > 0 && tk < r.can} aria-pressed={tk >= r.can} onclick={() => tap(r, b.id)}>
+                <span class="tick">{#if tk >= r.can}<Check size={15} />{:else if tk}{tk}{/if}</span>
                 <img src={cardImage(r.s.scryfall_id, "art_crop")} alt="" loading="lazy" />
                 <span class="nm">{r.s.name}{r.can > 1 ? ` ×${r.can}` : ""}</span>
               </button>
@@ -168,13 +169,13 @@
           {/each}
         </ul>
         <button class="primary boxdone" disabled={busy || !n} onclick={() => move(b.id)}>
-          Done with {b.name}{n ? ` · move ${n}` : ""}
+          {tg.doneWith(b.name, n)}
         </button>
       </section>
     {/each}
     <div class="acts">
-      {#if allTicked}<button class="pill" disabled={busy} onclick={() => move(null)}>Move every ticked card ({allTicked})</button>{/if}
-      <button class="pill" disabled={busy} onclick={everything}>Move everything without ticking</button>
+      {#if allTicked}<button class="pill" disabled={busy} onclick={() => move(null)}>{tg.moveTicked(allTicked)}</button>{/if}
+      <button class="pill" disabled={busy} onclick={everything}>{tg.moveAll}</button>
     </div>
   {/if}
 </Sheet>

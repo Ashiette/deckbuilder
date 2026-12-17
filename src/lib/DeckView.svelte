@@ -3,6 +3,8 @@
   // the deck's pills (cards, missing, record › its game history), pinned sub-tabs, then the sub-tab.
   // Scrolled (or on another sub-tab), the header turns into a slim bar with a thumbnail.
   import { onDataChanged } from "$lib/undo.svelte";
+  import { t } from "$lib/i18n";
+  const tk = t.deck;
   import { onMount, tick, untrack } from "svelte";
   import { backable } from "$lib/back";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
@@ -56,7 +58,7 @@
 
   const SUBS = ["cards", "stats", "info", "play", "build"] as const;
   type Sub = (typeof SUBS)[number];
-  const SUB_LABEL: Record<Sub, string> = { cards: "Cards", stats: "Stats", info: "Info", play: "Play", build: "Build" };
+  const SUB_LABEL = tk.subs as Record<Sub, string>;
   const SUB_ICON = { cards: ListIcon, stats: ChartColumn, info: InfoIcon, play: Swords, build: Hammer };
 
   let {
@@ -229,7 +231,7 @@
       .catch(() => (ratadrabik = false));
   });
 
-  const one = (n: number) => `${n} card${n === 1 ? "" : "s"}`;
+  const one = (n: number) => tk.cards(n);
   async function run(what: () => Promise<string>, reload = false) {
     busy = true;
     message = "";
@@ -246,17 +248,17 @@
   const missingToProxies = () =>
     run(async () => {
       const n = await addMissingToProxies(deckId, proxyLang());
-      return n ? `${one(n)} added to the proxy list.` : "No missing cards.";
+      return n ? tk.addedProxies(one(n)) : tk.noMissing;
     });
   const missingToWishlist = () =>
     run(async () => {
       const n = await addMissingToWishlist(deckId);
-      return n ? `${one(n)} added to the wishlist.` : "No missing cards (or already wished for).";
+      return n ? tk.addedWishlist(one(n)) : tk.noMissingWished;
     });
   const zombies = () =>
     run(async () => {
       const n = await addZombieCopies(deckId);
-      return n ? `${n} Zombie cop${n === 1 ? "y" : "ies"} added to the proxy list.` : "No other legendary creatures in this deck.";
+      return n ? tk.zombies(n) : tk.noLegends;
     });
   // "Gather from boxes": the box-by-box checklist.
   let gathering = $state(false);
@@ -264,8 +266,8 @@
     run(async () => {
       const r = await pullFromBoxes(deckId);
       return r.moved
-        ? `${one(r.moved)} pulled from boxes.${r.proxies_removed ? ` ${r.proxies_removed} prox${r.proxies_removed === 1 ? "y" : "ies"} taken out.` : ""}`
-        : "Nothing to pull: no card this deck needs is in a box.";
+        ? `${tk.pulled(one(r.moved))}${r.proxies_removed ? ` ${tk.proxiesOut(r.proxies_removed)}` : ""}`
+        : tk.nothingToPull;
     }, true);
 
   // Sub-tabs opened so far (and the neighbours of the current one, for a swipe to show).
@@ -326,21 +328,21 @@
               </div>
               <small class="pips-art">
                 <span style:view-transition-name="deck-pips"><Pips identity={deck.color_identity} size={16} /></span>
-                {#if deck.commanders.length}· Art: {deck.commanders.map((c) => c.artist ?? "unknown").join(" · ")}{:else}· No commander yet{/if}
+                {#if deck.commanders.length}· {tk.art(deck.commanders.map((c) => c.artist ?? tk.unknown).join(" · "))}{:else}· {tk.noCommander}{/if}
               </small>
             {:else}
             <h2>{deck.commanders.length ? deck.commanders.map((c) => c.name).join(" + ") : deck.name}</h2>
-            <small>{deck.commanders.length ? `Art: ${deck.commanders.map((c) => c.artist ?? "unknown").join(" · ")}` : "No commander yet"}</small>
+            <small>{deck.commanders.length ? tk.art(deck.commanders.map((c) => c.artist ?? tk.unknown).join(" · ")) : tk.noCommander}</small>
             {/if}
             <div class="pills">
-              <span class="pill">{counts.cards} cards</span>
-              {#if counts.missing}<button class="pill bad" onclick={() => (missingSheet = true)}>{counts.missing} missing</button>{/if}
-              {#if counts.in_box}<span class="pill box">{counts.in_box} in a box</span>{/if}
-              {#if counts.other_deck}<span class="pill deckp">{counts.other_deck} in other decks</span>{/if}
-              {#if counts.proxy}<span class="pill proxy">{counts.proxy} prox{counts.proxy === 1 ? "y" : "ies"}</span>{/if}
+              <span class="pill">{tk.nCards(counts.cards)}</span>
+              {#if counts.missing}<button class="pill bad" onclick={() => (missingSheet = true)}>{tk.missing(counts.missing)}</button>{/if}
+              {#if counts.in_box}<span class="pill box">{tk.inBox(counts.in_box)}</span>{/if}
+              {#if counts.other_deck}<span class="pill deckp">{tk.inOtherDecks(counts.other_deck)}</span>{/if}
+              {#if counts.proxy}<span class="pill proxy">{tk.proxies(counts.proxy)}</span>{/if}
               <button class="pill record" onclick={() => (history = true)}>
                 <Trophy size={14} />
-                {record.games ? `${record.wins}–${record.losses} · ${record.rate}%` : "No game yet"} ›
+                {record.games ? tk.record(record.wins, record.losses, record.rate) : tk.noGame} ›
               </button>
             </div>
             {#if pc}{@render subIcons()}{/if}
@@ -359,13 +361,13 @@
 
 {#snippet chips()}
   <div class="chips">
-    <button class="pill" onclick={() => ((addingCards = true), (message = ""))}><Plus size={15} /> Add card</button>
+    <button class="pill" onclick={() => ((addingCards = true), (message = ""))}><Plus size={15} /> {tk.addCard}</button>
     <button class="pill" class:on={picker.on} aria-pressed={picker.on} onclick={() => (picker.on ? picker.stop() : picker.start())}
-      ><ListChecks size={15} /> Select</button
+      ><ListChecks size={15} /> {tk.select}</button
     >
-    <button class="pill" class:on={onlyNotHere} aria-pressed={onlyNotHere} onclick={() => (onlyNotHere = !onlyNotHere)}>Only not here</button>
-    {#if pullable}<button class="pill" disabled={busy} onclick={() => (gathering = true)}><Package size={15} /> Gather from boxes ({pullable})</button>{/if}
-    {#if counts.missing}<button class="pill bad" disabled={busy} onclick={() => (missingSheet = true)}>{counts.missing} missing ›</button>{/if}
+    <button class="pill" class:on={onlyNotHere} aria-pressed={onlyNotHere} onclick={() => (onlyNotHere = !onlyNotHere)}>{tk.onlyNotHere}</button>
+    {#if pullable}<button class="pill" disabled={busy} onclick={() => (gathering = true)}><Package size={15} /> {tk.gather(pullable)}</button>{/if}
+    {#if counts.missing}<button class="pill bad" disabled={busy} onclick={() => (missingSheet = true)}>{tk.missingMore(counts.missing)}</button>{/if}
   </div>
 {/snippet}
 
@@ -405,19 +407,19 @@
     {#if pc}
       <!-- PC: "‹ All decks" first in the list's top row, the list's actions after it, ⋯ at the end. -->
       <header class="pc-row">
-        <button class="back" onclick={() => onback()}><ChevronLeft size={18} /> All decks</button>
+        <button class="back" onclick={() => onback()}><ChevronLeft size={18} /> {tk.allDecks}</button>
         {#if deck && sub === "cards"}{@render chips()}{:else}<span class="spacer"></span>{/if}
-        <button class="round" onclick={() => (more = true)} aria-label="More"><Ellipsis size={20} /></button>
+        <button class="round" onclick={() => (more = true)} aria-label={tk.more}><Ellipsis size={20} /></button>
       </header>
     {:else}
     <header class="head" class:slim>
-      <button class="round" onclick={() => onback()} aria-label="All decks"><ChevronLeft size={20} /></button>
+      <button class="round" onclick={() => onback()} aria-label={tk.allDecks}><ChevronLeft size={20} /></button>
       {#if deck}
         {#if slim && deck.commanders[0]}<img class="thumb" src={cardImage(deck.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
         <span class="title">
           <strong style:view-transition-name="deck-name">{deck.name}</strong>
           {#if slim}
-            <small class="muted">{counts.cards} cards{record.games ? ` · ${record.wins}–${record.losses}` : ""}</small>
+            <small class="muted">{tk.nCards(counts.cards)}{record.games ? ` · ${record.wins}–${record.losses}` : ""}</small>
           {:else}
             <span class="pips-wrap" style:view-transition-name="deck-pips"><Pips identity={deck.color_identity} size={15} /></span>
           {/if}
@@ -433,14 +435,14 @@
           {/each}
         </nav>
       {/if}
-      <button class="round" onclick={() => (more = true)} aria-label="More"><Ellipsis size={20} /></button>
+      <button class="round" onclick={() => (more = true)} aria-label={tk.more}><Ellipsis size={20} /></button>
     </header>
     {/if}
 
     {#if error}
       <p class="error">{error}</p>
     {:else if !deck}
-      <p class="muted">Loading…</p>
+      <p class="muted">{t.common.loading}</p>
     {:else}
       <!-- One bar for every sub-tab, staying in place; its highlight glides to the tab (and follows a swipe). -->
       {#if !panes}
@@ -478,22 +480,22 @@
               {:else if ps === "play"}
                 {@const away = counts.in_box + counts.other_deck + counts.missing}
                 <button class="ready glass" class:ok={!away} onclick={() => (readyCheck = true)}>
-                  {#if away}<strong>{away} card{away === 1 ? "" : "s"} not in the deck</strong> · check before playing ›{:else}Everything is in the deck ✓{/if}
+                  {#if away}<strong>{tk.notInDeck(away)}</strong> · {tk.checkBefore}{:else}{tk.allHere}{/if}
                 </button>
                 {@const saved = matSaved(sub === "play" || mat !== null)}
                 <div class="matlaunch glass">
                   {#if deck.commanders[0]}<img src={cardImage(deck.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
                   <div class="mlt">
-                    <strong>Playmat</strong>
-                    <span>Try the deck alone: opening hand, mulligans, draws and turns, on a full-screen table.</span>
-                    {#if saved}<span class="muted">A game is in progress: turn {saved.turn}, {saved.life} life.</span>{/if}
+                    <strong>{tk.playmat}</strong>
+                    <span>{tk.playmatText}</span>
+                    {#if saved}<span class="muted">{tk.inProgress(saved.turn, saved.life)}</span>{/if}
                   </div>
                   <div class="mlb">
                     {#if saved}
-                      <button class="primary" onclick={() => (mat = "carry")}>Carry on · turn {saved.turn}</button>
-                      <button onclick={() => (mat = "new")}>New game</button>
+                      <button class="primary" onclick={() => (mat = "carry")}>{tk.carryOn(saved.turn)}</button>
+                      <button onclick={() => (mat = "new")}>{tk.newGame}</button>
                     {:else}
-                      <button class="primary" onclick={() => (mat = "new")}>Play</button>
+                      <button class="primary" onclick={() => (mat = "new")}>{tk.play}</button>
                     {/if}
                   </div>
                 </div>
@@ -543,28 +545,28 @@
 {/if}
 
 {#if missingSheet && deck}
-  <Sheet label="Missing cards" onclose={() => (missingSheet = false)}>
-    <h3 class="sheet-title">{counts.missing} card{counts.missing > 1 ? "s" : ""} missing from {deck.name}</h3>
-    <p class="muted msheet-note">Not in the deck, not in a box, not in another deck.</p>
+  <Sheet label={tk.missingCards} onclose={() => (missingSheet = false)}>
+    <h3 class="sheet-title">{tk.missingFrom(counts.missing, deck.name)}</h3>
+    <p class="muted msheet-note">{tk.missingNote}</p>
     <div class="menu">
-      <button disabled={busy} onclick={() => ((missingSheet = false), missingToWishlist())}>Add them to the wishlist</button>
-      <button disabled={busy} onclick={() => ((missingSheet = false), missingToProxies())}>Add them to the proxy list</button>
-      <button onclick={() => ((missingSheet = false), (onlyNotHere = true))}>Show only the cards not here</button>
+      <button disabled={busy} onclick={() => ((missingSheet = false), missingToWishlist())}>{tk.themWishlist}</button>
+      <button disabled={busy} onclick={() => ((missingSheet = false), missingToProxies())}>{tk.themProxies}</button>
+      <button onclick={() => ((missingSheet = false), (onlyNotHere = true))}>{tk.onlyNotHereLong}</button>
     </div>
   </Sheet>
 {/if}
 
 {#if more && deck}
-  <Sheet label="Deck actions" onclose={() => (more = false)}>
+  <Sheet label={tk.actions} onclose={() => (more = false)}>
     <div class="menu">
-      <button onclick={() => ((readyCheck = true), (more = false))}>Ready to play? (where every card is)</button>
-      <button onclick={() => ((importing = true), (more = false))}>Import cards into this deck…</button>
-      <button disabled={busy || !pullable} onclick={pullAll}>Pull everything from boxes{pullable ? ` (${pullable})` : ""}</button>
-      <button disabled={busy || !counts.missing} onclick={missingToWishlist}>Add missing cards to the wishlist</button>
-      <button disabled={busy || !counts.missing} onclick={missingToProxies}>Add missing cards to the proxy list</button>
-      {#if ratadrabik}<button disabled={busy} onclick={zombies}>Zombie copies of the legendary creatures</button>{/if}
-      <button onclick={() => ((colours = true), (more = false))}>Deck colours…</button>
-      <button onclick={() => ((history = true), (more = false))}>This deck's games</button>
+      <button onclick={() => ((readyCheck = true), (more = false))}>{tk.ready}</button>
+      <button onclick={() => ((importing = true), (more = false))}>{tk.importInto}</button>
+      <button disabled={busy || !pullable} onclick={pullAll}>{tk.pullAll(pullable)}</button>
+      <button disabled={busy || !counts.missing} onclick={missingToWishlist}>{tk.missingWishlist}</button>
+      <button disabled={busy || !counts.missing} onclick={missingToProxies}>{tk.missingProxies}</button>
+      {#if ratadrabik}<button disabled={busy} onclick={zombies}>{tk.zombieCopies}</button>{/if}
+      <button onclick={() => ((colours = true), (more = false))}>{tk.colours}</button>
+      <button onclick={() => ((history = true), (more = false))}>{tk.games}</button>
     </div>
   </Sheet>
 {/if}
@@ -585,14 +587,14 @@
 {#if colours && deck}
   <DeckColours
     {deck}
-    record={record.games ? `${record.wins}–${record.losses} · ${record.rate}%` : "No game yet"}
+    record={record.games ? tk.record(record.wins, record.losses, record.rate) : tk.noGame}
     onclose={(saved) => ((colours = false), saved && load())}
   />
 {/if}
 
 {#if importing && deck}
-  <Sheet label="Import cards" onclose={() => (importing = false)} width={640}>
-    <h3 class="sheet-title">Import into {deck.name}</h3>
+  <Sheet label={tk.importCards} onclose={() => (importing = false)} width={640}>
+    <h3 class="sheet-title">{tk.importIntoName(deck.name)}</h3>
     <DeckImport deckId={deck.id} ondone={(m) => ((message = m), (importing = false), load())} />
   </Sheet>
 {/if}

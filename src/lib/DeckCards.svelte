@@ -1,5 +1,7 @@
 <script lang="ts">
   import { cubicOut } from "svelte/easing";
+  import { t } from "$lib/i18n";
+  const tsl = t.slots;
   import { stillMotion } from "$lib/prefs.svelte";
   // Opening a card in the list: its details slide open and the art grows from the row's thumbnail.
   const motion = (ms: number) => (typeof window !== "undefined" && stillMotion() ? 0 : ms);
@@ -129,7 +131,7 @@
         : /\bLand\b/.test(s.type_line.split(" // ")[0])
           ? "Land"
           : typeGroup(s.type_line);
-  const sectionLabel = (k: string) => (k === "Commander" ? "Commander" : k === "Maybe" ? "Maybeboard" : k === "Land" ? "Lands" : plural(k));
+  const sectionLabel = (k: string) => (k === "Commander" ? tsl.commander : k === "Maybe" ? tsl.maybeboard : k === "Land" ? tsl.lands : plural(k));
 
   const sections = $derived.by(() => {
     const map = new Map<string, SlotView[]>();
@@ -208,8 +210,8 @@
     if (!d) return null;
     const f = d.faces[0] ?? d;
     if (d.power !== null || f.power) return `${d.power ?? f.power} / ${d.toughness ?? f.toughness}`;
-    if (d.loyalty ?? f.loyalty) return `Loyalty ${d.loyalty ?? f.loyalty}`;
-    if (d.defense) return `Defence ${d.defense}`;
+    if (d.loyalty ?? f.loyalty) return tsl.loyalty(String(d.loyalty ?? f.loyalty));
+    if (d.defense) return tsl.defence(d.defense);
     return null;
   };
 
@@ -218,8 +220,8 @@
     try {
       const r = (await what()) as (Partial<MoveResult> & { note?: string }) | undefined;
       let m = done + (r?.note ?? "");
-      if (r?.proxies_removed) m += ` ${r.proxies_removed} proxy taken out of the deck.`;
-      if (r?.added_to_list) m += " Added to the deck's list.";
+      if (r?.proxies_removed) m += ` ${tsl.proxyOut(r.proxies_removed)}`;
+      if (r?.added_to_list) m += ` ${tsl.addedToList}`;
       menu = null;
       notify(m);
       await onchange();
@@ -244,7 +246,7 @@
   async function pickPrinting(p: PrintingChoice) {
     const s = printingsFor!;
     printingsFor = null;
-    await act(() => setSlotPrinting(deck.id, s.slot_id, p.scryfall_id), `${s.name}: ${p.set_name} printing shown.`);
+    await act(() => setSlotPrinting(deck.id, s.slot_id, p.scryfall_id), tsl.printingShown(s.name, p.set_name));
   }
 
   // ---------- Several cards at once ----------
@@ -257,7 +259,6 @@
   });
   const chosen = $derived(picker ? deck.slots.filter((x) => picker.has(x.slot_id)) : []);
   const oracles = (list: SlotView[]) => [...new Set(list.map((x) => x.oracle_id))];
-  const plural2 = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
   async function bulk(what: () => Promise<string>) {
     busy = true;
@@ -274,11 +275,11 @@
     bulk(async () => {
       const r = await markOwned(deck.id, oracles(chosen));
       const parts = [];
-      if (r.added) parts.push(`${plural2(r.added, "card")} recorded as owned`);
-      if (r.made_real) parts.push(`${plural2(r.made_real, "proxy", "proxies")} now real`);
-      let m = parts.length ? parts.join(", ") + "." : "Nothing to mark: those cards are already here.";
+      if (r.added) parts.push(tsl.recordedOwned(r.added));
+      if (r.made_real) parts.push(tsl.nowReal(r.made_real));
+      let m = parts.length ? parts.join(", ") + "." : tsl.nothingToMark;
       if (r.skipped.length)
-        m += ` Left alone (a copy is in a box or another deck, or a basic land): ${r.skipped.slice(0, 3).join(", ")}${r.skipped.length > 3 ? ` and ${r.skipped.length - 3} more` : ""}.`;
+        m += ` ${tsl.leftAlone(r.skipped.slice(0, 3).join(", "), Math.max(0, r.skipped.length - 3))}`;
       picker?.stop();
       return m;
     });
@@ -287,13 +288,13 @@
       const want = chosen.filter((x) => x.here < x.qty);
       for (const x of want) await addToWishlist(x.oracle_id, Math.max(1, x.qty - x.here), deck.id);
       picker?.stop();
-      return want.length ? `${plural2(want.length, "card")} added to the wishlist.` : "Every chosen card is already here.";
+      return want.length ? tsl.addedWishlist(tsl.nCards(want.length)) : tsl.allChosenHere;
     });
   const chosenToProxies = () =>
     bulk(async () => {
       for (const x of chosen) await addToProxies("card", x.scryfall_id, 1, deck.id, proxyLang());
       picker?.stop();
-      return `${plural2(chosen.length, "card")} added to the proxy list.`;
+      return tsl.addedProxies(tsl.nCards(chosen.length));
     });
 
   // − / + on a card (main deck): + asks "Where is it?" for the extra copy; − drops a proxy first,
@@ -316,9 +317,9 @@
     fewerAsk = false;
     await act(async () => {
       const r = await oneLessInDeck(deck.id, s.slot_id, toBox);
-      if (r.moved) return { note: ` The copy went to box ${boxes.find((b) => b.id === toBox)?.name ?? ""}.` };
-      if (r.discarded) return { note: s.proxies ? " A proxy was taken out." : "" };
-    }, `${s.name}: ${s.qty - 1} in the deck.`);
+      if (r.moved) return { note: ` ${tsl.copyWentTo(boxes.find((b) => b.id === toBox)?.name ?? "")}` };
+      if (r.discarded) return { note: s.proxies ? ` ${tsl.proxyOutOne}` : "" };
+    }, tsl.inTheDeck(s.name, s.qty - 1));
   }
 
   // Removing: real copies in the deck go to a box, chosen once for all of them.
@@ -339,9 +340,9 @@
       const r = await removeManyFromDeck(deck.id, oracles(chosen), toBox);
       removing = false;
       picker?.stop();
-      let m = `${plural2(n, "card")} removed from ${deck.name}.`;
-      if (r.moved) m += ` ${plural2(r.moved, "copy", "copies")} moved to box ${boxes.find((b) => b.id === toBox)?.name ?? ""}.`;
-      if (r.discarded) m += ` ${plural2(r.discarded, "proxy or basic land", "proxies and basic lands")} dropped.`;
+      let m = tsl.removedFrom(tsl.nCards(n), deck.name);
+      if (r.moved) m += ` ${tsl.movedToBox(r.moved, boxes.find((b) => b.id === toBox)?.name ?? "")}`;
+      if (r.discarded) m += ` ${tsl.droppedMixed(r.discarded)}`;
       return m;
     });
 </script>
@@ -360,7 +361,7 @@
       {#if d.flavor_text}<p class="flavour">{d.flavor_text}</p>{/if}
     {/if}
     <div class="where"><span class="status {s.status}">{pill(s)}</span><small>{where(s)}</small></div>
-    <small class="credit">{s.set_code} #{s.collector_number}{#if s.artist} · Art: {s.artist}{/if}</small>
+    <small class="credit">{s.set_code} #{s.collector_number}{#if s.artist} · {tsl.art(s.artist)}{/if}</small>
   </div>
 {/snippet}
 
@@ -420,7 +421,7 @@
 
 <div class="list glass" bind:this={listEl}>
   {#if onlyNotHere && sections.length === 0}
-    <p class="muted empty">Every card of this deck is here.</p>
+    <p class="muted empty">{tsl.allHereList}</p>
   {/if}
   {#each sections as sec (sec.key)}
     {@const ids = sec.cards.map((x) => x.slot_id)}
@@ -431,7 +432,7 @@
         {#if picking}
           {@const all = picker!.allOf(ids)}
           {@const some = !all && picker!.someOf(ids)}
-          <button class="chk" class:on={all || some} class:some onclick={() => picker!.setMany(ids, !all)} aria-label={all ? `Unselect the ${sectionLabel(sec.key)}` : `Select the ${sectionLabel(sec.key)}`}>
+          <button class="chk" class:on={all || some} class:some onclick={() => picker!.setMany(ids, !all)} aria-label={all ? tsl.unselectSection(sectionLabel(sec.key)) : tsl.selectSection(sectionLabel(sec.key))}>
             {#if all}<Check size={16} />{:else if some}<Minus size={16} />{/if}
           </button>
         {/if}
@@ -451,66 +452,66 @@
       <span><strong>{s.name}</strong><small class="muted">{pill(s)} · {where(s).toLowerCase()}</small></span>
     </div>
     <div class="menu">
-      <button onclick={() => ((fullDetail = s.oracle_id), (menu = null))}><Info size={19} /> Card details</button>
+      <button onclick={() => ((fullDetail = s.oracle_id), (menu = null))}><Info size={19} /> {tsl.cardDetails}</button>
       {#if s.board === "main"}
         <div class="qty">
-          <span>Copies in the deck</span>
-          <button class="round" disabled={busy || s.qty <= 1} onclick={() => fewer(s)} aria-label="One fewer"><Minus size={18} /></button>
+          <span>{tsl.copiesInDeck}</span>
+          <button class="round" disabled={busy || s.qty <= 1} onclick={() => fewer(s)} aria-label={tsl.oneFewer}><Minus size={18} /></button>
           <b>{s.qty}</b>
-          <button class="round" disabled={busy} onclick={() => ((moreOf = s), (menu = null))} aria-label="One more"><Plus size={18} /></button>
+          <button class="round" disabled={busy} onclick={() => ((moreOf = s), (menu = null))} aria-label={tsl.oneMore}><Plus size={18} /></button>
         </div>
         {#if fewerAsk}
           <div class="fewer">
             <label class="boxpick">
-              The real copy goes to box
+              {tsl.realCopyGoes}
               <select bind:value={box}>
                 {#each boxes as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
               </select>
             </label>
-            {#if !boxes.length}<p class="error">Create a box first (Settings › Import): real cards need somewhere to go.</p>{/if}
+            {#if !boxes.length}<p class="error">{tsl.boxFirst}</p>{/if}
             <div class="sheet-acts">
-              <button class="primary" disabled={busy || box === null} onclick={() => fewer(s)}>One fewer</button>
-              <button onclick={() => (fewerAsk = false)}>Cancel</button>
+              <button class="primary" disabled={busy || box === null} onclick={() => fewer(s)}>{tsl.oneFewer}</button>
+              <button onclick={() => (fewerAsk = false)}>{t.common.cancel}</button>
             </div>
           </div>
         {/if}
       {/if}
-      {#if picker}<button onclick={() => (picker.start(s.slot_id), (menu = null), (open = null))}><ListChecks size={19} /> Select several…</button>{/if}
-      <button disabled={busy} onclick={() => act(() => addToWishlist(s.oracle_id, Math.max(1, s.qty - s.here), deck.id), `${s.name} added to the wishlist.`)}
-        ><Heart size={19} /> Add to wishlist</button
+      {#if picker}<button onclick={() => (picker.start(s.slot_id), (menu = null), (open = null))}><ListChecks size={19} /> {tsl.selectSeveral}</button>{/if}
+      <button disabled={busy} onclick={() => act(() => addToWishlist(s.oracle_id, Math.max(1, s.qty - s.here), deck.id), tsl.addedWishlist(s.name))}
+        ><Heart size={19} /> {tsl.toWishlist}</button
       >
-      <button disabled={busy} onclick={() => act(() => addToProxies("card", s.scryfall_id, 1, deck.id, proxyLang()), `${s.name} added to the proxy list.`)}
-        ><Printer size={19} /> Add to proxy list</button
+      <button disabled={busy} onclick={() => act(() => addToProxies("card", s.scryfall_id, 1, deck.id, proxyLang()), tsl.addedProxies(s.name))}
+        ><Printer size={19} /> {tsl.toProxies}</button
       >
       {#if s.here + s.proxies < s.qty}
-        <button disabled={busy} onclick={() => act(() => addProxy(deck.id, s.oracle_id), `${s.name}: proxy recorded.`)}><Copy size={19} /> Mark as proxy</button>
+        <button disabled={busy} onclick={() => act(() => addProxy(deck.id, s.oracle_id), tsl.proxyRecorded(s.name))}><Copy size={19} /> {tsl.markProxy}</button>
       {/if}
       {#if s.here < s.qty}
         {#each s.elsewhere as e (e.location_id)}
-          <button disabled={busy} onclick={() => act(() => bringHere(deck.id, s.oracle_id, e.location_id), `${s.name}: moved here from ${e.name}.`)}>
-            {#if e.kind === "box"}<Package size={19} /> Pull it from box {e.name}{:else}<ArrowLeftRight size={19} /> Take it from {e.name}{/if}
-            {#if e.qty > 1}<small class="muted">({e.qty} there)</small>{/if}
+          <button disabled={busy} onclick={() => act(() => bringHere(deck.id, s.oracle_id, e.location_id), tsl.movedHereFrom(s.name, e.name))}>
+            {#if e.kind === "box"}<Package size={19} /> {tsl.pullFromBox(e.name)}{:else}<ArrowLeftRight size={19} /> {tsl.takeFrom(e.name)}{/if}
+            {#if e.qty > 1}<small class="muted">{tsl.nThere(e.qty)}</small>{/if}
           </button>
         {/each}
       {/if}
-      <button onclick={() => choosePrinting(s)}><ImagePlus size={19} /> Choose the printing…</button>
+      <button onclick={() => choosePrinting(s)}><ImagePlus size={19} /> {tsl.choosePrintingDots}</button>
       {#if s.board !== "commander"}
-        <button disabled={busy} onclick={() => act(() => setSlotBoard(deck.id, s.slot_id, "commander"), `${s.name} is the commander.`)}
-          ><Crown size={19} /> Make it the commander</button
+        <button disabled={busy} onclick={() => act(() => setSlotBoard(deck.id, s.slot_id, "commander"), tsl.isCommander(s.name))}
+          ><Crown size={19} /> {tsl.makeCommander}</button
         >
         {#if deck.commanders.length === 1}
-          <button disabled={busy} onclick={() => act(() => setSlotBoard(deck.id, s.slot_id, "commander", true), `${s.name} is the second commander.`)}
-            ><Crown size={19} /> Add as second commander (partner)</button
+          <button disabled={busy} onclick={() => act(() => setSlotBoard(deck.id, s.slot_id, "commander", true), tsl.isSecond(s.name))}
+            ><Crown size={19} /> {tsl.addSecond}</button
           >
         {/if}
       {/if}
       {#if s.board === "main"}
-        <button disabled={busy} onclick={() => act(() => setSlotBoard(deck.id, s.slot_id, "maybe"), `${s.name} moved to the maybeboard.`)}
-          ><ArrowDownToLine size={19} /> Move to the maybeboard</button
+        <button disabled={busy} onclick={() => act(() => setSlotBoard(deck.id, s.slot_id, "maybe"), tsl.toMaybe(s.name))}
+          ><ArrowDownToLine size={19} /> {tsl.moveMaybe}</button
         >
       {:else}
-        <button disabled={busy} onclick={() => act(() => setSlotBoard(deck.id, s.slot_id, "main"), `${s.name} moved to the main deck.`)}
-          ><ArrowDownToLine size={19} /> Move to the main deck</button
+        <button disabled={busy} onclick={() => act(() => setSlotBoard(deck.id, s.slot_id, "main"), tsl.toMain(s.name))}
+          ><ArrowDownToLine size={19} /> {tsl.moveMain}</button
         >
       {/if}
       <div class="remove">
@@ -531,10 +532,10 @@
 
 {#if picker?.on}
   <SelectBar {picker} keys={orderIds}>
-    <button class="primary" disabled={busy || !chosen.length} onclick={markChosenOwned}><Check size={16} /> Mark as owned</button>
-    <button disabled={busy || !chosen.length} onclick={chosenToWishlist}><Heart size={16} /> Wishlist</button>
-    <button disabled={busy || !chosen.length} onclick={chosenToProxies}><Printer size={16} /> Proxy list</button>
-    <button class="danger" disabled={busy || !chosen.length} onclick={askRemove}><Trash size={16} /> Remove…</button>
+    <button class="primary" disabled={busy || !chosen.length} onclick={markChosenOwned}><Check size={16} /> {tsl.markOwned}</button>
+    <button disabled={busy || !chosen.length} onclick={chosenToWishlist}><Heart size={16} /> {tsl.wishlist}</button>
+    <button disabled={busy || !chosen.length} onclick={chosenToProxies}><Printer size={16} /> {tsl.proxyList}</button>
+    <button class="danger" disabled={busy || !chosen.length} onclick={askRemove}><Trash size={16} /> {tsl.removeDots}</button>
   </SelectBar>
 {/if}
 
@@ -543,44 +544,44 @@
   <WhereSheet
     {deck}
     cards={[{ oracle_id: m.oracle_id, name: m.name, scryfall_id: m.scryfall_id, qty: 1, in_boxes: m.elsewhere.filter((e) => e.kind === "box").reduce((n, e) => n + e.qty, 0), in_decks: m.elsewhere.filter((e) => e.kind === "deck").map((e) => e.name) }]}
-    title={`One more ${m.name}: where is it?`}
+    title={tsl.oneMoreWhere(m.name)}
     onclose={() => (moreOf = null)}
     ondone={async (msg) => ((moreOf = null), notify(msg), await onchange())}
   />
 {/if}
 
 {#if removing}
-  <Sheet label="Remove from the deck" onclose={() => (removing = false)}>
-    <h3 class="sheet-title">Remove {plural2(oracles(chosen).length, "card")} from {deck.name}?</h3>
-    <p class="muted small">The deck's list stops asking for them. Proxies and basic lands in the deck are dropped.</p>
+  <Sheet label={tsl.removeFromDeck} onclose={() => (removing = false)}>
+    <h3 class="sheet-title">{tsl.removeQ(tsl.nCards(oracles(chosen).length), deck.name)}</h3>
+    <p class="muted small">{tsl.removeNote}</p>
     {#if realChosen}
       <label class="boxpick">
-        {plural2(realChosen, "real copy", "real copies")} in the deck go to box
+        {tsl.realGo(realChosen)}
         <select bind:value={box}>
           {#each boxes as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
         </select>
       </label>
-      {#if !boxes.length}<p class="error">Create a box first (Settings › Import): real cards need somewhere to go.</p>{/if}
+      {#if !boxes.length}<p class="error">{tsl.boxFirst}</p>{/if}
     {/if}
     <div class="sheet-acts">
-      <button class="danger" disabled={busy || (realChosen > 0 && box === null)} onclick={removeChosen}>Remove</button>
-      <button onclick={() => (removing = false)}>Cancel</button>
+      <button class="danger" disabled={busy || (realChosen > 0 && box === null)} onclick={removeChosen}>{tsl.remove}</button>
+      <button onclick={() => (removing = false)}>{t.common.cancel}</button>
     </div>
   </Sheet>
 {/if}
 
 {#if printingsFor}
-  <Sheet label="Choose the printing" onclose={() => (printingsFor = null)} width={640}>
-    <h3 class="sheet-title">{printingsFor.name}: choose the printing</h3>
-    <p class="muted small">The art this deck shows for the card, and the one printed for a proxy.</p>
+  <Sheet label={tsl.choosePrinting} onclose={() => (printingsFor = null)} width={640}>
+    <h3 class="sheet-title">{tsl.chooseFor(printingsFor.name)}</h3>
+    <p class="muted small">{tsl.printingNote}</p>
     {#if !printings}
-      <p class="muted">Loading the printings…</p>
+      <p class="muted">{tsl.loadingPrintings}</p>
     {:else}
       <div class="prints">
         {#each printings as p (p.scryfall_id)}
           <button class="print" class:on={p.scryfall_id === printingsFor.scryfall_id} onclick={() => pickPrinting(p)}>
             <img src={cardImage(p.scryfall_id, "normal")} alt="{p.set_name} #{p.collector_number}" loading="lazy" />
-            <small>{p.set_code.toUpperCase()} #{p.collector_number}{p.owned ? ` · ${p.owned} owned` : ""}</small>
+            <small>{p.set_code.toUpperCase()} #{p.collector_number}{p.owned ? ` · ${tsl.owned(p.owned)}` : ""}</small>
           </button>
         {/each}
       </div>

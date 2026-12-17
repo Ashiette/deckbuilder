@@ -20,6 +20,8 @@
   // The default: "Here" when every other card of the deck is already here (real or proxy),
   // otherwise "I don't have it". "In a box" is never the default.
   import { SvelteSet } from "svelte/reactivity";
+  import { t } from "$lib/i18n";
+  const tac = t.addCards;
   import Sheet from "$lib/Sheet.svelte";
   import { addCardsToDeck, addToProxies, addToWishlist, cardImage, keep, proxyLang, remember, type DeckView } from "$lib/api";
 
@@ -59,11 +61,11 @@
   const several = $derived(cards.length > 1);
   const final = $derived(cards.map((c) => [c, choice === "mixed" ? each[c.oracle_id] : choice] as const));
   const anyNone = $derived(final.some(([, w]) => w === "none"));
-  const LABEL: Record<Where, string> = { here: "Here", box: "In a box", none: "Don't have it" };
+  const LABEL = tac.labels as Record<Where, string>;
 
   const note = (c: WhereCard) =>
-    [c.in_boxes ? `${c.in_boxes} in ${c.in_boxes > 1 ? "boxes" : "a box"}` : "", c.in_decks.length ? `in ${c.in_decks.join(", ")}` : ""].filter(Boolean).join(" · ") ||
-    "not in your collection";
+    [c.in_boxes ? tac.inBoxes(c.in_boxes) : "", c.in_decks.length ? tac.inPlaces(c.in_decks.join(", ")) : ""].filter(Boolean).join(" · ") ||
+    tac.notInCollection;
 
   function setTicked(w: Where) {
     for (const o of ticked) each[o] = w;
@@ -85,10 +87,10 @@
         if (wish) await addToWishlist(c.oracle_id, c.qty, deck.id);
         if (proxy) await addToProxies("card", c.scryfall_id, c.qty, deck.id, proxyLang());
       }
-      const what = several ? `${total} cards` : cards[0].name;
-      const parts = [`${what} added to ${deck.name}.`];
-      if (here.length) parts.push(`${here.length === cards.length ? (several ? "All here" : "Here") : `${here.length} here`}.`);
-      if (none.length && (wish || proxy)) parts.push(`${none.length} to the ${[wish && "wishlist", proxy && "proxy list"].filter(Boolean).join(" and ")}.`);
+      const what = several ? tac.nCards(total) : cards[0].name;
+      const parts = [tac.added(what, deck.name)];
+      if (here.length) parts.push(`${here.length === cards.length ? (several ? tac.allHere : tac.here) : tac.nHere(here.length)}.`);
+      if (none.length && (wish || proxy)) parts.push(tac.toLists(none.length, !!wish, !!proxy));
       ondone(parts.join(" "));
     } catch (e) {
       error = String(e);
@@ -98,8 +100,8 @@
   }
 </script>
 
-<Sheet label="Where is it?" {onclose} width={560}>
-  <h3 class="sheet-title">{title || (several ? `Where are these ${total} cards?` : `Where is ${cards[0].name}?`)}</h3>
+<Sheet label={tac.whereIsIt} {onclose} width={560}>
+  <h3 class="sheet-title">{title || (several ? tac.whereAre(total) : tac.whereIs(cards[0].name))}</h3>
   {#if !several}
     <div class="one">
       <img src={cardImage(cards[0].scryfall_id, "art_crop")} alt="" />
@@ -107,19 +109,19 @@
     </div>
   {/if}
 
-  <div class="choices" role="radiogroup" aria-label="Where">
+  <div class="choices" role="radiogroup" aria-label={tac.where}>
     <button role="radio" aria-checked={choice === "here"} class:on={choice === "here"} onclick={() => (choice = "here")}>
-      <b>Here, in the deck</b><small>Recorded as real cards in {deck.name}</small>
+      <b>{tac.hereInDeck}</b><small>{tac.recordedIn(deck.name)}</small>
     </button>
     <button role="radio" aria-checked={choice === "box"} class:on={choice === "box"} onclick={() => (choice = "box")}>
-      <b>In a box</b><small>Only the list changes: fetch {several ? "them" : "it"} yourself, then “Pull it from box”</small>
+      <b>{tac.inABox}</b><small>{tac.listOnly(several)}</small>
     </button>
     <button role="radio" aria-checked={choice === "none"} class:on={choice === "none"} onclick={() => (choice = "none")}>
-      <b>I don't have {several ? "them" : "it"}</b><small>Shown as missing</small>
+      <b>{tac.dontHave(several)}</b><small>{tac.shownMissing}</small>
     </button>
     {#if several}
       <button role="radio" aria-checked={choice === "mixed"} class:on={choice === "mixed"} onclick={() => (choice = "mixed")}>
-        <b>Mixed</b><small>Choose for each card</small>
+        <b>{tac.mixed}</b><small>{tac.chooseEach}</small>
       </button>
     {/if}
   </div>
@@ -127,9 +129,9 @@
   {#if choice === "mixed"}
     <div class="mixbar">
       <button class="link" onclick={() => (ticked.size === cards.length ? ticked.clear() : cards.forEach((c) => ticked.add(c.oracle_id)))}>
-        {ticked.size === cards.length ? "Unselect all" : "Select all"}
+        {ticked.size === cards.length ? tac.unselectAll : tac.selectAll}
       </button>
-      <span class="muted small">{ticked.size ? `${ticked.size} ticked →` : "Tick cards, then:"}</span>
+      <span class="muted small">{ticked.size ? tac.ticked(ticked.size) : tac.tickThen}</span>
       {#each ["here", "box", "none"] as const as w (w)}
         <button class="pill" disabled={!ticked.size} onclick={() => setTicked(w)}>{LABEL[w]}</button>
       {/each}
@@ -156,8 +158,8 @@
   {/if}
   {#if error}<p class="error">{error}</p>{/if}
   <div class="sheet-acts">
-    <button class="primary" disabled={busy} onclick={apply}>{several ? `Add ${total} cards` : "Add to the deck"}</button>
-    <button onclick={onclose}>Back</button>
+    <button class="primary" disabled={busy} onclick={apply}>{several ? tac.addN(total) : tac.addToDeck}</button>
+    <button onclick={onclose}>{t.common.back}</button>
   </div>
 </Sheet>
 

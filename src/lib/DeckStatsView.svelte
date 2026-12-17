@@ -2,6 +2,8 @@
   // Stats sub-tab (round 15): the deck's value, the mana curve, colours (pips against land sources, with the
   // basic-land advice), card types, rule checks, tokens. Chart colours are the mana colours, never themed.
   import CircleCheck from "@lucide/svelte/icons/circle-check";
+  import { locale, num, t } from "$lib/i18n";
+  const ts = t.stats;
   import CircleX from "@lucide/svelte/icons/circle-x";
   import CircleHelp from "@lucide/svelte/icons/circle-help";
   import Plus from "@lucide/svelte/icons/plus";
@@ -36,12 +38,12 @@
       .catch((e) => (error = String(e)));
   });
 
-  const pct = (x: number) => `${Math.round(x * 100)}%`;
+  const pct = (x: number) => x.toLocaleString(locale, { style: "percent", maximumFractionDigits: 0 });
   const PIP_WEIGHT = 0.5;
-  const LANDS: Record<string, string> = { W: "Plains", U: "Island", B: "Swamp", R: "Mountain", G: "Forest" };
+  const LANDS = ts.lands;
   let allPrices = $state(false);
   let allBuy = $state(false);
-  const euros = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+  const euros = (n: number) => n.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
   const short = (name: string) => name.split(",")[0].split(" // ")[0];
   const failed = $derived(s?.rules.filter((r) => r.ok === false).length ?? 0);
 </script>
@@ -49,23 +51,23 @@
 {#if error}
   <p class="error">{error}</p>
 {:else if !s}
-  <p class="muted">Loading…</p>
+  <p class="muted">{t.common.loading}</p>
 {:else}
   <section class="card glass">
     <div class="value-head">
       <span>
-        <small class="muted">Deck value</small><b class="total">{euros(s.value.total_eur)}</b>
-        {#if s.value.top.length}<button class="link" onclick={() => (allPrices = !allPrices)}>{allPrices ? "Fewer ‹" : "All prices ›"}</button>{/if}
+        <small class="muted">{ts.deckValue}</small><b class="total">{euros(s.value.total_eur)}</b>
+        {#if s.value.top.length}<button class="link" onclick={() => (allPrices = !allPrices)}>{allPrices ? ts.fewer : ts.allPrices}</button>{/if}
       </span>
       <span class="buy">
-        <small class="muted">To buy</small>
+        <small class="muted">{ts.toBuy}</small>
         <b class="total" class:none={!s.value.to_buy.length && !s.value.to_buy_unpriced.length}>{euros(s.value.to_buy_eur)}</b>
         {#if s.value.to_buy.length || s.value.to_buy_unpriced.length}
           <button class="link" onclick={() => (allBuy = !allBuy)}>
-            {s.value.to_buy.reduce((n, c) => n + c.qty, 0) + s.value.to_buy_unpriced.length} card{s.value.to_buy.length + s.value.to_buy_unpriced.length > 1 ? "s" : ""} {allBuy ? "‹" : "›"}
+            {ts.nCards(s.value.to_buy.reduce((n, c) => n + c.qty, 0) + s.value.to_buy_unpriced.length)} {allBuy ? "‹" : "›"}
           </button>
         {:else}
-          <small class="muted">You own every card</small>
+          <small class="muted">{ts.ownAll}</small>
         {/if}
       </span>
     </div>
@@ -76,11 +78,11 @@
             <tr><td>{v.name}{v.qty > 1 ? ` ×${v.qty}` : ""}</td><td class="num">{euros(v.price_eur * v.qty)}</td></tr>
           {/each}
           {#each s.value.to_buy_unpriced as n (n)}
-            <tr><td>{n}</td><td class="num muted">no price</td></tr>
+            <tr><td>{n}</td><td class="num muted">{ts.noPrice}</td></tr>
           {/each}
         </tbody>
       </table>
-      <p class="sub">Cards of this list you own nowhere (in no box and no deck), basic lands left out, at the cheapest printing's Cardmarket price.</p>
+      <p class="sub">{ts.toBuyNote}</p>
     {/if}
     {#if allPrices}
       <table class="value">
@@ -91,55 +93,54 @@
         </tbody>
       </table>
       <p class="sub">
-        Scryfall's euro price for the printing in the deck (foil price for foils).
-        {#if s.value.unpriced.length}No price for {s.value.unpriced.length} card{s.value.unpriced.length > 1 ? "s" : ""}.{/if}
+        {ts.priceNote}
+        {#if s.value.unpriced.length}{ts.unpriced(s.value.unpriced.length)}{/if}
       </p>
     {:else if s.value.top.length}
       <p class="expensive">
-        <span class="muted">Most expensive:</span>
+        <span class="muted">{ts.mostExpensive}</span>
         {#each s.value.top.slice(0, 3) as v, i (v.name)}{i ? " · " : " "}<b>{short(v.name)}</b> {euros(v.price_eur)}{/each}
       </p>
     {/if}
   </section>
 
   <section class="card glass">
-    <h3>Mana curve</h3>
+    <h3>{ts.curve}</h3>
     <ManaCurve bars={s.curve} />
-    <p class="sub">Average mana value {s.avg_mv.toFixed(1)} (lands not counted), {s.avg_mv_with_lands.toFixed(1)} with lands. Maybeboard left out.</p>
+    <p class="sub">{ts.average(num(s.avg_mv, 1), num(s.avg_mv_with_lands, 1))}</p>
   </section>
 
   {#if s.mana.colours.length}
     <section class="card glass">
-      <h3>Colours: pips and land sources</h3>
+      <h3>{ts.coloursTitle}</h3>
       {#each s.mana.colours as c (c.colour)}
         <div class="colour">
           <span class="name"><i class="ms ms-{c.colour.toLowerCase()} ms-cost ms-shadow"></i> {MANA_NAMES[c.colour]}</span>
           <div class="line">
-            <span class="label muted">Pips</span>
-            <span class="track"><span class="fill" class:white={c.colour === "W"} style:width={pct(c.pip_share)} style:background={MANA_COLOURS[c.colour]}></span></span>
+            <span class="label muted">{ts.pips}</span>
+            <span class="track"><span class="fill" class:white={c.colour === "W"} style:width="{Math.round(c.pip_share * 100)}%" style:background={MANA_COLOURS[c.colour]}></span></span>
             <span class="num">{pct(c.pip_share)} <small>({c.pips})</small></span>
           </div>
           <div class="line">
-            <span class="label muted">Lands</span>
-            <span class="track"><span class="fill hatched" class:white={c.colour === "W"} style:width={pct(c.source_share)} style:--c={MANA_COLOURS[c.colour]}></span></span>
+            <span class="label muted">{ts.landsLabel}</span>
+            <span class="track"><span class="fill hatched" class:white={c.colour === "W"} style:width="{Math.round(c.source_share * 100)}%" style:--c={MANA_COLOURS[c.colour]}></span></span>
             <span class="num">{pct(c.source_share)} <small>({c.land_sources})</small></span>
           </div>
         </div>
       {/each}
       <p class="sub">
-        Pips: share of coloured mana symbols in the spells, cheap spells counting a little more (they are cast early). Lands (hatched): share of
-        coloured land sources (a dual land counts for both colours; fetch lands for what they can find).
+        {ts.pipsNote}
         {#if s.mana.colours.some((c) => c.other_sources)}
-          Other cards making mana: {s.mana.colours
+          {ts.otherMana(s.mana.colours
             .filter((c) => c.other_sources)
             .map((c) => `${c.other_sources} ${MANA_NAMES[c.colour].toLowerCase()}`)
-            .join(", ")}.
+            .join(", "))}
         {/if}
       </p>
       {#if s.mana.advice}
         <p class="advice">{s.mana.advice}</p>
         <table class="basics">
-          <thead><tr><th></th><th>Now</th><th>Suggested</th></tr></thead>
+          <thead><tr><th></th><th>{ts.now}</th><th>{ts.suggested}</th></tr></thead>
           <tbody>
             {#each s.mana.colours as c (c.colour)}
               <tr>
@@ -155,24 +156,24 @@
   {/if}
 
   <section class="card glass">
-    <h3>Card types <small class="muted">{s.types.reduce((n, t) => n + t.count, 0)}</small></h3>
+    <h3>{ts.types} <small class="muted">{s.types.reduce((n, x) => n + x.count, 0)}</small></h3>
     <div class="types">
       {#each s.types as t (t.name)}<span><span>{t.name}</span><span class="muted">{t.count}</span></span>{/each}
     </div>
     {#if s.subtypes.length}
-      <p class="sub">Most common subtypes: {s.subtypes.map((t) => `${t.name} ${t.count}`).join(" · ")}</p>
+      <p class="sub">{ts.subtypes(s.subtypes.map((x) => `${x.name} ${x.count}`).join(" · "))}</p>
     {/if}
   </section>
 
   <section class="card glass">
-    <h3>Rule checks <small class:bad={failed > 0} class="muted">{failed ? `${failed} failing` : "all passing"}</small></h3>
+    <h3>{ts.rules} <small class:bad={failed > 0} class="muted">{failed ? ts.failing(failed) : ts.allPassing}</small></h3>
     <ul class="rules">
       {#each s.rules as r (r.key)}
         <li class:fail={r.ok === false} class:unknown={r.ok === null}>
           {#if r.ok === true}<CircleCheck size={19} />{:else if r.ok === false}<CircleX size={19} />{:else}<CircleHelp size={19} />{/if}
           <div>
             <span class="rule">{r.rule}</span>
-            <span class="sr">{r.ok === true ? "passes" : r.ok === false ? "fails" : "not checked yet"}</span>
+            <span class="sr">{r.ok === true ? ts.passes : r.ok === false ? ts.fails : ts.notChecked}</span>
             {#if r.detail}<small>{r.detail}</small>{/if}
             {#if r.cards.length}<small class="cards">{r.cards.join(" · ")}</small>{/if}
           </div>
@@ -183,17 +184,17 @@
 
   {#if s.tokens.length}
     <section class="card glass">
-      <h3>Tokens and emblems <small class="muted">{s.tokens.length}</small></h3>
+      <h3>{ts.tokens} <small class="muted">{s.tokens.length}</small></h3>
       <ul class="tokens">
         {#each s.tokens as t (t.name + t.type_line)}
           {@const n = added[t.scryfall_id] ?? 0}
           <li>
             <span class="tname">
               {t.name}{#if t.type_line}<small class="type muted">{t.type_line}</small>{/if}
-              <small class="by muted">Made by {t.made_by.join(", ")}</small>
+              <small class="by muted">{ts.madeBy(t.made_by.join(", "))}</small>
             </span>
-            <button class="pill add" class:soft={n > 0} onclick={() => tokenToProxies(t.scryfall_id)} title={n ? "Add one more to the proxy list" : "Add to the proxy list"}>
-              {#if n}<Check size={14} /> {n > 1 ? `${n} proxies added` : "Proxy added"}{:else}<Plus size={14} /> Proxy list{/if}
+            <button class="pill add" class:soft={n > 0} onclick={() => tokenToProxies(t.scryfall_id)} title={n ? ts.addOneMore : ts.addToProxies}>
+              {#if n}<Check size={14} /> {ts.proxiesAdded(n)}{:else}<Plus size={14} /> {ts.proxyList}{/if}
             </button>
           </li>
         {/each}

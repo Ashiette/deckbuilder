@@ -2,6 +2,8 @@
   // Mana curve: one bar per mana value (7 = 7 or more), stacked by colour in WUBRG order,
   // then multicolour and colourless. Drawn as SVG from the data; tap or hover a bar to read it.
   import { MANA_COLOURS, MANA_NAMES, type CurveBar } from "$lib/api";
+  import { t } from "$lib/i18n";
+  const tk = t.deck;
 
   let { bars }: { bars: CurveBar[] } = $props();
 
@@ -51,11 +53,11 @@
 </script>
 
 <div class="chart">
-  <svg viewBox="0 0 {W} {H}" role="img" aria-label="Mana curve: cards by mana value, stacked by colour">
+  <svg viewBox="0 0 {W} {H}" role="img" aria-label={tk.curveLabel}>
     <line class="base" x1="0" x2={W} y1={H - BOTTOM} y2={H - BOTTOM} />
     {#each bars as b, i (b.mv)}
       {@const x = i * slot + (slot - barW) / 2}
-      {@const t = total(b)}
+      {@const tot = total(b)}
       <g class:dim={picked !== null && picked !== i}>
         {#each segments(b) as s (s.key)}
           {#if s.top}
@@ -64,7 +66,7 @@
             <rect class:white={s.key === "W"} {x} y={s.y} width={barW} height={s.h} fill={MANA_COLOURS[s.key]} />
           {/if}
         {/each}
-        {#if t}<text class="total" x={x + barW / 2} y={H - BOTTOM - t * scale - 5}>{t}</text>{/if}
+        {#if tot}<text class="total" x={x + barW / 2} y={H - BOTTOM - tot * scale - 5}>{tot}</text>{/if}
         <text class="mv" x={x + barW / 2} y={H - 6}>{mvLabel(b.mv)}</text>
       </g>
       <!-- Hit area: the whole column, wider than the bar. -->
@@ -76,7 +78,7 @@
         height={H}
         role="button"
         tabindex="0"
-        aria-label="Mana value {mvLabel(b.mv)}: {t} cards"
+        aria-label={tk.mvCards(mvLabel(b.mv), tot)}
         onpointerenter={() => (picked = i)}
         onpointerleave={() => (picked = null)}
         onclick={() => (picked = picked === i ? null : i)}
@@ -87,11 +89,11 @@
 
   <p class="readout">
     {#if picked !== null && total(bars[picked])}
-      Mana value {mvLabel(bars[picked].mv)}: {total(bars[picked])} cards · {readout(bars[picked])}
+      {tk.mvCards(mvLabel(bars[picked].mv), total(bars[picked]))} · {readout(bars[picked])}
     {:else if picked !== null}
-      Mana value {mvLabel(bars[picked].mv)}: no cards
+      {tk.mvNone(mvLabel(bars[picked].mv))}
     {:else}
-      Tap a bar for its colours.
+      {tk.tapBar}
     {/if}
   </p>
 
@@ -107,12 +109,12 @@
     </ul>
   {/if}
 
-  <button class="link" onclick={() => (asTable = !asTable)}>{asTable ? "Hide the table" : "Show as a table"}</button>
+  <button class="link" onclick={() => (asTable = !asTable)}>{asTable ? tk.hideTable : tk.showTable}</button>
   {#if asTable}
     <div class="scroll">
       <table>
         <thead>
-          <tr><th>Mana value</th>{#each present as k (k)}<th>{MANA_NAMES[k]}</th>{/each}<th>Total</th></tr>
+          <tr><th>{tk.manaValue}</th>{#each present as k (k)}<th>{MANA_NAMES[k]}</th>{/each}<th>{tk.total}</th></tr>
         </thead>
         <tbody>
           {#each bars as b (b.mv)}

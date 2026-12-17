@@ -1,6 +1,7 @@
 // Typed wrappers around the Rust commands, and the card image helper.
 import { invoke as tauriInvoke, convertFileSrc } from "@tauri-apps/api/core";
 import { UNDOABLE, noteCommand, offerUndo } from "./undo.svelte";
+import { t } from "./i18n";
 
 /** Calls a Rust command; after an undoable one, offers "Undo". */
 async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -428,15 +429,8 @@ export const MANA_COLOURS: Record<string, string> = {
   M: "#c99a26",
   C: "#8e959c",
 };
-export const MANA_NAMES: Record<string, string> = {
-  W: "White",
-  U: "Blue",
-  B: "Black",
-  R: "Red",
-  G: "Green",
-  M: "Multicolour",
-  C: "Colourless",
-};
+/** Mana colours' names, in the language shown. */
+export const MANA_NAMES: Record<string, string> = t.colours;
 
 /** Small settings kept between sessions on this device. Storage can be unavailable: then defaults are used. */
 export function remember<T>(key: string, fallback: T): T {
@@ -707,7 +701,7 @@ export const SKELETON: { key: keyof Tally; label: string; target: string; min: n
   { key: "removal", label: "Removal", target: "8–10", min: 8 },
   { key: "board_wipe", label: "Board wipes", target: "2–3", min: 2 },
 ];
-export const ROLE_NAMES: Record<string, string> = { ramp: "Ramp", draw: "Draw", removal: "Removal", "board-wipe": "Wipe" };
+export const ROLE_NAMES: Record<string, string> = t.advice.roles;
 
 // ---------- Build tab (phase 12) ----------
 
