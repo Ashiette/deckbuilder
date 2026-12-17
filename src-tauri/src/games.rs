@@ -2,6 +2,7 @@
 //! progress, and the offline list of every card that can be a commander (to name opponents'
 //! commanders without a network).
 
+use crate::i18n::{tr};
 use crate::db::now;
 use crate::error::{Error, Result};
 use rusqlite::{params, Connection, OptionalExtension};
@@ -125,7 +126,7 @@ pub fn profiles(conn: &Connection) -> Result<Vec<Profile>> {
 pub fn save_profile(conn: &Connection, id: Option<i64>, name: &str, is_me: bool) -> Result<i64> {
     let name = name.trim();
     if name.is_empty() {
-        return Err(Error::Other("a profile needs a name".into()));
+        return Err(Error::Other(tr("a profile needs a name", "un profil a besoin d'un nom").into()));
     }
     if is_me {
         conn.execute("UPDATE profile SET is_me = 0 WHERE is_me AND id IS NOT ?1", [id])?;
@@ -269,7 +270,7 @@ pub fn commander_ref(conn: &Connection, oracle_id: &str) -> Result<CommanderRef>
         (Some((name, ci, Some(id))), _) => CommanderRef { oracle_id: oracle_id.into(), name, scryfall_id: Some(id), color_identity: ci },
         (_, Some((name, ci, id))) => CommanderRef { oracle_id: oracle_id.into(), name, scryfall_id: Some(id), color_identity: ci },
         (Some((name, ci, None)), None) => CommanderRef { oracle_id: oracle_id.into(), name, scryfall_id: None, color_identity: ci },
-        (None, None) => CommanderRef { oracle_id: oracle_id.into(), name: "Unknown commander".into(), scryfall_id: None, color_identity: String::new() },
+        (None, None) => CommanderRef { oracle_id: oracle_id.into(), name: tr("Unknown commander", "Commandant inconnu").into(), scryfall_id: None, color_identity: String::new() },
     })
 }
 
@@ -333,13 +334,13 @@ pub fn save_game(conn: &Connection, g: &GameInput) -> Result<i64> {
         return Err(Error::Other(format!("unknown result {}", g.result)));
     }
     if !(2..=6).contains(&g.players) {
-        return Err(Error::Other("a game has 2 to 6 players".into()));
+        return Err(Error::Other(tr("a game has 2 to 6 players", "une partie a de 2 à 6 joueurs").into()));
     }
     if g.opponents.len() as i64 > g.players - 1 {
-        return Err(Error::Other("more opponents than seats".into()));
+        return Err(Error::Other(tr("more opponents than seats", "plus d'adversaires que de places").into()));
     }
     if g.result == "win" && g.opponents.iter().any(|o| o.winner) {
-        return Err(Error::Other("a won game has no other winner".into()));
+        return Err(Error::Other(tr("a won game has no other winner", "une partie gagnée n'a pas d'autre vainqueur").into()));
     }
     let deck_name: String = match g.deck_id {
         Some(d) => conn.query_row("SELECT name FROM location WHERE id = ?1", [d], |r| r.get(0)).optional()?.unwrap_or_default(),

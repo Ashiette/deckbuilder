@@ -4,6 +4,7 @@
 //! device's change won, then receive the other devices' changes. Scryfall data a received record
 //! needs is fetched first, since card data does not travel through the server.
 
+use crate::i18n::{tr};
 use crate::db;
 use crate::error::{Error, Result};
 use crate::scryfall::Identifier;
@@ -48,7 +49,7 @@ impl Client {
     fn new(conn: &rusqlite::Connection) -> Result<(Self, sync_db::SyncState)> {
         let st = sync_db::state(conn)?;
         let (Some(url), Some(token)) = (st.url.clone(), st.token.clone().filter(|t| !t.is_empty())) else {
-            return Err(Error::Other("enter the server address and token in Sync settings first".into()));
+            return Err(Error::Other(tr("enter the server address and token in Sync settings first", "saisir d'abord l'adresse du serveur et le jeton dans Paramètres › Synchro").into()));
         };
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(5))
@@ -60,14 +61,14 @@ impl Client {
     async fn send<T: for<'de> Deserialize<'de>>(&self, req: reqwest::RequestBuilder) -> Result<T> {
         let resp = req.bearer_auth(&self.token).send().await.map_err(|e| {
             if e.is_connect() || e.is_timeout() {
-                Error::Other(format!("cannot reach the server at {} (is WireGuard on?)", self.url))
+                Error::Other(format!("{} {} {}", tr("cannot reach the server at", "impossible de joindre le serveur"), self.url, tr("(is WireGuard on?)", "(WireGuard est-il activé ?)")))
             } else {
                 Error::Http(e)
             }
         })?;
         let status = resp.status();
         if status == reqwest::StatusCode::UNAUTHORIZED {
-            return Err(Error::Other("the server refused the token: check it in Sync settings".into()));
+            return Err(Error::Other(tr("the server refused the token: check it in Sync settings", "le serveur a refusé le jeton : le vérifier dans Paramètres › Synchro").into()));
         }
         if !status.is_success() {
             let text = resp.text().await.unwrap_or_default();

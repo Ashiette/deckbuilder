@@ -1,6 +1,7 @@
 //! Reading ManaBox exports: binder CSV files and TXT decklists.
 //! Pure parsing only: no database or network here, so it is easy to test.
 
+use crate::i18n::tr;
 use serde::Serialize;
 
 /// One row of a ManaBox binder CSV.
@@ -32,13 +33,13 @@ pub fn parse_csv(text: &str) -> Result<CsvFile, String> {
     let mut rdr = csv::ReaderBuilder::new().flexible(true).from_reader(text.as_bytes());
     let headers: Vec<String> = rdr
         .headers()
-        .map_err(|e| format!("cannot read the header line: {e}"))?
+        .map_err(|e| format!("{}: {e}", tr("cannot read the header line", "ligne d'en-tête illisible")))?
         .iter()
         .map(|h| h.trim().trim_start_matches('\u{feff}').to_lowercase())
         .collect();
     let col = |name: &str| headers.iter().position(|h| h == name);
-    let id_col = col("scryfall id").ok_or("the file has no \"Scryfall ID\" column")?;
-    let qty_col = col("quantity").ok_or("the file has no \"Quantity\" column")?;
+    let id_col = col("scryfall id").ok_or(tr("the file has no \"Scryfall ID\" column", "le fichier n'a pas de colonne « Scryfall ID »"))?;
+    let qty_col = col("quantity").ok_or(tr("the file has no \"Quantity\" column", "le fichier n'a pas de colonne « Quantity »"))?;
     let (name_col, foil_col, cond_col, lang_col, proxy_col, price_col, added_col) = (
         col("name"),
         col("foil"),
@@ -55,20 +56,20 @@ pub fn parse_csv(text: &str) -> Result<CsvFile, String> {
         let rec = match rec {
             Ok(r) => r,
             Err(e) => {
-                out.errors.push(format!("line {line}: {e}"));
+                out.errors.push(format!("{} {line}: {e}", tr("line", "ligne")));
                 continue;
             }
         };
         let get = |c: Option<usize>| c.and_then(|c| rec.get(c)).map(str::trim).filter(|s| !s.is_empty());
         let name = get(name_col).unwrap_or("?").to_string();
         let Some(id) = get(Some(id_col)).map(str::to_lowercase) else {
-            out.errors.push(format!("line {line} ({name}): no Scryfall ID"));
+            out.errors.push(format!("{} {line} ({name}): {}", tr("line", "ligne"), tr("no Scryfall ID", "pas de Scryfall ID")));
             continue;
         };
         let qty = match get(Some(qty_col)).and_then(|q| q.parse::<i64>().ok()) {
             Some(q) if q > 0 => q,
             _ => {
-                out.errors.push(format!("line {line} ({name}): bad quantity"));
+                out.errors.push(format!("{} {line} ({name}): {}", tr("line", "ligne"), tr("bad quantity", "quantité incorrecte")));
                 continue;
             }
         };
@@ -169,7 +170,7 @@ pub fn parse_deck(text: &str) -> DeckFile {
                 finish,
                 board,
             }),
-            None => out.errors.push(format!("line {line}: \"{l}\" not understood")),
+            None => out.errors.push(format!("{} {line}: \"{l}\" {}", tr("line", "ligne"), tr("not understood", "non comprise"))),
         }
     }
     out

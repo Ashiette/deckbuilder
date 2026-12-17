@@ -158,7 +158,7 @@
   <section class="card glass">
     <h3>{ts.types} <small class="muted">{s.types.reduce((n, x) => n + x.count, 0)}</small></h3>
     <div class="types">
-      {#each s.types as t (t.name)}<span><span>{t.name}</span><span class="muted">{t.count}</span></span>{/each}
+      {#each s.types as ty (ty.name)}<span><span>{t.collection.typeNames[ty.name] ?? (ty.name === "Kindred" ? t.stats.kindred : ty.name)}</span><span class="muted">{ty.count}</span></span>{/each}
     </div>
     {#if s.subtypes.length}
       <p class="sub">{ts.subtypes(s.subtypes.map((x) => `${x.name} ${x.count}`).join(" · "))}</p>

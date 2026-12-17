@@ -5,6 +5,7 @@
 //! Here, Proxy (here, but some are proxies), In a box, In another deck, or Missing.
 //! Moves always act on one physical copy at a time.
 
+use crate::i18n::{tr};
 use crate::error::{Error, Result};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::Serialize;
@@ -319,7 +320,7 @@ fn accent(conn: &Connection, deck: i64) -> Result<Option<i64>> {
 /// Sets the deck's accent hue (None: back to the colours of its commander's art).
 pub fn set_accent(conn: &Connection, deck: i64, hue: Option<i64>) -> Result<()> {
     if hue.is_some_and(|h| !(0..360).contains(&h)) {
-        return Err(Error::Other("a hue is between 0 and 359".into()));
+        return Err(Error::Other(tr("a hue is between 0 and 359", "une teinte va de 0 à 359").into()));
     }
     conn.execute("UPDATE deck SET accent = ?1 WHERE location_id = ?2 AND accent IS NOT ?1", params![hue, deck])?;
     Ok(())
@@ -334,7 +335,7 @@ pub fn set_slot_board(conn: &Connection, deck: i64, slot: i64, board: &str, part
     let current: String = conn
         .query_row("SELECT board FROM deck_slot WHERE id = ?1 AND deck_id = ?2", params![slot, deck], |r| r.get(0))
         .optional()?
-        .ok_or_else(|| Error::Other("this card is no longer in the deck".into()))?;
+        .ok_or_else(|| Error::Other(tr("this card is no longer in the deck", "cette carte n'est plus dans le deck").into()))?;
     if current == board {
         return Ok(());
     }
@@ -345,7 +346,7 @@ pub fn set_slot_board(conn: &Connection, deck: i64, slot: i64, board: &str, part
             |r| r.get(0),
         )?;
         if partner && others >= 2 {
-            return Err(Error::Other("this deck already has two commanders".into()));
+            return Err(Error::Other(tr("this deck already has two commanders", "ce deck a déjà deux commandants").into()));
         }
         if !partner {
             conn.execute("UPDATE deck_slot SET board = 'main' WHERE deck_id = ?1 AND board = 'commander' AND id <> ?2", params![deck, slot])?;
@@ -368,7 +369,7 @@ pub fn set_slot_printing(conn: &Connection, deck: i64, slot: i64, scryfall_id: O
             |r| r.get(0),
         )?;
         if !same_card {
-            return Err(Error::Other("that printing is not of this card".into()));
+            return Err(Error::Other(tr("that printing is not of this card", "cette impression n'est pas de cette carte").into()));
         }
     }
     conn.execute(
@@ -382,7 +383,7 @@ pub fn deck_view(conn: &Connection, deck: i64) -> Result<DeckView> {
     let name: String = conn
         .query_row("SELECT name FROM location WHERE id = ?1 AND kind = 'deck'", [deck], |r| r.get(0))
         .optional()?
-        .ok_or_else(|| Error::Other("this deck no longer exists".into()))?;
+        .ok_or_else(|| Error::Other(tr("this deck no longer exists", "ce deck n'existe plus").into()))?;
     let copies = Copies::load(conn)?;
     let rows = slot_rows(conn, Some(deck))?;
     let refs: Vec<&SlotRow> = rows.iter().collect();
@@ -465,7 +466,7 @@ fn copy_row(tx: &Transaction, id: i64) -> Result<CopyRow> {
         },
     )
     .optional()?
-    .ok_or_else(|| Error::Other("this copy no longer exists".into()))
+    .ok_or_else(|| Error::Other(tr("this copy no longer exists", "cet exemplaire n'existe plus").into()))
 }
 
 /// Takes one copy off a row (deleting the row when it was the last).
@@ -586,12 +587,12 @@ fn grow_list(tx: &Transaction, deck: i64, oracle: &str, printing: &str) -> Resul
 fn location_kind(tx: &Transaction, id: i64) -> Result<String> {
     tx.query_row("SELECT kind FROM location WHERE id = ?1", [id], |r| r.get(0))
         .optional()?
-        .ok_or_else(|| Error::Other("this deck or box no longer exists".into()))
+        .ok_or_else(|| Error::Other(tr("this deck or box no longer exists", "ce deck ou cette boîte n'existe plus").into()))
 }
 
 fn move_in(tx: &Transaction, c: &CopyRow, to: i64) -> Result<MoveResult> {
     if c.location_id == to {
-        return Err(Error::Other("the copy is already there".into()));
+        return Err(Error::Other(tr("the copy is already there", "l'exemplaire y est déjà").into()));
     }
     let kind = location_kind(tx, to)?;
     take_one(tx, c)?;
@@ -631,7 +632,7 @@ pub fn bring_here(conn: &mut Connection, deck: i64, oracle_id: &str, from: i64) 
             |r| r.get(0),
         )
         .optional()?
-        .ok_or_else(|| Error::Other("no real copy of this card is there any more".into()))?;
+        .ok_or_else(|| Error::Other(tr("no real copy of this card is there any more", "plus aucun exemplaire réel de cette carte à cet endroit").into()))?;
     let c = copy_row(&tx, id)?;
     let r = move_in(&tx, &c, deck)?;
     tx.commit()?;
@@ -712,9 +713,9 @@ pub fn remove_from_deck(conn: &mut Connection, deck: i64, oracle_id: &str, to_bo
             result.discarded += c.qty;
             continue;
         }
-        let to = to_box.ok_or_else(|| Error::Other("a real copy is still in the deck: choose the box it goes to".into()))?;
+        let to = to_box.ok_or_else(|| Error::Other(tr("a real copy is still in the deck: choose the box it goes to", "un exemplaire réel est encore dans le deck : choisir la boîte où il va").into()))?;
         if location_kind(&tx, to)? != "box" {
-            return Err(Error::Other("copies taken out of a deck go to a box".into()));
+            return Err(Error::Other(tr("copies taken out of a deck go to a box", "les exemplaires retirés d'un deck vont dans une boîte").into()));
         }
         put_n(&tx, &c, to, false, c.qty)?;
         result.moved += c.qty;
@@ -864,13 +865,13 @@ pub fn delete_decks(conn: &mut Connection, ids: &[i64], to_box: Option<i64>) -> 
     let tx = conn.transaction()?;
     if let Some(b) = to_box {
         if location_kind(&tx, b)? != "box" {
-            return Err(Error::Other("a deck's cards go to a box".into()));
+            return Err(Error::Other(tr("a deck's cards go to a box", "les cartes d'un deck vont dans une boîte").into()));
         }
     }
     let mut moved = 0;
     for &d in ids {
         if location_kind(&tx, d)? != "deck" {
-            return Err(Error::Other("only decks can be deleted here".into()));
+            return Err(Error::Other(tr("only decks can be deleted here", "seuls les decks peuvent être supprimés ici").into()));
         }
         if let Some(b) = to_box {
             let real: Vec<i64> = tx
@@ -946,9 +947,9 @@ pub fn add_cards(conn: &mut Connection, deck: i64, items: &[(String, i64)], here
 /// goes to `to_box` (a basic land is simply dropped).
 pub fn one_less(conn: &mut Connection, deck: i64, slot_id: i64, to_box: Option<i64>) -> Result<RemoveResult> {
     let view = deck_view(conn, deck)?;
-    let s = view.slots.iter().find(|s| s.slot_id == slot_id).ok_or_else(|| Error::Other("this card is no longer in the deck".into()))?;
+    let s = view.slots.iter().find(|s| s.slot_id == slot_id).ok_or_else(|| Error::Other(tr("this card is no longer in the deck", "cette carte n'est plus dans le deck").into()))?;
     if s.qty <= 1 {
-        return Err(Error::Other("one copy left: use Remove to take the card out".into()));
+        return Err(Error::Other(tr("one copy left: use Remove to take the card out", "il reste un exemplaire : utiliser Retirer pour enlever la carte").into()));
     }
     let basic = s.type_line.starts_with("Basic ");
     let tx = conn.transaction()?;
@@ -966,9 +967,9 @@ pub fn one_less(conn: &mut Connection, deck: i64, slot_id: i64, to_box: Option<i
             take_one(&tx, &c)?;
             out.discarded = 1;
         } else {
-            let to = to_box.ok_or_else(|| Error::Other("a real copy comes out of the deck: choose the box it goes to".into()))?;
+            let to = to_box.ok_or_else(|| Error::Other(tr("a real copy comes out of the deck: choose the box it goes to", "un exemplaire réel sort du deck : choisir la boîte où il va").into()))?;
             if location_kind(&tx, to)? != "box" {
-                return Err(Error::Other("copies taken out of a deck go to a box".into()));
+                return Err(Error::Other(tr("copies taken out of a deck go to a box", "les exemplaires retirés d'un deck vont dans une boîte").into()));
             }
             take_one(&tx, &c)?;
             put_one(&tx, &c, to, false)?;
@@ -983,7 +984,7 @@ pub fn one_less(conn: &mut Connection, deck: i64, slot_id: i64, to_box: Option<i
 /// proxies of the card there, and the list grows when it asked for fewer.
 pub fn receive(conn: &mut Connection, to: i64, scryfall_id: &str, qty: i64, foil: bool) -> Result<MoveResult> {
     if qty < 1 {
-        return Err(Error::Other("nothing to add".into()));
+        return Err(Error::Other(tr("nothing to add", "rien à ajouter").into()));
     }
     let tx = conn.transaction()?;
     let kind = location_kind(&tx, to)?;

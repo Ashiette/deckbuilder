@@ -3,6 +3,7 @@
 //!
 //! The commander, maybeboard aside, counts everywhere ("the deck" = commander + main board).
 
+use crate::i18n::{french, tr};
 use crate::error::{Error, Result};
 use crate::scryfall::model::TokenRef;
 use crate::tags::{self, Tags};
@@ -268,11 +269,11 @@ fn mana_base(cards: &[DeckCard], identity: &str, weight: f64) -> ManaBase {
         String::new()
     } else {
         let name = |c: &str| match c {
-            "W" => "Plains",
-            "U" => "Islands",
-            "B" => "Swamps",
-            "R" => "Mountains",
-            _ => "Forests",
+            "W" => tr("Plains", "Plaines"),
+            "U" => tr("Islands", "Îles"),
+            "B" => tr("Swamps", "Marais"),
+            "R" => tr("Mountains", "Montagnes"),
+            _ => tr("Forests", "Forêts"),
         };
         let fewer: Vec<String> = colours
             .iter()
@@ -285,9 +286,14 @@ fn mana_base(cards: &[DeckCard], identity: &str, weight: f64) -> ManaBase {
             .map(|r| format!("{} {}", r.suggested_basics - r.basics, name(&r.colour)))
             .collect();
         if fewer.is_empty() {
-            "The basic lands already match the colours the spells need.".into()
+            tr("The basic lands already match the colours the spells need.", "Les terrains de base correspondent déjà aux couleurs des sorts.").into()
         } else {
-            format!("Swap {} for {}.", fewer.join(" and "), more.join(" and "))
+            let and = tr(" and ", " et ");
+            if french() {
+                format!("Remplacer {} par {}.", fewer.join(and), more.join(and))
+            } else {
+                format!("Swap {} for {}.", fewer.join(and), more.join(and))
+            }
         }
     };
     ManaBase { weight, colours, advice }
@@ -636,9 +642,9 @@ fn rule_checks(conn: &Connection, deck: i64, cards: &[DeckCard], tags: &Tags) ->
     let n: i64 = in_deck.iter().map(|c| c.qty).sum();
     out.push(RuleCheck {
         key: "size",
-        rule: "100 cards, commander included",
+        rule: tr("100 cards, commander included", "100 cartes, commandant compris"),
         ok: Some(n == 100),
-        detail: format!("{n} cards"),
+        detail: format!("{n} {}", tr("cards", "cartes")),
         cards: vec![],
     });
 
@@ -662,9 +668,9 @@ fn rule_checks(conn: &Connection, deck: i64, cards: &[DeckCard], tags: &Tags) ->
         .collect();
     out.push(RuleCheck {
         key: "singleton",
-        rule: "One copy of each card, except basic lands and cards that allow more",
+        rule: tr("One copy of each card, except basic lands and cards that allow more", "Un exemplaire de chaque carte, sauf les terrains de base et les cartes qui en autorisent plus"),
         ok: Some(extra.is_empty()),
-        detail: if extra.is_empty() { String::new() } else { format!("{} cards with too many copies", extra.len()) },
+        detail: if extra.is_empty() { String::new() } else { format!("{} {}", extra.len(), tr("cards with too many copies", "cartes en trop d'exemplaires")) },
         cards: extra,
     });
 
@@ -680,20 +686,20 @@ fn rule_checks(conn: &Connection, deck: i64, cards: &[DeckCard], tags: &Tags) ->
     };
     out.push(RuleCheck {
         key: "identity",
-        rule: "Every card within the commander's colour identity",
+        rule: tr("Every card within the commander's colour identity", "Toutes les cartes dans l'identité colorée du commandant"),
         ok: identity.as_ref().map(|_| outside.is_empty()),
-        detail: if identity.is_none() { "No commander to compare with".into() } else { String::new() },
+        detail: if identity.is_none() { tr("No commander to compare with", "Aucun commandant pour comparer").into() } else { String::new() },
         cards: outside,
     });
 
     // 4. Commander(s).
     let cmds: Vec<&DeckCard> = in_deck.iter().copied().filter(|c| c.board == "commander").collect();
     let (ok, detail, bad) = if cmds.is_empty() {
-        (Some(false), "No card is in the commander section".to_string(), vec![])
+        (Some(false), tr("No card is in the commander section", "Aucune carte dans la section commandant").to_string(), vec![])
     } else if cmds.len() > 2 || cmds.iter().any(|c| c.qty > 1) {
-        (Some(false), "More than two commanders".to_string(), cmds.iter().map(|c| c.name.clone()).collect())
+        (Some(false), tr("More than two commanders", "Plus de deux commandants").to_string(), cmds.iter().map(|c| c.name.clone()).collect())
     } else if !tags.known(tags::COMMANDER) {
-        (None, "Not checked yet: the list of possible commanders has not been downloaded".to_string(), vec![])
+        (None, tr("Not checked yet: the list of possible commanders has not been downloaded", "Pas encore vérifié : la liste des commandants possibles n'a pas été téléchargée").to_string(), vec![])
     } else {
         let not_cmd: Vec<String> = cmds
             .iter()
@@ -701,18 +707,18 @@ fn rule_checks(conn: &Connection, deck: i64, cards: &[DeckCard], tags: &Tags) ->
             .map(|c| c.name.clone())
             .collect();
         if !not_cmd.is_empty() {
-            (Some(false), "Cannot be a commander".to_string(), not_cmd)
+            (Some(false), tr("Cannot be a commander", "Ne peut pas être commandant").to_string(), not_cmd)
         } else if cmds.len() == 2 && !valid_pair(cmds[0], cmds[1]) {
             (
                 Some(false),
-                "These two cannot be commanders together (Partner, Background…)".to_string(),
+                tr("These two cannot be commanders together (Partner, Background…)", "Ces deux cartes ne peuvent pas être commandants ensemble (Partenaire, Historique…)").to_string(),
                 cmds.iter().map(|c| c.name.clone()).collect(),
             )
         } else {
             (Some(true), String::new(), vec![])
         }
     };
-    out.push(RuleCheck { key: "commander", rule: "A valid commander, or a valid pair", ok, detail, cards: bad });
+    out.push(RuleCheck { key: "commander", rule: tr("A valid commander, or a valid pair", "Un commandant valide, ou une paire valide"), ok, detail, cards: bad });
 
     // 5. Banned cards.
     let banned: Vec<String> = in_deck
@@ -722,7 +728,7 @@ fn rule_checks(conn: &Connection, deck: i64, cards: &[DeckCard], tags: &Tags) ->
         .collect();
     out.push(RuleCheck {
         key: "banned",
-        rule: "No card banned in Commander",
+        rule: tr("No card banned in Commander", "Aucune carte bannie en Commander"),
         ok: Some(banned.is_empty()),
         detail: String::new(),
         cards: banned,
@@ -741,11 +747,14 @@ fn rule_checks(conn: &Connection, deck: i64, cards: &[DeckCard], tags: &Tags) ->
     let short: Vec<String> = per_card
         .iter()
         .filter(|(o, (q, c))| !c.is_basic() && *q > held.get(**o).copied().unwrap_or(0))
-        .map(|(o, (q, c))| format!("{}: {q} listed, {} held", c.name, held.get(*o).copied().unwrap_or(0)))
+        .map(|(o, (q, c))| {
+            let h = held.get(*o).copied().unwrap_or(0);
+            if french() { format!("{} : {q} dans la liste, {h} possédée(s)", c.name) } else { format!("{}: {q} listed, {h} held", c.name) }
+        })
         .collect();
     out.push(RuleCheck {
         key: "held",
-        rule: "No card listed more times than the real copies and proxies you have",
+        rule: tr("No card listed more times than the real copies and proxies you have", "Aucune carte listée plus de fois que les exemplaires réels et proxies possédés"),
         ok: Some(short.is_empty()),
         detail: String::new(),
         cards: short,
@@ -806,6 +815,35 @@ fn plural(n: usize, one: &str) -> String {
     format!("{n} {one}{}", if n == 1 { "" } else { "s" })
 }
 
+/// Why a deck is at least in a bracket, in the language chosen.
+mod why {
+    use crate::i18n::french;
+    pub fn gc_low(n: usize) -> String {
+        if french() { format!("{n} Game Changer{} : aucun en brackets 1 et 2", if n == 1 { "" } else { "s" }) } else { format!("{}: none in brackets 1 and 2", super::plural(n, "Game Changer")) }
+    }
+    pub fn gc_mid(n: usize) -> String {
+        if french() { format!("{n} Game Changers : le bracket 3 en autorise trois") } else { format!("{n} Game Changers: bracket 3 allows three") }
+    }
+    pub fn gc_high(n: usize) -> String {
+        if french() { format!("{n} Game Changers : le bracket 4 en autorise six") } else { format!("{n} Game Changers: bracket 4 allows six") }
+    }
+    pub fn fast_low(list: &str) -> String {
+        if french() { format!("Mana rapide ({list}) : aucun en bracket 3") } else { format!("Fast mana ({list}): none in bracket 3") }
+    }
+    pub fn fast_high(n: usize) -> String {
+        if french() { format!("{n} Game Changers de mana rapide : le bracket 4 en autorise trois") } else { format!("{n} fast mana Game Changers: bracket 4 allows three") }
+    }
+    pub fn turns(n: usize) -> String {
+        if french() { format!("{n} cartes de tour supplémentaire : jusqu'au bracket 3, un tour supplémentaire par partie au plus") } else { format!("{}: up to bracket 3, one extra turn per game at most", super::plural(n, "extra-turn card")) }
+    }
+    pub fn combos(n: usize, list: &str) -> String {
+        if french() { format!("Combo{} à deux cartes ({list}) : aucun jusqu'au bracket 3", if n > 1 { "s" } else { "" }) } else { format!("Two-card combo{} ({list}): none up to bracket 3", if n > 1 { "s" } else { "" }) }
+    }
+    pub fn mld(list: &str) -> String {
+        if french() { format!("Destruction massive de terrains ({list}) : aucune jusqu'au bracket 4") } else { format!("Mass land denial ({list}): none up to bracket 4") }
+    }
+}
+
 fn bracket(cards: &[DeckCard], tags: &Tags, target: Option<i64>, combos: Option<Vec<String>>) -> Bracket {
     let names = |f: &dyn Fn(&DeckCard) -> bool| -> Vec<String> {
         cards.iter().filter(|c| c.in_deck() && f(c)).map(|c| c.name.clone()).collect()
@@ -826,30 +864,23 @@ fn bracket(cards: &[DeckCard], tags: &Tags, target: Option<i64>, combos: Option<
     };
     match gc.len() {
         0 => {}
-        1..=3 => raise(3, format!("{}: none in brackets 1 and 2", plural(gc.len(), "Game Changer"))),
-        4..=6 => raise(4, format!("{} Game Changers: bracket 3 allows three", gc.len())),
-        n => raise(5, format!("{n} Game Changers: bracket 4 allows six")),
+        1..=3 => raise(3, why::gc_low(gc.len())),
+        4..=6 => raise(4, why::gc_mid(gc.len())),
+        n => raise(5, why::gc_high(n)),
     }
     match fast.len() {
         0 => {}
-        1..=3 => raise(4, format!("Fast mana ({}): none in bracket 3", fast.join(", "))),
-        n => raise(5, format!("{n} fast mana Game Changers: bracket 4 allows three")),
+        1..=3 => raise(4, why::fast_low(&fast.join(", "))),
+        n => raise(5, why::fast_high(n)),
     }
     if turns.len() > 1 {
-        raise(4, format!("{}: up to bracket 3, one extra turn per game at most", plural(turns.len(), "extra-turn card")));
+        raise(4, why::turns(turns.len()));
     }
     if !two_card_combos.is_empty() {
-        raise(
-            4,
-            format!(
-                "Two-card combo{} ({}): none up to bracket 3",
-                if two_card_combos.len() > 1 { "s" } else { "" },
-                two_card_combos.join("; ")
-            ),
-        );
+        raise(4, why::combos(two_card_combos.len(), &two_card_combos.join("; ")));
     }
     if !mld.is_empty() {
-        raise(5, format!("Mass land denial ({}): none up to bracket 4", mld.join(", ")));
+        raise(5, why::mld(&mld.join(", ")));
     }
     Bracket {
         minimum,
@@ -892,7 +923,7 @@ pub fn deck_stats(conn: &Connection, deck: i64, weight: f64) -> Result<DeckStats
     let target: Option<i64> = conn
         .query_row("SELECT target_bracket FROM deck WHERE location_id = ?1", [deck], |r| r.get(0))
         .optional()?
-        .ok_or_else(|| Error::Other("this deck no longer exists".into()))?;
+        .ok_or_else(|| Error::Other(tr("this deck no longer exists", "ce deck n'existe plus").into()))?;
     let cards = load_cards(conn, deck)?;
     let tags = Tags::load(conn)?;
     let (curve, avg_mv, avg_mv_with_lands) = curve(&cards);
@@ -934,7 +965,7 @@ pub fn failed_rules(conn: &Connection, deck: i64, tags: &Tags) -> Result<Vec<Str
 
 pub fn set_target_bracket(conn: &Connection, deck: i64, bracket: Option<i64>) -> Result<()> {
     if bracket.is_some_and(|b| !(1..=5).contains(&b)) {
-        return Err(Error::Other("a bracket is between 1 and 5".into()));
+        return Err(Error::Other(tr("a bracket is between 1 and 5", "un bracket va de 1 à 5").into()));
     }
     conn.execute("UPDATE deck SET target_bracket = ?1 WHERE location_id = ?2", params![bracket, deck])?;
     Ok(())
@@ -944,7 +975,7 @@ pub fn set_target_bracket(conn: &Connection, deck: i64, bracket: Option<i64>) ->
 pub fn set_deck_theme(conn: &Connection, deck: i64, theme: Option<&str>) -> Result<()> {
     let theme = theme.map(str::trim).filter(|t| !t.is_empty());
     if theme.is_some_and(|t| !t.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')) {
-        return Err(Error::Other("not an EDHREC theme".into()));
+        return Err(Error::Other(tr("not an EDHREC theme", "pas un thème EDHREC").into()));
     }
     conn.execute("INSERT OR IGNORE INTO deck (location_id) VALUES (?1)", [deck])?;
     conn.execute("UPDATE deck SET theme = ?1 WHERE location_id = ?2", params![theme, deck])?;

@@ -41,7 +41,7 @@ class Sync {
     } catch (e) {
       this.error = String(e);
       // Not configured yet: stay quiet in the header.
-      this.label = this.error.includes("Sync settings first") ? "" : t.sync.failed;
+      this.label = (this.error.includes("Sync settings first") || this.error.includes("saisir d'abord l'adresse")) ? "" : t.sync.failed;
     } finally {
       this.running = false;
     }

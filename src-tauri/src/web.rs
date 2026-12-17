@@ -4,6 +4,7 @@
 //! kept 7 days. Commander Spellbook: its public "find my combos" API, one request per deck
 //! list, kept 1 day. Neither needs an account.
 
+use crate::i18n::{tr};
 use crate::db::now;
 use crate::error::{Error, Result};
 use crate::AppState;
@@ -242,7 +243,7 @@ pub async fn edhrec_page(state: &AppState, commanders: &[String], filter: &Edhre
     let url = format!("https://json.edhrec.com/pages/commanders/{slug}{path}.json");
     let resp = state.scryfall.http().get(&url).send().await?;
     if resp.status() == reqwest::StatusCode::NOT_FOUND {
-        return Err(Error::Other(format!("EDHREC has no page for {}", commanders.join(" + "))));
+        return Err(Error::Other(format!("{} {}", tr("EDHREC has no page for", "EDHREC n'a pas de page pour"), commanders.join(" + "))));
     }
     let body = resp.error_for_status()?.text().await?;
     let page = parse_edhrec(&slug, &body)?;
@@ -263,7 +264,7 @@ pub async fn average_deck(state: &AppState, commanders: &[String], filter: &Edhr
             let url = format!("https://json.edhrec.com/pages/average-decks/{slug}{path}.json");
             let resp = state.scryfall.http().get(&url).send().await?;
             if resp.status() == reqwest::StatusCode::NOT_FOUND {
-                return Err(Error::Other("EDHREC has no average deck for these choices".into()));
+                return Err(Error::Other(tr("EDHREC has no average deck for these choices", "EDHREC n'a pas de deck moyen pour ces choix").into()));
             }
             let body = resp.error_for_status()?.text().await?;
             keep(&*lock(state)?, &key, &body)?;
@@ -528,7 +529,7 @@ pub async fn rulings(state: &AppState, oracle_id: &str) -> Result<Vec<Ruling>> {
     let body = match body {
         Some(b) => b,
         None => {
-            let id = id.ok_or_else(|| Error::Other("no printing of this card is known".into()))?;
+            let id = id.ok_or_else(|| Error::Other(tr("no printing of this card is known", "aucune impression connue de cette carte").into()))?;
             let b = state.scryfall.rulings(&id).await?;
             keep(&*lock(state)?, &key, &b)?;
             b

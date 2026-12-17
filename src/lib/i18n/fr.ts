@@ -524,6 +524,7 @@ export const fr: Messages = {
     noPrice: (n) => `Aucun prix pour ${n} carte${n > 1 ? "s" : ""}.`,
   },
   stats: {
+    kindred: "Tribal",
     lands: { W: "Plaine", U: "Île", B: "Marais", R: "Montagne", G: "Forêt" },
     deckValue: "Valeur du deck",
     fewer: "Moins ‹",

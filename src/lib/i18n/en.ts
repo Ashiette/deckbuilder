@@ -532,6 +532,7 @@ export const en = {
     noPrice: (n: number) => `No price for ${n} card${n === 1 ? "" : "s"}.`,
   },
   stats: {
+    kindred: "Kindred",
     lands: { W: "Plains", U: "Island", B: "Swamp", R: "Mountain", G: "Forest" } as Record<string, string>,
     deckValue: "Deck value",
     fewer: "Fewer ‹",
