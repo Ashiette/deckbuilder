@@ -3,6 +3,8 @@
   // Deck (last played first, strip of recent decks), result, players 2-6, opponents (profile or
   // "Player N", commanders, crown on the winner), when, short note. Also edits a logged game.
   import { onMount } from "svelte";
+  import { t } from "$lib/i18n";
+  const tg = t.games;
   import Trophy from "@lucide/svelte/icons/trophy";
   import Skull from "@lucide/svelte/icons/skull";
   import Handshake from "@lucide/svelte/icons/handshake";
@@ -79,7 +81,7 @@
       .filter(Boolean),
   );
 
-  const guest = (i: number): Seat => ({ profile: null, name: `Player ${i + 2}`, commanders: [], winner: false });
+  const guest = (i: number): Seat => ({ profile: null, name: tg.player(i + 2), commanders: [], winner: false });
 
   // The seat list follows the number of players (your seat is not in it).
   function setPlayers(n: number) {
@@ -144,7 +146,7 @@
     if (!picker) return;
     const i = picker.seat;
     touched = true;
-    seats[i] = { ...seats[i], profile: p?.uid ?? null, name: p?.name ?? `Player ${i + 2}` };
+    seats[i] = { ...seats[i], profile: p?.uid ?? null, name: p?.name ?? tg.player(i + 2) };
     picker = null;
   }
 
@@ -192,7 +194,7 @@
 
   async function save() {
     if (!result) {
-      error = "Choose Win, Loss or Draw.";
+      error = tg.chooseResult;
       return;
     }
     busy = true;
@@ -223,15 +225,15 @@
 <div class="layer" use:portal>
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={close}></div>
-<div class="sheet glass" use:dragClose={close} role="dialog" aria-modal="true" aria-label="Log a game">
+<div class="sheet glass" use:dragClose={close} role="dialog" aria-modal="true" aria-label={tg.logGame}>
   <div class="grab"></div>
   <header>
-    <h2>{initial?.id ? "Edit the game" : "Log a game"}</h2>
-    <button class="round" onclick={close} aria-label="Close"><X size={20} /></button>
+    <h2>{initial?.id ? tg.editGame : tg.logGame}</h2>
+    <button class="round" onclick={close} aria-label={t.common.close}><X size={20} /></button>
   </header>
 
   <div class="body">
-    <h3>Deck</h3>
+    <h3>{tg.deck}</h3>
     <button class="deck-row" onclick={() => (chooseDeck = !chooseDeck)}>
       {#if deck?.commanders[0]}
         <img src={cardImage(deck.commanders[0].scryfall_id, "art_crop")} alt="" />
@@ -239,9 +241,9 @@
         <span class="noart"></span>
       {/if}
       <span class="deck-name">
-        <strong>{deck?.name ?? "No deck"}</strong>
+        <strong>{deck?.name ?? tg.noDeck}</strong>
         {#if deck}<Pips identity={deck.color_identity} size={12} />{/if}
-        {#if deck?.record.last_played && deck.id === recent[0]}<small class="muted">Played last</small>{/if}
+        {#if deck?.record.last_played && deck.id === recent[0]}<small class="muted">{tg.playedLast}</small>{/if}
       </span>
       {#if deck}<Hex n={deck.bracket} size={26} />{/if}
       <ChevronDown size={18} />
@@ -268,21 +270,21 @@
       </div>
     {/if}
 
-    <h3>Result</h3>
+    <h3>{tg.result}</h3>
     <div class="results">
-      <button class="res win" class:on={result === "win"} onclick={() => setResult("win")}><Trophy size={20} /> Win</button>
-      <button class="res loss" class:on={result === "loss"} onclick={() => setResult("loss")}><Skull size={20} /> Loss</button>
-      <button class="res draw" class:on={result === "draw"} onclick={() => setResult("draw")}><Handshake size={20} /> Draw</button>
+      <button class="res win" class:on={result === "win"} onclick={() => setResult("win")}><Trophy size={20} /> {tg.win}</button>
+      <button class="res loss" class:on={result === "loss"} onclick={() => setResult("loss")}><Skull size={20} /> {tg.loss}</button>
+      <button class="res draw" class:on={result === "draw"} onclick={() => setResult("draw")}><Handshake size={20} /> {tg.draw}</button>
     </div>
 
-    <h3>Players <small class="muted">you included</small></h3>
+    <h3>{tg.players} <small class="muted">{tg.youIncluded}</small></h3>
     <div class="players">
       {#each [2, 3, 4, 5, 6] as n (n)}
         <button class:soft={players === n} onclick={() => setPlayers(n)}>{n}</button>
       {/each}
     </div>
 
-    <h3>Opponents <small class="muted">tap a name to load a profile</small></h3>
+    <h3>{tg.opponents} <small class="muted">{tg.tapName}</small></h3>
     <ul class="seats">
       {#each seats as s, i (i)}
         <li class="seat" class:won={s.winner} class:guest={!s.profile}>
@@ -291,16 +293,16 @@
             <button class="who" onclick={() => openPicker("profile", i)}>
               <strong>{s.name}</strong>
               <small class="muted">
-                {s.commanders.length ? s.commanders.map((c) => c.name).join(" + ") : s.profile ? "Commander optional" : "No profile · commander optional"}
+                {s.commanders.length ? s.commanders.map((c) => c.name).join(" + ") : s.profile ? tg.cmdOptional : tg.noProfileCmd}
               </small>
             </button>
             {#each s.commanders as c (c.oracle_id)}
-              <button class="cmd" onclick={() => dropCommander(i, c.oracle_id)} title="Remove {c.name}">
+              <button class="cmd" onclick={() => dropCommander(i, c.oracle_id)} title={tg.removeName(c.name)}>
                 {#if c.scryfall_id}<img src={cardImage(c.scryfall_id, "art_crop")} alt={c.name} />{:else}{c.name.charAt(0)}{/if}
               </button>
             {/each}
             {#if s.commanders.length < 2}
-              <button class="add" onclick={() => openPicker("commander", i)}>+ {s.commanders.length ? "Partner" : "Cmdr"}</button>
+              <button class="add" onclick={() => openPicker("commander", i)}>+ {s.commanders.length ? tg.partner : tg.cmdr}</button>
             {/if}
             <button class="crown" class:on={s.winner} onclick={() => crown(i)} aria-label="{s.name} won">
               <Crown size={16} />
@@ -314,8 +316,8 @@
               {/each}
               <button onclick={() => pickProfile(null)}>Player {i + 2}</button>
               <form class="new" onsubmit={(e) => (e.preventDefault(), createProfile())}>
-                <input bind:value={newName} placeholder="New profile" autocapitalize="words" />
-                <button type="submit" disabled={!newName.trim()} aria-label="Create the profile"><UserPlus size={16} /></button>
+                <input bind:value={newName} placeholder={tg.newProfile} autocapitalize="words" />
+                <button type="submit" disabled={!newName.trim()} aria-label={tg.createProfile}><UserPlus size={16} /></button>
               </form>
             </div>
           {:else if picker?.seat === i && picker.kind === "commander"}
@@ -325,17 +327,17 @@
       {/each}
     </ul>
 
-    <h3>Who won</h3>
+    <h3>{tg.whoWon}</h3>
     <div class="winners">
-      <button class:soft={result === "win"} onclick={() => setWinner("me")}><Trophy size={15} /> You</button>
+      <button class:soft={result === "win"} onclick={() => setWinner("me")}><Trophy size={15} /> {tg.you}</button>
       {#each seats as s, i (i)}
         <button class:soft={s.winner} onclick={() => setWinner(i)}><Crown size={15} /> {s.name}</button>
       {/each}
-      <button class:soft={result === "draw"} onclick={() => setResult("draw")}><Handshake size={15} /> Nobody (draw)</button>
+      <button class:soft={result === "draw"} onclick={() => setResult("draw")}><Handshake size={15} /> {tg.nobody}</button>
     </div>
-    {#if result === "loss" && !seats.some((s) => s.winner)}<p class="hint-line">A loss: tap who won, if you know.</p>{/if}
+    {#if result === "loss" && !seats.some((s) => s.winner)}<p class="hint-line">{tg.lossHint}</p>{/if}
 
-    <h3>When</h3>
+    <h3>{tg.when}</h3>
     {#if editingWhen}
       <input
         class="when-input"
@@ -349,23 +351,23 @@
       />
     {:else}
       <button class="when" onclick={() => (editingWhen = true)}>
-        <Calendar size={18} /> <span>{longWhen(playedAt)}</span> <small class="muted">Change</small>
+        <Calendar size={18} /> <span>{longWhen(playedAt)}</span> <small class="muted">{tg.change}</small>
       </button>
     {/if}
 
-    <h3>Note</h3>
+    <h3>{tg.note}</h3>
     <MarkdownEditor bind:value={note} oninput={() => (touched = true)} rows={3} placeholder={'Optional, e.g. "flooded; **Atraxa** proliferated out of reach"'} />
     <p class="md-hint muted">Markdown works: **bold**, *italics*, - lists, {"{G}"} mana symbols.</p>
 
     {#if error}<p class="error">{error}</p>{/if}
     {#if askDiscard}
-      <p class="ask">Throw away what you filled in? <button class="link" onclick={() => onclose(false)}>Discard</button> <button class="link" onclick={() => (askDiscard = false)}>Keep editing</button></p>
+      <p class="ask">{tg.discardAsk} <button class="link" onclick={() => onclose(false)}>{tg.discard}</button> <button class="link" onclick={() => (askDiscard = false)}>{tg.keepEditing}</button></p>
     {/if}
   </div>
 
   <footer>
-    <button class="discard" onclick={close}>Discard</button>
-    <button class="primary save" disabled={busy || !result} onclick={save}>{busy ? "Saving…" : initial?.id ? "Save changes" : "Save game"}</button>
+    <button class="discard" onclick={close}>{tg.discard}</button>
+    <button class="primary save" disabled={busy || !result} onclick={save}>{busy ? tg.saving : initial?.id ? tg.saveChanges : tg.saveGame}</button>
   </footer>
 </div>
 </div>

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { prefs } from "$lib/prefs.svelte";
+  import { t } from "$lib/i18n";
+  const tp = t.play;
   // Play a game, set-up (rounds 35-36): players 2-6, starting life, seats in table order (you with your
   // deck; others "Player N" until a profile is loaded; commanders optional, two for partners), the
   // table preview (tap two seats to swap them), who starts.
@@ -45,7 +47,7 @@
   const myDeck = $derived(deckOf(seats.find((s) => s.me)?.deckId ?? null));
   let readyFor = $state<number | null>(null);
   const deckCommanders = (d: HomeDeck | null) => (d?.commanders ?? []).map((c) => ({ oracle_id: c.oracle_id, name: c.name, scryfall_id: c.scryfall_id }));
-  const guest = (i: number): SetupSeat => ({ key: nextKey++, profile: null, name: `Player ${i + 1}`, me: false, deckId: null, commanders: [] });
+  const guest = (i: number): SetupSeat => ({ key: nextKey++, profile: null, name: tp.player(i + 1), me: false, deckId: null, commanders: [] });
 
   onMount(async () => {
     try {
@@ -54,7 +56,7 @@
       people = p;
       const me = p.find((x) => x.is_me);
       const deck = deckOf(defaults.deck_id) ?? deckOf(h.recently_played[0]) ?? decks[0] ?? null;
-      seats = [{ key: nextKey++, profile: me?.uid ?? null, name: me?.name ?? "Player 1", me: true, deckId: deck?.id ?? null, commanders: deckCommanders(deck) }];
+      seats = [{ key: nextKey++, profile: me?.uid ?? null, name: me?.name ?? tp.player(1), me: true, deckId: deck?.id ?? null, commanders: deckCommanders(deck) }];
       setPlayers(modeInfo.players.includes(defaults.players) ? defaults.players : modeInfo.players[0]);
       const them = opponent ? p.find((x) => x.uid === opponent) : null;
       const seat = seats.findIndex((s) => !s.me);
@@ -80,7 +82,7 @@
   // The seats as the table will see them, for the team labels.
   const shape = $derived({ mode, team: teamsFor(mode, seats.length) ?? undefined, seats } as unknown as Table);
   const role = (i: number) => {
-    if (mode === "star") return `against ${enemies(shape, i).map((e) => seats[e]?.name).join(" & ")}`;
+    if (mode === "star") return tp.against(enemies(shape, i).map((e) => seats[e]?.name).join(" & "));
     return roleOf(shape, i);
   };
   const teamHue = (i: number) => (shape.team ? [205, 15][shape.team[i]] : null);
@@ -96,7 +98,7 @@
 
   function rename() {
     // Guests are named after their seat number, so the names follow a reorder.
-    seats = seats.map((s, i) => (s.profile || s.me ? s : { ...s, name: `Player ${i + 1}` }));
+    seats = seats.map((s, i) => (s.profile || s.me ? s : { ...s, name: tp.player(i + 1) }));
   }
 
   function move(from: number, to: number) {
@@ -141,7 +143,7 @@
     seats[i] = {
       ...seats[i],
       profile: p?.uid ?? null,
-      name: p?.name ?? (seats[i].me ? "Player 1" : `Player ${i + 1}`),
+      name: p?.name ?? tp.player(seats[i].me ? 1 : i + 1),
       commanders: usual ? usual.map((c) => ({ oracle_id: c.oracle_id, name: c.name, scryfall_id: c.scryfall_id })) : seats[i].commanders,
     };
     picker = null;
@@ -185,10 +187,10 @@
   const sub = (s: SetupSeat) => {
     if (s.me) {
       const d = deckOf(s.deckId);
-      return [s.profile ? "Your profile" : "You", d ? `deck ${d.name}` : "no deck"].join(" · ");
+      return [s.profile ? tp.yourProfile : tp.you, d ? tp.deckName(d.name) : tp.noDeck].join(" · ");
     }
     if (s.commanders.length) return s.commanders.map((c) => c.name).join(" + ");
-    return s.profile ? "No commander yet" : "Tap Profile to load one";
+    return s.profile ? tp.noCommander : tp.tapProfile;
   };
 
   // Reordering the list: drag the handle up or down.
@@ -213,11 +215,11 @@
 
 <div class="setup">
   <header>
-    <h2>Play a game</h2>
-    <button class="round" onclick={oncancel} aria-label="Cancel"><X size={20} /></button>
+    <h2>{tp.title}</h2>
+    <button class="round" onclick={oncancel} aria-label={t.common.cancel}><X size={20} /></button>
   </header>
 
-  <h3>Mode</h3>
+  <h3>{tp.mode}</h3>
   <div class="chips modes">
     {#each MODES as m (m.id)}
       <button class:soft={mode === m.id} onclick={() => setMode(m.id)}>{m.name}</button>
@@ -225,26 +227,26 @@
   </div>
   <p class="about">{modeInfo.about}</p>
 
-  <h3>Players</h3>
+  <h3>{tp.players}</h3>
   <div class="chips five">
     {#each [2, 3, 4, 5, 6] as n (n)}
       <button class:soft={seats.length === n} disabled={!modeInfo.players.includes(n)} onclick={() => setPlayers(n)}>{n}</button>
     {/each}
   </div>
 
-  <h3>{mode === "2hg" ? "Life per team" : "Starting life"}</h3>
+  <h3>{mode === "2hg" ? tp.lifeTeam : tp.startingLife}</h3>
   <div class="chips four">
     {#each lifeChoices as n (n)}
       <button class:soft={life === n && !otherLife} onclick={() => ((life = n), (otherLife = false))}>{n}</button>
     {/each}
     {#if otherLife}
-      <input type="number" min="1" max="999" bind:value={life} aria-label="Starting life" />
+      <input type="number" min="1" max="999" bind:value={life} aria-label={tp.startingLife} />
     {:else}
-      <button onclick={() => (otherLife = true)}>Other…</button>
+      <button onclick={() => (otherLife = true)}>{tp.other}</button>
     {/if}
   </div>
 
-  <h3>Seats <small>drag ⋮⋮ to reorder · or tap two seats in the preview</small></h3>
+  <h3>{tp.seats} <small>{tp.seatsHint}</small></h3>
   <ul class="seats">
     {#each seats as s, i (s.key)}
       <li
@@ -259,23 +261,23 @@
             <small>{sub(s)}</small>
           </button>
           {#if s.me}
-            <button class="deck" onclick={() => openPicker("deck", i)} aria-label="Choose your deck">
+            <button class="deck" onclick={() => openPicker("deck", i)} aria-label={tp.chooseDeck}>
               {#if s.commanders[0]?.scryfall_id}<img src={cardImage(s.commanders[0].scryfall_id, "art_crop")} alt="" />{:else}Deck{/if}
             </button>
           {:else}
             {#each s.commanders as c (c.oracle_id)}
-              <button class="deck small" onclick={() => (seats[i].commanders = s.commanders.filter((x) => x.oracle_id !== c.oracle_id))} title="Remove {c.name}">
+              <button class="deck small" onclick={() => (seats[i].commanders = s.commanders.filter((x) => x.oracle_id !== c.oracle_id))} title={tp.removeName(c.name)}>
                 {#if c.scryfall_id}<img src={cardImage(c.scryfall_id, "art_crop")} alt={c.name} />{:else}{c.name.charAt(0)}{/if}
               </button>
             {/each}
-            <button class="pill-btn" onclick={() => openPicker("profile", i)}><User size={14} /> Profile</button>
-            {#if s.commanders.length < 2}<button class="pill-btn" onclick={() => openPicker("commander", i)}>+ {s.commanders.length ? "Partner" : "Cmdr"}</button>{/if}
+            <button class="pill-btn" onclick={() => openPicker("profile", i)}><User size={14} /> {tp.profile}</button>
+            {#if s.commanders.length < 2}<button class="pill-btn" onclick={() => openPicker("commander", i)}>+ {s.commanders.length ? tp.partner : tp.cmdr}</button>{/if}
           {/if}
           <span
             class="handle"
             role="button"
             tabindex="-1"
-            aria-label="Drag to reorder"
+            aria-label={tp.drag}
             onpointerdown={(e) => dragStart(e, i)}
             onpointermove={dragMove}
             onpointerup={dragEnd}
@@ -308,10 +310,10 @@
             {#each people.filter((p) => (s.me ? true : !p.is_me)) as p (p.id)}
               <button class:on={p.uid === s.profile} onclick={() => pickProfile(p)}>{p.name}</button>
             {/each}
-            <button onclick={() => pickProfile(null)}>{s.me ? "Player 1" : `Player ${i + 1}`}</button>
+            <button onclick={() => pickProfile(null)}>{tp.player(s.me ? 1 : i + 1)}</button>
             <form class="new" onsubmit={(e) => (e.preventDefault(), createProfile())}>
-              <input bind:value={newName} placeholder="New profile" autocapitalize="words" />
-              <button type="submit" disabled={!newName.trim()}>Add</button>
+              <input bind:value={newName} placeholder={tp.newProfile} autocapitalize="words" />
+              <button type="submit" disabled={!newName.trim()}>{tp.add}</button>
             </form>
           </div>
         {:else if picker?.seat === i && picker.kind === "commander"}
@@ -330,10 +332,10 @@
     {/each}
   </ul>
   {#if myDeck}
-    <button class="ready" onclick={() => (readyFor = myDeck.id)}>Is every card of {myDeck.name} in the deck? Check ›</button>
+    <button class="ready" onclick={() => (readyFor = myDeck.id)}>{tp.readyAsk(myDeck.name)}</button>
   {/if}
 
-  <h3>At the table</h3>
+  <h3>{tp.atTable}</h3>
   <div class="table-row">
     <div class="preview">
       {#each [rows.top, rows.bottom] as row, r (r)}
@@ -350,7 +352,7 @@
               >
                 <span class="pnum">{i + 1}</span>
                 <span class="pname">{s.name}</span>
-                {#if shape.team}<span class="pteam" style:--th={teamHue(i)}>{mode === "archenemy" ? (shape.team[i] === 0 ? "Archenemy" : "") : `Team ${"AB"[shape.team[i]]}`}</span>{/if}
+                {#if shape.team}<span class="pteam" style:--th={teamHue(i)}>{mode === "archenemy" ? (shape.team[i] === 0 ? tp.archenemy : "") : tp.team("AB"[shape.team[i]])}</span>{/if}
               </button>
             {/if}
           {/each}
@@ -360,23 +362,23 @@
     </div>
     <p class="explain">
       {#if choosing}
-        Tap the player who starts.
+        {tp.tapStarter}
       {:else if swapFrom !== null}
-        Now tap the seat to swap with.
+        {tp.tapSwap}
       {:else}
-        How the phone lies on the table, the top row facing the other side. Tap two seats to swap them.
+        {tp.tableHint}
       {/if}
     </p>
   </div>
 
-  <h3>Who starts</h3>
+  <h3>{tp.whoStarts}</h3>
   {#if mode === "archenemy"}
-    <p class="about">The archenemy (seat 1) starts. Reorder the seats to choose who it is.</p>
+    <p class="about">{tp.archenemyStarts}</p>
   {:else}
   <div class="chips two">
-    <button class:soft={starter === "random"} onclick={() => ((starter = "random"), (choosing = false))}><Dices size={18} /> Pick at random</button>
+    <button class:soft={starter === "random"} onclick={() => ((starter = "random"), (choosing = false))}><Dices size={18} /> {tp.random}</button>
     <button class:soft={typeof starter === "number" || choosing} onclick={() => ((choosing = true), (swapFrom = null))}>
-      {typeof starter === "number" ? `${seats[starter]?.name}${mode === "2hg" ? "'s team" : ""} starts` : "I'll choose"}
+      {typeof starter === "number" ? tp.starts(seats[starter]?.name ?? "", mode === "2hg") : tp.illChoose}
     </button>
   </div>
   {/if}
@@ -384,8 +386,8 @@
   {#if error}<p class="error">{error}</p>{/if}
 
   <footer>
-    <button class="cancel" onclick={oncancel}>Cancel</button>
-    <button class="primary go" disabled={!seats.length || life < 1} onclick={start}>Start the game</button>
+    <button class="cancel" onclick={oncancel}>{t.common.cancel}</button>
+    <button class="primary go" disabled={!seats.length || life < 1} onclick={start}>{tp.start}</button>
   </footer>
 </div>
 

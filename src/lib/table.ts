@@ -44,6 +44,51 @@ export type Player = {
  */
 export type Mode = "ffa" | "2hg" | "teams" | "emperor" | "star" | "archenemy";
 
+/** Every text the rules write (mode names, roles, why a player lost, the game log), English by default
+ *  for the tests; the app puts the chosen language's in at startup (`setTableText`, from i18n). */
+export const TABLE_TEXT = {
+  modes: {
+    ffa: ["Free-for-all", "Every player for themselves; the last one standing wins."],
+    "2hg": ["Two-Headed Giant", "Two teams of two. Each team shares its life (60) and poison (lose at 15) and takes its turns together. 21 damage from one commander to either player and the team loses."],
+    teams: ["Teams", "Two teams seated A B A B, each player with their own life and turn. A team wins when all its opponents are out."],
+    emperor: ["Emperor", "Two teams of three; the one in the middle of each team is its emperor. Take out the other emperor to win. Usually each player only reaches their neighbours (emperors two seats away)."],
+    star: ["Star", "Five players, each against the two across the table; your neighbours are your allies. Win when both your enemies are out."],
+    archenemy: ["Archenemy", "Seat 1 is the archenemy, against all the others as one team. The archenemy starts."],
+  } as Record<Mode, [string, string]>,
+  archenemy: "Archenemy",
+  emperor: "Emperor",
+  general: "General",
+  team: (letter: string) => `Team ${letter}`,
+  teamLoss: (why: string) => `team: ${why}`,
+  emperorLost: "their emperor lost",
+  zeroLife: "0 life",
+  damageFrom: (n: number, name: string) => `${n} damage from ${name}`,
+  poisonN: (n: number) => `${n} poison counters`,
+  theirCommander: (name: string) => `${name}'s commander`,
+  undone: (label: string) => `Undone: ${label}`,
+  life: "life",
+  lifeFrom: (name: string) => `life (${name})`,
+  damageUnit: (name: string) => `commander damage from ${name}`,
+  counters: { poison: "poison", energy: "energy", experience: "experience", rad: "rad" } as Record<string, string>,
+  casts: (who: string, n: number) => `${who}: commander cast ${n} time${n === 1 ? "" : "s"}`,
+  nobodyMonarch: "Nobody is the monarch",
+  nobodyInitiative: "Nobody is holding the initiative",
+  isMonarch: (who: string) => `${who} is the monarch`,
+  takesInitiative: (who: string) => `${who} takes the initiative`,
+  itIs: (when: "day" | "night") => `It is ${when}`,
+  dayNightOff: "Day and night off",
+  turnOf: (who: string) => `${who}'s turn`,
+  planar: { planeswalk: "Planeswalk", chaos: "Chaos", blank: "blank" },
+  planarDie: (face: string, cost: number) => `Planar die → ${face}${cost ? ` (cost ${cost})` : ""}`,
+  turnN: (n: number) => `Turn ${n}`,
+};
+export type TableText = typeof TABLE_TEXT;
+export const setTableText = (x: TableText) => {
+  Object.assign(TABLE_TEXT, x);
+  for (const m of MODES) [m.name, m.about] = TABLE_TEXT.modes[m.id];
+};
+const T = TABLE_TEXT;
+
 export const MODES: { id: Mode; name: string; players: number[]; about: string }[] = [
   { id: "ffa", name: "Free-for-all", players: [2, 3, 4, 5, 6], about: "Every player for themselves; the last one standing wins." },
   { id: "2hg", name: "Two-Headed Giant", players: [4], about: "Two teams of two. Each team shares its life (60) and poison (lose at 15) and takes its turns together. 21 damage from one commander to either player and the team loses." },
@@ -148,9 +193,9 @@ export const enemies = (t: Table, seat: number) => {
 /** A short label for a seat's place in the mode ("Team A", "Emperor", "Archenemy"), or null. */
 export function roleOf(t: Table, seat: number): string | null {
   const m = modeOf(t);
-  if (m === "archenemy") return teamOf(t, seat) === 0 ? "Archenemy" : null;
-  if (m === "emperor") return `${isEmperor(t, seat) ? "Emperor" : "General"} · Team ${"AB"[teamOf(t, seat)]}`;
-  if (m === "2hg" || m === "teams") return `Team ${"AB"[teamOf(t, seat)]}`;
+  if (m === "archenemy") return teamOf(t, seat) === 0 ? T.archenemy : null;
+  if (m === "emperor") return `${isEmperor(t, seat) ? T.emperor : T.general} · ${T.team("AB"[teamOf(t, seat)])}`;
+  if (m === "2hg" || m === "teams") return T.team("AB"[teamOf(t, seat)]);
   return null;
 }
 /** The names of a team ("Léo & Camille"), for the log. */
@@ -204,26 +249,26 @@ export function lostBecause(t: Table, seat: number): string | null {
   if (t.mode === "2hg") {
     for (const m of teammates(t, seat)) {
       const why = m !== seat && ownLoss(t, m);
-      if (why) return `team: ${why}`;
+      if (why) return T.teamLoss(why);
     }
   }
   if (t.mode === "emperor" && !isEmperor(t, seat)) {
     const emperor = teammates(t, seat).find((m) => isEmperor(t, m));
-    if (emperor !== undefined && ownLoss(t, emperor)) return "their emperor lost";
+    if (emperor !== undefined && ownLoss(t, emperor)) return T.emperorLost;
   }
   return null;
 }
 
 function ownLoss(t: Table, seat: number): string | null {
   const p = t.players[seat];
-  if (p.life <= 0) return "0 life";
+  if (p.life <= 0) return T.zeroLife;
   for (const [key, n] of Object.entries(p.damage)) {
     if (n >= LETHAL_DAMAGE) {
       const [from, oracle] = splitKey(key);
-      return `${LETHAL_DAMAGE} damage from ${commanderName(t, from, oracle)}`;
+      return T.damageFrom(LETHAL_DAMAGE, commanderName(t, from, oracle));
     }
   }
-  if (p.counters.poison >= lethalPoison(t)) return `${lethalPoison(t)} poison counters`;
+  if (p.counters.poison >= lethalPoison(t)) return T.poisonN(lethalPoison(t));
   return null;
 }
 
@@ -252,7 +297,7 @@ export const UNNAMED = "unnamed";
 /** A seat's commanders, or one unnamed commander when none was set. */
 export function commandersOf(t: Table, seat: number): SeatCommander[] {
   const s = t.seats[seat];
-  return s.commanders.length ? s.commanders : [{ oracle_id: UNNAMED, name: `${s.name}'s commander`, scryfall_id: null }];
+  return s.commanders.length ? s.commanders : [{ oracle_id: UNNAMED, name: T.theirCommander(s.name), scryfall_id: null }];
 }
 
 /** Every opposing commander that can hurt this player (partners separately; not teammates'). */
@@ -331,7 +376,7 @@ export function undo(t: Table): Table {
   const last = t.undo[t.undo.length - 1];
   if (!last) return t;
   const back: Table = { ...(JSON.parse(last.state) as Omit<Table, "undo" | "log">), undo: t.undo.slice(0, -1) };
-  back.log = [...(t.log ?? []), { at: clock(), turn: back.turn, text: `Undone: ${last.label}`, life: lifeChanges(t, back), undone: true }];
+  back.log = [...(t.log ?? []), { at: clock(), turn: back.turn, text: T.undone(last.label), life: lifeChanges(t, back), undone: true }];
   return back;
 }
 
@@ -346,11 +391,11 @@ export function addLife(t: Table, seat: number, n: number): Table {
   const key = lifeSeats(t, seat)[0];
   return change(
     t,
-    `${who}: ${sign(n)} life`,
+    `${who}: ${sign(n)} ${T.life}`,
     (x) => {
       for (const i of lifeSeats(t, seat)) x.players[i].life += n;
     },
-    { key: `life:${key}`, n, who, unit: "life" },
+    { key: `life:${key}`, n, who, unit: T.life },
   );
 }
 
@@ -363,12 +408,12 @@ export function addDamage(t: Table, seat: number, fromSeat: number, oracle: stri
   const name = commanderName(t, fromSeat, oracle);
   return change(
     t,
-    `${t.seats[seat].name}: ${sign(-real)} life (${name})`,
+    `${t.seats[seat].name}: ${sign(-real)} ${T.lifeFrom(name)}`,
     (x) => {
       x.players[seat].damage[key] = before + real;
       for (const i of lifeSeats(t, seat)) x.players[i].life -= real;
     },
-    { key: `dmg:${seat}:${key}`, n: real, who: t.seats[seat].name, unit: `commander damage from ${name}` },
+    { key: `dmg:${seat}:${key}`, n: real, who: t.seats[seat].name, unit: T.damageUnit(name) },
   );
 }
 
@@ -385,14 +430,14 @@ export function addCounter(t: Table, seat: number, kind: CounterKind | string, n
   const who = shared ? lifeWho(t, seat) : t.seats[seat].name;
   return change(
     t,
-    `${who}: ${sign(next - now)} ${kind}`,
+    `${who}: ${sign(next - now)} ${T.counters[kind] ?? kind}`,
     (x) => {
       for (const i of seats) {
         if (other) x.players[i].counters.other[kind] = next;
         else x.players[i].counters[kind as CounterKind] = next;
       }
     },
-    { key: `ctr:${seats[0]}:${kind}`, n: next - now, who, unit: kind },
+    { key: `ctr:${seats[0]}:${kind}`, n: next - now, who, unit: T.counters[kind] ?? kind },
   );
 }
 
@@ -400,7 +445,7 @@ export function addCast(t: Table, seat: number, oracle: string, n: number): Tabl
   const now = t.players[seat].casts[oracle] ?? 0;
   const next = Math.max(0, now + n);
   if (next === now) return t;
-  return change(t, `${t.seats[seat].name}: commander cast ${next} time${next === 1 ? "" : "s"}`, (x) => {
+  return change(t, T.casts(t.seats[seat].name, next), (x) => {
     x.players[seat].casts[oracle] = next;
   });
 }
@@ -411,14 +456,14 @@ export const tax = (p: Player) => Object.values(p.casts).reduce((s, n) => s + 2 
 /** Monarch or the initiative to this seat (again: nobody). */
 export function setHolder(t: Table, what: "monarch" | "initiative", seat: number): Table {
   const holder = t[what] === seat ? null : seat;
-  return change(t, holder === null ? `Nobody is ${what === "monarch" ? "the monarch" : "holding the initiative"}` : `${t.seats[seat].name} ${what === "monarch" ? "is the monarch" : "takes the initiative"}`, (x) => {
+  return change(t, holder === null ? (what === "monarch" ? T.nobodyMonarch : T.nobodyInitiative) : (what === "monarch" ? T.isMonarch : T.takesInitiative)(t.seats[seat].name), (x) => {
     x[what] = holder;
   });
 }
 
 export function cycleDay(t: Table): Table {
   const next = t.day === null ? "day" : t.day === "day" ? "night" : null;
-  return change(t, next ? `It is ${next}` : "Day and night off", (x) => {
+  return change(t, next ? T.itIs(next) : T.dayNightOff, (x) => {
     x.day = next;
   });
 }
@@ -438,7 +483,7 @@ export function nextTurn(t: Table): Table {
   }
   return change(
     t,
-    `${together ? teamName(t, i) : t.seats[i].name}'s turn`,
+    T.turnOf(together ? teamName(t, i) : t.seats[i].name),
     (x) => {
       x.active = i;
       x.planarRolls = 0;
@@ -455,14 +500,14 @@ export const isActive = (t: Table, seat: number) => (sharedLife(t) ? teamOf(t, s
 /** Planechase's planar die: Planeswalk on 1 side, Chaos on 1, blank on 4. Each roll after the first in
  *  a turn costs one more mana than the last. */
 export function rollPlanar(t: Table, roll = Math.floor(Math.random() * 6)): Table {
-  const face = roll === 0 ? "Planeswalk" : roll === 1 ? "Chaos" : "blank";
+  const face = roll === 0 ? T.planar.planeswalk : roll === 1 ? T.planar.chaos : T.planar.blank;
   const cost = t.planarRolls ?? 0;
-  return { ...t, planarRolls: cost + 1, lastRoll: `Planar die → ${face}${cost ? ` (cost ${cost})` : ""}` };
+  return { ...t, planarRolls: cost + 1, lastRoll: T.planarDie(face, cost) };
 }
 
 export function setTurn(t: Table, turn: number): Table {
   if (turn < 1 || turn === t.turn) return t;
-  return change(t, `Turn ${turn}`, (x) => {
+  return change(t, T.turnN(turn), (x) => {
     x.turn = turn;
   });
 }

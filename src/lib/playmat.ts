@@ -3,14 +3,35 @@
 
 export type Zone = "library" | "hand" | "battlefield" | "graveyard" | "exile" | "command";
 export const ZONES: Zone[] = ["library", "hand", "battlefield", "graveyard", "exile", "command"];
-export const ZONE_NAMES: Record<Zone, string> = {
-  library: "Library",
-  hand: "Hand",
-  battlefield: "Battlefield",
-  graveyard: "Graveyard",
-  exile: "Exile",
-  command: "Command zone",
+/** Every text the playmat writes (zone names, the log), English by default for the tests; the app
+ *  puts the chosen language's in at startup (`setPlaymatText`, from i18n). */
+export const PLAYMAT_TEXT = {
+  zones: { library: "Library", hand: "Hand", battlefield: "Battlefield", graveyard: "Graveyard", exile: "Exile", command: "Command zone" } as Record<Zone, string>,
+  zonesLower: { library: "library", hand: "hand", battlefield: "battlefield", graveyard: "graveyard", exile: "exile", command: "command zone" } as Record<Zone, string>,
+  newGame: "New game: 7 cards drawn.",
+  drew: (n: number) => (n === 1 ? "Drew a card." : `Drew ${n} cards.`),
+  mulligan: (n: number, size: number) => `Mulligan ${n}: new hand of ${size}.`,
+  kept: (n: number) => `Kept ${n} cards.`,
+  tokenGone: (name: string) => `${name} (token) left the battlefield and is gone.`,
+  libraryBottom: "the bottom of the library",
+  libraryTop: "the top of the library",
+  moved: (name: string, from: string, to: string) => `${name}: ${from} → ${to}.`,
+  cast: (name: string) => `Cast ${name}.`,
+  untapDraw: (turn: number) => `Turn ${turn}: untapped, drew a card.`,
+  shuffled: "Library shuffled.",
+  milled: (n: number, names: string) => `Milled ${n}: ${names}.`,
+  coin: (heads: boolean) => `Coin: ${heads ? "heads" : "tails"}.`,
+  rolled: (sides: number, n: number) => `Rolled a d${sides}: ${n}.`,
+  zombieName: (name: string) => `${name} (Zombie copy)`,
+  created: (name: string, zombie: boolean) => `Created ${zombie ? `a Zombie copy of ${name}` : `a ${name} token`}.`,
 };
+export type PlaymatText = typeof PLAYMAT_TEXT;
+export const setPlaymatText = (x: PlaymatText) => {
+  Object.assign(PLAYMAT_TEXT, x);
+  Object.assign(ZONE_NAMES, x.zones);
+};
+const P = PLAYMAT_TEXT;
+export const ZONE_NAMES: Record<Zone, string> = { ...PLAYMAT_TEXT.zones };
 
 export type PCard = {
   id: number;
@@ -121,14 +142,14 @@ export function newGame(cards: DeckCard[]): Game {
   }
   shuffle(g.zones.library);
   draw(g, 7, false);
-  log(g, "New game: 7 cards drawn.");
+  log(g, P.newGame);
   return g;
 }
 
 export function draw(g: Game, n = 1, say = true): number {
   let drawn = 0;
   for (; drawn < n && g.zones.library.length; drawn++) g.zones.hand.push(g.zones.library.shift()!);
-  if (say) log(g, drawn === 1 ? "Drew a card." : `Drew ${drawn} cards.`);
+  if (say) log(g, P.drew(drawn));
   return drawn;
 }
 
@@ -145,12 +166,12 @@ export function mulligan(g: Game) {
   draw(g, size, false);
   g.zones.library.push(...aside);
   shuffle(g.zones.library);
-  log(g, `Mulligan ${g.mulligans}: new hand of ${size}.`);
+  log(g, P.mulligan(g.mulligans, size));
 }
 
 export function keepHand(g: Game) {
   g.kept = true;
-  log(g, `Kept ${g.zones.hand.length} cards.`);
+  log(g, P.kept(g.zones.hand.length));
 }
 
 export function find(g: Game, id: number): [Zone, number] | null {
@@ -180,7 +201,7 @@ export function move(g: Game, id: number, to: Zone, bottom = false) {
     c.counters = 0;
   }
   if (c.token && to !== "battlefield") {
-    log(g, `${c.name} (token) left the battlefield and is gone.`);
+    log(g, P.tokenGone(c.name));
     return;
   }
   if (to === "library") {
@@ -189,8 +210,8 @@ export function move(g: Game, id: number, to: Zone, bottom = false) {
   } else {
     g.zones[to].push(c);
   }
-  const where = to === "library" ? (bottom ? "the bottom of the library" : "the top of the library") : ZONE_NAMES[to].toLowerCase();
-  log(g, `${c.name}: ${ZONE_NAMES[from].toLowerCase()} → ${where}.`);
+  const where = to === "library" ? (bottom ? P.libraryBottom : P.libraryTop) : P.zonesLower[to];
+  log(g, P.moved(c.name, P.zonesLower[from], where));
 }
 
 /** Plays a card: permanents go onto the battlefield; instants and sorceries are cast and go to the
@@ -203,7 +224,7 @@ export function play(g: Game, id: number) {
     g.zones[at[0]].splice(at[1], 1);
     if (at[0] === "command") c.casts = (c.casts ?? 0) + 1;
     g.zones.graveyard.push(c);
-    log(g, `Cast ${c.name}.`);
+    log(g, P.cast(c.name));
   } else move(g, id, "battlefield");
 }
 
@@ -221,18 +242,18 @@ export function nextTurn(g: Game) {
   g.turn++;
   untapAll(g);
   draw(g, 1, false);
-  log(g, `Turn ${g.turn}: untapped, drew a card.`);
+  log(g, P.untapDraw(g.turn));
 }
 
 export function shuffleLibrary(g: Game) {
   shuffle(g.zones.library);
-  log(g, "Library shuffled.");
+  log(g, P.shuffled);
 }
 
 export function mill(g: Game, n = 1) {
   const cards = g.zones.library.splice(0, n);
   g.zones.graveyard.push(...cards);
-  log(g, `Milled ${cards.length}: ${cards.map((c) => c.name).join(", ")}.`);
+  log(g, P.milled(cards.length, cards.map((c) => c.name).join(", ")));
 }
 
 /** Commander tax: 2 more for each earlier cast from the command zone. */
@@ -289,7 +310,7 @@ export function handFacts(hand: PCard[]) {
 /** A die (or a coin with 2 sides), told in the log. */
 export function roll(g: Game, sides: number): number {
   const n = random(sides) + 1;
-  log(g, sides === 2 ? `Coin: ${n === 1 ? "heads" : "tails"}.` : `Rolled a d${sides}: ${n}.`);
+  log(g, sides === 2 ? P.coin(n === 1) : P.rolled(sides, n));
   return n;
 }
 
@@ -302,7 +323,7 @@ export function createToken(
   g.zones.battlefield.push({
     id: g.nextId++,
     scryfallId: t.scryfallId,
-    name: zombie ? `${t.name} (Zombie copy)` : t.name,
+    name: zombie ? P.zombieName(t.name) : t.name,
     typeLine: t.typeLine,
     hasBack: t.hasBack ?? false,
     commander: false,
@@ -315,7 +336,7 @@ export function createToken(
     flipped: false,
     counters: 0,
   });
-  log(g, `Created ${zombie ? `a Zombie copy of ${t.name}` : `a ${t.name} token`}.`);
+  log(g, P.created(t.name, zombie));
 }
 
 export function copyOf(g: Game, id: number, zombie: boolean) {

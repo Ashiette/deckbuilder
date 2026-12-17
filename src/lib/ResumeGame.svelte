@@ -2,6 +2,8 @@
   // On opening the app with a game still going (round 36): Continue / End and log it /
   // Throw it away (asks first) / Later (Home then shows "Game in progress").
   import Swords from "@lucide/svelte/icons/swords";
+  import { locale, t } from "$lib/i18n";
+  const tp = t.play;
   import { portal } from "$lib/portal";
   import { SEAT_HUES } from "$lib/seats";
   import { facingRows, type Table } from "$lib/table";
@@ -16,21 +18,21 @@
   }: { table: Table; savedAt: number; oncontinue: () => void; onend: () => void; ondiscard: () => void; onlater: () => void } = $props();
 
   let ask = $state(false);
-  const started = $derived(new Date(table.startedAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }));
+  const started = $derived(new Date(table.startedAt).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }));
   const ago = $derived.by(() => {
     const min = Math.round((Date.now() / 1000 - savedAt) / 60);
-    if (min < 1) return "just now";
-    if (min < 60) return `${min} min ago`;
+    if (min < 1) return tp.justNow;
+    if (min < 60) return tp.minAgo(min);
     const h = Math.round(min / 60);
-    return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+    return h < 24 ? tp.hAgo(h) : tp.daysAgo(Math.round(h / 24));
   });
   const rows = $derived(facingRows(table.seats.length));
 </script>
 
 <div class="layer" use:portal>
-  <div class="card glass" role="dialog" aria-modal="true" aria-label="A game is still going">
-    <h2><Swords size={24} /> A game is still going</h2>
-    <p class="muted">Started at {started} · turn {table.turn} · saved {ago}</p>
+  <div class="card glass" role="dialog" aria-modal="true" aria-label={tp.stillGoing}>
+    <h2><Swords size={24} /> {tp.stillGoing}</h2>
+    <p class="muted">{tp.startedAt(started, table.turn, ago)}</p>
     <div class="mini">
       {#each [rows.top, rows.bottom] as row, r (r)}
         <div class="mrow">
@@ -40,21 +42,21 @@
         </div>
       {/each}
     </div>
-    <button class="primary big" onclick={oncontinue}>Continue the game</button>
+    <button class="primary big" onclick={oncontinue}>{tp.continue}</button>
     {#if ask}
-      <p class="ask">Throw this game away? It will not be logged.</p>
+      <p class="ask">{tp.throwAsk}</p>
       <div class="two">
-        <button onclick={() => (ask = false)}>Keep it</button>
-        <button class="danger" onclick={ondiscard}>Throw it away</button>
+        <button onclick={() => (ask = false)}>{tp.keepIt}</button>
+        <button class="danger" onclick={ondiscard}>{tp.throwAway}</button>
       </div>
     {:else}
       <div class="two">
-        <button onclick={onend}>End and log it</button>
-        <button class="danger" onclick={() => (ask = true)}>Throw it away</button>
+        <button onclick={onend}>{tp.endLog}</button>
+        <button class="danger" onclick={() => (ask = true)}>{tp.throwAway}</button>
       </div>
     {/if}
-    <button class="later" onclick={onlater}>Later</button>
-    <p class="muted small">Later keeps it: Home shows "Continue the game" until it ends.</p>
+    <button class="later" onclick={onlater}>{tp.later}</button>
+    <p class="muted small">{tp.laterNote}</p>
   </div>
 </div>
 

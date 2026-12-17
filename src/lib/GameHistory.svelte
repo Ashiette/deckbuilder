@@ -2,6 +2,8 @@
   // Game history (rounds 26-29). Phone: filters, totals, nemesis, games by month; a game opens its page
   // (version A: short art strip, white name) with Edit and Delete. PC: list · the game · stats.
   import { onDataChanged } from "$lib/undo.svelte";
+  import { locale, t } from "$lib/i18n";
+  const tg = t.games;
   import { onMount, untrack } from "svelte";
   import { backable } from "$lib/back";
   import Plus from "@lucide/svelte/icons/plus";
@@ -64,9 +66,9 @@
   function when(t: number, long = false) {
     const d = new Date(t * 1000);
     const today = new Date();
-    const time = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-    if (d.toDateString() === today.toDateString()) return `Today ${time}`;
-    const date = d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", ...(long ? { year: "numeric" } : {}) });
+    const time = d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+    if (d.toDateString() === today.toDateString()) return tg.today(time);
+    const date = d.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short", ...(long ? { year: "numeric" } : {}) });
     return long ? `${date} · ${time}` : date;
   }
   const firstLine = (s: string) => s.split("\n").find((l) => l.trim())?.replace(/[*_#>`-]/g, "").trim() ?? "";
@@ -103,7 +105,7 @@
 {#snippet faces(g: Game)}
   <span class="faces">
     {#each g.opponents as o, i (i)}
-      <span class="face" class:winner={o.winner} title="{o.name}{o.commanders.length ? ` · ${o.commanders.map((c) => c.name).join(' + ')}` : ''}{o.winner ? ' · won' : ''}">
+      <span class="face" class:winner={o.winner} title="{o.name}{o.commanders.length ? ` · ${o.commanders.map((c) => c.name).join(' + ')}` : ''}{o.winner ? ` · ${tg.won}` : ''}">
         {#if o.commanders[0]?.scryfall_id}<img src={cardImage(o.commanders[0].scryfall_id, "art_crop")} alt="" loading="lazy" />{:else}<span>{o.name.charAt(0)}</span>{/if}
         {#if o.winner}<i class="crown"><Crown size={12} /></i>{/if}
       </span>
@@ -114,29 +116,29 @@
 {#snippet filters()}
   <div class="filters">
     <label class="pill sel" class:set={f.deck !== null}>
-      <select bind:value={f.deck} aria-label="Deck">
-        <option value={null}>All decks</option>
+      <select bind:value={f.deck} aria-label={tg.deck}>
+        <option value={null}>{tg.allDecks}</option>
         {#each decks as d (d.key)}{#if !d.key.startsWith("n:")}<option value={Number(d.key)}>{d.label}</option>{/if}{/each}
       </select>
     </label>
     <label class="pill sel" class:set={f.result !== null}>
-      <select bind:value={f.result} aria-label="Result">
-        <option value={null}>Any result</option>
-        <option value="win">Wins</option>
-        <option value="loss">Losses</option>
-        <option value="draw">Draws</option>
+      <select bind:value={f.result} aria-label={tg.result}>
+        <option value={null}>{tg.anyResult}</option>
+        <option value="win">{tg.wins}</option>
+        <option value="loss">{tg.losses}</option>
+        <option value="draw">{tg.draws}</option>
       </select>
     </label>
     <label class="pill sel" class:set={f.players !== null}>
-      <select bind:value={f.players} aria-label="Players">
-        <option value={null}>Players</option>
-        {#each [2, 3, 4, 5, 6] as n (n)}<option value={n}>{n} players</option>{/each}
+      <select bind:value={f.players} aria-label={tg.players}>
+        <option value={null}>{tg.players}</option>
+        {#each [2, 3, 4, 5, 6] as n (n)}<option value={n}>{tg.nPlayers(n)}</option>{/each}
       </select>
     </label>
     {#if persons.length}
       <label class="pill sel" class:set={f.opponent !== null}>
-        <select bind:value={f.opponent} aria-label="Opponent">
-          <option value={null}>Opponent</option>
+        <select bind:value={f.opponent} aria-label={tg.opponent}>
+          <option value={null}>{tg.opponent}</option>
           {#each persons as p (p.key)}<option value={p.key}>{p.name}</option>{/each}
         </select>
       </label>
@@ -146,11 +148,11 @@
 
 {#snippet totalsBox()}
   <div class="totals glass">
-    <span><small>Games</small><b>{tot.games}</b></span>
-    <span><small>Wins</small><b class="win">{tot.wins}</b></span>
-    <span><small>Losses</small><b class="loss">{tot.losses}</b></span>
-    <span><small>Draws</small><b>{tot.draws}</b></span>
-    <span><small>Win rate</small><b>{tot.rate === null ? "–" : `${tot.rate}%`}</b></span>
+    <span><small>{tg.games}</small><b>{tot.games}</b></span>
+    <span><small>{tg.wins}</small><b class="win">{tot.wins}</b></span>
+    <span><small>{tg.losses}</small><b class="loss">{tot.losses}</b></span>
+    <span><small>{tg.draws}</small><b>{tot.draws}</b></span>
+    <span><small>{tg.winRate}</small><b>{tot.rate === null ? "–" : tg.pct(tot.rate)}</b></span>
   </div>
 {/snippet}
 
@@ -159,9 +161,9 @@
     <div class="nemesis glass">
       <span class="nface">{#if nem.commander?.scryfall_id}<img src={cardImage(nem.commander.scryfall_id, "art_crop")} alt="" />{:else}{nem.name.charAt(0)}{/if}</span>
       <span>
-        <small>NEMESIS</small>
+        <small>{tg.nemesis}</small>
         <strong>{nem.name}</strong>
-        <small class="muted">Beat you {nem.theirWins} times in {nem.games} games together{nem.commander ? ` · usually ${nem.commander.name}` : ""}</small>
+        <small class="muted">{tg.beatYou(nem.theirWins, nem.games, nem.commander?.name ?? null)}</small>
       </span>
     </div>
   {/if}
@@ -169,20 +171,20 @@
 
 {#snippet list()}
   {#each months as m (m.key)}
-    <div class="month"><h3>{m.label}</h3><small>{m.games.length} game{m.games.length === 1 ? "" : "s"} · {m.wins} win{m.wins === 1 ? "" : "s"}</small></div>
+    <div class="month"><h3>{m.label}</h3><small>{tg.monthLine(m.games.length, m.wins)}</small></div>
     {#each m.games as g (g.id)}
       <button class="game glass" class:on={wide && current?.id === g.id} onclick={() => (openId = g.id)}>
         {#if g.commanders[0]?.scryfall_id}<img class="gart" src={cardImage(g.commanders[0].scryfall_id, "art_crop")} alt="" loading="lazy" />{:else}<span class="gart"></span>{/if}
         <span class="gtext">
-          <strong>{g.deck_name || "No deck"} · <span class={g.result}>{RESULT_LABEL[g.result]}</span></strong>
-          <small>{when(g.played_at)} · {g.players} players</small>
+          <strong>{g.deck_name || tg.noDeck} · <span class={g.result}>{RESULT_LABEL[g.result]}</span></strong>
+          <small>{when(g.played_at)} · {tg.nPlayers(g.players)}</small>
           {#if g.note}<em>{@html markdownLine(firstLine(g.note))}</em>{/if}
         </span>
         {@render faces(g)}
       </button>
     {/each}
   {:else}
-    <p class="muted empty">{all.length ? "No game matches these filters." : "No game logged yet."}</p>
+    <p class="muted empty">{all.length ? tg.noMatch : tg.noneYet}</p>
   {/each}
 {/snippet}
 
@@ -191,29 +193,29 @@
     <div class="strip">
       {#if g.commanders[0]?.scryfall_id}<img src={cardImage(g.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
       <div class="strip-top">
-        <button class="round" onclick={() => (openId = null)} aria-label="Back to the games"><ChevronLeft size={20} /></button>
-        {#if wide}<span class="crumb">Games</span>{/if}
+        <button class="round" onclick={() => (openId = null)} aria-label={tg.backGames}><ChevronLeft size={20} /></button>
+        {#if wide}<span class="crumb">{tg.games}</span>{/if}
         <span class="sp"></span>
-        <button class="pill act" onclick={() => (editing = g)}><Pencil size={14} /> Edit</button>
-        <button class="pill act del" onclick={() => (askDelete = true)}><Trash2 size={14} /> Delete</button>
+        <button class="pill act" onclick={() => (editing = g)}><Pencil size={14} /> {tg.edit}</button>
+        <button class="pill act del" onclick={() => (askDelete = true)}><Trash2 size={14} /> {tg.delete}</button>
       </div>
       <div class="strip-name">
-        <span class="title"><strong>{g.deck_name || "No deck"}</strong>{#if g.commanders.length}<Pips identity={[...new Set(g.commanders.flatMap((c) => c.color_identity.split("")))].join("")} />{/if}</span>
+        <span class="title"><strong>{g.deck_name || tg.noDeck}</strong>{#if g.commanders.length}<Pips identity={[...new Set(g.commanders.flatMap((c) => c.color_identity.split("")))].join("")} />{/if}</span>
         <span class="res {g.result}">{RESULT_LABEL[g.result]}</span>
       </div>
     </div>
     {#if askDelete}
-      <p class="ask glass">Delete this game for good? <button class="danger" onclick={() => remove(g)}>Delete</button> <button onclick={() => (askDelete = false)}>Keep it</button></p>
+      <p class="ask glass">{tg.deleteAsk} <button class="danger" onclick={() => remove(g)}>{tg.delete}</button> <button onclick={() => (askDelete = false)}>{tg.keepIt}</button></p>
     {/if}
     <div class="cols" class:wide>
       <div>
         <div class="facts glass">
-          <span><small>When</small><b>{when(g.played_at, true)}</b></span>
-          <span><small>Players</small><b>{g.players}</b></span>
-          {#if g.turns}<span><small>Turns</small><b>{g.turns}</b></span>{/if}
+          <span><small>{tg.when}</small><b>{when(g.played_at, true)}</b></span>
+          <span><small>{tg.players}</small><b>{g.players}</b></span>
+          {#if g.turns}<span><small>{tg.turns}</small><b>{g.turns}</b></span>{/if}
         </div>
         <div class="opps glass">
-          <h4>Opponents</h4>
+          <h4>{tg.opponents}</h4>
           {#each g.opponents as o, i (i)}
             <div class="opp">
               {#if o.commanders[0]?.scryfall_id}<img src={cardImage(o.commanders[0].scryfall_id, "art_crop")} alt="" loading="lazy" />{:else}<span class="oface">{o.name.charAt(0)}</span>{/if}
@@ -221,19 +223,19 @@
                 <strong>{o.name}</strong>
                 {#if o.commanders.length}<small>{o.commanders.map((c) => c.name).join(" + ")}</small>{/if}
               </span>
-              {#if o.winner}<span class="won"><Crown size={13} /> Won</span>{/if}
+              {#if o.winner}<span class="won"><Crown size={13} /> {tg.wonBadge}</span>{/if}
             </div>
           {:else}
-            <p class="muted">No opponent noted.</p>
+            <p class="muted">{tg.noOpponent}</p>
           {/each}
         </div>
       </div>
       <div class="note glass">
-        <h4>Note <button class="link" onclick={() => (editing = g)}><Pencil size={13} /> Edit</button></h4>
+        <h4>{tg.note} <button class="link" onclick={() => (editing = g)}><Pencil size={13} /> {tg.edit}</button></h4>
         {#if g.note}
           <div class="md">{@html markdown(g.note)}</div>
         {:else}
-          <p class="muted">No note. Edit the game to write one (Markdown works: **bold**, lists…).</p>
+          <p class="muted">{tg.noNote}</p>
         {/if}
       </div>
     </div>
@@ -245,13 +247,13 @@
   {@render nemesisBox()}
   {#if all.length}
     <div class="box glass">
-      <h4>Win rate by table size</h4>
+      <h4>{tg.bySize}</h4>
       {#each H.byTableSize(all) as r (r.key)}
-        <div class="bar-row"><span>{r.label}</span><span class="track"><span style:width="{r.rate}%"></span></span><b>{r.rate}%</b><small>{r.games} game{r.games === 1 ? "" : "s"}</small></div>
+        <div class="bar-row"><span>{r.label}</span><span class="track"><span style:width="{r.rate}%"></span></span><b>{r.rate}%</b><small>{tg.nGames(r.games)}</small></div>
       {/each}
     </div>
     <div class="box glass">
-      <h4>By deck</h4>
+      <h4>{tg.byDeck}</h4>
       {#each decks as d (d.key)}
         <button class="deck-row" onclick={() => !d.key.startsWith("n:") && (f = { ...f, deck: Number(d.key) })}>
           {#if d.art}<img src={cardImage(d.art, "art_crop")} alt="" loading="lazy" />{:else}<span class="noimg"></span>{/if}
@@ -260,16 +262,16 @@
       {/each}
     </div>
     <div class="box glass">
-      <h4>Last 10 games <small>oldest → latest</small></h4>
-      <div class="last">{#each H.lastResults(all) as r, i (i)}<span class={r}>{r === "win" ? "W" : r === "loss" ? "L" : "D"}</span>{/each}</div>
+      <h4>{tg.last10} <small>{tg.oldestLatest}</small></h4>
+      <div class="last">{#each H.lastResults(all) as r, i (i)}<span class={r}>{tg.letters[r]}</span>{/each}</div>
     </div>
     {#if persons.length}
       <div class="box glass">
-        <h4>Opponents you face most <small>your record</small></h4>
+        <h4>{tg.faceMost} <small>{tg.yourRecord}</small></h4>
         {#each persons.slice(0, 5) as p (p.key)}
           <button class="deck-row" onclick={() => (f = { ...f, opponent: p.key })}>
             {#if p.commander?.scryfall_id}<img class="circle" src={cardImage(p.commander.scryfall_id, "art_crop")} alt="" loading="lazy" />{:else}<span class="noimg circle">{p.name.charAt(0)}</span>{/if}
-            <span class="dname">{p.name} <small>· {p.games} games</small></span>
+            <span class="dname">{p.name} <small>· {tg.nGames(p.games)}</small></span>
             <b class={p.wins >= p.losses ? "win" : "loss"}>{p.wins}–{p.losses}</b>
           </button>
         {/each}
@@ -282,18 +284,18 @@
   {#if error}<p class="error">{error}</p>{/if}
   {#if wide}
     <section class="col list-col glass">
-      <div class="top"><button class="back" onclick={onback}><ChevronLeft size={18} /> Home</button><button class="round add" onclick={() => (adding = true)} aria-label="Log a game"><Plus size={20} /></button></div>
+      <div class="top"><button class="back" onclick={onback}><ChevronLeft size={18} /> {tg.home}</button><button class="round add" onclick={() => (adding = true)} aria-label={tg.logGame}><Plus size={20} /></button></div>
       {@render filters()}
       {@render list()}
     </section>
     <section class="col game-col glass">
-      {#if current}{@render page(current)}{:else}<p class="muted empty">Choose a game.</p>{/if}
+      {#if current}{@render page(current)}{:else}<p class="muted empty">{tg.chooseGame}</p>{/if}
     </section>
     <section class="col stats-col">{@render stats()}</section>
   {:else if current}
     {@render page(current)}
   {:else}
-    <div class="top"><button class="back" onclick={onback}><ChevronLeft size={18} /> Home</button><h2>Your games</h2><button class="round add" onclick={() => (adding = true)} aria-label="Log a game"><Plus size={20} /></button></div>
+    <div class="top"><button class="back" onclick={onback}><ChevronLeft size={18} /> {tg.home}</button><h2>{tg.yourGames}</h2><button class="round add" onclick={() => (adding = true)} aria-label={tg.logGame}><Plus size={20} /></button></div>
     {@render filters()}
     {@render totalsBox()}
     {@render nemesisBox()}

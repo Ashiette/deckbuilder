@@ -2,6 +2,9 @@
 // the screen (GameHistory.svelte) so they can be tested (`npm test`).
 import type { Game, GameResult } from "./api";
 
+/** "No deck", "4 players" and month names, in the language shown (set at startup by i18n; English for the tests). */
+export const HISTORY_TEXT = { noDeck: "No deck", players: (n: number) => `${n} players`, locale: "en-GB" };
+
 export type Filters = { deck: number | null; result: GameResult | null; players: number | null; opponent: string | null };
 export const NO_FILTERS: Filters = { deck: null, result: null, players: null, opponent: null };
 
@@ -75,14 +78,14 @@ const row = (key: string, label: string, list: Game[]): Row => {
 
 export function byTableSize(games: Game[]): Row[] {
   const sizes = [...new Set(games.map((g) => g.players))].sort((a, b) => a - b);
-  return sizes.map((n) => row(String(n), `${n} players`, games.filter((g) => g.players === n)));
+  return sizes.map((n) => row(String(n), HISTORY_TEXT.players(n), games.filter((g) => g.players === n)));
 }
 
 export function byDeck(games: Game[]): (Row & { art: string | null })[] {
   const names = new Map<string, { label: string; art: string | null }>();
   for (const g of games) {
     const k = g.deck_id === null ? `n:${g.deck_name}` : String(g.deck_id);
-    if (!names.has(k)) names.set(k, { label: g.deck_name || "No deck", art: g.commanders[0]?.scryfall_id ?? null });
+    if (!names.has(k)) names.set(k, { label: g.deck_name || HISTORY_TEXT.noDeck, art: g.commanders[0]?.scryfall_id ?? null });
   }
   return [...names.entries()]
     .map(([k, v]) => ({ ...row(k, v.label, games.filter((g) => (g.deck_id === null ? `n:${g.deck_name}` : String(g.deck_id)) === k)), art: v.art }))
@@ -100,8 +103,8 @@ export function byMonth(games: Game[], now = new Date()): { key: string; label: 
     const key = `${d.getFullYear()}-${d.getMonth()}`;
     let m = out.find((x) => x.key === key);
     if (!m) {
-      const label = d.toLocaleDateString("en-GB", { month: "long", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
-      out.push((m = { key, label, games: [], wins: 0 }));
+      const label = d.toLocaleDateString(HISTORY_TEXT.locale, { month: "long", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
+      out.push((m = { key, label: label.charAt(0).toUpperCase() + label.slice(1), games: [], wins: 0 }));
     }
     m.games.push(g);
     if (g.result === "win") m.wins++;
