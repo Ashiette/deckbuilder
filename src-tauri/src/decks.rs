@@ -901,8 +901,7 @@ pub fn add_cards(conn: &mut Connection, deck: i64, items: &[(String, i64)], here
     for (oracle, qty) in items.iter().filter(|(_, q)| *q > 0) {
         let slot: Option<i64> = tx
             .query_row(
-                "SELECT id FROM deck_slot WHERE deck_id = ?1 AND oracle_id = ?2 AND board IN ('main', 'commander')
-                 ORDER BY board = 'main' DESC LIMIT 1",
+                "SELECT id FROM deck_slot WHERE deck_id = ?1 AND oracle_id = ?2 AND board = 'main'",
                 params![deck, oracle],
                 |r| r.get(0),
             )
@@ -1286,7 +1285,7 @@ mod tests {
 
     #[test]
     fn add_cards_and_one_less() {
-        let (mut conn, _rata, other, red) = setup();
+        let (mut conn, rata, other, red) = setup();
         add(&conn, "o-cult", "Cultivate", "Sorcery", "G", "p-cult");
         add(&conn, "o-rats", "Relentless Rats", "Creature — Rat", "B", "p-rats");
         // Cultivate: here (two copies); Arcane Signet (a copy in a box): "Here" records another one;
@@ -1312,6 +1311,12 @@ mod tests {
         assert_eq!((slot(&v, "Cultivate").qty, slot(&v, "Cultivate").here, slot(&v, "Relentless Rats").qty), (1, 1, 2));
         // Never below one.
         assert!(one_less(&mut conn, other, cult, Some(red)).is_err());
+        // The commander added again goes to the main deck, not to the commander's count.
+        let cmd = deck_view(&conn, rata).unwrap().slots.into_iter().find(|s| s.board == "commander").unwrap();
+        add_cards(&mut conn, rata, &[(cmd.oracle_id.clone(), 1)], &[]).unwrap();
+        let v = deck_view(&conn, rata).unwrap();
+        let qty = |b: &str| v.slots.iter().filter(|s| s.oracle_id == cmd.oracle_id && s.board == b).map(|s| s.qty).sum::<i64>();
+        assert_eq!((qty("commander"), qty("main")), (1, 1));
     }
 
     #[test]

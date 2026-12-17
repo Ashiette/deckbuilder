@@ -41,11 +41,9 @@
 
   const incoming = $derived(new Set(cards.map((c) => c.oracle_id)));
   // "Built": every card the deck asks for (other than the ones coming in) is here, real or proxy.
-  const built = $derived(
-    deck.slots
-      .filter((s) => s.board !== "maybe" && !incoming.has(s.oracle_id) && !/^Basic /.test(s.type_line))
-      .every((s) => s.here + s.proxies >= s.qty),
-  );
+  // An empty deck is not built.
+  const others = $derived(deck.slots.filter((s) => s.board !== "maybe" && !incoming.has(s.oracle_id) && !/^Basic /.test(s.type_line)));
+  const built = $derived(others.length > 0 && others.every((s) => s.here + s.proxies >= s.qty));
   // svelte-ignore state_referenced_locally
   const fallback: Where = built ? "here" : "none";
   let choice = $state<Where | "mixed">(fallback);
