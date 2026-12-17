@@ -3,15 +3,30 @@
 
 export type Section = { key: string; label: string; colors: string };
 
-const NAMES: Record<string, string> = {
-  W: "White", U: "Blue", B: "Black", R: "Red", G: "Green",
-  WU: "Azorius", UB: "Dimir", BR: "Rakdos", RG: "Gruul", WG: "Selesnya",
-  WB: "Orzhov", UR: "Izzet", BG: "Golgari", WR: "Boros", UG: "Simic",
-  WUG: "Bant", WUB: "Esper", UBR: "Grixis", BRG: "Jund", WRG: "Naya",
-  WBG: "Abzan", WUR: "Jeskai", UBG: "Sultai", WBR: "Mardu", URG: "Temur",
-  WUBR: "Yore-Tiller", UBRG: "Glint-Eye", WBRG: "Dune-Brood", WURG: "Ink-Treader", WUBG: "Witch-Maw",
-  WUBRG: "Five colours",
+/** The groups' names, in English here (the tests' language); the app puts the chosen language's in
+ *  at startup (`setGroupLabels`, from src/lib/i18n). */
+export const GROUP_LABELS = {
+  colours: {
+    W: "White", U: "Blue", B: "Black", R: "Red", G: "Green",
+    WU: "Azorius", UB: "Dimir", BR: "Rakdos", RG: "Gruul", WG: "Selesnya",
+    WB: "Orzhov", UR: "Izzet", BG: "Golgari", WR: "Boros", UG: "Simic",
+    WUG: "Bant", WUB: "Esper", UBR: "Grixis", BRG: "Jund", WRG: "Naya",
+    WBG: "Abzan", WUR: "Jeskai", UBG: "Sultai", WBR: "Mardu", URG: "Temur",
+    WUBR: "Yore-Tiller", UBRG: "Glint-Eye", WBRG: "Dune-Brood", WURG: "Ink-Treader", WUBG: "Witch-Maw",
+    WUBRG: "Five colours",
+  } as Record<string, string>,
+  colorless: "Colourless",
+  lands: "Lands",
+  /** A card type's group (plural). */
+  types: {
+    Creature: "Creatures", Planeswalker: "Planeswalkers", Instant: "Instants", Sorcery: "Sorceries", Artifact: "Artifacts",
+    Enchantment: "Enchantments", Battle: "Battles", Land: "Lands", Other: "Other",
+  } as Record<string, string>,
 };
+export type GroupLabels = typeof GROUP_LABELS;
+export function setGroupLabels(l: GroupLabels) {
+  Object.assign(GROUP_LABELS, l);
+}
 
 /** Colour groups in display order (spec: mono, guilds, shards, wedges, four colours, five, colourless, lands). */
 export const COLOR_ORDER: string[] = [
@@ -24,9 +39,9 @@ export const COLOR_ORDER: string[] = [
 ];
 
 export function colorLabel(key: string): string {
-  if (key === "colorless") return "Colourless";
-  if (key === "lands") return "Lands";
-  return NAMES[key] ?? key;
+  if (key === "colorless") return GROUP_LABELS.colorless;
+  if (key === "lands") return GROUP_LABELS.lands;
+  return GROUP_LABELS.colours[key] ?? key;
 }
 
 export const TYPE_ORDER = ["Creature", "Planeswalker", "Instant", "Sorcery", "Artifact", "Enchantment", "Battle", "Other"];
@@ -53,8 +68,7 @@ export function rarityGroup(rarity: string): string {
   return RARITY_ORDER.includes(rarity) ? rarity : "mythic";
 }
 
-export const plural = (type: string) =>
-  type === "Sorcery" ? "Sorceries" : type === "Other" ? "Other" : `${type}s`;
+export const plural = (type: string) => GROUP_LABELS.types[type] ?? `${type}s`;
 
 export const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 

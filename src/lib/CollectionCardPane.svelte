@@ -5,6 +5,8 @@
   // where they are, the price, Wishlist / Proxy / All details. Swipe left or right (and up or down on
   // the tablet) for the next or previous card.
   import X from "@lucide/svelte/icons/x";
+  import { t } from "$lib/i18n";
+  const tc = t.collection;
   import Info from "@lucide/svelte/icons/info";
   import ImageIcon from "@lucide/svelte/icons/image";
   import { prefs } from "$lib/prefs.svelte";
@@ -65,8 +67,8 @@
     if (!d) return null;
     const f = d.faces[0] ?? d;
     if (d.power !== null || f.power) return `${d.power ?? f.power} / ${d.toughness ?? f.toughness}`;
-    if (d.loyalty ?? f.loyalty) return `Loyalty ${d.loyalty ?? f.loyalty}`;
-    if (d.defense) return `Defence ${d.defense}`;
+    if (d.loyalty ?? f.loyalty) return tc.loyalty(String(d.loyalty ?? f.loyalty));
+    if (d.defense) return tc.defence(d.defense);
     return null;
   });
   const copies = $derived(d?.copies ?? []);
@@ -94,9 +96,9 @@
   {/if}
   <div class="tools">
     {#if layout === "bleed"}
-      <button class="round" onclick={() => prefs.setCard("collection", { picture: shape === "bleed" ? "card" : "art" })} aria-label={shape === "bleed" ? "Show the whole card" : "Show the art"} title={shape === "bleed" ? "The whole card" : "The art"}><ImageIcon size={18} /></button>
+      <button class="round" onclick={() => prefs.setCard("collection", { picture: shape === "bleed" ? "card" : "art" })} aria-label={shape === "bleed" ? tc.showWhole : tc.showArt} title={shape === "bleed" ? tc.theWhole : tc.theArt}><ImageIcon size={18} /></button>
     {/if}
-    {#if closable}<button class="round" onclick={onclose} aria-label="Close"><X size={18} /></button>{/if}
+    {#if closable}<button class="round" onclick={onclose} aria-label={t.common.close}><X size={18} /></button>{/if}
   </div>
   <div class="info" class:glass={shape === "bleed"}>
     <div class="name">
@@ -104,7 +106,7 @@
       <ManaCost cost={entry.mana_cost} />
     </div>
     <div class="type">
-      <span>{entry.type_line} · {capitalise(rarityGroup(entry.rarity))}</span>
+      <span>{entry.type_line} · {tc.rarities[rarityGroup(entry.rarity)] ?? capitalise(rarityGroup(entry.rarity))}</span>
       {#if stats}<span class="pt">{stats}</span>{/if}
     </div>
     {#if look.details === "brief"}
@@ -118,30 +120,31 @@
       <RulesText text={entry.oracle_text} />
     {/if}
     <div class="copies-head">
-      <span>Your copies</span>
-      <small>{entry.qty}{entry.proxies ? ` + ${entry.proxies} prox${entry.proxies > 1 ? "ies" : "y"}` : ""}{entry.price_eur ? ` · ${euros(entry.price_eur)}` : ""}</small>
+      <span>{tc.yourCopies}</span>
+      <small>{entry.qty}{entry.proxies ? ` + ${tc.proxies(entry.proxies)}` : ""}{entry.price_eur ? ` · ${euros(entry.price_eur)}` : ""}</small>
     </div>
     {#each copies as c (c.copy_id)}
       <div class="copy">
         <span class="k">{#if c.location_kind === "deck"}<Layers size={15} />{:else}<Package size={15} />{/if}</span>
         <span class="where">
-          {c.location_kind === "deck" ? `In ${c.location_name}` : c.location_name}
-          <small>· {c.qty > 1 ? `${c.qty} × ` : ""}{c.set_name}{c.finish !== "normal" ? ` · ${c.finish}` : ""}{c.is_proxy ? " · proxy" : ""}</small>
+          {c.location_kind === "deck" ? tc.inDeck(c.location_name) : c.location_name}
+          <small>· {c.qty > 1 ? `${c.qty} × ` : ""}{c.set_name}{c.finish !== "normal" ? ` · ${c.finish}` : ""}{c.is_proxy ? ` · ${tc.proxyTag}` : ""}</small>
         </span>
       </div>
     {/each}
     <div class="acts">
-      <button class="pill" onclick={() => quick(() => addToWishlist(entry.oracle_id), `${entry.name} added to the wishlist.`)}><Heart size={15} /> Wishlist</button>
-      <button class="pill" onclick={() => quick(() => addToProxies("card", entry.scryfall_id, 1, null, proxyLang()), `${entry.name} added to the proxy list.`)}><Printer size={15} /> Proxy</button>
-      <button class="pill" onclick={() => ondetails(entry.oracle_id)}><Info size={15} /> All details</button>
-      {#if d?.can_lead}<button class="pill" title="Build a deck with this card as commander" onclick={() => buildDeckWith(entry.oracle_id)}><Hammer size={15} /> Build a deck</button>{/if}
+      <button class="pill" onclick={() => quick(() => addToWishlist(entry.oracle_id), tc.addedWishlist(entry.name))}><Heart size={15} /> {tc.wishlist}</button>
+      <button class="pill" onclick={() => quick(() => addToProxies("card", entry.scryfall_id, 1, null, proxyLang()), tc.addedProxies(entry.name))}><Printer size={15} /> {tc.proxy}</button>
+      <button class="pill" onclick={() => ondetails(entry.oracle_id)}><Info size={15} /> {tc.allDetails}</button>
+      {#if d?.can_lead}<button class="pill" title={tc.buildDeckTitle} onclick={() => buildDeckWith(entry.oracle_id)}><Hammer size={15} /> {tc.buildDeck}</button>{/if}
     </div>
     {#if message}<p class="msg" role="status">{message}</p>{/if}
   </div>
   {#if keys}
-    <p class="keys"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> all details · <kbd>Esc</kbd> close · <kbd>/</kbd> search · <kbd>F</kbd> filters · <kbd>Ctrl</kbd> <kbd>+</kbd> <kbd>−</kbd> size</p>
+    {@const k = tc.paneKeys}
+    <p class="keys"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> {k[0]} · <kbd>Enter</kbd> {k[1]} · <kbd>Esc</kbd> {k[2]} · <kbd>/</kbd> {k[3]} · <kbd>F</kbd> {k[4]} · <kbd>Ctrl</kbd> <kbd>+</kbd> <kbd>−</kbd> {k[5]}</p>
   {:else if shape !== "bleed" && (can(1) || can(-1))}
-    <p class="hint">Swipe for the next or previous card</p>
+    <p class="hint">{tc.swipeHint}</p>
   {/if}
 </div>
 

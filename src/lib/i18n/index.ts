@@ -5,6 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { en, type Messages } from "./en";
 import { fr } from "./fr";
+import { setGroupLabels } from "$lib/grouping";
 
 export type Lang = "en" | "fr";
 export type LangChoice = Lang | "system";
@@ -29,6 +30,8 @@ export const t: Messages = lang === "fr" ? fr : en;
 export const locale = lang === "fr" ? "fr-FR" : "en-GB";
 
 if (typeof document !== "undefined") document.documentElement.lang = lang;
+// The Collection's group names (grouping.ts stays free of this module, for Node's tests).
+setGroupLabels(t.collection.groupLabels);
 // The Rust side writes its messages (errors, undo labels, advice) in the same language.
 invoke("set_language", { lang }).catch(() => {});
 

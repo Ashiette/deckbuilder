@@ -17,6 +17,8 @@
   import { scrollBox, tabActive } from "$lib/tabs";
   import Sheet from "$lib/Sheet.svelte";
   import CollectionAddSheet from "$lib/CollectionAddSheet.svelte";
+  import { locale, t } from "$lib/i18n";
+  const tc = t.collection;
   import CardDetailView from "$lib/CardDetailView.svelte";
   import CollectionCardPane from "$lib/CollectionCardPane.svelte";
   import CollectionFilters, { NO_FILTERS, manaLabel, type Filters } from "$lib/CollectionFilters.svelte";
@@ -37,7 +39,7 @@
   import Sparkles from "@lucide/svelte/icons/sparkles";
   import Minus from "@lucide/svelte/icons/minus";
   import Plus from "@lucide/svelte/icons/plus";
-  import { BAR, BAR_NAME, barKey, buildGroups, capitalise, rarityGroup, type GroupBy } from "$lib/grouping";
+  import { BAR, barKey, buildGroups, capitalise, rarityGroup, type GroupBy } from "$lib/grouping";
 
   const active = tabActive();
   const pc = $derived(screen.size === "pc");
@@ -147,19 +149,19 @@
   );
   const allBoxes = $derived([...new Set(entries.flatMap((e) => e.boxes))].sort());
   const allDecks = $derived([...new Set(entries.flatMap((e) => e.in_decks.map(([d]) => d)))].sort());
-  const MODE = { any: "Any of", all: "All of", within: "Only" } as const;
+  const MODE = tc.colourModes;
   // The filters in use, as chips (× clears one).
   const chips = $derived.by(() => {
     const out: { key: string; label: string; colors?: string[]; clear: () => void }[] = [];
     if (f.colors.length) out.push({ key: "c", label: MODE[f.colorMode], colors: f.colors, clear: () => (f.colors = []) });
-    if (f.type) out.push({ key: "t", label: f.type, clear: () => (f.type = "") });
+    if (f.type) out.push({ key: "t", label: tc.typeNames[f.type] ?? f.type, clear: () => (f.type = "") });
     const mv = manaLabel(f);
     if (mv) out.push({ key: "mv", label: mv, clear: () => ((f.cmcMin = null), (f.cmcMax = null)) });
-    if (f.rarities.length) out.push({ key: "r", label: f.rarities.map(capitalise).join(", "), clear: () => (f.rarities = []) });
+    if (f.rarities.length) out.push({ key: "r", label: f.rarities.map((r) => tc.rarities[r] ?? capitalise(r)).join(", "), clear: () => (f.rarities = []) });
     if (f.set) out.push({ key: "s", label: allSets.find(([c]) => c === f.set)?.[1] ?? f.set.toUpperCase(), clear: () => (f.set = "") });
     if (f.place) out.push({ key: "p", label: f.place.replace(/^(box|deck):/, ""), clear: () => (f.place = "") });
-    if (f.foil) out.push({ key: "foil", label: "Foil only", clear: () => (f.foil = false) });
-    if (f.proxies) out.push({ key: "px", label: "With proxies", clear: () => (f.proxies = false) });
+    if (f.foil) out.push({ key: "foil", label: tc.foilOnly, clear: () => (f.foil = false) });
+    if (f.proxies) out.push({ key: "px", label: tc.withProxies, clear: () => (f.proxies = false) });
     return out;
   });
 
@@ -387,28 +389,23 @@
   onMount(load);
   // Undo changed the data: show it again.
   onMount(() => onDataChanged(load));
-  const GROUPS: [GroupBy, string, string][] = [
-    ["colour", "Colour", "White, Blue… then pairs, shards, colourless, lands"],
-    ["type", "Type", "Creatures, Instants, Sorceries…"],
-    ["set", "Set", "Newest set first"],
-    ["box", "Box", "Each storage box (and deck, with Boxes + decks)"],
-  ];
-  const GROUP_LABEL: Record<GroupBy, string> = { colour: "Colour", type: "Type", set: "Set", box: "Box" };
+  const GROUPS: [GroupBy, string, string][] = (["colour", "type", "set", "box"] as GroupBy[]).map((k) => [k, ...tc.groups[k]]);
+  const GROUP_LABEL = (k: GroupBy) => tc.groups[k][0];
 </script>
 
 <svelte:window onkeydown={keys} />
 
 {#snippet sourceSwitch()}
-  <div class="seg source" role="group" aria-label="Which cards">
-    <button class:on={!includeDecks} onclick={() => ((includeDecks = false), keep("includeDecks", false), load())}>Boxes</button>
-    <button class:on={includeDecks} onclick={() => ((includeDecks = true), keep("includeDecks", true), load())}>Boxes + decks</button>
+  <div class="seg source" role="group" aria-label={tc.whichCards}>
+    <button class:on={!includeDecks} onclick={() => ((includeDecks = false), keep("includeDecks", false), load())}>{tc.boxes}</button>
+    <button class:on={includeDecks} onclick={() => ((includeDecks = true), keep("includeDecks", true), load())}>{tc.boxesDecks}</button>
   </div>
 {/snippet}
 
 {#snippet colourBar(small = false)}
-  <span class="cbar" class:small role="group" aria-label="Cards by colour">
+  <span class="cbar" class:small role="group" aria-label={t.home.byColour}>
     {#each bar as [k, n] (k)}
-      <button style:flex-grow={n} style:background={BAR[k]} title="{BAR_NAME[k]}: {n}" aria-label="{BAR_NAME[k]}: {n}" onclick={() => (groupBy === "colour" ? jump(barGroup(k)) : null)}></button>
+      <button style:flex-grow={n} style:background={BAR[k]} title="{t.colours[k]}: {n}" aria-label="{t.colours[k]}: {n}" onclick={() => (groupBy === "colour" ? jump(barGroup(k)) : null)}></button>
     {/each}
   </span>
 {/snippet}
@@ -417,17 +414,17 @@
   <div class="main">
     {#if !panes}
       <header class="title">
-        <h1>Collection</h1>
-        <button class="round" onclick={() => (view = view === "grid" ? "list" : "grid")} aria-label={view === "grid" ? "Show as a list" : "Show as a grid"}>
+        <h1>{tc.title}</h1>
+        <button class="round" onclick={() => (view = view === "grid" ? "list" : "grid")} aria-label={view === "grid" ? tc.showList : tc.showGrid}>
           {#if view === "grid"}<LayoutGrid size={18} />{:else}<ListIcon size={18} />{/if}
         </button>
-        <button class="round" onclick={() => (adding = true)} aria-label="Add cards"><Plus size={18} /></button>
-        <button class="round" onclick={() => (showMore = true)} aria-label="More"><Ellipsis size={18} /></button>
+        <button class="round" onclick={() => (adding = true)} aria-label={tc.addCards}><Plus size={18} /></button>
+        <button class="round" onclick={() => (showMore = true)} aria-label={tc.more}><Ellipsis size={18} /></button>
       </header>
     {/if}
     {#if !pc && screen.size !== "short" && loaded && total}
       <div class="summary glass">
-        <span><b>{total.toLocaleString()}</b> cards</span>
+        <span><b>{total.toLocaleString(locale)}</b> {tc.cards}</span>
         {@render colourBar()}
         <span class="muted">{euros0(value)}</span>
       </div>
@@ -436,11 +433,11 @@
     <div class="searchrow">
       <label class="search glass">
         <Search size={18} />
-        <input bind:this={searchEl} placeholder="Search a card…" bind:value={search} enterkeyhint="search" />
-        {#if search}<button class="clear" onclick={() => (search = "")} aria-label="Clear the search"><X size={16} /></button>{/if}
+        <input bind:this={searchEl} placeholder={tc.searchPh} bind:value={search} enterkeyhint="search" />
+        {#if search}<button class="clear" onclick={() => (search = "")} aria-label={tc.clearSearch}><X size={16} /></button>{/if}
         {#if pc && !screen.finger}<kbd>/</kbd>{/if}
         {#if !panes}
-          <button class="round small" onclick={() => (showFilters = true)} aria-label="Filters">
+          <button class="round small" onclick={() => (showFilters = true)} aria-label={tc.filters}>
             <SlidersHorizontal size={16} />{#if chips.length}<span class="dot">{chips.length}</span>{/if}
           </button>
         {/if}
@@ -450,68 +447,68 @@
           <SlidersHorizontal size={17} /> Filters {#if chips.length}<span class="dot inline">{chips.length}</span>{/if}{#if !screen.finger}<kbd>F</kbd>{/if}
         </button>
       {:else if panes}
-        <button class="round" onclick={() => (showFilters = true)} aria-label="Filters">
+        <button class="round" onclick={() => (showFilters = true)} aria-label={tc.filters}>
           <SlidersHorizontal size={17} />{#if chips.length}<span class="dot">{chips.length}</span>{/if}
         </button>
       {/if}
       {#if panes}
         {#if pc}
           {@render sourceSwitch()}
-          <button class="pill" onclick={() => (showGroup = true)}><ArrowUpDown size={14} /> {GROUP_LABEL[groupBy]} ▾</button>
+          <button class="pill" onclick={() => (showGroup = true)}><ArrowUpDown size={14} /> {GROUP_LABEL(groupBy)} ▾</button>
           {#if view === "grid" && !screen.finger}
             <span class="size">
-              <button onclick={() => setAcross(across + 1)} aria-label="Smaller"><Minus size={14} /></button>
-              {across} across
-              <button onclick={() => setAcross(across - 1)} aria-label="Bigger"><Plus size={14} /></button>
+              <button onclick={() => setAcross(across + 1)} aria-label={tc.smaller}><Minus size={14} /></button>
+              {tc.across(across)}
+              <button onclick={() => setAcross(across - 1)} aria-label={tc.bigger}><Plus size={14} /></button>
             </span>
           {/if}
         {/if}
-        <div class="seg view" role="group" aria-label="View">
-          <button class:on={view === "grid"} onclick={() => (view = "grid")} aria-label="Grid"><LayoutGrid size={16} /></button>
-          <button class:on={view === "list"} onclick={() => (view = "list")} aria-label="List"><ListIcon size={16} /></button>
+        <div class="seg view" role="group" aria-label={tc.view}>
+          <button class:on={view === "grid"} onclick={() => (view = "grid")} aria-label={tc.grid}><LayoutGrid size={16} /></button>
+          <button class:on={view === "list"} onclick={() => (view = "list")} aria-label={tc.list}><ListIcon size={16} /></button>
         </div>
-        <button class="round" onclick={() => (adding = true)} aria-label="Add cards"><Plus size={17} /></button>
-        <button class="round" onclick={() => (showMore = true)} aria-label="More"><Ellipsis size={17} /></button>
+        <button class="round" onclick={() => (adding = true)} aria-label={tc.addCards}><Plus size={17} /></button>
+        <button class="round" onclick={() => (showMore = true)} aria-label={tc.more}><Ellipsis size={17} /></button>
       {/if}
     </div>
 
     <div class="chips">
       {#if !pc}
         {@render sourceSwitch()}
-        <button class="pill" onclick={() => (showGroup = true)}><ArrowUpDown size={14} /> {GROUP_LABEL[groupBy]} ▾</button>
+        <button class="pill" onclick={() => (showGroup = true)}><ArrowUpDown size={14} /> {GROUP_LABEL(groupBy)} ▾</button>
       {/if}
       {#each chips as c (c.key)}
-        <button class="pill soft" onclick={c.clear} aria-label="Remove the filter {c.label}">
+        <button class="pill soft" onclick={c.clear} aria-label={tc.removeFilter(c.label)}>
           {#if c.colors}{#each c.colors as k (k)}<i class="ms ms-{k.toLowerCase()} ms-cost ms-shadow"></i>{/each}{/if}
           {c.label} <X size={12} />
         </button>
       {/each}
       {#if pc && loaded}
         <span class="totals">
-          <span>{#if filtering}{shown.toLocaleString()} shown · {/if}<b>{total.toLocaleString()}</b> cards · {euros0(value)}</span>
+          <span>{#if filtering}{tc.shown(shown.toLocaleString(locale))} · {/if}<b>{total.toLocaleString(locale)}</b> {tc.cards} · {euros0(value)}</span>
           {@render colourBar(true)}
         </span>
       {:else if filtering && loaded}
-        <span class="muted shown">{shown.toLocaleString()} shown</span>
+        <span class="muted shown">{tc.shown(shown.toLocaleString(locale))}</span>
       {/if}
     </div>
 
     {#if pc && showFilters}
       <div class="fpanel glass">
         <div class="fhead">
-          <strong>Filters</strong>
-          <button class="link" onclick={() => (f = { ...NO_FILTERS })}>Clear all</button>
-          <button class="round small" onclick={() => (showFilters = false)} aria-label="Close"><X size={15} /></button>
+          <strong>{tc.filters}</strong>
+          <button class="link" onclick={() => (f = { ...NO_FILTERS })}>{tc.clearAll}</button>
+          <button class="round small" onclick={() => (showFilters = false)} aria-label={t.common.close}><X size={15} /></button>
         </div>
         <CollectionFilters bind:f sets={allSets} boxes={allBoxes} decks={allDecks} panel />
-        <p class="fkeys">The cards update as you choose <span><kbd>F</kbd> open / close · <kbd>Esc</kbd> close</span></p>
+        <p class="fkeys">{tc.filtersKeys} <span><kbd>F</kbd> {tc.filtersKeysOpen} · <kbd>Esc</kbd> {tc.filtersKeysClose}</span></p>
       </div>
     {/if}
 
     {#if loaded && entries.length === 0}
-      <p class="hint">No cards yet: import a binder CSV from Settings › Import.</p>
+      <p class="hint">{tc.noCards}</p>
     {:else if loaded && !groups.length}
-      <p class="hint">No card matches. <button class="link" onclick={() => ((search = ""), (f = { ...NO_FILTERS }))}>Clear the search and filters</button></p>
+      <p class="hint">{tc.noMatch} <button class="link" onclick={() => ((search = ""), (f = { ...NO_FILTERS }))}>{tc.clearSearchFilters}</button></p>
     {/if}
 
     <div class="list-wrap">
@@ -534,7 +531,7 @@
                   {#if s === "box"}<Package size={18} />{:else if s === "deck"}<Layers size={18} />{:else}<i class="ms ms-{s} ms-cost ms-shadow"></i>{/if}
                 {/each}
               </span>
-              <span class="gname">{g.label} <small>{g.detail ? `${g.detail} · ` : ""}{g.count.toLocaleString()}</small></span>
+              <span class="gname">{g.label} <small>{g.detail ? `${g.detail} · ` : ""}{g.count.toLocaleString(locale)}</small></span>
               {#if g.value >= 1}<small class="muted">{euros0(g.value)}</small>{/if}
               <span class="chev" class:shut><ChevronDown size={18} /></span>
             </button>
@@ -556,8 +553,8 @@
                         <img src={cardImage(c.scryfall_id)} alt={c.name} loading="lazy" use:sharpen={(size) => cardImage(c.scryfall_id, size)} />
                         <span class="badges">
                           {#if c.qty > 1}<span class="b">×{c.qty}</span>{/if}
-                          {#if c.foil}<span class="b foil" title="Foil"><Sparkles size={11} /></span>{/if}
-                          {#if c.in_decks.length}<span class="b" title="In {c.in_decks.map(([n]) => n).join(', ')}"><Layers size={11} />{c.in_decks.length}</span>{/if}
+                          {#if c.foil}<span class="b foil" title={tc.foil}><Sparkles size={11} /></span>{/if}
+                          {#if c.in_decks.length}<span class="b" title={tc.inDecks(c.in_decks.map(([n]) => n).join(", "))}><Layers size={11} />{c.in_decks.length}</span>{/if}
                         </span>
                       </button>
                     {/each}
@@ -590,9 +587,9 @@
         {/each}
       </div>
       {#if rail.length > 1}
-        <nav class="rail" aria-label="Jump to a colour" ontouchmove={railMove}>
+        <nav class="rail" aria-label={tc.jumpColour} ontouchmove={railMove}>
           {#each rail as [sym, key] (sym)}
-            <button data-rail={key} class:on={current === key || (sym === "M" && /^[WUBRG]{2,}$/.test(current))} onclick={() => jump(key)} aria-label={sym === "M" ? "Multicolour" : sym === "L" ? "Lands" : (BAR_NAME[sym] ?? sym)}>
+            <button data-rail={key} class:on={current === key || (sym === "M" && /^[WUBRG]{2,}$/.test(current))} onclick={() => jump(key)} aria-label={sym === "M" ? tc.multicolour : sym === "L" ? tc.lands : (t.colours[sym] ?? sym)}>
               {#if sym === "M"}<span class="multi"></span>{:else if sym === "L"}<i class="ms ms-land ms-cost ms-shadow"></i>{:else}<i class="ms ms-{sym.toLowerCase()} ms-cost ms-shadow"></i>{/if}
             </button>
           {/each}
@@ -625,21 +622,21 @@
 {/if}
 
 {#if showFilters && !pc}
-  <Sheet label="Filters" onclose={() => (showFilters = false)} width={560}>
+  <Sheet label={tc.filters} onclose={() => (showFilters = false)} width={560}>
     <div class="sheet-head">
-      <strong>Filters</strong>
-      <button class="link" onclick={() => (f = { ...NO_FILTERS })}>Clear all</button>
+      <strong>{tc.filters}</strong>
+      <button class="link" onclick={() => (f = { ...NO_FILTERS })}>{tc.clearAll}</button>
     </div>
     <CollectionFilters bind:f sets={allSets} boxes={allBoxes} decks={allDecks} />
     <div class="sheet-foot">
-      <button class="primary" onclick={() => (showFilters = false)}>Show {shown.toLocaleString()} card{shown === 1 ? "" : "s"}</button>
+      <button class="primary" onclick={() => (showFilters = false)}>{tc.showN(shown)}</button>
     </div>
   </Sheet>
 {/if}
 
 {#if showGroup}
-  <Sheet label="Group by" onclose={() => (showGroup = false)}>
-    <div class="sheet-head"><strong>Group by</strong></div>
+  <Sheet label={tc.groupBy} onclose={() => (showGroup = false)}>
+    <div class="sheet-head"><strong>{tc.groupBy}</strong></div>
     <div class="options">
       {#each GROUPS as [k, label, sub] (k)}
         <label class="option" class:on={groupBy === k}>
@@ -649,14 +646,14 @@
       {/each}
     </div>
     {#if groupBy === "colour"}
-      <h4 class="sub">Multicolour cards</h4>
+      <h4 class="sub">{tc.multicolourCards}</h4>
       <div class="seg wide">
-        <button class:on={!split} onclick={() => (split = false)}>Only in their group</button>
-        <button class:on={split} onclick={() => (split = true)}>Also in each colour</button>
+        <button class:on={!split} onclick={() => (split = false)}>{tc.onlyTheirGroup}</button>
+        <button class:on={split} onclick={() => (split = true)}>{tc.alsoEachColour}</button>
       </div>
       <p class="example">
-        Teysa Karlov (white and black) shows in
-        {#if split}<b>White</b>, <b>Black</b> and <b>Orzhov</b>{:else}<b>Orzhov</b> only{/if}.
+        {tc.exampleSplit}
+        {#if split}<b>{tc.exampleWhite}</b>, <b>{tc.exampleBlack}</b> {tc.exampleAnd} <b>Orzhov</b>{:else}<b>Orzhov</b> {tc.exampleOnly}{/if}.
       </p>
     {/if}
   </Sheet>
@@ -667,10 +664,10 @@
 {/if}
 
 {#if showMore}
-  <Sheet label="More" onclose={() => (showMore = false)}>
+  <Sheet label={tc.more} onclose={() => (showMore = false)}>
     <div class="more">
-      <button class="pill" onclick={() => setAll(true)}>Fold every group</button>
-      <button class="pill" onclick={() => setAll(false)}>Unfold every group</button>
+      <button class="pill" onclick={() => setAll(true)}>{tc.foldAll}</button>
+      <button class="pill" onclick={() => setAll(false)}>{tc.unfoldAll}</button>
     </div>
   </Sheet>
 {/if}
@@ -680,12 +677,12 @@
   <Sheet label={c.name} onclose={() => (peek = null)}>
     <img class="peek-card" src={cardImage(c.scryfall_id, "normal")} alt={c.name} />
     <p class="peek-where muted">
-      {c.qty} owned{c.boxes.length ? ` · in ${c.boxes.join(", ")}` : ""}{c.in_decks.length ? ` · in ${c.in_decks.map(([d]) => d).join(", ")}` : ""}
+      {tc.owned(c.qty)}{c.boxes.length ? ` · ${tc.inPlaces(c.boxes.join(", "))}` : ""}{c.in_decks.length ? ` · ${tc.inPlaces(c.in_decks.map(([d]) => d).join(", "))}` : ""}
     </p>
     <div class="peek-acts">
-      <button onclick={() => ((open = c.oracle_id), (peek = null))}><Info size={18} /> Details</button>
-      <button onclick={() => quick(() => addToWishlist(c.oracle_id), `${c.name} added to the wishlist.`)}><Heart size={18} /> Wishlist</button>
-      <button onclick={() => quick(() => addToProxies("card", c.scryfall_id, 1, null, proxyLang()), `${c.name} added to the proxy list.`)}><Printer size={18} /> Proxy list</button>
+      <button onclick={() => ((open = c.oracle_id), (peek = null))}><Info size={18} /> {tc.details}</button>
+      <button onclick={() => quick(() => addToWishlist(c.oracle_id), tc.addedWishlist(c.name))}><Heart size={18} /> {tc.wishlist}</button>
+      <button onclick={() => quick(() => addToProxies("card", c.scryfall_id, 1, null, proxyLang()), tc.addedProxies(c.name))}><Printer size={18} /> {tc.proxyList}</button>
     </div>
     {#if peekMsg}<p class="peek-msg" role="status">{peekMsg}</p>{/if}
   </Sheet>

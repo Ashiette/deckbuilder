@@ -1,4 +1,6 @@
 <script lang="ts" module>
+  import { t } from "$lib/i18n";
+  const tc = t.collection;
   export type Filters = {
     text: boolean; // search the rules text too
     colors: string[]; // W U B R G C
@@ -29,9 +31,7 @@
   /** "Mana value 2–4", "Mana value 7+"… or null when not filtered. */
   export function manaLabel(f: Filters): string | null {
     if (f.cmcMin == null && f.cmcMax == null) return null;
-    const lo = f.cmcMin ?? 0;
-    if (f.cmcMax == null) return `Mana value ${lo}+`;
-    return lo === f.cmcMax ? `Mana value ${lo}` : `Mana value ${lo}–${f.cmcMax}`;
+    return tc.mv(f.cmcMin ?? 0, f.cmcMax);
   }
 </script>
 
@@ -79,7 +79,7 @@
 
 <div class="filters" class:panel>
   <section>
-    <h4>Colour</h4>
+    <h4>{tc.colour}</h4>
     <div class="pips">
       {#each ["W", "U", "B", "R", "G", "C"] as c (c)}
         <button class="pip" class:on={f.colors.includes(c)} onclick={() => (f.colors = toggleIn(f.colors, c))} aria-label={c} aria-pressed={f.colors.includes(c)}>
@@ -88,21 +88,21 @@
       {/each}
     </div>
     <div class="seg">
-      {#each [["any", "Any of these"], ["all", "All of these"], ["within", "Fits the deck"]] as [m, label] (m)}
+      {#each Object.entries(tc.modeChoices) as [m, label] (m)}
         <button class:on={f.colorMode === m} onclick={() => (f.colorMode = m as Filters["colorMode"])}>{label}</button>
       {/each}
     </div>
   </section>
   <section>
-    <h4>Type</h4>
+    <h4>{tc.type}</h4>
     <div class="chips">
-      {#each TYPES as t (t)}
-        <button class="chip" class:on={f.type === t} onclick={() => (f.type = f.type === t ? "" : t)}>{t}</button>
+      {#each TYPES as ty (ty)}
+        <button class="chip" class:on={f.type === ty} onclick={() => (f.type = f.type === ty ? "" : ty)}>{tc.typeNames[ty] ?? ty}</button>
       {/each}
     </div>
   </section>
   <section>
-    <h4>Mana value</h4>
+    <h4>{tc.manaValue}</h4>
     <div class="seg mv">
       {#each MV as v (v)}
         <button class:on={mvOn(v)} onclick={() => mv(v)}>{v === 7 ? "7+" : v}</button>
@@ -110,17 +110,17 @@
     </div>
   </section>
   <section>
-    <h4>Rarity</h4>
+    <h4>{tc.rarity}</h4>
     <div class="chips">
       {#each RARITY_ORDER as r (r)}
         <button class="chip" class:on={f.rarities.includes(r)} onclick={() => (f.rarities = toggleIn(f.rarities, r))}>
-          <span class="gem {r}"></span>{capitalise(r)}
+          <span class="gem {r}"></span>{tc.rarities[r] ?? capitalise(r)}
         </button>
       {/each}
     </div>
   </section>
   <section>
-    <h4>Where</h4>
+    <h4>{tc.where}</h4>
     <div class="chips">
       {#each boxes as b (b)}
         {@const k = `box:${b}`}
@@ -130,19 +130,19 @@
         {@const k = `deck:${d}`}
         <button class="chip" class:on={f.place === k} onclick={() => (f.place = f.place === k ? "" : k)}><Layers size={14} /> {d}</button>
       {/each}
-      <select class="chip" class:on={!!f.set} bind:value={f.set} aria-label="Set">
-        <option value="">Set: any</option>
+      <select class="chip" class:on={!!f.set} bind:value={f.set} aria-label={tc.set}>
+        <option value="">{tc.setAny}</option>
         {#each sets as [code, name] (code)}<option value={code}>{name} ({code.toUpperCase()})</option>{/each}
       </select>
     </div>
-    {#if !decks.length}<p class="hint">Choose “Boxes + decks” to filter by deck.</p>{/if}
+    {#if !decks.length}<p class="hint">{tc.decksHint}</p>{/if}
   </section>
   <section>
-    <h4>Also</h4>
+    <h4>{tc.also}</h4>
     <div class="chips">
-      <button class="chip" class:on={f.foil} onclick={() => (f.foil = !f.foil)}><Sparkles size={14} /> Foil only</button>
-      <button class="chip" class:on={f.proxies} onclick={() => (f.proxies = !f.proxies)}><Printer size={14} /> With proxies</button>
-      <button class="chip" class:on={f.text} onclick={() => (f.text = !f.text)}><BookOpen size={14} /> Rules text too</button>
+      <button class="chip" class:on={f.foil} onclick={() => (f.foil = !f.foil)}><Sparkles size={14} /> {tc.foilOnly}</button>
+      <button class="chip" class:on={f.proxies} onclick={() => (f.proxies = !f.proxies)}><Printer size={14} /> {tc.withProxies}</button>
+      <button class="chip" class:on={f.text} onclick={() => (f.text = !f.text)}><BookOpen size={14} /> {tc.rulesToo}</button>
     </div>
   </section>
 </div>

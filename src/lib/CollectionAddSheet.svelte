@@ -9,6 +9,8 @@
   import X from "@lucide/svelte/icons/x";
   import Sparkles from "@lucide/svelte/icons/sparkles";
   import Sheet from "$lib/Sheet.svelte";
+  import { t } from "$lib/i18n";
+  const ta = t.collection.add;
   import { addToBox, cardImage, cardPrintings, findCards, keep, places, remember, type Place, type PrintingChoice, type Suggestion } from "$lib/api";
 
   let { onclose, ondone }: { onclose: () => void; ondone: (message: string) => void } = $props();
@@ -52,7 +54,7 @@
   async function scryfall() {
     const query = q.trim();
     if (query.length < 2) return;
-    busy = "Searching…";
+    busy = ta.searching;
     error = "";
     try {
       online = (await findCards(query, true)).filter((c) => !local.some((l) => l.oracle_id === c.oracle_id));
@@ -64,7 +66,7 @@
   }
 
   const where = (c: Suggestion) =>
-    c.owned === 0 ? "You have none" : [c.in_boxes ? `${c.in_boxes} in ${c.in_boxes > 1 ? "boxes" : "a box"}` : "", c.in_decks.length ? `in ${c.in_decks.join(", ")}` : ""].filter(Boolean).join(" · ");
+    c.owned === 0 ? ta.none : [c.in_boxes ? ta.inBoxes(c.in_boxes) : "", c.in_decks.length ? t.collection.inPlaces(c.in_decks.join(", ")) : ""].filter(Boolean).join(" · ");
   const count = (c: Suggestion) => lines.filter((l) => l.oracle_id === c.oracle_id).reduce((n, l) => n + l.qty, 0);
 
   // Tapping a card adds one copy (another tap, one more).
@@ -94,7 +96,7 @@
   }
 
   async function save() {
-    busy = "Adding…";
+    busy = ta.adding;
     error = "";
     try {
       const [id, n] = await addToBox(
@@ -103,7 +105,7 @@
         lines.map((l) => [l.scryfall_id, l.qty, l.foil]),
       );
       keep("addToBox", id);
-      ondone(`${n} card${n === 1 ? "" : "s"} added to ${boxName}.`);
+      ondone(ta.done(n, boxName));
     } catch (e) {
       error = String(e);
     } finally {
@@ -122,19 +124,19 @@
   </li>
 {/snippet}
 
-<Sheet label="Add cards" {onclose} width={600}>
-  <h3 class="sheet-title">Add cards to your collection</h3>
+<Sheet label={t.collection.addCards} {onclose} width={600}>
+  <h3 class="sheet-title">{ta.title}</h3>
   <label class="boxrow">
-    Into box
-    <select bind:value={box} aria-label="Box">
+    {ta.intoBox}
+    <select bind:value={box} aria-label={ta.box}>
       {#each boxes as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
-      <option value="new">New box…</option>
+      <option value="new">{ta.newBox}</option>
     </select>
-    {#if box === "new"}<input class="newbox" bind:value={newBox} placeholder="Its name" aria-label="New box name" />{/if}
+    {#if box === "new"}<input class="newbox" bind:value={newBox} placeholder={ta.itsName} aria-label={ta.newBoxName} />{/if}
   </label>
 
   {#if lines.length}
-    <h4>To add · {total}</h4>
+    <h4>{ta.toAdd(total)}</h4>
     <ul class="lines">
       {#each lines as l, i (i)}
         <li>
@@ -142,16 +144,16 @@
           <span class="nm">
             <b>{l.name}</b>
             <span class="opts">
-              <button class="mini" onclick={() => choosePrinting(l)}>{l.label || "Printing…"}</button>
-              <button class="mini" class:on={l.foil} aria-pressed={l.foil} onclick={() => (l.foil = !l.foil)}><Sparkles size={13} /> Foil</button>
+              <button class="mini" onclick={() => choosePrinting(l)}>{l.label || ta.printing}</button>
+              <button class="mini" class:on={l.foil} aria-pressed={l.foil} onclick={() => (l.foil = !l.foil)}><Sparkles size={13} /> {t.collection.foil}</button>
             </span>
           </span>
           <span class="qty">
-            <button class="round q" onclick={() => (l.qty > 1 ? l.qty-- : lines.splice(i, 1))} aria-label={l.qty > 1 ? "One fewer" : "Take it off"}>
+            <button class="round q" onclick={() => (l.qty > 1 ? l.qty-- : lines.splice(i, 1))} aria-label={l.qty > 1 ? ta.oneFewer : ta.takeOff}>
               {#if l.qty > 1}<Minus size={15} />{:else}<X size={15} />{/if}
             </button>
             <b>{l.qty}</b>
-            <button class="round q" onclick={() => l.qty++} aria-label="One more"><Plus size={15} /></button>
+            <button class="round q" onclick={() => l.qty++} aria-label={ta.oneMore}><Plus size={15} /></button>
           </span>
         </li>
       {/each}
@@ -160,43 +162,43 @@
 
   <form class="find" onsubmit={(e) => (e.preventDefault(), scryfall())}>
     <SearchIcon size={16} />
-    <input bind:this={input} type="search" bind:value={q} oninput={typed} placeholder="Card name" aria-label="Card name" enterkeyhint="search" />
+    <input bind:this={input} type="search" bind:value={q} oninput={typed} placeholder={ta.cardName} aria-label={ta.cardName} enterkeyhint="search" />
   </form>
   {#if q.trim().length >= 2}
     {#if local.length}
       <ul class="results">{#each local as c (c.oracle_id)}{@render result(c)}{/each}</ul>
     {/if}
     {#if online === null}
-      <button class="pill more" disabled={!!busy} onclick={scryfall}><SearchIcon size={15} /> {busy || "Search every card (Scryfall)"}</button>
+      <button class="pill more" disabled={!!busy} onclick={scryfall}><SearchIcon size={15} /> {busy || ta.searchEvery}</button>
     {:else if online.length}
-      <h4>Every card</h4>
+      <h4>{ta.everyCard}</h4>
       <ul class="results">{#each online as c (c.oracle_id)}{@render result(c)}{/each}</ul>
     {:else}
-      <p class="muted small">Scryfall has nothing else by that name.</p>
+      <p class="muted small">{ta.nothingElse}</p>
     {/if}
   {:else if !lines.length}
-    <p class="muted small">Tap a card to add a copy, again for another. Enter searches every card.</p>
+    <p class="muted small">{ta.tapHint}</p>
   {/if}
   {#if error}<p class="error">{error}</p>{/if}
   <div class="acts">
     <button class="primary" disabled={!!busy || !lines.length || !boxName} onclick={save}>
-      {lines.length ? `Add ${total} card${total === 1 ? "" : "s"}${boxName ? ` to ${boxName}` : ""}` : "Add cards"}
+      {lines.length ? ta.addN(total, boxName) : t.collection.addCards}
     </button>
-    <button onclick={onclose}>Cancel</button>
+    <button onclick={onclose}>{t.common.cancel}</button>
   </div>
 </Sheet>
 
 {#if printingsFor}
-  <Sheet label="Choose the printing" onclose={() => (printingsFor = null)} width={640}>
-    <h3 class="sheet-title">{printingsFor.name}: which printing?</h3>
+  <Sheet label={ta.choosePrinting} onclose={() => (printingsFor = null)} width={640}>
+    <h3 class="sheet-title">{ta.whichPrinting(printingsFor.name)}</h3>
     {#if !printings}
-      <p class="muted">Loading the printings…</p>
+      <p class="muted">{ta.loadingPrintings}</p>
     {:else}
       <div class="prints">
         {#each printings as p (p.scryfall_id)}
           <button class="print" class:on={p.scryfall_id === printingsFor.scryfall_id} onclick={() => pickPrinting(p)}>
             <img src={cardImage(p.scryfall_id, "normal")} alt="{p.set_name} #{p.collector_number}" loading="lazy" />
-            <small>{p.set_code.toUpperCase()} #{p.collector_number}{p.owned ? ` · ${p.owned} owned` : ""}</small>
+            <small>{p.set_code.toUpperCase()} #{p.collector_number}{p.owned ? ` · ${t.collection.owned(p.owned)}` : ""}</small>
           </button>
         {/each}
       </div>
