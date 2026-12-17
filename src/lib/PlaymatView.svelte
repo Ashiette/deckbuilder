@@ -1,5 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import { t } from "$lib/i18n";
+  const tpm = t.playmat;
   // Playmat (round 41): a solo table to try a deck, full screen and always dark, the commander's art as
   // the mat. Touch a card on the battlefield to tap it; hold it (or right-click) for its actions; swipe
   // a card of the hand up to play it. The battlefield sorts itself (creatures, other permanents, lands
@@ -409,7 +411,7 @@
     let n = 0;
     act((g) => (n = roll(g, sides)));
     more = false;
-    say(sides === 2 ? (n === 1 ? "Heads" : "Tails") : `d${sides}: ${n}`);
+    say(sides === 2 ? (n === 1 ? tpm.heads : tpm.tails) : `d${sides}: ${n}`);
   }
 
   // ---------- Card sizes on big screens ----------
@@ -451,7 +453,7 @@
 
 {#snippet face(c: PCard, size: "small" | "normal" = "small")}
   <img decoding="async" src={img(c, size)} alt={c.name} draggable="false" />
-  {#if c.zombie}<span class="zmark">Zombie 2/2</span>{:else if c.token}<span class="zmark tok">Token</span>{/if}
+  {#if c.zombie}<span class="zmark">Zombie 2/2</span>{:else if c.token}<span class="zmark tok">{tpm.token}</span>{/if}
   {#if c.counters}<span class="ct" class:neg={c.counters < 0}>{c.counters > 0 ? `+${c.counters}` : c.counters}</span>{/if}
 {/snippet}
 
@@ -486,26 +488,26 @@
 {#snippet piles()}
   <div class="piles">
     <div class="z cmd" {...dropZone("command")} class:over={over === "command"}>
-      <div class="zl">Command</div>
+      <div class="zl">{tpm.command}</div>
       <div class="zrow">
         {#each g!.zones.command as c (c.id)}{@render cardView(c, "command")}{:else}<span class="empty">—</span>{/each}
       </div>
       {#each g!.zones.command.filter((c) => c.casts) as c (c.id)}
-        <small class="tax"><Crown size={12} /> Tax +{tax(c)}{g!.zones.command.length > 1 ? ` · ${c.name.split(",")[0]}` : ""}</small>
+        <small class="tax"><Crown size={12} /> {tpm.tax(tax(c), g!.zones.command.length > 1 ? c.name.split(",")[0] : "")}</small>
       {/each}
     </div>
-    <button class="z" onclick={() => act((g) => draw(g))} {...dropZone("library")} class:over={over === "library"} title="Draw a card">
-      <span class="zl">Library</span>{@render back(g!.zones.library.length)}
+    <button class="z" onclick={() => act((g) => draw(g))} {...dropZone("library")} class:over={over === "library"} title={tpm.drawCard}>
+      <span class="zl">{tpm.library}</span>{@render back(g!.zones.library.length)}
     </button>
     <button class="z" onclick={() => (browse = "graveyard")} {...dropZone("graveyard")} class:over={over === "graveyard"}>
-      <span class="zl">Graveyard</span>
+      <span class="zl">{tpm.graveyard}</span>
       {#if g!.zones.graveyard.length}
         {@const top = g!.zones.graveyard[g!.zones.graveyard.length - 1]}
         <span class="ztop"><img src={img(top)} alt={top.name} draggable="false" /><b class="many">{g!.zones.graveyard.length}</b></span>
       {:else}<span class="dash">0</span>{/if}
     </button>
     <button class="z" onclick={() => (browse = "exile")} {...dropZone("exile")} class:over={over === "exile"}>
-      <span class="zl">Exile</span>
+      <span class="zl">{tpm.exile}</span>
       {#if g!.zones.exile.length}
         {@const top = g!.zones.exile[g!.zones.exile.length - 1]}
         <span class="ztop"><img src={img(top)} alt={top.name} draggable="false" /><b class="many">{g!.zones.exile.length}</b></span>
@@ -516,18 +518,18 @@
 
 {#snippet life()}
   <div class="life">
-    <button onclick={() => act((g) => (g.life -= 1))} aria-label="Lose 1 life"><Minus size={17} /></button>
+    <button onclick={() => act((g) => (g.life -= 1))} aria-label={tpm.loseLife}><Minus size={17} /></button>
     <b><Heart size={15} />{g!.life}</b>
-    <button onclick={() => act((g) => (g.life += 1))} aria-label="Gain 1 life"><Plus size={17} /></button>
+    <button onclick={() => act((g) => (g.life += 1))} aria-label={tpm.gainLife}><Plus size={17} /></button>
   </div>
 {/snippet}
 
 {#snippet actions(column = false)}
   <div class="acts" class:column>
-    <button class="btn" onclick={() => act((g) => draw(g))}><Plus size={16} />Draw</button>
-    <button class="btn" onclick={openSearch}><Search size={16} />Search</button>
-    <button class="btn" onclick={() => (browse = "tokens")}><Sparkles size={16} />Tokens</button>
-    {#if column}<button class="btn" onclick={() => rolled(6)}><Dices size={16} />Dice</button>{/if}
+    <button class="btn" onclick={() => act((g) => draw(g))}><Plus size={16} />{tpm.draw}</button>
+    <button class="btn" onclick={openSearch}><Search size={16} />{tpm.search}</button>
+    <button class="btn" onclick={() => (browse = "tokens")}><Sparkles size={16} />{tpm.tokens}</button>
+    {#if column}<button class="btn" onclick={() => rolled(6)}><Dices size={16} />{tpm.dice}</button>{/if}
     <button class="btn acc" onclick={() => (act(nextTurn), buzz(10))}><RefreshCw size={16} />Next turn{column && !side ? " · untap, draw" : ""}</button>
   </div>
 {/snippet}
@@ -543,9 +545,9 @@
 
 {#snippet battlefield()}
   <div class="field" bind:this={fieldEl} {...dropZone("battlefield")} class:over={over === "battlefield"} class:armed>
-    {#if pull}<div class="playhere" class:on={armed}>{armed ? "Let go to play it" : "Swipe up to play"}</div>{/if}
+    {#if pull}<div class="playhere" class:on={armed}>{armed ? tpm.letGo : tpm.swipeUp}</div>{/if}
     {#if !g!.zones.battlefield.length}
-      <p class="hint">Swipe a card of your hand up to play it. Touch a permanent to tap it; hold it for more.</p>
+      <p class="hint">{tpm.handHint}</p>
     {/if}
     {#if field.creatures.length}<div class="frow big">{#each field.creatures as p (p.key)}{@render pile(p)}{/each}</div>{/if}
     {#if field.others.length}<div class="frow mid">{#each field.others as p (p.key)}{@render pile(p)}{/each}</div>{/if}
@@ -555,7 +557,7 @@
 
 {#snippet hand()}
   <div class="handzone" {...dropZone("hand")} class:over={over === "hand"}>
-    <div class="hhead"><span class="zl">Hand · {g!.zones.hand.length}</span>{#if screen.touch}<span class="hint small">Swipe a card up to play it</span>{/if}</div>
+    <div class="hhead"><span class="zl">{tpm.hand(g!.zones.hand.length)}</span>{#if screen.touch}<span class="hint small">{tpm.swipeCard}</span>{/if}</div>
     <div class="fan" bind:clientWidth={handWidth} style:--hw="{handCard}px">
       {#each g!.zones.hand as c, i (c.id)}
         <div
@@ -578,18 +580,18 @@
   <div class="shade"></div>
 
   {#if error}
-    <div class="center"><p>{error}</p><button class="btn" onclick={onclose}>Back</button></div>
+    <div class="center"><p>{error}</p><button class="btn" onclick={onclose}>{tpm.back}</button></div>
   {:else if !g}
-    <div class="center"><p class="hint">Shuffling…</p></div>
+    <div class="center"><p class="hint">{tpm.shuffling}</p></div>
   {:else if !wide}
     <!-- ---------- Phone upright ---------- -->
     <div class="phone">
       <div class="top">
-        <button class="rb" onclick={onclose} aria-label="Back"><ChevronLeft size={20} /></button>
-        <div class="ttl"><b>Turn {g.turn}</b><small>{lands} land{lands === 1 ? "" : "s"}, {untappedLands} open</small></div>
+        <button class="rb" onclick={onclose} aria-label={tpm.back}><ChevronLeft size={20} /></button>
+        <div class="ttl"><b>{tpm.turnLands(g.turn, lands, untappedLands)}</b><small>{tpm.landsOpen(lands, untappedLands)}</small></div>
         {@render life()}
-        <button class="rb" disabled={!history.length} onclick={undo} aria-label="Undo"><Undo2 size={18} /></button>
-        <button class="rb" onclick={() => (more = true)} aria-label="More"><Ellipsis size={18} /></button>
+        <button class="rb" disabled={!history.length} onclick={undo} aria-label={tpm.undo}><Undo2 size={18} /></button>
+        <button class="rb" onclick={() => (more = true)} aria-label={tpm.more}><Ellipsis size={18} /></button>
       </div>
       {@render piles()}
       {@render battlefield()}
@@ -601,8 +603,8 @@
     <div class="cols">
       <aside class="left">
         <div class="lhead">
-          <button class="rb" onclick={onclose} aria-label="Back"><ChevronLeft size={20} /></button>
-          <div class="ttl"><b>Turn {g.turn}</b><small>{lands} land{lands === 1 ? "" : "s"}, {untappedLands} open</small></div>
+          <button class="rb" onclick={onclose} aria-label={tpm.back}><ChevronLeft size={20} /></button>
+          <div class="ttl"><b>{tpm.turnLands(g.turn, lands, untappedLands)}</b><small>{tpm.landsOpen(lands, untappedLands)}</small></div>
         </div>
         {@render life()}
         {@render piles()}
@@ -613,18 +615,18 @@
       </main>
       <aside class="right glass">
         <div class="rhead">
-          <button class="rb" disabled={!history.length} onclick={undo} aria-label="Undo"><Undo2 size={18} /></button>
-          <button class="rb" onclick={() => (more = true)} aria-label="More"><Ellipsis size={18} /></button>
+          <button class="rb" disabled={!history.length} onclick={undo} aria-label={tpm.undo}><Undo2 size={18} /></button>
+          <button class="rb" onclick={() => (more = true)} aria-label={tpm.more}><Ellipsis size={18} /></button>
         </div>
         {@render actions(true)}
         {#if !side}
-          <div class="zl lh">What happened</div>
+          <div class="zl lh">{tpm.whatHappened}</div>
           {@render logList()}
           {#if pc}
             <div class="keys">
-              <span><kbd>D</kbd>draw</span><span><kbd>N</kbd>next turn</span><span><kbd>U</kbd>untap all</span>
-              <span><kbd>Space</kbd>tap the card under the mouse</span><span><kbd>S</kbd>search · <kbd>T</kbd>tokens</span>
-              <span><kbd>Ctrl Z</kbd>undo · <kbd>Esc</kbd>back</span>
+              <span><kbd>D</kbd>{tpm.keyDraw}</span><span><kbd>N</kbd>{tpm.keyNext}</span><span><kbd>U</kbd>{tpm.keyUntap}</span>
+              <span><kbd>Space</kbd>{tpm.keyTap}</span><span><kbd>S</kbd>{tpm.keySearch} · <kbd>T</kbd>{tpm.keyTokens}</span>
+              <span><kbd>Ctrl Z</kbd>{tpm.keyUndo} · <kbd>Esc</kbd>{tpm.keyBack}</span>
             </div>
           {/if}
         {/if}
@@ -635,12 +637,12 @@
   <!-- ---------- Opening hand ---------- -->
   {#if g && !g.kept}
     <div class="opening">
-      <button class="rb oback" onclick={onclose} aria-label="Back"><ChevronLeft size={20} /></button>
+      <button class="rb oback" onclick={onclose} aria-label={tpm.back}><ChevronLeft size={20} /></button>
       <div class="otitle">
-        <h2>Opening hand</h2>
+        <h2>{tpm.openingHand}</h2>
         <p>
-          {g.zones.hand.length} cards · {facts?.lands} land{facts?.lands === 1 ? "" : "s"}{facts?.rocks ? `, ${facts.rocks} mana rock${facts.rocks === 1 ? "" : "s"}` : ""}
-          {#if g.mulligans}· {g.mulligans} mulligan{g.mulligans > 1 ? "s" : ""}{:else}· your first mulligan is free{/if}
+          {tpm.handLine(g.zones.hand.length, facts?.lands ?? 0, facts?.rocks ?? 0)}
+          {#if g.mulligans}{tpm.mulligans(g.mulligans)}{:else}{tpm.freeMulligan}{/if}
         </p>
       </div>
       <div class="ohand">
@@ -649,16 +651,16 @@
         {/each}
       </div>
       <div class="ofacts">
-        <div><span>Lands</span><b>{facts?.lands}</b></div>
-        <div><span>Spells</span><b>{facts?.spells}</b></div>
-        {#if facts?.cheap.length}<div><span>Cheapest spells (mana value)</span><b>{facts.cheap.join(" · ")}</b></div>{/if}
+        <div><span>{tpm.lands}</span><b>{facts?.lands}</b></div>
+        <div><span>{tpm.spells}</span><b>{facts?.spells}</b></div>
+        {#if facts?.cheap.length}<div><span>{tpm.cheapest}</span><b>{facts.cheap.join(" · ")}</b></div>{/if}
       </div>
       <div class="obtns">
-        <button class="btn acc big" onclick={() => act(keepHand)}>Keep these {g.zones.hand.length}</button>
+        <button class="btn acc big" onclick={() => act(keepHand)}>{tpm.keep(g.zones.hand.length)}</button>
         <button class="btn" disabled={mulliganSize(g.mulligans) === 0} onclick={() => act(mulligan)}>
-          <Shuffle size={16} />Mulligan · a new hand of {mulliganSize(g.mulligans)}
+          <Shuffle size={16} />{tpm.mulligan(mulliganSize(g.mulligans))}
         </button>
-        <small class="hint">Then 7, 6, 5…; the cards put back are shuffled into the library</small>
+        <small class="hint">{tpm.mulliganHint}</small>
       </div>
     </div>
   {/if}
@@ -669,17 +671,17 @@
     <div class="dim" onclick={() => (more = false)}>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <div class="menu" onclick={(e) => e.stopPropagation()}>
-        <button onclick={() => (act(untapAll), (more = false))}><RotateCw size={17} />Untap all</button>
-        <button onclick={() => ((browse = "top"), (more = false))}><Search size={17} />Look at the top cards…</button>
-        <button onclick={() => (act((g) => mill(g, 1)), (more = false))}><Skull size={17} />Mill 1</button>
-        <button onclick={() => (act(shuffleLibrary), (more = false), say("Library shuffled"))}><Shuffle size={17} />Shuffle the library</button>
+        <button onclick={() => (act(untapAll), (more = false))}><RotateCw size={17} />{tpm.untapAll}</button>
+        <button onclick={() => ((browse = "top"), (more = false))}><Search size={17} />{tpm.lookTop}</button>
+        <button onclick={() => (act((g) => mill(g, 1)), (more = false))}><Skull size={17} />{tpm.mill1}</button>
+        <button onclick={() => (act(shuffleLibrary), (more = false), say(tpm.shuffled))}><Shuffle size={17} />{tpm.shuffle}</button>
         <div class="mrow">
           <button onclick={() => rolled(6)}><Dices size={17} />d6</button>
           <button onclick={() => rolled(20)}>d20</button>
-          <button onclick={() => rolled(2)}>Coin</button>
+          <button onclick={() => rolled(2)}>{tpm.coin}</button>
         </div>
-        {#if !wide || side}<button onclick={() => ((browse = "log"), (more = false))}><BookOpen size={17} />What happened</button>{/if}
-        <button class="danger" onclick={start}><RefreshCw size={17} />New game</button>
+        {#if !wide || side}<button onclick={() => ((browse = "log"), (more = false))}><BookOpen size={17} />{tpm.whatHappened}</button>{/if}
+        <button class="danger" onclick={start}><RefreshCw size={17} />{tpm.newGame}</button>
       </div>
     </div>
   {/if}
@@ -693,10 +695,10 @@
         <div class="handle"></div>
         <div class="shead">
           <h3>
-            {#if browse === "tokens"}Tokens{:else if browse === "log"}What happened{:else if browse === "top"}Top of the library{:else}{ZONE_NAMES[browse]}{/if}
-            {#if browse !== "tokens" && browse !== "log"}<small>{browse === "library" ? `${g.zones.library.length} cards` : browsed.length}</small>{/if}
+            {#if browse === "tokens"}{tpm.tokens}{:else if browse === "log"}{tpm.whatHappened}{:else if browse === "top"}{tpm.topOfLibrary}{:else}{ZONE_NAMES[browse]}{/if}
+            {#if browse !== "tokens" && browse !== "log"}<small>{browse === "library" ? tpm.nCards(g.zones.library.length) : browsed.length}</small>{/if}
           </h3>
-          <button class="rb" onclick={() => (browse = null)} aria-label="Close"><X size={17} /></button>
+          <button class="rb" onclick={() => (browse = null)} aria-label={t.common.close}><X size={17} /></button>
         </div>
         {#if browse === "log"}
           {@render logList()}
@@ -711,23 +713,23 @@
               {/each}
             </div>
           {:else}
-            <p class="hint">This deck's cards make no tokens Scryfall knows of.</p>
+            <p class="hint">{tpm.noTokens}</p>
           {/if}
-          <p class="hint">Copies of a card (and Ratadrabik's Zombie copies): hold the card on the battlefield or in the graveyard.</p>
+          <p class="hint">{tpm.copiesHint}</p>
         {:else}
           {#if browse === "top"}
             <div class="stepper">
-              <span>How many</span>
-              <button onclick={() => (topCount = Math.max(1, topCount - 1))} aria-label="Fewer"><Minus size={15} /></button>
+              <span>{tpm.howMany}</span>
+              <button onclick={() => (topCount = Math.max(1, topCount - 1))} aria-label={tpm.fewer}><Minus size={15} /></button>
               <b>{topCount}</b>
-              <button onclick={() => (topCount = Math.min(g!.zones.library.length, topCount + 1))} aria-label="More"><Plus size={15} /></button>
+              <button onclick={() => (topCount = Math.min(g!.zones.library.length, topCount + 1))} aria-label={tpm.more}><Plus size={15} /></button>
             </div>
-            <p class="hint">In order, the top card first. Touch a card to move it.</p>
+            <p class="hint">{tpm.topHint}</p>
           {:else if browse === "library"}
-            <label class="find"><Search size={17} /><input placeholder="Name or type…" bind:value={searchText} /><small>{browsed.length} found</small></label>
+            <label class="find"><Search size={17} /><input placeholder={tpm.nameOrType} bind:value={searchText} /><small>{tpm.found(browsed.length)}</small></label>
             <div class="chips">
               {#each KINDS as [k] (k)}
-                <button class="chip" class:on={kind === k} onclick={() => (kind = kind === k ? null : k)}>{k}</button>
+                <button class="chip" class:on={kind === k} onclick={() => (kind = kind === k ? null : k)}>{tpm.kinds[k] ?? k}</button>
               {/each}
             </div>
           {/if}
@@ -735,11 +737,11 @@
             {#each browsed as c (c.id)}
               <button class="pick" onclick={() => (menuFor = c.id)} title={c.name}><img loading="lazy" decoding="async" src={img(c)} alt={c.name} /></button>
             {:else}
-              <p class="hint">Empty.</p>
+              <p class="hint">{tpm.empty}</p>
             {/each}
           </div>
           {#if browse === "library"}
-            <button class="btn wide-btn" onclick={() => (act(shuffleLibrary), (browse = null))}>Done · shuffle</button>
+            <button class="btn wide-btn" onclick={() => (act(shuffleLibrary), (browse = null))}>{tpm.doneShuffle}</button>
           {/if}
         {/if}
       </div>
@@ -761,47 +763,47 @@
         <div class="shead">
           <div class="cname">
             <b>{c.name}</b>
-            <small>{ZONE_NAMES[menuZone]}{c.tapped ? " · tapped" : ""}{c.zombie ? " · 2/2 black Zombie token" : c.token ? " · token" : ""}{c.commander && c.casts ? ` · tax +${tax(c)}` : ""}</small>
+            <small>{ZONE_NAMES[menuZone]}{c.tapped ? tpm.tapped : ""}{c.zombie ? tpm.zombieToken : c.token ? tpm.tokenSuffix : ""}{c.commander && c.casts ? tpm.taxSuffix(tax(c)) : ""}</small>
           </div>
           {#if menuZone === "battlefield"}
-            <div class="stepper" title="Counters">
-              <button onclick={() => act((g) => (cardIn(g, c.id)!.counters -= 1))} aria-label="−1 counter"><Minus size={15} /></button>
+            <div class="stepper" title={tpm.counters}>
+              <button onclick={() => act((g) => (cardIn(g, c.id)!.counters -= 1))} aria-label={tpm.minusCounter}><Minus size={15} /></button>
               <b>{c.counters > 0 ? `+${c.counters}` : c.counters}</b>
-              <button onclick={() => act((g) => (cardIn(g, c.id)!.counters += 1))} aria-label="+1 counter"><Plus size={15} /></button>
+              <button onclick={() => act((g) => (cardIn(g, c.id)!.counters += 1))} aria-label={tpm.plusCounter}><Plus size={15} /></button>
             </div>
           {/if}
           <span class="cvbtns">
             {#if c.hasBack}
-              <button class="rb" onclick={() => act((g) => (cardIn(g, c.id)!.flipped = !c.flipped))} aria-label="Turn over" title="Turn over"><RefreshCw size={17} /></button>
+              <button class="rb" onclick={() => act((g) => (cardIn(g, c.id)!.flipped = !c.flipped))} aria-label={tpm.turnOver} title={tpm.turnOver}><RefreshCw size={17} /></button>
             {/if}
-            <button class="rb" onclick={close} aria-label="Close"><X size={17} /></button>
+            <button class="rb" onclick={close} aria-label={t.common.close}><X size={17} /></button>
           </span>
         </div>
         <div class="agrid">
           {#if menuZone === "battlefield"}
-            <button class="acc" onclick={() => (act((g) => toggleTap(g, c.id)), close())}><RotateCw size={18} />{c.tapped ? "Untap" : "Tap"}</button>
+            <button class="acc" onclick={() => (act((g) => toggleTap(g, c.id)), close())}><RotateCw size={18} />{c.tapped ? tpm.untap : tpm.tap}</button>
           {:else}
             <button class="acc" onclick={() => send("battlefield")}>
-              <Play size={18} />{menuZone === "hand" || menuZone === "command" ? (spell(c) ? "Cast it" : "Play it") : "Battlefield"}
+              <Play size={18} />{menuZone === "hand" || menuZone === "command" ? (spell(c) ? tpm.castIt : tpm.playIt) : tpm.battlefield}
             </button>
           {/if}
-          {#if menuZone !== "hand"}<button onclick={() => send("hand")}><Hand size={18} />{menuZone === "battlefield" ? "Back to hand" : "To hand"}</button>{/if}
-          {#if menuZone !== "graveyard"}<button onclick={() => send("graveyard")}><Skull size={18} />Graveyard</button>{/if}
-          {#if menuZone !== "exile"}<button onclick={() => send("exile")}><X size={18} />Exile</button>{/if}
-          {#if c.commander && menuZone !== "command"}<button onclick={() => send("command")}><Crown size={18} />Command zone</button>{/if}
+          {#if menuZone !== "hand"}<button onclick={() => send("hand")}><Hand size={18} />{menuZone === "battlefield" ? tpm.backToHand : tpm.toHand}</button>{/if}
+          {#if menuZone !== "graveyard"}<button onclick={() => send("graveyard")}><Skull size={18} />{tpm.graveyard}</button>{/if}
+          {#if menuZone !== "exile"}<button onclick={() => send("exile")}><X size={18} />{tpm.exile}</button>{/if}
+          {#if c.commander && menuZone !== "command"}<button onclick={() => send("command")}><Crown size={18} />{tpm.commandZone}</button>{/if}
           {#if !c.token}
-            {#if menuZone !== "library"}<button onclick={() => send("library")}><ArrowUpToLine size={18} />Library top</button>{/if}
-            <button onclick={() => send("library", true)}><ArrowDownToLine size={18} />Library bottom</button>
+            {#if menuZone !== "library"}<button onclick={() => send("library")}><ArrowUpToLine size={18} />{tpm.libraryTop}</button>{/if}
+            <button onclick={() => send("library", true)}><ArrowDownToLine size={18} />{tpm.libraryBottom}</button>
           {/if}
           {#if (menuZone === "battlefield" || menuZone === "graveyard") && !c.zombie}
-            <button onclick={() => (act((g) => copyOf(g, c.id, false)), close())}><Copy size={18} />Token copy</button>
+            <button onclick={() => (act((g) => copyOf(g, c.id, false)), close())}><Copy size={18} />{tpm.tokenCopy}</button>
             {#if isCreature(c)}
-              <button onclick={() => (act((g) => copyOf(g, c.id, true)), close())}><Skull size={18} />Zombie copy</button>
+              <button onclick={() => (act((g) => copyOf(g, c.id, true)), close())}><Skull size={18} />{tpm.zombieCopy}</button>
             {/if}
           {/if}
-          {#if c.oracleId}<button onclick={() => (detail = c.oracleId!)}><BookOpen size={18} />Card details</button>{/if}
+          {#if c.oracleId}<button onclick={() => (detail = c.oracleId!)}><BookOpen size={18} />{tpm.cardDetails}</button>{/if}
         </div>
-        <p class="hint small">{screen.touch ? "Swipe down to close · touch a permanent to tap it" : "Esc closes · click a permanent to tap it · drag cards to a pile"}</p>
+        <p class="hint small">{screen.touch ? tpm.sheetHintTouch : tpm.sheetHintMouse}</p>
       </div>
     </div>
   {/if}
