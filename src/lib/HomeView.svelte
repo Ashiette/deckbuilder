@@ -8,6 +8,9 @@
   import Hammer from "@lucide/svelte/icons/hammer";
   import Play from "@lucide/svelte/icons/play";
   import Trophy from "@lucide/svelte/icons/trophy";
+  import ChevronLeft from "@lucide/svelte/icons/chevron-left";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import { stillMotion } from "$lib/prefs.svelte";
   import { cardImage, home, keep, openUrl, refreshWishPrices, remember, type HomeData, type HomeDeck } from "$lib/api";
   import TrendingDown from "@lucide/svelte/icons/trending-down";
   import { euros as euros2 } from "$lib/euros";
@@ -87,13 +90,15 @@
   });
 
   const byId = (id: number) => data?.decks.find((d) => d.id === id);
-  // Most played decks; with no game logged yet, your decks (the real ones) stand in.
+  // Every real deck (planned ones left out): the most played first, then the others by name.
   const panels = $derived.by(() => {
     if (!data) return [];
-    const played = data.most_played.map(byId).filter((d): d is HomeDeck => !!d);
+    const played = data.most_played.map(byId).filter((d): d is HomeDeck => !!d && !d.planned);
     const rest = data.decks.filter((d) => !d.planned && !played.includes(d));
-    return [...played, ...rest].slice(0, wide || short ? 3 : 5);
+    return [...played, ...rest];
   });
+  // Tablet sideways and PC: three at a time, ‹ › scroll by a screenful.
+  const page = (dir: number) => strip?.scrollBy({ left: dir * strip.clientWidth, behavior: stillMotion() ? "auto" : "smooth" });
   const recent = $derived(
     (data?.recently_played ?? [])
       .map(byId)
@@ -210,7 +215,15 @@
 
       {#if panels.length}
         <section class="a-most">
-          <h3 class="label">{data.most_played.length ? "Most played" : "Your decks"}</h3>
+          <div class="most-head">
+            <h3 class="label">{data.most_played.length ? "Your decks, most played first" : "Your decks"}</h3>
+            {#if (wide || short) && panels.length > 3}
+              <span class="pager">
+                <button class="round small" onclick={() => page(-1)} aria-label="Previous decks"><ChevronLeft size={16} /></button>
+                <button class="round small" onclick={() => page(1)} aria-label="Next decks"><ChevronRight size={16} /></button>
+              </span>
+            {/if}
+          </div>
           <div class="panels" bind:this={strip} onscroll={onScroll}>
             {#each panels as d, i (d.id)}
               <button class="panel glass" class:front={i === front} use:press={() => (held = d)} onclick={() => openDeck(d.id)}>
@@ -226,7 +239,9 @@
               </button>
             {/each}
           </div>
-          {#if panels.length > 1 && !wide && !short}
+          {#if panels.length > 8 && !wide && !short}
+            <p class="count">{front + 1} / {panels.length}</p>
+          {:else if panels.length > 1 && !wide && !short}
             <div class="dots">
               {#each panels as d, i (d.id)}<button class:on={i === front} onclick={() => toPanel(i)} aria-label="Show {d.name}"></button>{/each}
             </div>
@@ -573,13 +588,12 @@
     grid-template-areas: "most recent" "most actions" "games pending" "drops drops" "coll coll";
   }
   .home.short .panels {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
     margin: 0;
     padding: 0;
-    overflow: visible;
+    scroll-padding-inline: 0;
   }
   .home.short .panel {
+    flex: 0 0 calc((100% - 24px) / 3);
     width: auto;
     max-width: none;
     aspect-ratio: 0.55;
@@ -662,11 +676,9 @@
     scroll-padding-inline: 14px;
   }
   .wide .panels {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
     margin: 0;
     padding: 0;
-    overflow: visible;
+    scroll-padding-inline: 0;
   }
   .panel {
     position: relative;
@@ -681,6 +693,7 @@
     border-radius: 22px;
   }
   .wide .panel {
+    flex: 0 0 calc((100% - 24px) / 3);
     width: auto;
     max-width: none;
     aspect-ratio: 0.95;
@@ -730,6 +743,26 @@
   .panel-name small {
     opacity: 0.75;
     font-size: 14px;
+  }
+  .most-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .pager {
+    display: flex;
+    gap: 6px;
+  }
+  .pager .round {
+    width: 32px;
+    height: 32px;
+  }
+  .count {
+    margin: 8px 0 0;
+    text-align: center;
+    font-size: 12.5px;
+    color: var(--muted);
   }
   .dots {
     display: flex;
