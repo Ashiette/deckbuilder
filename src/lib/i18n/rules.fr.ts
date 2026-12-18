@@ -8,8 +8,8 @@ export const frTable: TableText = {
   modes: {
     ffa: ["Chacun pour soi", "Chaque joueur pour soi ; le dernier en jeu gagne."],
     "2hg": [
-      "Géant bicéphale",
-      "Deux équipes de deux. Chaque équipe partage ses points de vie (60) et ses marqueurs poison (perdue à 15) et joue ses tours ensemble. 21 blessures d'un même commandant à l'un des deux joueurs et l'équipe perd.",
+      "Troll à deux têtes",
+      "Deux équipes de deux. Chaque équipe partage ses points de vie (60) et ses marqueurs poison (perdue à 15) et joue ses tours ensemble. 21 dégâts d'un même commandant à l'un des deux joueurs et l'équipe perd.",
     ],
     teams: ["Équipes", "Deux équipes assises A B A B, chaque joueur avec ses points de vie et son tour. Une équipe gagne quand tous ses adversaires sont éliminés."],
     emperor: [
@@ -26,13 +26,13 @@ export const frTable: TableText = {
   teamLoss: (why) => `équipe : ${why}`,
   emperorLost: "son empereur a perdu",
   zeroLife: "0 point de vie",
-  damageFrom: (n, name) => `${n} blessures de ${name}`,
+  damageFrom: (n, name) => `${n} dégâts de ${name}`,
   poisonN: (n) => `${n} marqueurs poison`,
   theirCommander: (name) => `commandant de ${name}`,
   undone: (label) => `Annulé : ${label}`,
   life: "PV",
   lifeFrom: (name) => `PV (${name})`,
-  damageUnit: (name) => `blessures de commandant de ${name}`,
+  damageUnit: (name) => `dégâts du commandant ${name}`,
   counters: { poison: "poison", energy: "énergie", experience: "expérience", rad: "rad" },
   casts: (who, n) => `${who} : commandant lancé ${n} fois`,
   nobodyMonarch: "Personne n'est le monarque",

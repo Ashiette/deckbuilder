@@ -711,7 +711,7 @@ fn rule_checks(conn: &Connection, deck: i64, cards: &[DeckCard], tags: &Tags) ->
         } else if cmds.len() == 2 && !valid_pair(cmds[0], cmds[1]) {
             (
                 Some(false),
-                tr("These two cannot be commanders together (Partner, Background…)", "Ces deux cartes ne peuvent pas être commandants ensemble (Partenaire, Historique…)").to_string(),
+                tr("These two cannot be commanders together (Partner, Background…)", "Ces deux cartes ne peuvent pas être commandants ensemble (Partenaire, Passé…)").to_string(),
                 cmds.iter().map(|c| c.name.clone()).collect(),
             )
         } else {
