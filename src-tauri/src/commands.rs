@@ -508,19 +508,27 @@ pub fn french_names(state: AppStateRef<'_>) -> Result<Vec<(String, String, Strin
     crate::french::names(&*lock(&state)?)
 }
 
-/// Asks Scryfall for the French of cards not known yet (in French only), a batch at a time so
-/// the database stays free between searches. How many cards were asked.
+/// Asks Scryfall for the French of up to 60 cards not known yet (in French only), stored 20 at a
+/// time. How many cards are still to ask afterwards: the interface calls again until none are
+/// left, showing the new names after each call, so a failure halfway loses nothing.
 #[tauri::command]
 pub async fn french_refresh(state: AppStateRef<'_>) -> Result<usize> {
     if !crate::i18n::french() {
         return Ok(0);
     }
     let ids = crate::french::missing(&*lock(&state)?, crate::db::now())?;
-    for chunk in ids.chunks(100) {
+    let now_ids: Vec<String> = ids.iter().take(60).cloned().collect();
+    for chunk in now_ids.chunks(20) {
         let list = crate::french::fetch(&state.scryfall, chunk).await?;
         crate::french::store(&*lock(&state)?, &list, crate::db::now())?;
     }
-    Ok(ids.len())
+    Ok(ids.len() - now_ids.len())
+}
+
+/// Settings › Data: how far the French card names are.
+#[tauri::command]
+pub fn french_status(state: AppStateRef<'_>) -> Result<crate::french::Status> {
+    crate::french::status(&*lock(&state)?)
 }
 
 #[tauri::command]

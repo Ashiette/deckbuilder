@@ -1,7 +1,7 @@
 <script lang="ts">
   // Stats sub-tab (round 15): the deck's value, the mana curve, colours (pips against land sources, with the
   // basic-land advice), card types, rule checks, tokens. Chart colours are the mana colours, never themed.
-  import { cn } from "$lib/cardnames.svelte";
+  import { cn, cnText } from "$lib/cardnames.svelte";
   import CircleCheck from "@lucide/svelte/icons/circle-check";
   import { locale, num, t } from "$lib/i18n";
   const ts = t.stats;
@@ -176,7 +176,7 @@
             <span class="rule">{r.rule}</span>
             <span class="sr">{r.ok === true ? ts.passes : r.ok === false ? ts.fails : ts.notChecked}</span>
             {#if r.detail}<small>{r.detail}</small>{/if}
-            {#if r.cards.length}<small class="cards">{r.cards.join(" · ")}</small>{/if}
+            {#if r.cards.length}<small class="cards">{r.cards.map(cnText).join(" · ")}</small>{/if}
           </div>
         </li>
       {/each}

@@ -26,6 +26,8 @@ pub struct FrFace {
     pub name: Option<String>,
     pub type_line: Option<String>,
     pub oracle_text: Option<String>,
+    #[serde(default)]
+    pub flavor_text: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
@@ -34,6 +36,7 @@ pub struct French {
     pub name: Option<String>,
     pub type_line: Option<String>,
     pub oracle_text: Option<String>,
+    pub flavor_text: Option<String>,
     pub faces: Vec<FrFace>,
 }
 
@@ -83,6 +86,7 @@ pub fn from_scryfall(card: &Value) -> Option<French> {
                     name: text(f, "printed_name"),
                     type_line: text(f, "printed_type_line").map(|t| tidy_type(&t)),
                     oracle_text: text(f, "printed_text"),
+                    flavor_text: text(f, "flavor_text"),
                 })
                 .collect()
         })
@@ -96,18 +100,25 @@ pub fn from_scryfall(card: &Value) -> Option<French> {
         name: text(card, "printed_name").or_else(|| joined(|f| &f.name, " // ")),
         type_line: text(card, "printed_type_line").map(|t| tidy_type(&t)).or_else(|| joined(|f| &f.type_line, " // ")),
         oracle_text: text(card, "printed_text"),
+        flavor_text: text(card, "flavor_text").or_else(|| joined(|f| &f.flavor_text, "\n")),
         faces,
     })
 }
 
-/// Type lines from an older printing, where the newer one has none.
+/// Type lines (and flavour text) from an older printing, where the newer one has none.
 fn fill_types(fr: &mut French, older: &French) {
     if fr.type_line.is_none() {
         fr.type_line = older.type_line.clone();
     }
+    if fr.flavor_text.is_none() {
+        fr.flavor_text = older.flavor_text.clone();
+    }
     for (i, f) in fr.faces.iter_mut().enumerate() {
         if f.type_line.is_none() {
             f.type_line = older.faces.get(i).and_then(|o| o.type_line.clone());
+        }
+        if f.flavor_text.is_none() {
+            f.flavor_text = older.faces.get(i).and_then(|o| o.flavor_text.clone());
         }
     }
 }
@@ -164,8 +175,8 @@ pub async fn fetch(scry: &Scryfall, ids: &[String]) -> Result<Vec<French>> {
 
 pub fn store(conn: &Connection, list: &[French], now: i64) -> Result<()> {
     let mut st = conn.prepare(
-        "INSERT OR REPLACE INTO card_fr (oracle_id, name, fold, type_line, oracle_text, faces, checked_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT OR REPLACE INTO card_fr (oracle_id, name, fold, type_line, oracle_text, faces, checked_at, flavor_text)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
     )?;
     for f in list {
         st.execute(params![
@@ -175,7 +186,8 @@ pub fn store(conn: &Connection, list: &[French], now: i64) -> Result<()> {
             f.type_line,
             f.oracle_text,
             serde_json::to_string(&f.faces)?,
-            now
+            now,
+            f.flavor_text
         ])?;
     }
     Ok(())
@@ -190,11 +202,35 @@ pub fn names(conn: &Connection) -> Result<Vec<(String, String, String)>> {
     Ok(rows)
 }
 
+/// How far the French names are: cards known in French, cards Scryfall has no French for, cards
+/// still to ask (Settings › Data).
+#[derive(Debug, Clone, Serialize)]
+pub struct Status {
+    pub french: i64,
+    pub none: i64,
+    pub waiting: i64,
+}
+
+pub fn status(conn: &Connection) -> Result<Status> {
+    let (french, none): (i64, i64) = conn.query_row(
+        "SELECT COUNT(f.name), COUNT(*) - COUNT(f.name) FROM card_fr f JOIN card c ON c.oracle_id = f.oracle_id",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let waiting = conn.query_row(
+        "SELECT COUNT(*) FROM card c LEFT JOIN card_fr f ON f.oracle_id = c.oracle_id
+         WHERE c.type_line NOT LIKE 'Token%' AND f.oracle_id IS NULL",
+        [],
+        |r| r.get(0),
+    )?;
+    Ok(Status { french, none, waiting })
+}
+
 /// One card's French (card details), if known.
 pub fn of(conn: &Connection, oracle_id: &str) -> Result<Option<French>> {
     Ok(conn
         .query_row(
-            "SELECT name, type_line, oracle_text, faces FROM card_fr WHERE oracle_id = ?1 AND name IS NOT NULL",
+            "SELECT name, type_line, oracle_text, faces, flavor_text FROM card_fr WHERE oracle_id = ?1 AND name IS NOT NULL",
             [oracle_id],
             |r| {
                 let faces: String = r.get(3)?;
@@ -203,6 +239,7 @@ pub fn of(conn: &Connection, oracle_id: &str) -> Result<Option<French>> {
                     name: r.get(0)?,
                     type_line: r.get(1)?,
                     oracle_text: r.get(2)?,
+                    flavor_text: r.get(4)?,
                     faces: serde_json::from_str(&faces).unwrap_or_default(),
                 })
             },
@@ -240,7 +277,8 @@ mod tests {
             "printed_text": "{T} : Ajoutez {C}{C}."
         });
         let old: Value = serde_json::json!({
-            "oracle_id": "o1", "printed_name": "Anneau solaire", "printed_type_line": "Artefact"
+            "oracle_id": "o1", "printed_name": "Anneau solaire", "printed_type_line": "Artefact",
+            "flavor_text": "Un anneau pour les gouverner tous."
         });
         let mut fr = from_scryfall(&new).unwrap();
         assert_eq!(fr.name.as_deref(), Some("Anneau solaire"));
@@ -248,6 +286,7 @@ mod tests {
         fill_types(&mut fr, &from_scryfall(&old).unwrap());
         assert_eq!(fr.type_line.as_deref(), Some("Artefact"));
         assert_eq!(fr.oracle_text.as_deref(), Some("{T} : Ajoutez {C}{C}."));
+        assert_eq!(fr.flavor_text.as_deref(), Some("Un anneau pour les gouverner tous."));
 
         let dfc: Value = serde_json::json!({
             "card_faces": [
@@ -281,6 +320,8 @@ mod tests {
         assert_eq!(missing(&conn, 1000 + RECHECK + 1).unwrap(), vec!["o2"]);
         assert_eq!(names(&conn).unwrap(), vec![("o1".into(), "Sol Ring".into(), "Anneau solaire".into())]);
         assert_eq!(of(&conn, "o1").unwrap().unwrap().type_line.as_deref(), Some("Artefact"));
+        let st = status(&conn).unwrap();
+        assert_eq!((st.french, st.none, st.waiting), (1, 1, 0));
         assert!(of(&conn, "o2").unwrap().is_none());
     }
 }

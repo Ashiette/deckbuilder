@@ -36,18 +36,43 @@ async function load() {
   setShownName((e) => cn(e.name, e.oracle_id));
 }
 
-let running = false;
-/** Asks Scryfall for the French of cards not known yet, then shows the new names. */
+/** Settings › Data: whether the French names are being asked for right now. */
+export const frenchWork = $state({ running: false, error: "" });
+
+/** Asks Scryfall for the French of cards not known yet, 60 cards a call, showing the new names
+ *  after each call (a failure halfway keeps what came). */
 export async function refreshFrench() {
-  if (lang !== "fr" || running) return;
-  running = true;
+  if (lang !== "fr" || frenchWork.running) return;
+  frenchWork.running = true;
+  frenchWork.error = "";
   try {
-    if ((await invoke<number>("french_refresh")) > 0) await load();
-  } catch {
+    for (let left = 1, guard = 0; left > 0 && guard < 500; guard++) {
+      left = await invoke<number>("french_refresh");
+      await load();
+    }
+  } catch (e) {
     // Offline or Scryfall busy: the English names stay until the next try.
+    frenchWork.error = String(e);
   } finally {
-    running = false;
+    frenchWork.running = false;
   }
+}
+
+/** A list of card names from the Rust side ("Sol Ring", "Sol Ring ×2", "Sol Ring: 2 listed…",
+ *  "A + B" for a combo), each name shown in French. */
+export function cnText(s: string): string {
+  if (lang !== "fr") return s;
+  if (s.includes(" + ")) return s.split(" + ").map(cnText).join(" + ");
+  const m = /^(.*?)( ×\d+| ?: .*)?$/.exec(s);
+  return m ? cn(m[1]) + (m[2] ?? "") : cn(s);
+}
+
+/** The flavour text to show: French in French when the card's French is known (none if the French
+ *  printings have none, rather than English in a French page). */
+export function flavourOf(d: { flavor_text: string | null; french: { flavor_text?: string | null } | null } | null | undefined): string | null {
+  if (!d) return null;
+  if (lang === "fr" && d.french) return d.french.flavor_text ?? null;
+  return d.flavor_text;
 }
 
 /** At startup (French only): the names known, then the missing ones in the background. */

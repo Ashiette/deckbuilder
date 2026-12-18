@@ -2,7 +2,7 @@
   // A deck's Build sub-tab (round 14): how it compares with a usual skeleton, EDHREC's suggestions for its
   // commander (cards you own first; "Show all" opens the full list with its filters), and its combos
   // (Commander Spellbook).
-  import { cn } from "$lib/cardnames.svelte";
+  import { cn, cnText } from "$lib/cardnames.svelte";
   import Plus from "@lucide/svelte/icons/plus";
   import { locale, t } from "$lib/i18n";
   const ta = t.advice;
@@ -328,7 +328,7 @@
           {/each}
         </span>
         <span class="combo-text">
-          <span>{c.cards.join(" + ")}{c.produces.length ? `: ${c.produces.slice(0, 2).join(", ").toLowerCase()}` : ""}</span>
+          <span>{c.cards.map(cnText).join(" + ")}{c.produces.length ? `: ${c.produces.slice(0, 2).join(", ").toLowerCase()}` : ""}</span>
           {#if tag(c)}<small class="muted">{tag(c)}</small>{/if}
         </span>
       </button>

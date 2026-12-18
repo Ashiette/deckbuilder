@@ -1,6 +1,7 @@
 <script lang="ts">
   // Info sub-tab (round 14): the bracket estimate (a minimum) with its reasons and the bracket aimed for,
   // the deck's Markdown notes (synced with the deck), the decklist (copy, save as TXT) and the value.
+  import { cnText } from "$lib/cardnames.svelte";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import { locale, t } from "$lib/i18n";
   const ti = t.info;
@@ -141,21 +142,21 @@
     const out: Reason[] = [];
     out.push(
       b.game_changers.length
-        ? { kind: "warn", text: ti.gameChangers(b.game_changers.length), sub: ti.gameChangersSub(b.game_changers.join(", ")) }
+        ? { kind: "warn", text: ti.gameChangers(b.game_changers.length), sub: ti.gameChangersSub(b.game_changers.map(cnText).join(", ")) }
         : { kind: "ok", text: ti.noGameChangers },
     );
     if (b.fast_mana.length)
-      out.push({ kind: "warn", text: ti.fastMana(b.fast_mana.length), sub: ti.fastManaSub(b.fast_mana.join(", ")) });
+      out.push({ kind: "warn", text: ti.fastMana(b.fast_mana.length), sub: ti.fastManaSub(b.fast_mana.map(cnText).join(", ")) });
     if (!b.lists_known) out.push({ kind: "unknown", text: ti.listsUnknown, sub: ti.listsUnknownSub });
     else if (!b.mass_land_denial.length && !b.extra_turns.length) out.push({ kind: "ok", text: ti.noMldNoTurns });
     else {
-      if (b.mass_land_denial.length) out.push({ kind: "warn", text: ti.mld(b.mass_land_denial.length), sub: ti.mldSub(b.mass_land_denial.join(", ")) });
+      if (b.mass_land_denial.length) out.push({ kind: "warn", text: ti.mld(b.mass_land_denial.length), sub: ti.mldSub(b.mass_land_denial.map(cnText).join(", ")) });
       if (b.mass_land_denial.length === 0) out.push({ kind: "ok", text: ti.noMld });
       if (b.extra_turns.length)
         out.push({
           kind: b.extra_turns.length > 1 ? "warn" : "ok",
           text: ti.extraTurns(b.extra_turns.length),
-          sub: ti.extraTurnsSub(b.extra_turns.join(", "), b.extra_turns.length > 1),
+          sub: ti.extraTurnsSub(b.extra_turns.map(cnText).join(", "), b.extra_turns.length > 1),
         });
       else out.push({ kind: "ok", text: ti.noExtraTurns });
     }
@@ -163,7 +164,7 @@
     else
       out.push(
         b.two_card_combos.length
-          ? { kind: "warn", text: ti.combos(b.two_card_combos.length), sub: ti.combosSub(b.two_card_combos.join(" · ")) }
+          ? { kind: "warn", text: ti.combos(b.two_card_combos.length), sub: ti.combosSub(b.two_card_combos.map(cnText).join(" · ")) }
           : { kind: "ok", text: ti.noCombo },
       );
     return out;

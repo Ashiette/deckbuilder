@@ -3,7 +3,7 @@
   // down, then a panel with the name, cost, type, power/toughness, rules text, flavour and where the
   // copies are. × goes back to the commander. Swipe it up or down (`vertical`) for the next or previous
   // card of the list: it follows the finger, then the next card comes in from the other side.
-  import { cn, textFaces, typeLine } from "$lib/cardnames.svelte";
+  import { cn, flavourOf, textFaces, typeLine } from "$lib/cardnames.svelte";
   import X from "@lucide/svelte/icons/x";
   import { t } from "$lib/i18n";
   const tk = t.deck;
@@ -96,7 +96,7 @@
         {#if d.faces.length > 1}<p class="face">{f.name}{#if f.type_line} · {f.type_line}{/if}</p>{/if}
         <RulesText text={f.oracle_text} />
       {/each}
-      {#if d.flavor_text}<p class="flavour">{d.flavor_text}</p>{/if}
+      {#if flavourOf(d)}<p class="flavour">{flavourOf(d)}</p>{/if}
     {/if}
     <div class="where"><span class="status {slot.status}">{slotPill(slot)}</span><small>{slotWhere(slot)}</small></div>
     <small class="credit">{slot.set_code} #{slot.collector_number}{#if slot.artist} · Art: {slot.artist}{/if}</small>

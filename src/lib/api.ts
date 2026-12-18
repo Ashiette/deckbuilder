@@ -44,6 +44,8 @@ export type StorageInfo = {
   lists_at: number | null;
 };
 export const storageInfo = () => invoke<StorageInfo>("storage_info");
+/** French card names: known, without French on Scryfall, still to ask. */
+export const frenchStatus = () => invoke<{ french: number; none: number; waiting: number }>("french_status");
 /** Empties the downloaded pictures ("images") or the EDHREC / Spellbook answers ("web"). */
 export const clearCache = (what: "images" | "web") => invoke<number>("clear_cache", { what });
 
@@ -228,7 +230,7 @@ export type CardDetail = {
   french: CardFrench | null;
 };
 export type FrenchFace = { name: string | null; type_line: string | null; oracle_text: string | null };
-export type CardFrench = FrenchFace & { oracle_id: string; faces: FrenchFace[] };
+export type CardFrench = FrenchFace & { oracle_id: string; flavor_text: string | null; faces: FrenchFace[] };
 export type PrintingPrice = {
   scryfall_id: string;
   set_code: string;

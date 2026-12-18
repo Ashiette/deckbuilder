@@ -33,6 +33,7 @@
     refreshCardLists,
     saveProfile,
     storageInfo,
+    frenchStatus,
     type AppInfo,
     type StorageInfo,
   } from "$lib/api";
@@ -50,7 +51,8 @@
     type SyncState,
   } from "$lib/api";
   import { sync } from "$lib/sync.svelte";
-  import { langChoice, locale, setLang, t, type LangChoice } from "$lib/i18n";
+  import { lang, langChoice, locale, setLang, t, type LangChoice } from "$lib/i18n";
+  import { frenchWork, refreshFrench } from "$lib/cardnames.svelte";
   const ts = t.settings;
 
   let { page = $bindable("main") }: { page?: "main" | "import" } = $props();
@@ -88,7 +90,18 @@
   let storage = $state<StorageInfo | null>(null);
   let dataMsg = $state("");
   let dataBusy = $state(false);
-  const loadStorage = () => storageInfo().then((x) => (storage = x)).catch((e) => (dataMsg = String(e)));
+  const loadStorage = () => {
+    storageInfo().then((x) => (storage = x)).catch((e) => (dataMsg = String(e)));
+    if (lang === "fr") loadFrench();
+  };
+  // French card names (in French only): counts, refreshed every 2 s while Scryfall is being asked.
+  let frStatus = $state<{ french: number; none: number; waiting: number } | null>(null);
+  const loadFrench = () => frenchStatus().then((x) => (frStatus = x)).catch(() => {});
+  $effect(() => {
+    if (!frenchWork.running) return;
+    const id = setInterval(loadFrench, 2000);
+    return () => (clearInterval(id), loadFrench());
+  });
   $effect(() => {
     if (shown === "data" && (wide || section === "data")) untrack(loadStorage);
   });
@@ -545,6 +558,16 @@
       <span><strong>{ts.cardLists}</strong><small>{ts.cardListsSub(storage ? ago(storage.lists_at) : "…")}</small></span>
       <button disabled={dataBusy} onclick={() => dataTask(async () => { const r = await refreshCardLists(true); return ts.listsUpdated(r.refreshed.length); })}>{ts.updateNow}</button>
     </div>
+    {#if lang === "fr"}
+      <div class="setting">
+        <span
+          ><strong>{ts.frenchNames}</strong><small
+            >{frStatus ? ts.frenchNamesSub(frStatus.french, frStatus.none, frStatus.waiting) : "…"}{frenchWork.running ? ts.frenchRunning : ""}{frenchWork.error ? ` · ${frenchWork.error}` : ""}</small
+          ></span
+        >
+        <button disabled={frenchWork.running} onclick={() => void refreshFrench()}>{ts.updateNow}</button>
+      </div>
+    {/if}
     <div class="setting">
       <span><strong>{ts.pictures}</strong><small>{storage ? ts.picturesSub(storage.image_files.toLocaleString(locale), storage.image_megabytes) : "…"}{ts.picturesTail}</small></span>
       <button disabled={dataBusy} onclick={() => dataTask(async () => ts.picturesDeleted(await clearCache("images")))}>{t.common.clear}</button>

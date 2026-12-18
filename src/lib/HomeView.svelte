@@ -2,6 +2,7 @@
   // Home (round 6 final, round 20 for the PC, Play a game from round 35): collection bar, most played
   // decks (the front one colours the app and is the backdrop), recently played, quick actions,
   // your games, Pending.
+  import { cn } from "$lib/cardnames.svelte";
   import { onDataChanged } from "$lib/undo.svelte";
   import { onMount } from "svelte";
   import Swords from "@lucide/svelte/icons/swords";
@@ -370,7 +371,7 @@
               <button class="drop glass" onclick={() => openUrl(d.cardmarket_url).catch((e) => (error = String(e)))}>
                 <img src={cardImage(d.scryfall_id, "art_crop")} alt="" loading="lazy" />
                 <span class="drop-txt">
-                  <strong>{d.name}</strong>
+                  <strong>{cn(d.name, d.oracle_id)}</strong>
                   <small class="muted">{t.home.usually(euros2(d.price), euros2(d.average))}</small>
                 </span>
                 <span class="drop-pct"><TrendingDown size={15} /> {d.percent} %</span>

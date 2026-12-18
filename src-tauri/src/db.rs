@@ -419,6 +419,11 @@ pub(crate) const MIGRATIONS: &[&str] = &[
         checked_at  INTEGER NOT NULL
     );
     "#,
+    // 17: French flavour text too. Asked again from Scryfall for every card (rows emptied).
+    r#"
+    ALTER TABLE card_fr ADD COLUMN flavor_text TEXT;
+    DELETE FROM card_fr;
+    "#,
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

@@ -3,6 +3,7 @@
   // 1. the list (pasted, or a TXT / ManaBox CSV file), 2. the check (what is new, where you have it,
   // what was not found), 3. "Where are they?" (WhereSheet, as for "+ Add card"), which adds them.
   // A card already in the deck is not doubled: only the copies missing from it come in.
+  import { cn } from "$lib/cardnames.svelte";
   import FileText from "@lucide/svelte/icons/file-text";
   import { t } from "$lib/i18n";
   const tdi = t.deckImport;
@@ -130,7 +131,7 @@
         {#each fresh as l (l.oracle_id)}
           <li>
             <img src={cardImage(l.scryfall_id, "art_crop")} alt="" loading="lazy" />
-            <span class="nm"><b>{l.name}{missing(l) > 1 ? ` ×${missing(l)}` : ""}</b></span>
+            <span class="nm"><b>{cn(l.name)}{missing(l) > 1 ? ` ×${missing(l)}` : ""}</b></span>
             <span class="tag {whereCls(l)}">{whereText(l)}</span>
           </li>
         {/each}
@@ -142,7 +143,7 @@
         {#each maybe as l (l.oracle_id)}
           <li>
             <img src={cardImage(l.scryfall_id, "art_crop")} alt="" loading="lazy" />
-            <span class="nm"><b>{l.name}</b></span>
+            <span class="nm"><b>{cn(l.name)}</b></span>
             <span class="tag {whereCls(l)}">{whereText(l)}</span>
           </li>
         {/each}
@@ -152,7 +153,7 @@
       <button class="link" onclick={() => (showSame = !showSame)}>{tdi.toggleSame(showSame, same.length)}</button>
       {#if showSame}
         <ul class="same">
-          {#each same as l (l.oracle_id + l.board)}<li><span class="nm">{l.name}</span></li>{/each}
+          {#each same as l (l.oracle_id + l.board)}<li><span class="nm">{cn(l.name)}</span></li>{/each}
         </ul>
       {/if}
     {/if}

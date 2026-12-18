@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { cn, textFaces, typeLine } from "$lib/cardnames.svelte";
+  import { cn, flavourOf, textFaces, typeLine } from "$lib/cardnames.svelte";
   import { cubicOut } from "svelte/easing";
   import { lang, t } from "$lib/i18n";
   const tsl = t.slots;
@@ -360,7 +360,7 @@
         {#if d.faces.length > 1}<p class="face">{f.name}{#if f.type_line} · {f.type_line}{/if}</p>{/if}
         <RulesText text={f.oracle_text} />
       {/each}
-      {#if d.flavor_text}<p class="flavour">{d.flavor_text}</p>{/if}
+      {#if flavourOf(d)}<p class="flavour">{flavourOf(d)}</p>{/if}
     {/if}
     <div class="where"><span class="status {s.status}">{pill(s)}</span><small>{where(s)}</small></div>
     <small class="credit">{s.set_code} #{s.collector_number}{#if s.artist} · {tsl.art(s.artist)}{/if}</small>

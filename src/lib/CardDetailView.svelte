@@ -401,7 +401,7 @@
         <RulesText text={f.oracle_text} />
       {/each}
       {#if d.french}<button class="link langswitch" onclick={() => (english = !english)}>{english ? tcd.frenchText : tcd.englishText}</button>{/if}
-      {#if d.flavor_text}<p class="flavour">{d.flavor_text}</p>{/if}
+      {#if fr ? fr.flavor_text : d.flavor_text}<p class="flavour">{fr ? fr.flavor_text : d.flavor_text}</p>{/if}
       {#if d.game_changer || d.commander_legality === "banned"}
         <p class="tags">
           {#if d.game_changer}<span class="tag gc">Game Changer</span>{/if}

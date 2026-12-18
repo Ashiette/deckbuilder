@@ -284,6 +284,29 @@
   let deckEl: HTMLElement | undefined = $state();
   // The bar's highlight: the current sub-tab, or in between while a swipe moves.
   let at = $state(0);
+  // The highlight sits under the real tab: tabs are as wide as their label (« Construire » is wider
+  // than « Infos »), so their places are measured, and a swipe slides between two of them.
+  let subBtns: HTMLButtonElement[] = $state([]);
+  let subBox = $state<{ left: number; width: number }[]>([]);
+  function measureSubs() {
+    subBox = subBtns.filter(Boolean).map((b) => ({ left: b.offsetLeft, width: b.offsetWidth }));
+  }
+  $effect(() => {
+    const list = subBtns.filter(Boolean);
+    if (!list.length) return;
+    measureSubs();
+    const ro = new ResizeObserver(measureSubs);
+    for (const b of list) ro.observe(b);
+    return () => ro.disconnect();
+  });
+  const glide = $derived.by(() => {
+    if (!subBox.length) return null;
+    const i = Math.max(0, Math.min(subBox.length - 1, Math.floor(at)));
+    const j = Math.min(subBox.length - 1, i + 1);
+    const f = Math.max(0, Math.min(1, at - i));
+    const a = subBox[i], b = subBox[j];
+    return { left: a.left + (b.left - a.left) * f, width: a.width + (b.width - a.width) * f };
+  });
   let dragging = $state(false);
   $effect(() => {
     at = SUBS.indexOf(sub);
@@ -448,9 +471,9 @@
       <!-- One bar for every sub-tab, staying in place; its highlight glides to the tab (and follows a swipe). -->
       {#if !panes}
       <nav class="subs glass" style:--n={SUBS.length} style:--at={at}>
-        <span class="glider" class:dragging aria-hidden="true"></span>
-        {#each SUBS as s (s)}
-          <button class:on={sub === s} onclick={() => goSub(s)}>{SUB_LABEL[s]}</button>
+        <span class="glider" class:dragging class:measured={!!glide} style:--gl={glide ? `${glide.left}px` : undefined} style:--gw={glide ? `${glide.width}px` : undefined} aria-hidden="true"></span>
+        {#each SUBS as s, i (s)}
+          <button bind:this={subBtns[i]} class:on={sub === s} onclick={() => goSub(s)}>{SUB_LABEL[s]}</button>
         {/each}
       </nav>
       {/if}
@@ -802,12 +825,21 @@
     transform: translateX(calc(var(--at) * (100% + 4px)));
     transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
+  .glider.measured {
+    left: 0;
+    width: var(--gw);
+    transform: translateX(var(--gl));
+    transition:
+      transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      width 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
   .glider.dragging {
     transition: none;
   }
   .subs button {
     position: relative;
-    flex: 1;
+    flex: 1 1 auto;
+    white-space: nowrap;
     border: none;
     background: none;
     border-radius: 999px;

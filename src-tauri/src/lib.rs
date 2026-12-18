@@ -125,6 +125,7 @@ macro_rules! all_handlers {
             commands::set_language,
             commands::french_names,
             commands::french_refresh,
+            commands::french_status,
             commands::set_deck_theme,
             commands::refresh_card_lists,
             commands::save_text,
