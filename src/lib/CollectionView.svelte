@@ -6,6 +6,7 @@
   // Phone: a tap opens the card's details. Tablet, phone sideways and PC: the card shows in a pane
   // beside the grid; arrow keys move, Enter opens all details, Esc closes, / searches, F filters,
   // Ctrl + / − (or Ctrl + wheel) changes the size. Pinch sets how many cards across.
+  import { cn, textFaces, typeLine } from "$lib/cardnames.svelte";
   import { onDataChanged } from "$lib/undo.svelte";
   import { onMount, tick } from "svelte";
   import { addToProxies, addToWishlist, cardImage, collectionEntries, keep, proxyLang, remember, type CollectionEntry } from "$lib/api";
@@ -193,7 +194,7 @@
   const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const visible = $derived.by(() => {
     const q = fold(search.trim());
-    return entries.filter((e) => (!q || fold(e.name).includes(q) || (f.text && fold(e.oracle_text).includes(q))) && passes(e));
+    return entries.filter((e) => (!q || fold(e.name).includes(q) || fold(cn(e.name, e.oracle_id)).includes(q) || (f.text && fold(e.oracle_text).includes(q))) && passes(e));
   });
   const groups = $derived(buildGroups(visible, groupBy, split));
   const ck = (key: string) => `${groupBy}:${key}`;
@@ -550,7 +551,7 @@
                         use:press={() => ((peek = c), (peekMsg = ""))}
                         onclick={() => tap(s0 + j)}
                       >
-                        <img src={cardImage(c.scryfall_id)} alt={c.name} loading="lazy" use:sharpen={(size) => cardImage(c.scryfall_id, size)} />
+                        <img src={cardImage(c.scryfall_id)} alt={cn(c.name, c.oracle_id)} loading="lazy" use:sharpen={(size) => cardImage(c.scryfall_id, size)} />
                         <span class="badges">
                           {#if c.qty > 1}<span class="b">×{c.qty}</span>{/if}
                           {#if c.foil}<span class="b foil" title={tc.foil}><Sparkles size={11} /></span>{/if}
@@ -571,7 +572,7 @@
                         >
                           <img src={cardImage(c.scryfall_id, "art_crop")} alt="" loading="lazy" />
                           <span class="t">
-                            <span class="n">{c.name}{#if c.qty > 1}<span class="muted qty">×{c.qty}</span>{/if}{#if c.foil}<span class="qty"><Sparkles size={12} /></span>{/if}</span>
+                            <span class="n">{cn(c.name, c.oracle_id)}{#if c.qty > 1}<span class="muted qty">×{c.qty}</span>{/if}{#if c.foil}<span class="qty"><Sparkles size={12} /></span>{/if}</span>
                             <small><span class="gem {rarityGroup(c.rarity)}"></span>{[...c.boxes, ...c.in_decks.map(([n]) => `in ${n}`)].join(" · ")}</small>
                           </span>
                           <ManaCost cost={c.mana_cost} />
@@ -674,15 +675,15 @@
 
 {#if peek}
   {@const c = peek}
-  <Sheet label={c.name} onclose={() => (peek = null)}>
-    <img class="peek-card" src={cardImage(c.scryfall_id, "normal")} alt={c.name} />
+  <Sheet label={cn(c.name, c.oracle_id)} onclose={() => (peek = null)}>
+    <img class="peek-card" src={cardImage(c.scryfall_id, "normal")} alt={cn(c.name, c.oracle_id)} />
     <p class="peek-where muted">
       {tc.owned(c.qty)}{c.boxes.length ? ` · ${tc.inPlaces(c.boxes.join(", "))}` : ""}{c.in_decks.length ? ` · ${tc.inPlaces(c.in_decks.map(([d]) => d).join(", "))}` : ""}
     </p>
     <div class="peek-acts">
       <button onclick={() => ((open = c.oracle_id), (peek = null))}><Info size={18} /> {tc.details}</button>
-      <button onclick={() => quick(() => addToWishlist(c.oracle_id), tc.addedWishlist(c.name))}><Heart size={18} /> {tc.wishlist}</button>
-      <button onclick={() => quick(() => addToProxies("card", c.scryfall_id, 1, null, proxyLang()), tc.addedProxies(c.name))}><Printer size={18} /> {tc.proxyList}</button>
+      <button onclick={() => quick(() => addToWishlist(c.oracle_id), tc.addedWishlist(cn(c.name, c.oracle_id)))}><Heart size={18} /> {tc.wishlist}</button>
+      <button onclick={() => quick(() => addToProxies("card", c.scryfall_id, 1, null, proxyLang()), tc.addedProxies(cn(c.name, c.oracle_id)))}><Printer size={18} /> {tc.proxyList}</button>
     </div>
     {#if peekMsg}<p class="peek-msg" role="status">{peekMsg}</p>{/if}
   </Sheet>

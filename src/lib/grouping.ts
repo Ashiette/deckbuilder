@@ -124,7 +124,13 @@ export type Group<E> = {
 export const colorSymbols = (g: string) => (g === "lands" ? ["land"] : g === "colorless" ? ["c"] : g.toLowerCase().split(""));
 
 const rank = (r: string) => RARITY_ORDER.indexOf(rarityGroup(r));
-const byRarityName = <E extends Groupable>(a: E, b: E) => rank(a.rarity) - rank(b.rarity) || a.name.localeCompare(b.name);
+/** The name a card is shown and sorted by (French in French: set by cardnames, this file stays free
+ *  of the app's modules for Node's tests). */
+let shownName = (e: { name: string; oracle_id?: string }) => e.name;
+export function setShownName(f: (e: { name: string; oracle_id?: string }) => string) {
+  shownName = f;
+}
+const byRarityName = <E extends Groupable>(a: E, b: E) => rank(a.rarity) - rank(b.rarity) || shownName(a).localeCompare(shownName(b));
 
 /** The Collection's groups and dividers. A card can be in several groups (split multicolour, several
  *  sets or places); `count` adds the copies, `value` their price. */

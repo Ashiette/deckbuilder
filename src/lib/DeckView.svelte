@@ -2,6 +2,7 @@
   // One deck (rounds 11, 13-15): a header (back, name, colours, bracket, ⋯), the commander's big art with
   // the deck's pills (cards, missing, record › its game history), pinned sub-tabs, then the sub-tab.
   // Scrolled (or on another sub-tab), the header turns into a slim bar with a thumbnail.
+  import { cn } from "$lib/cardnames.svelte";
   import { onDataChanged } from "$lib/undo.svelte";
   import { t } from "$lib/i18n";
   const tk = t.deck;
@@ -314,7 +315,7 @@
   <section class="hero" class:glass={!pc} class:in-pane={panes} class:pc bind:this={panel}>
           <div class="art" class:pair={deck.commanders.length > 1} class:none={!deck.commanders.length}>
             {#each deck.commanders as c, i (c.oracle_id)}
-              <img src={cardImage(c.scryfall_id, "art_crop")} alt={c.name} style:view-transition-name={i === 0 ? "deck-art" : undefined} />
+              <img src={cardImage(c.scryfall_id, "art_crop")} alt={cn(c.name, c.oracle_id)} style:view-transition-name={i === 0 ? "deck-art" : undefined} />
             {/each}
           </div>
           <div class="hero-text">
@@ -323,7 +324,7 @@
               <div class="name-row">
                 {#if bracket !== null}<Hex n={bracket} size={46} name="deck-hex" />{/if}
                 <h2 style:view-transition-name={deck.commanders.length ? undefined : "deck-name"}>
-                  {deck.commanders.length ? deck.commanders.map((c) => c.name).join(" + ") : deck.name}
+                  {deck.commanders.length ? deck.commanders.map((c) => cn(c.name, c.oracle_id)).join(" + ") : deck.name}
                 </h2>
               </div>
               <small class="pips-art">
@@ -331,7 +332,7 @@
                 {#if deck.commanders.length}· {tk.art(deck.commanders.map((c) => c.artist ?? tk.unknown).join(" · "))}{:else}· {tk.noCommander}{/if}
               </small>
             {:else}
-            <h2>{deck.commanders.length ? deck.commanders.map((c) => c.name).join(" + ") : deck.name}</h2>
+            <h2>{deck.commanders.length ? deck.commanders.map((c) => cn(c.name, c.oracle_id)).join(" + ") : deck.name}</h2>
             <small>{deck.commanders.length ? tk.art(deck.commanders.map((c) => c.artist ?? tk.unknown).join(" · ")) : tk.noCommander}</small>
             {/if}
             <div class="pills">

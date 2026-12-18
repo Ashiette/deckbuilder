@@ -4,6 +4,7 @@
   // and save buttons give a list to paste into a Cardmarket wants list by hand.
   // Panels: Buy first (starred), one per deck, No deck; deck chips keep only some decks. Tap a card for
   // its options (a sheet on the phone, the pane beside the list elsewhere). Keys: ↑ ↓, Enter, S, + −, Del, Esc.
+  import { cn } from "$lib/cardnames.svelte";
   import { onMount, untrack } from "svelte";
   import { t } from "$lib/i18n";
   const tl = t.lists;
@@ -329,7 +330,7 @@
           {#each s.rows as e (e.id)}
             <div class="lrow" class:sel={picking ? picker.has(e.id) : screen.panes && paneEntry?.id === e.id} data-wish={e.id} use:swipeAway={() => remove(e)}>
               {#if picking}
-                <button class="chk" class:on={picker.has(e.id)} onclick={() => picker.toggle(e.id)} aria-label={tl.selectName(e.name)} aria-pressed={picker.has(e.id)}>
+                <button class="chk" class:on={picker.has(e.id)} onclick={() => picker.toggle(e.id)} aria-label={tl.selectName(cn(e.name, e.oracle_id))} aria-pressed={picker.has(e.id)}>
                   {#if picker.has(e.id)}<Check size={16} />{/if}
                 </button>
               {:else}
@@ -339,7 +340,7 @@
               {/if}
               <button class="rowmain plain" onclick={() => (picking ? picker.toggle(e.id) : (focusId = e.id))}>
                 <img class="lth" src={cardImage(e.scryfall_id, "art_crop")} alt="" loading="lazy" />
-                <span class="lt"><span>{e.name}</span><small>{sub(e, s)}</small></span>
+                <span class="lt"><span>{cn(e.name, e.oracle_id)}</span><small>{sub(e, s)}</small></span>
                 <span class="lpr">{e.price != null ? euros(e.price) : "–"}<small>×{e.qty}</small></span>
               </button>
             </div>
@@ -375,7 +376,7 @@
 {/if}
 
 {#if !screen.panes && focus}
-  <Sheet label={focus.name} onclose={() => (focusId = null)}>
+  <Sheet label={cn(focus.name, focus.oracle_id)} onclose={() => (focusId = null)}>
     {@render card(focus, "sheet")}
   </Sheet>
 {/if}

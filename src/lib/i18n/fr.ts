@@ -798,6 +798,8 @@ export const fr: Messages = {
     nothingYet: "Rien d'écrit pour l'instant.",
   },
   card: {
+    englishText: "Texte anglais",
+    frenchText: "Texte français",
     proxyOut: (n) => `${n} proxy retiré${n > 1 ? "s" : ""} de ce deck.`,
     addedToList: "Ajoutée à la liste de ce deck.",
     movedTo: (place) => `Un exemplaire déplacé vers ${place}.`,
@@ -1288,6 +1290,7 @@ export const fr: Messages = {
     readyAsk: (deck) => `Toutes les cartes de ${deck} sont-elles dans le deck ? Vérifier ›`,
     heads: "Pile",
     tails: "Face",
+    lifeN: (n) => `${n} PV`,
     poison: "Poison",
     loseAt: (n, shared) => `perdu à ${n}${shared ? ", partagé par l'équipe" : ""}`,
     energy: "Énergie",

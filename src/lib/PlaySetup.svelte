@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { cn } from "$lib/cardnames.svelte";
   import { prefs } from "$lib/prefs.svelte";
   import { t } from "$lib/i18n";
   const tp = t.play;
@@ -189,7 +190,7 @@
       const d = deckOf(s.deckId);
       return [s.profile ? tp.yourProfile : tp.you, d ? tp.deckName(d.name) : tp.noDeck].join(" · ");
     }
-    if (s.commanders.length) return s.commanders.map((c) => c.name).join(" + ");
+    if (s.commanders.length) return s.commanders.map((c) => cn(c.name, c.oracle_id)).join(" + ");
     return s.profile ? tp.noCommander : tp.tapProfile;
   };
 
@@ -266,8 +267,8 @@
             </button>
           {:else}
             {#each s.commanders as c (c.oracle_id)}
-              <button class="deck small" onclick={() => (seats[i].commanders = s.commanders.filter((x) => x.oracle_id !== c.oracle_id))} title={tp.removeName(c.name)}>
-                {#if c.scryfall_id}<img src={cardImage(c.scryfall_id, "art_crop")} alt={c.name} />{:else}{c.name.charAt(0)}{/if}
+              <button class="deck small" onclick={() => (seats[i].commanders = s.commanders.filter((x) => x.oracle_id !== c.oracle_id))} title={tp.removeName(cn(c.name, c.oracle_id))}>
+                {#if c.scryfall_id}<img src={cardImage(c.scryfall_id, "art_crop")} alt={cn(c.name, c.oracle_id)} />{:else}{c.name.charAt(0)}{/if}
               </button>
             {/each}
             <button class="pill-btn" onclick={() => openPicker("profile", i)}><User size={14} /> {tp.profile}</button>
@@ -295,10 +296,10 @@
                 <button
                   class:on
                   onclick={() => (seats[i].commanders = k.commanders.map((c) => ({ oracle_id: c.oracle_id, name: c.name, scryfall_id: c.scryfall_id })))}
-                  title={k.commanders.map((c) => c.name).join(" + ")}
+                  title={k.commanders.map((c) => cn(c.name, c.oracle_id)).join(" + ")}
                 >
                   {#each k.commanders as c (c.oracle_id)}{#if c.scryfall_id}<img src={cardImage(c.scryfall_id, "art_crop")} alt="" />{/if}{/each}
-                  {k.commanders.map((c) => c.name.split(",")[0]).join(" + ")}
+                  {k.commanders.map((c) => cn(c.name, c.oracle_id).split(",")[0]).join(" + ")}
                 </button>
               {/each}
             </div>

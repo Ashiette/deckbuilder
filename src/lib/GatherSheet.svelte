@@ -3,6 +3,7 @@
   // still needs (proxies count as needed: a real copy replaces them) listed under each box that holds
   // them; tick each one as you take it out. Ticks are kept if you leave; "Done with <box>" moves that
   // box's ticked cards into the deck (one undoable step).
+  import { cn } from "$lib/cardnames.svelte";
   import { onMount } from "svelte";
   import { t } from "$lib/i18n";
   const tg = t.gather;
@@ -163,7 +164,7 @@
               <button class="row" class:on={tk >= r.can} class:part={tk > 0 && tk < r.can} aria-pressed={tk >= r.can} onclick={() => tap(r, b.id)}>
                 <span class="tick">{#if tk >= r.can}<Check size={15} />{:else if tk}{tk}{/if}</span>
                 <img src={cardImage(r.s.scryfall_id, "art_crop")} alt="" loading="lazy" />
-                <span class="nm">{r.s.name}{r.can > 1 ? ` ×${r.can}` : ""}</span>
+                <span class="nm">{cn(r.s.name, r.s.oracle_id)}{r.can > 1 ? ` ×${r.can}` : ""}</span>
               </button>
             </li>
           {/each}

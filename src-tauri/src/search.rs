@@ -62,16 +62,21 @@ pub fn search(conn: &Connection, query: &str) -> Result<SearchResults> {
                      WHERE p.oracle_id = c.oracle_id ORDER BY cp.is_proxy, cp.id LIMIT 1),
                     (SELECT scryfall_id FROM printing WHERE oracle_id = c.oracle_id ORDER BY lang = 'en' DESC LIMIT 1),
                     (SELECT COALESCE(SUM(cp.qty), 0) FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
-                     WHERE p.oracle_id = c.oracle_id AND NOT cp.is_proxy) AS owned
+                     WHERE p.oracle_id = c.oracle_id AND NOT cp.is_proxy) AS owned,
+                    (SELECT type_line FROM card_fr WHERE oracle_id = c.oracle_id)
              FROM card c
-             WHERE c.name LIKE ?1 ESCAPE '\\' AND c.type_line NOT LIKE 'Token%'
+             WHERE (c.name LIKE ?1 ESCAPE '\\'
+                    OR c.oracle_id IN (SELECT oracle_id FROM card_fr WHERE fold LIKE ?3 ESCAPE '\\'))
+               AND c.type_line NOT LIKE 'Token%'
              ORDER BY owned > 0 DESC, c.name LIKE ?2 ESCAPE '\\' DESC, c.name
              LIMIT 30",
         )?
-        .query_map(params![like, starts], |r| {
+        .query_map(params![like, starts, pattern(&crate::french::fold(q))], |r| {
             let copy: Option<String> = r.get(3)?;
             let any: Option<String> = r.get(4)?;
-            Ok(CardHit { oracle_id: r.get(0)?, name: r.get(1)?, type_line: r.get(2)?, scryfall_id: copy.or(any), owned: r.get(5)? })
+            let fr_type: Option<String> = if crate::i18n::french() { r.get(6)? } else { None };
+            let type_line: String = r.get(2)?;
+            Ok(CardHit { oracle_id: r.get(0)?, name: r.get(1)?, type_line: fr_type.unwrap_or(type_line), scryfall_id: copy.or(any), owned: r.get(5)? })
         })?
         .collect::<std::result::Result<Vec<_>, _>>()?;
 

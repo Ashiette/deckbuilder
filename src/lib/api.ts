@@ -224,7 +224,11 @@ export type CardDetail = {
   prices: PrintingPrice[];
   /** It can lead a Commander deck. */
   can_lead: boolean;
+  /** French name, type line and rules text (interface in French, when Scryfall has them). */
+  french: CardFrench | null;
 };
+export type FrenchFace = { name: string | null; type_line: string | null; oracle_text: string | null };
+export type CardFrench = FrenchFace & { oracle_id: string; faces: FrenchFace[] };
 export type PrintingPrice = {
   scryfall_id: string;
   set_code: string;

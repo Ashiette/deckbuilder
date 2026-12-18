@@ -205,6 +205,8 @@ pub struct CardDetail {
     pub prices: Vec<PrintingPrice>,
     /// It can lead a Commander deck (Collection's "Build a deck with it as commander").
     pub can_lead: bool,
+    /// Its French name, type line and rules text, when the interface is in French and they are known.
+    pub french: Option<crate::french::French>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -269,6 +271,7 @@ pub fn card_detail(conn: &Connection, oracle_id: &str) -> Result<CardDetail> {
                 defense: None,
                 prices: Vec::new(),
                 can_lead: false,
+                french: None,
             })
         },
     )?;
@@ -336,6 +339,9 @@ pub fn card_detail(conn: &Connection, oracle_id: &str) -> Result<CardDetail> {
             })
         })?
         .collect::<std::result::Result<Vec<_>, _>>()?;
+    if crate::i18n::french() {
+        d.french = crate::french::of(conn, oracle_id)?;
+    }
     Ok(d)
 }
 

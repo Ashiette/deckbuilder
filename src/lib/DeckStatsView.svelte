@@ -1,6 +1,7 @@
 <script lang="ts">
   // Stats sub-tab (round 15): the deck's value, the mana curve, colours (pips against land sources, with the
   // basic-land advice), card types, rule checks, tokens. Chart colours are the mana colours, never themed.
+  import { cn } from "$lib/cardnames.svelte";
   import CircleCheck from "@lucide/svelte/icons/circle-check";
   import { locale, num, t } from "$lib/i18n";
   const ts = t.stats;
@@ -75,7 +76,7 @@
       <table class="value">
         <tbody>
           {#each s.value.to_buy as v (v.name)}
-            <tr><td>{v.name}{v.qty > 1 ? ` ×${v.qty}` : ""}</td><td class="num">{euros(v.price_eur * v.qty)}</td></tr>
+            <tr><td>{cn(v.name, null)}{v.qty > 1 ? ` ×${v.qty}` : ""}</td><td class="num">{euros(v.price_eur * v.qty)}</td></tr>
           {/each}
           {#each s.value.to_buy_unpriced as n (n)}
             <tr><td>{n}</td><td class="num muted">{ts.noPrice}</td></tr>
@@ -88,7 +89,7 @@
       <table class="value">
         <tbody>
           {#each s.value.top as v (v.name)}
-            <tr><td>{v.name}{v.qty > 1 ? ` ×${v.qty}` : ""}</td><td class="num">{euros(v.price_eur * v.qty)}</td></tr>
+            <tr><td>{cn(v.name, null)}{v.qty > 1 ? ` ×${v.qty}` : ""}</td><td class="num">{euros(v.price_eur * v.qty)}</td></tr>
           {/each}
         </tbody>
       </table>

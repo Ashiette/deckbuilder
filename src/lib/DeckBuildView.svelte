@@ -2,6 +2,7 @@
   // A deck's Build sub-tab (round 14): how it compares with a usual skeleton, EDHREC's suggestions for its
   // commander (cards you own first; "Show all" opens the full list with its filters), and its combos
   // (Commander Spellbook).
+  import { cn } from "$lib/cardnames.svelte";
   import Plus from "@lucide/svelte/icons/plus";
   import { locale, t } from "$lib/i18n";
   const ta = t.advice;
@@ -218,12 +219,12 @@
         <div class="pair">
         <button class="swap-card" onclick={() => ((detail = w.out.oracle_id), (detailList = swapIds))}>
           <img src={cardImage(w.out.scryfall_id, "art_crop")} alt="" loading="lazy" />
-          <span><span class="nm">{w.out.name}</span><small class="muted">{w.out.inclusion == null ? ta.notOnEdhrec : ta.pctDecks(Math.round(w.out.inclusion))}</small></span>
+          <span><span class="nm">{cn(w.out.name, w.out.oracle_id)}</span><small class="muted">{w.out.inclusion == null ? ta.notOnEdhrec : ta.pctDecks(Math.round(w.out.inclusion))}</small></span>
         </button>
         <button class="swap-card" onclick={() => ((detail = w.in.oracle_id), (detailList = swapIds))}>
           <ArrowRight size={16} class="arrow" />
           {#if w.in.scryfall_id}<img src={cardImage(w.in.scryfall_id, "art_crop")} alt="" loading="lazy" />{/if}
-          <span><span class="nm">{w.in.name}</span><small class="good">{ta.pctDecks(Math.round(w.in.inclusion))}</small></span>
+          <span><span class="nm">{cn(w.in.name, w.in.oracle_id)}</span><small class="good">{ta.pctDecks(Math.round(w.in.inclusion))}</small></span>
         </button>
         </div>
         <button class="pill" disabled={swapBusy} onclick={() => swap(w.out.oracle_id, w.in.oracle_id)}>{ta.swap}</button>
@@ -254,7 +255,7 @@
   {:else if !sug}
     <p class="sub">{ta.asking}</p>
   {:else if showAll}
-    <p class="sub">{ta.fromDecks(sug.num_decks.toLocaleString(locale), sug.commanders.join(" + "), pageName)}</p>
+    <p class="sub">{ta.fromDecks(sug.num_decks.toLocaleString(locale), sug.commanders.map((x) => cn(x)).join(" + "), pageName)}</p>
     <SuggestionList
       cards={sug.cards}
       actionLabel={ta.addToDeck}
@@ -276,10 +277,10 @@
       <div class="sug">
         <button class="sug-main" onclick={() => ((detail = s.oracle_id), (detailList = top.map((x) => x.oracle_id).filter((o): o is string => !!o)))}>
           {#if s.scryfall_id}<img src={cardImage(s.scryfall_id, "art_crop")} alt="" loading="lazy" />{:else}<span class="noimg"></span>{/if}
-          <span class="sug-text"><span>{s.name}</span><small class="muted">{ta.inPct(Math.round(s.inclusion))}</small></span>
+          <span class="sug-text"><span>{cn(s.name, s.oracle_id)}</span><small class="muted">{ta.inPct(Math.round(s.inclusion))}</small></span>
         </button>
         <span class="where {p.kind}">{p.text}</span>
-        <button class="round plus" disabled={adding === s.oracle_id || s.in_deck} onclick={() => add(s)} aria-label={ta.addName(s.name)}>
+        <button class="round plus" disabled={adding === s.oracle_id || s.in_deck} onclick={() => add(s)} aria-label={ta.addName(cn(s.name, s.oracle_id))}>
           {#if s.in_deck}<Check size={18} />{:else}<Plus size={18} />{/if}
         </button>
       </div>

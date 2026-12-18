@@ -237,7 +237,7 @@
     if (!shown || !d) return;
     try {
       await addToProxies(kind, shown, 1, null, proxyLang());
-      message = kind === "card" ? tcd.addedProxies(d.name) : tcd.addedToken(d.name);
+      message = kind === "card" ? tcd.addedProxies(shownName) : tcd.addedToken(shownName);
     } catch (e) {
       message = String(e);
     }
@@ -247,7 +247,7 @@
     if (!d) return;
     try {
       await addToWishlist(d.oracle_id, 1, null, pin ? shown : null);
-      message = pin ? tcd.addedWishPinned(d.name) : tcd.addedWish(d.name);
+      message = pin ? tcd.addedWishPinned(shownName) : tcd.addedWish(shownName);
     } catch (e) {
       message = String(e);
     }
@@ -260,13 +260,26 @@
   const euros = (n: number) => n.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
 
 
-  const faces = $derived(
-    d
-      ? d.faces.length
-        ? d.faces
-        : [{ name: d.name, mana_cost: d.mana_cost, type_line: d.type_line, oracle_text: d.oracle_text, power: d.power, toughness: d.toughness, loyalty: d.loyalty }]
-      : [],
-  );
+  // French name, type line and text when known; "English text" shows Scryfall's English (the
+  // oracle wording, newer than some French printings).
+  let english = $state(false);
+  const fr = $derived(english ? null : (d?.french ?? null));
+  const faces = $derived.by(() => {
+    if (!d) return [];
+    const list = d.faces.length
+      ? d.faces
+      : [{ name: d.name, mana_cost: d.mana_cost, type_line: d.type_line, oracle_text: d.oracle_text, power: d.power, toughness: d.toughness, loyalty: d.loyalty }];
+    if (!fr) return list;
+    const frFaces = d.faces.length ? fr.faces : [fr];
+    return list.map((f, i) => ({
+      ...f,
+      name: frFaces[i]?.name ?? f.name,
+      type_line: frFaces[i]?.type_line ?? f.type_line,
+      oracle_text: frFaces[i]?.oracle_text ?? f.oracle_text,
+    }));
+  });
+  const shownName = $derived(d ? (fr?.name ?? d.name) : "");
+  const shownType = $derived(d ? (fr?.type_line ?? d.type_line) : "");
   // Undo changed the data: show it again.
   onMount(() => onDataChanged(load));
 
@@ -333,7 +346,7 @@
     if (can(dir)) (e.preventDefault(), step(dir));
   }}
 />
-<Sheet label={d?.name ?? tcd.card} {onclose} width={620}>
+<Sheet label={d ? shownName : tcd.card} {onclose} width={620}>
   <!-- Swipe sideways: the previous or next card of the list this was opened from. -->
   <div class="aside" use:swipeAside={{ can, go: step }}>
   {#if picture}
@@ -354,13 +367,13 @@
     >
       {#if shown}
         {#if whole}
-          <img class="card" src={cardImage(shown, "normal", back)} alt={d.name} />
+          <img class="card" src={cardImage(shown, "normal", back)} alt={shownName} />
         {:else}
-          <img class="art" src={cardImage(shown, "art_crop", back)} alt={d.name} />
-          <span class="name"><strong>{d.name}</strong><ManaCost cost={d.mana_cost} /></span>
+          <img class="art" src={cardImage(shown, "art_crop", back)} alt={shownName} />
+          <span class="name"><strong>{shownName}</strong><ManaCost cost={d.mana_cost} /></span>
         {/if}
       {:else}
-        <span class="name plain"><strong>{d.name}</strong><ManaCost cost={d.mana_cost} /></span>
+        <span class="name plain"><strong>{shownName}</strong><ManaCost cost={d.mana_cost} /></span>
       {/if}
       <span class="hero-btns">
         {#if shown}<button class="round" onclick={flipPicture} aria-label={whole ? tcd.showArt : tcd.showWhole} title={whole ? tcd.theArt : tcd.theWhole}><Image size={18} /></button>{/if}
@@ -372,8 +385,8 @@
     {#if context}{@render context(current)}{/if}
     {#if short}
       <div class="brief">
-        <strong>{d.name}</strong>
-        <small class="muted">{d.type_line}</small>
+        <strong>{shownName}</strong>
+        <small class="muted">{shownType}</small>
         <button class="link" onclick={() => ((short = false), (whole = look().picture === "card"))}>{tcd.allDetails}</button>
       </div>
     {:else}
@@ -387,6 +400,7 @@
         </div>
         <RulesText text={f.oracle_text} />
       {/each}
+      {#if d.french}<button class="link langswitch" onclick={() => (english = !english)}>{english ? tcd.frenchText : tcd.englishText}</button>{/if}
       {#if d.flavor_text}<p class="flavour">{d.flavor_text}</p>{/if}
       {#if d.game_changer || d.commander_legality === "banned"}
         <p class="tags">
@@ -512,7 +526,7 @@
               deckId={w.deck_id}
               deckName={w.name}
               oracleId={d.oracle_id}
-              cardName={d.name}
+              cardName={shownName}
               real={here.filter((c) => !c.is_proxy).reduce((n, c) => n + c.qty, 0)}
               proxies={here.filter((c) => c.is_proxy).reduce((n, c) => n + c.qty, 0)}
               basic={/^Basic /.test(d.type_line)}
@@ -563,7 +577,7 @@
 {#if deckChoice && d}
   {@const card = d.color_identity}
   <Sheet label={tcd.addToADeck} onclose={() => (deckChoice = null)} width={480}>
-    <h3 class="pick-title">{tcd.addNameTo(d.name)}</h3>
+    <h3 class="pick-title">{tcd.addNameTo(shownName)}</h3>
     <ul class="pick-decks">
       {#each deckChoice as k (k.id)}
         <li>
@@ -589,7 +603,7 @@
   />
 {/if}
 {#if gotOne && d}
-  <BoughtSheet name={d.name} oracleId={d.oracle_id} scryfallId={shown} onclose={() => (gotOne = false)} ondone={(m) => ((message = m), (gotOne = false), load())} />
+  <BoughtSheet name={shownName} oracleId={d.oracle_id} scryfallId={shown} onclose={() => (gotOne = false)} ondone={(m) => ((message = m), (gotOne = false), load())} />
 {/if}
 
 <style>
@@ -779,6 +793,11 @@
     border-radius: 8px;
     color: var(--text);
     font-weight: 600;
+  }
+  .langswitch {
+    display: block;
+    margin: 4px 0 8px;
+    font-size: 0.85em;
   }
   .flavour {
     font-style: italic;

@@ -19,6 +19,7 @@
   // ticked; Mixed (several cards) = a choice per card, ticking several at once.
   // The default: "Here" when every other card of the deck is already here (real or proxy),
   // otherwise "I don't have it". "In a box" is never the default.
+  import { cn } from "$lib/cardnames.svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { t } from "$lib/i18n";
   const tac = t.addCards;
@@ -142,7 +143,7 @@
           <label class:on={ticked.has(c.oracle_id)}>
             <input type="checkbox" checked={ticked.has(c.oracle_id)} onchange={() => (ticked.has(c.oracle_id) ? ticked.delete(c.oracle_id) : ticked.add(c.oracle_id))} />
             <img src={cardImage(c.scryfall_id, "art_crop")} alt="" loading="lazy" />
-            <span class="nm"><b>{c.name}{c.qty > 1 ? ` ×${c.qty}` : ""}</b><small class="muted">{note(c)}</small></span>
+            <span class="nm"><b>{cn(c.name, c.oracle_id)}{c.qty > 1 ? ` ×${c.qty}` : ""}</b><small class="muted">{note(c)}</small></span>
           </label>
           <span class="tag {each[c.oracle_id]}">{LABEL[each[c.oracle_id]]}</span>
         </li>

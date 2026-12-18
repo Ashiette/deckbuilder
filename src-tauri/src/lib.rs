@@ -12,6 +12,7 @@ pub mod games;
 pub mod home;
 pub mod decks;
 pub mod error;
+pub mod french;
 pub mod i18n;
 pub mod images;
 pub mod import;
@@ -122,6 +123,8 @@ macro_rules! all_handlers {
             commands::set_target_bracket,
             commands::deck_themes,
             commands::set_language,
+            commands::french_names,
+            commands::french_refresh,
             commands::set_deck_theme,
             commands::refresh_card_lists,
             commands::save_text,

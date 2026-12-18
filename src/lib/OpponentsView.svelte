@@ -3,6 +3,7 @@
   // them, their commanders and a Nemesis badge; New profile at the top. Tap one for its page (OpponentPage):
   // a full screen on the phone, the pane beside the list elsewhere. Your own profile is in Settings.
   // Keys: ↑ ↓ profile, Enter open, N new profile, Esc close.
+  import { cn } from "$lib/cardnames.svelte";
   import { onMount, tick } from "svelte";
   import { t } from "$lib/i18n";
   const top = t.opponents;
@@ -151,7 +152,7 @@
         </span>
         <span class="foot">
           <span class="arts">
-            {#each arts as x (x.oracle_id)}<img loading="lazy" decoding="async" src={cardImage(x.scryfall_id!, "art_crop")} alt={x.name} />{:else}<small class="muted">{top.noCommander}</small>{/each}
+            {#each arts as x (x.oracle_id)}<img loading="lazy" decoding="async" src={cardImage(x.scryfall_id!, "art_crop")} alt={cn(x.name, x.oracle_id)} />{:else}<small class="muted">{top.noCommander}</small>{/each}
           </span>
           {#if r != null}<span class="rate" class:good={r >= 50}>{r}% wins</span>{/if}
         </span>

@@ -3,6 +3,7 @@
   // (DeckImport / BoxImport). Below: the boxes and decks already there, shared cards, card data.
   import { onMount } from "svelte";
   import { t } from "$lib/i18n";
+  import { cn, refreshFrench } from "$lib/cardnames.svelte";
   const tm = t.misc;
   import {
     deleteLocation,
@@ -40,6 +41,7 @@
     message = m;
     sharedKey++;
     await reload();
+    void refreshFrench();
   }
 
   async function remove(id: number) {
@@ -94,7 +96,7 @@
         <li>
           <span>
             <strong>{l.name}</strong> · {tm.deckLine(l.cards, l.proxies)}
-            {#if l.commanders.length}<br /><small>{l.commanders.join(" + ")}</small>{/if}
+            {#if l.commanders.length}<br /><small>{l.commanders.map((x) => cn(x)).join(" + ")}</small>{/if}
           </span>
           {#if confirmDelete === l.id}
             <button class="danger" onclick={() => remove(l.id)}>{tm.deleteIt}</button>

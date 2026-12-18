@@ -1,6 +1,7 @@
 <script lang="ts">
   // Game history (rounds 26-29). Phone: filters, totals, nemesis, games by month; a game opens its page
   // (version A: short art strip, white name) with Edit and Delete. PC: list · the game · stats.
+  import { cn } from "$lib/cardnames.svelte";
   import { onDataChanged } from "$lib/undo.svelte";
   import { locale, t } from "$lib/i18n";
   const tg = t.games;
@@ -105,7 +106,7 @@
 {#snippet faces(g: Game)}
   <span class="faces">
     {#each g.opponents as o, i (i)}
-      <span class="face" class:winner={o.winner} title="{o.name}{o.commanders.length ? ` · ${o.commanders.map((c) => c.name).join(' + ')}` : ''}{o.winner ? ` · ${tg.won}` : ''}">
+      <span class="face" class:winner={o.winner} title="{o.name}{o.commanders.length ? ` · ${o.commanders.map((c) => cn(c.name, c.oracle_id)).join(' + ')}` : ''}{o.winner ? ` · ${tg.won}` : ''}">
         {#if o.commanders[0]?.scryfall_id}<img src={cardImage(o.commanders[0].scryfall_id, "art_crop")} alt="" loading="lazy" />{:else}<span>{o.name.charAt(0)}</span>{/if}
         {#if o.winner}<i class="crown"><Crown size={12} /></i>{/if}
       </span>
@@ -221,7 +222,7 @@
               {#if o.commanders[0]?.scryfall_id}<img src={cardImage(o.commanders[0].scryfall_id, "art_crop")} alt="" loading="lazy" />{:else}<span class="oface">{o.name.charAt(0)}</span>{/if}
               <span class="otext">
                 <strong>{o.name}</strong>
-                {#if o.commanders.length}<small>{o.commanders.map((c) => c.name).join(" + ")}</small>{/if}
+                {#if o.commanders.length}<small>{o.commanders.map((c) => cn(c.name, c.oracle_id)).join(" + ")}</small>{/if}
               </span>
               {#if o.winner}<span class="won"><Crown size={13} /> {tg.wonBadge}</span>{/if}
             </div>

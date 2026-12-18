@@ -8,6 +8,7 @@
   import UndoToast from "$lib/UndoToast.svelte";
   import { backable } from "$lib/back";
   import { onMount } from "svelte";
+  import { startFrench } from "$lib/cardnames.svelte";
   import { watchImages } from "$lib/images";
   import { screen } from "$lib/size.svelte";
   import House from "@lucide/svelte/icons/house";
@@ -214,6 +215,7 @@
   let error = $state("");
   // Card pictures fade in the first time they load (lib/images.ts, app.css).
   onMount(watchImages);
+  onMount(startFrench);
   // Settings › Interface size and Animations, on the whole page.
   $effect(() => {
     const html = document.documentElement;

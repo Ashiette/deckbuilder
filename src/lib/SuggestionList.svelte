@@ -1,6 +1,7 @@
 <script lang="ts">
   // EDHREC's suggestions, with what the collection holds of each card and its roles.
   // Used by a deck's Build sub-tab (add to the deck) and by the Build tab (pick for a new deck).
+  import { cn, nameHas } from "$lib/cardnames.svelte";
   import { euros } from "$lib/euros";
   import { t } from "$lib/i18n";
   const tsg = t.sugList;
@@ -96,7 +97,7 @@
     cards
       .filter((s) => s.oracle_id)
       .filter((s) => !(hidePicked && picked(s)))
-      .filter((s) => findWords.every((w) => s.name.toLowerCase().includes(w) || s.type_line.toLowerCase().includes(w)))
+      .filter((s) => findWords.every((w) => nameHas(s.name, s.oracle_id, w) || s.type_line.toLowerCase().includes(w)))
       .filter((s) => show === "all" || (show === "owned" ? s.owned > 0 : show === "free" ? s.in_boxes > 0 : s.owned === 0))
       .filter((s) => !roles.length || roles.some((r) => s.roles.includes(r)))
       .filter((s) => !mvs.length || mvs.includes(Math.min(6, Math.floor(s.cmc))))
@@ -253,7 +254,7 @@
             <button class="bopen" onclick={() => onopen?.(s, order)}>
               {#if s.scryfall_id}<img class="lth" src={cardImage(s.scryfall_id, "art_crop")} alt="" loading="lazy" />{:else}<span class="lth"></span>{/if}
               <span class="lt">
-                <span>{s.name}</span>
+                <span>{cn(s.name, s.oracle_id)}</span>
                 <small>
                   {s.cmc} · {kind(s.type_line)}{#if s.inclusion}{" · "}{tsg.pctDecks(Math.round(s.inclusion))} · <span class="syn" class:low={s.synergy < 0.03}>{s.synergy >= 0 ? "+" : ""}{Math.round(s.synergy * 100)}%</span>{/if}
                 </small>
@@ -264,7 +265,7 @@
               class="bpick"
               class:on={picked(s)}
               disabled={busy || (picked(s) && !unpick)}
-              onclick={() => run(() => onaction(s), picked(s) ? tsg.removedPicks(s.name) : `${s.name} : ${doneText}.`)}
+              onclick={() => run(() => onaction(s), picked(s) ? tsg.removedPicks(cn(s.name, s.oracle_id)) : `${cn(s.name, s.oracle_id)} : ${doneText}.`)}
               aria-label={picked(s) ? tsg.tapUndo(pickedLabel) : actionLabel}
               title={picked(s) ? pickedLabel : actionLabel}
             >
@@ -287,7 +288,7 @@
           {#if s.scryfall_id}<img src={cardImage(s.scryfall_id)} alt="" loading="lazy" />{/if}
         </button>
         <button class="info" onclick={() => onopen?.(s, order)}>
-          <strong>{s.name}</strong>
+          <strong>{cn(s.name, s.oracle_id)}</strong>
           <small>
             {#if s.inclusion || s.synergy}{tsg.pctSynergy(Math.round(s.inclusion), `${s.synergy >= 0 ? "+" : ""}${Math.round(s.synergy * 100)}`)}{:else}{s.type_line}{/if}{#if s.price_eur != null}<span class="price">&nbsp;· {euros(s.price_eur)}</span>{/if}
           </small>
@@ -298,14 +299,14 @@
         </button>
         <div class="acts">
           {#if picked(s) && unpick}
-            <button class="on" disabled={busy} onclick={() => run(() => onaction(s), tsg.removedPicks(s.name))}>{pickedLabel} ✓</button>
+            <button class="on" disabled={busy} onclick={() => run(() => onaction(s), tsg.removedPicks(cn(s.name, s.oracle_id)))}>{pickedLabel} ✓</button>
           {:else if picked(s)}
             <span class="done">{pickedLabel}</span>
           {:else}
-            <button disabled={busy} onclick={() => run(() => onaction(s), `${s.name} : ${doneText}.`)}>{actionLabel}</button>
+            <button disabled={busy} onclick={() => run(() => onaction(s), `${cn(s.name, s.oracle_id)} : ${doneText}.`)}>{actionLabel}</button>
           {/if}
           {#if s.owned === 0}
-            <button class="link" disabled={busy} onclick={() => run(() => addToWishlist(s.oracle_id!), tsg.addedWishlist(s.name))}
+            <button class="link" disabled={busy} onclick={() => run(() => addToWishlist(s.oracle_id!), tsg.addedWishlist(cn(s.name, s.oracle_id)))}
               >{tsg.wishlist}</button
             >
           {/if}

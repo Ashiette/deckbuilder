@@ -2,6 +2,7 @@
   // "+ Add cards" (Collection): record cards you got (bought, opened, traded) without a CSV.
   // Choose the box (or a new one), find cards (the ones the app knows as you type, every card on
   // Scryfall with Enter), tap to add them; each line has its copies, foil and printing.
+  import { cn } from "$lib/cardnames.svelte";
   import { onMount } from "svelte";
   import SearchIcon from "@lucide/svelte/icons/search";
   import Minus from "@lucide/svelte/icons/minus";
@@ -118,7 +119,7 @@
   <li>
     <button class="res" class:on={count(c) > 0} onclick={() => add(c)}>
       <img src={cardImage(c.scryfall_id ?? "", "art_crop")} alt="" loading="lazy" />
-      <span class="nm"><b>{c.name}</b><small class="muted">{where(c)}</small></span>
+      <span class="nm"><b>{cn(c.name, c.oracle_id)}</b><small class="muted">{where(c)}</small></span>
       <span class="badge">{count(c) ? `+${count(c)}` : ""}<Plus size={16} /></span>
     </button>
   </li>
@@ -142,7 +143,7 @@
         <li>
           <img src={cardImage(l.scryfall_id, "art_crop")} alt="" />
           <span class="nm">
-            <b>{l.name}</b>
+            <b>{cn(l.name, l.oracle_id)}</b>
             <span class="opts">
               <button class="mini" onclick={() => choosePrinting(l)}>{l.label || ta.printing}</button>
               <button class="mini" class:on={l.foil} aria-pressed={l.foil} onclick={() => (l.foil = !l.foil)}><Sparkles size={13} /> {t.collection.foil}</button>
@@ -190,7 +191,7 @@
 
 {#if printingsFor}
   <Sheet label={ta.choosePrinting} onclose={() => (printingsFor = null)} width={640}>
-    <h3 class="sheet-title">{ta.whichPrinting(printingsFor.name)}</h3>
+    <h3 class="sheet-title">{ta.whichPrinting(cn(printingsFor.name, printingsFor.oracle_id))}</h3>
     {#if !printings}
       <p class="muted">{ta.loadingPrintings}</p>
     {:else}

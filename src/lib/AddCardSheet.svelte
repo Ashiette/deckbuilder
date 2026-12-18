@@ -1,6 +1,7 @@
 <script lang="ts">
   // "+ Add card" in a deck: find cards (the ones Warren owns in the deck's colours first, then
   // Scryfall), tick one or several, then "Where is it?" (WhereSheet) says where they are.
+  import { cn, nameHas } from "$lib/cardnames.svelte";
   import { onMount } from "svelte";
   import { t } from "$lib/i18n";
   const tac = t.addCards;
@@ -33,7 +34,7 @@
 
   const words = $derived(q.toLowerCase().split(/\s+/).filter(Boolean));
   const inDeck = $derived(new Map(deck.slots.filter((s) => s.board !== "maybe").map((s) => [s.oracle_id, s.qty])));
-  const mine = $derived(words.length ? owned.filter((c) => words.every((w) => c.name.toLowerCase().includes(w))).slice(0, 40) : []);
+  const mine = $derived(words.length ? owned.filter((c) => words.every((w) => nameHas(c.name, c.oracle_id, w))).slice(0, 40) : []);
   // Scryfall's answers, without the cards already listed under "Yours".
   const others = $derived((found ?? []).filter((c) => c.oracle_id && !mine.some((m) => m.oracle_id === c.oracle_id)));
 
@@ -76,7 +77,7 @@
     <button class:on={isPicked(c)} onclick={() => toggle(c)}>
       <img src={cardImage(c.scryfall_id ?? "", "art_crop")} alt="" loading="lazy" />
       <span class="nm">
-        <b>{c.name}</b>
+        <b>{cn(c.name, c.oracle_id)}</b>
         <small class="muted">{where(c)}{inDeck.has(c.oracle_id!) ? ` · ${tac.xInDeck(inDeck.get(c.oracle_id!) ?? 0)}` : ""}</small>
       </span>
       <span class="tick">{#if isPicked(c)}<Check size={16} />{/if}</span>

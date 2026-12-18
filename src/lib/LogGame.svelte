@@ -2,6 +2,7 @@
   // Log a game (round 25 + round 36): a sheet over the screen on the phone, a dialog on the PC.
   // Deck (last played first, strip of recent decks), result, players 2-6, opponents (profile or
   // "Player N", commanders, crown on the winner), when, short note. Also edits a logged game.
+  import { cn } from "$lib/cardnames.svelte";
   import { onMount } from "svelte";
   import { t } from "$lib/i18n";
   const tg = t.games;
@@ -293,12 +294,12 @@
             <button class="who" onclick={() => openPicker("profile", i)}>
               <strong>{s.name}</strong>
               <small class="muted">
-                {s.commanders.length ? s.commanders.map((c) => c.name).join(" + ") : s.profile ? tg.cmdOptional : tg.noProfileCmd}
+                {s.commanders.length ? s.commanders.map((c) => cn(c.name, c.oracle_id)).join(" + ") : s.profile ? tg.cmdOptional : tg.noProfileCmd}
               </small>
             </button>
             {#each s.commanders as c (c.oracle_id)}
-              <button class="cmd" onclick={() => dropCommander(i, c.oracle_id)} title={tg.removeName(c.name)}>
-                {#if c.scryfall_id}<img src={cardImage(c.scryfall_id, "art_crop")} alt={c.name} />{:else}{c.name.charAt(0)}{/if}
+              <button class="cmd" onclick={() => dropCommander(i, c.oracle_id)} title={tg.removeName(cn(c.name, c.oracle_id))}>
+                {#if c.scryfall_id}<img src={cardImage(c.scryfall_id, "art_crop")} alt={cn(c.name, c.oracle_id)} />{:else}{c.name.charAt(0)}{/if}
               </button>
             {/each}
             {#if s.commanders.length < 2}

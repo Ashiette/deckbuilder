@@ -2,6 +2,7 @@
   // "Ready to play?": before a game, the deck's cards that are not physically in it, and where each
   // one is: another deck, a box, nowhere (missing). Proxies count as in the deck. One tap brings a
   // card in; boxes can be emptied in one go.
+  import { cn } from "$lib/cardnames.svelte";
   import { onMount } from "svelte";
   import { t } from "$lib/i18n";
   const tg = t.gather;
@@ -60,7 +61,7 @@
   const bring = (s: SlotView, from: { location_id: number; name: string }) =>
     run(async () => {
       await bringHere(deckId, s.oracle_id, from.location_id);
-      return tg.movedFrom(s.name, from.name);
+      return tg.movedFrom(cn(s.name, s.oracle_id), from.name);
     });
   const pullAll = () =>
     run(async () => {
@@ -96,7 +97,7 @@
         {@const from = s.elsewhere.find((e) => e.kind === "deck")}
         <div class="row">
           <img src={cardImage(s.scryfall_id, "art_crop")} alt="" loading="lazy" />
-          <span class="name"><span>{s.name}{lacking(s) > 1 ? ` ×${lacking(s)}` : ""}</span><small class="where deck">{tg.inPlaces(s.elsewhere.filter((e) => e.kind === "deck").map((e) => e.name).join(", "))}</small></span>
+          <span class="name"><span>{cn(s.name, s.oracle_id)}{lacking(s) > 1 ? ` ×${lacking(s)}` : ""}</span><small class="where deck">{tg.inPlaces(s.elsewhere.filter((e) => e.kind === "deck").map((e) => e.name).join(", "))}</small></span>
           {#if from}<button class="pill" disabled={busy} onclick={() => bring(s, from)}>{tg.takeIt}</button>{/if}
         </div>
       {/each}
@@ -111,7 +112,7 @@
         {@const from = s.elsewhere.find((e) => e.kind === "box")}
         <div class="row">
           <img src={cardImage(s.scryfall_id, "art_crop")} alt="" loading="lazy" />
-          <span class="name"><span>{s.name}{lacking(s) > 1 ? ` ×${lacking(s)}` : ""}</span><small class="where">{tg.inPlaces(s.elsewhere.filter((e) => e.kind === "box").map((e) => e.name).join(", "))}</small></span>
+          <span class="name"><span>{cn(s.name, s.oracle_id)}{lacking(s) > 1 ? ` ×${lacking(s)}` : ""}</span><small class="where">{tg.inPlaces(s.elsewhere.filter((e) => e.kind === "box").map((e) => e.name).join(", "))}</small></span>
           {#if from}<button class="pill" disabled={busy} onclick={() => bring(s, from)}>{tg.pull}</button>{/if}
         </div>
       {/each}
@@ -122,7 +123,7 @@
       {#each missing as s (s.slot_id)}
         <div class="row">
           <img src={cardImage(s.scryfall_id, "art_crop")} alt="" loading="lazy" />
-          <span class="name"><span>{s.name}{lacking(s) > 1 ? ` ×${lacking(s)}` : ""}</span><small class="where bad">{tg.nowhere}</small></span>
+          <span class="name"><span>{cn(s.name, s.oracle_id)}{lacking(s) > 1 ? ` ×${lacking(s)}` : ""}</span><small class="where bad">{tg.nowhere}</small></span>
         </div>
       {/each}
       <div class="acts">

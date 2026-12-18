@@ -1,6 +1,7 @@
 <script lang="ts">
   // Cards that two or more decks list: Warren says, deck by deck, whether the real card,
   // a proxy or nothing is there. Once saved, a card leaves the list.
+  import { cn } from "$lib/cardnames.svelte";
   import { onDataChanged } from "$lib/undo.svelte";
   import { t } from "$lib/i18n";
   const top = t.opponents;
@@ -57,9 +58,9 @@
 
   {#each cards as card (card.oracle_id)}
     <div class="card">
-      <img src={cardImage(card.scryfall_id)} alt={card.name} loading="lazy" />
+      <img src={cardImage(card.scryfall_id)} alt={cn(card.name, card.oracle_id)} loading="lazy" />
       <div class="body">
-        <strong>{card.name}</strong>
+        <strong>{cn(card.name, card.oracle_id)}</strong>
         <small>
           {top.sharedLine(card.decks.length, realCount(card), card.in_boxes)}
         </small>

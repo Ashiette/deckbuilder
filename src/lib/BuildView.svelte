@@ -17,6 +17,7 @@
   //    (swipes); tablet and PC: Picked always in a pane.
   // 3. Create the deck (a planned deck: only the list), with basic lands from the curve, the bracket
   //    aimed for, and the cards to buy put on the wishlist if wanted.
+  import { cn, nameHas, textFaces } from "$lib/cardnames.svelte";
   import { onMount, tick, untrack } from "svelte";
   import { locale, t } from "$lib/i18n";
   const tb = t.build;
@@ -164,7 +165,7 @@
   );
   const shownCandidates = $derived(
     candidates
-      .filter((c) => !search.trim() || c.name.toLowerCase().includes(search.trim().toLowerCase()))
+      .filter((c) => !search.trim() || nameHas(c.name, c.oracle_id, search))
       .filter((c) => !colours.length || colours.every((k) => (k === "C" ? !c.color_identity : c.color_identity.includes(k))))
       .filter((c) => !boxesOnly || c.in_boxes > 0)
       .sort((a, b) =>
@@ -247,7 +248,7 @@
   let partnerFor = $state<Candidate[] | null>(null);
   let partnerFind = $state("");
   const partnersShown = $derived(
-    (partnerFor ?? []).filter((c) => !partnerFind.trim() || c.name.toLowerCase().includes(partnerFind.trim().toLowerCase())),
+    (partnerFor ?? []).filter((c) => !partnerFind.trim() || nameHas(c.name, c.oracle_id, partnerFind)),
   );
   let query = $state("");
   let searching = $state(false);
@@ -424,7 +425,7 @@
     if (i < 0) return;
     const gone = draft.picked[i];
     draft.picked = draft.picked.filter((_, j) => j !== i);
-    offerLocalUndo(tb.takenOut(gone.name), () => {
+    offerLocalUndo(tb.takenOut(cn(gone.name, gone.oracle_id)), () => {
       if (!isPicked(gone)) draft.picked = [...draft.picked.slice(0, i), gone, ...draft.picked.slice(i)];
     });
   }
@@ -707,10 +708,7 @@
       .then((d) => (cmdCards = d))
       .catch(() => (cmdCards = []));
   });
-  const facesOf = (d: CardDetail): Face[] =>
-    d.faces.length
-      ? d.faces
-      : [{ name: d.name, mana_cost: d.mana_cost, type_line: d.type_line, oracle_text: d.oracle_text, power: d.power, toughness: d.toughness, loyalty: d.loyalty }];
+  const facesOf = (d: CardDetail): Face[] => textFaces(d);
   // Step 1: a long press (or the preview on the PC) shows a commander's whole card and text.
   let peek = $state<string | null>(null);
   let peekText = $state<CardDetail | null>(null);
@@ -720,7 +718,7 @@
     if (o && pc && focused && owns(focused)) cardDetail(o).then((d) => focusCand === o && (peekText = d)).catch(() => {});
   });
   const pips = (ci: string) => (ci ? ci.toLowerCase().split("") : ["c"]);
-  const names = $derived(draft.commanders.map((c) => c.name).join(" + "));
+  const names = $derived(draft.commanders.map((c) => cn(c.name, c.oracle_id)).join(" + "));
   const shortType = (t: string) => front(t).split(" — ")[0].replace(/^(Legendary|Basic|Snow) /g, "");
 </script>
 
@@ -850,7 +848,7 @@
             <button class="bopen" onclick={() => ((detail = p.oracle_id), (detailList = draft.picked.map((x) => x.oracle_id!)))}>
               {#if p.scryfall_id}<img class="lth" src={cardImage(p.scryfall_id, "art_crop")} alt="" loading="lazy" />{/if}
               <span class="lt">
-                <span>{p.name}</span>
+                <span>{cn(p.name, p.oracle_id)}</span>
                 {#if !compact}<small>{p.cmc} · {shortType(p.type_line)}{#if p.inclusion}{" · "}{tb.pctDecks(Math.round(p.inclusion))}{/if}</small>{/if}
               </span>
             </button>
@@ -1081,7 +1079,7 @@
             >
               <img src={cardImage(c.scryfall_id, "art_crop")} alt="" loading="lazy" />
               <span class="f">
-                <b>{c.name}</b>
+                <b>{cn(c.name, c.oracle_id)}</b>
                 <span class="fl"><span>{#each pips(c.color_identity) as p}<i class="ms ms-{p} ms-cost ms-shadow"></i>{/each}</span><small>{whereOf(c)}</small></span>
               </span>
             </button>
@@ -1096,7 +1094,7 @@
           {#if focused}
             <div class="part" style:background-image="url({cardImage(focused.scryfall_id, 'art_crop')})"></div>
             <div class="pbody">
-              <h2>{focused.name}</h2>
+              <h2>{cn(focused.name, focused.oracle_id)}</h2>
               <small class="muted"><span>{#each pips(focused.color_identity) as p}<i class="ms ms-{p} ms-cost ms-shadow"></i>{/each}</span> {front(focused.type_line)} · {whereOf(focused).toLowerCase()}</small>
               {#if peekText}
                 <div class="lpanel ptext">
@@ -1236,7 +1234,7 @@
         {#each partnersShown as c (c.oracle_id)}
           <button class="ctile" class:unowned={unowned(c)} onclick={() => addPartner(c)}>
             <img src={cardImage(c.scryfall_id, "art_crop")} alt="" />
-            <span class="f"><b>{c.name}</b><span class="fl"><small>{whereOf(c)}</small></span></span>
+            <span class="f"><b>{cn(c.name, c.oracle_id)}</b><span class="fl"><small>{whereOf(c)}</small></span></span>
           </button>
         {/each}
       </div>

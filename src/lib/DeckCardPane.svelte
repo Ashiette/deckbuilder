@@ -3,6 +3,7 @@
   // down, then a panel with the name, cost, type, power/toughness, rules text, flavour and where the
   // copies are. × goes back to the commander. Swipe it up or down (`vertical`) for the next or previous
   // card of the list: it follows the finger, then the next card comes in from the other side.
+  import { cn, textFaces, typeLine } from "$lib/cardnames.svelte";
   import X from "@lucide/svelte/icons/x";
   import { t } from "$lib/i18n";
   const tk = t.deck;
@@ -69,12 +70,12 @@
 
 </script>
 
-<div class="pane" class:bleed role="group" aria-label={slot.name} use:cardSwipe={{ vertical, can, step }}>
+<div class="pane" class:bleed role="group" aria-label={cn(slot.name, slot.oracle_id)} use:cardSwipe={{ vertical, can, step }}>
   <div class="art" class:whole>
     {#if whole}
-      <img src={cardImage(slot.scryfall_id, "normal")} alt={slot.name} />
+      <img src={cardImage(slot.scryfall_id, "normal")} alt={cn(slot.name, slot.oracle_id)} />
     {:else}
-      <img src={cardImage(slot.scryfall_id, "art_crop")} alt={slot.name} />
+      <img src={cardImage(slot.scryfall_id, "art_crop")} alt={cn(slot.name, slot.oracle_id)} />
     {/if}
     <div class="tools">
       <button class="round" onclick={() => prefs.setCard("decks", { picture: whole ? "art" : "card" })} aria-label={whole ? tk.showArt : tk.showWhole} title={whole ? tk.theArt : tk.theWhole}><ImageIcon size={18} /></button>
@@ -83,15 +84,15 @@
   </div>
   <div class="panel glass">
     <div class="name">
-      <strong>{slot.name}</strong>
+      <strong>{cn(slot.name, slot.oracle_id)}</strong>
       <ManaCost cost={slot.mana_cost} />
     </div>
     <div class="type">
-      <span>{slot.type_line}</span>
+      <span>{typeLine(slot.type_line, d)}</span>
       {#if stats}<span class="pt">{stats}</span>{/if}
     </div>
     {#if d && look.details === "all"}
-      {#each d.faces.length ? d.faces : [d] as f, fi (fi)}
+      {#each textFaces(d) as f, fi (fi)}
         {#if d.faces.length > 1}<p class="face">{f.name}{#if f.type_line} · {f.type_line}{/if}</p>{/if}
         <RulesText text={f.oracle_text} />
       {/each}

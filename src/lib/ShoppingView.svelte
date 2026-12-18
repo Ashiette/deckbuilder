@@ -4,6 +4,7 @@
   // Each deck gets its own copy unless "One copy of each card" is on (then you move it between decks).
   // Nothing is stored: it is worked out again each time; "All to the wishlist" keeps it.
   // Tap a card: its details on the phone, the pane beside the list elsewhere. Keys: ↑ ↓, Enter, Del, Esc.
+  import { cn } from "$lib/cardnames.svelte";
   import { onMount } from "svelte";
   import { t } from "$lib/i18n";
   const tsh = t.shop;
@@ -60,7 +61,7 @@
   $effect(() => keep("shopSkip", skipped));
   function skip(c: ShopCard) {
     skipped = [...skipped, c.oracle_id];
-    offerLocalUndo(tsh.leftOut(c.name), () => (skipped = skipped.filter((x) => x !== c.oracle_id)));
+    offerLocalUndo(tsh.leftOut(cn(c.name, c.oracle_id)), () => (skipped = skipped.filter((x) => x !== c.oracle_id)));
   }
   const cards = $derived((list?.cards ?? []).filter((c) => !skipped.includes(c.oracle_id)));
   const hiddenHere = $derived((list?.cards.length ?? 0) - cards.length);
@@ -116,7 +117,7 @@
   async function wishOne(c: ShopCard) {
     try {
       await addToWishlist(c.oracle_id, c.qty);
-      message = tsh.added(c.name);
+      message = tsh.added(cn(c.name, c.oracle_id));
       await load();
     } catch (e) {
       message = String(e);
@@ -166,8 +167,8 @@
     {@const c = paneCard}
     <div class="pane" use:cardSwipe={{ vertical: false, horizontal: true, can, step }}>
       {#if focusId}<button class="round x" onclick={() => (focusId = null)} aria-label={t.common.close}><X size={18} /></button>{/if}
-      {#if c.scryfall_id}<img loading="lazy" decoding="async" class="card" src={cardImage(c.scryfall_id, "normal")} alt={c.name} />{/if}
-      <h3>{c.qty > 1 ? `${c.qty}× ` : ""}{c.name}</h3>
+      {#if c.scryfall_id}<img loading="lazy" decoding="async" class="card" src={cardImage(c.scryfall_id, "normal")} alt={cn(c.name, c.oracle_id)} />{/if}
+      <h3>{c.qty > 1 ? `${c.qty}× ` : ""}{cn(c.name, c.oracle_id)}</h3>
       <b class="price">{c.price != null ? euros(c.price * c.qty) : tsh.noPrice}</b>
       <small class="muted">{c.qty > 1 && c.price != null ? tsh.each(euros(c.price)) : ""}{tsh.cheapest}</small>
       <p class="needs"><span class="muted">{tsh.neededBy}</span> {c.decks.join(", ")}</p>
@@ -244,7 +245,7 @@
             <button class="rowmain" onclick={() => tap(c)}>
               {#if c.scryfall_id}<img class="lth" src={cardImage(c.scryfall_id, "art_crop")} alt="" loading="lazy" />{/if}
               <span class="lt">
-                <span>{c.qty > 1 ? `${c.qty}× ` : ""}{c.name}</span>
+                <span>{c.qty > 1 ? `${c.qty}× ` : ""}{cn(c.name, c.oracle_id)}</span>
                 <small>{c.decks.join(", ")}{c.wished ? tsh.onWishlist : ""}</small>
               </span>
               <span class="lpr">{c.price != null ? euros(c.price * c.qty) : "–"}</span>

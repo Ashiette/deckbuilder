@@ -3,6 +3,7 @@
   // the list elsewhere (the PC shows it under the card's art). How many, Buy first, the printing (any
   // or a chosen one), the deck it is for, Cardmarket (opened in the browser), card details, remove.
   // Swipe it sideways for the next or previous card.
+  import { cn } from "$lib/cardnames.svelte";
   import X from "@lucide/svelte/icons/x";
   import { t } from "$lib/i18n";
   const tl = t.lists;
@@ -103,10 +104,10 @@
   <div class="info">
     <div class="top">
       {#if layout !== "bleed"}
-        <img class="card" src={picture} alt={entry.name} />
+        <img class="card" src={picture} alt={cn(entry.name, entry.oracle_id)} />
       {/if}
       <div class="what">
-        <h3>{entry.name}</h3>
+        <h3>{cn(entry.name, entry.oracle_id)}</h3>
         <small class="muted">{entry.type_line}</small>
         <b class="price">{entry.price != null ? euros(entry.price) : tl.noPrice}</b>
         <small class="muted">{tl.each(entry.pinned)}</small>
@@ -191,7 +192,7 @@
 
 {#if buying}
   <BoughtSheet
-    name={entry.name}
+    name={cn(entry.name, entry.oracle_id)}
     oracleId={entry.oracle_id}
     scryfallId={entry.scryfall_id}
     qty={entry.qty}

@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { cn, textFaces, typeLine } from "$lib/cardnames.svelte";
   import { cubicOut } from "svelte/easing";
-  import { t } from "$lib/i18n";
+  import { lang, t } from "$lib/i18n";
   const tsl = t.slots;
   import { stillMotion } from "$lib/prefs.svelte";
   // Opening a card in the list: its details slide open and the art grows from the row's thumbnail.
@@ -142,6 +143,7 @@
     }
     return SECTIONS.filter((k) => map.has(k)).map((k) => {
       const cards = map.get(k)!;
+      if (lang === "fr") cards.sort((a, b) => cn(a.name, a.oracle_id).localeCompare(cn(b.name, b.oracle_id), "fr"));
       return { key: k, cards, count: cards.reduce((n, c) => n + c.qty, 0) };
     });
   });
@@ -246,7 +248,7 @@
   async function pickPrinting(p: PrintingChoice) {
     const s = printingsFor!;
     printingsFor = null;
-    await act(() => setSlotPrinting(deck.id, s.slot_id, p.scryfall_id), tsl.printingShown(s.name, p.set_name));
+    await act(() => setSlotPrinting(deck.id, s.slot_id, p.scryfall_id), tsl.printingShown(cn(s.name, s.oracle_id), p.set_name));
   }
 
   // ---------- Several cards at once ----------
@@ -319,7 +321,7 @@
       const r = await oneLessInDeck(deck.id, s.slot_id, toBox);
       if (r.moved) return { note: ` ${tsl.copyWentTo(boxes.find((b) => b.id === toBox)?.name ?? "")}` };
       if (r.discarded) return { note: s.proxies ? ` ${tsl.proxyOutOne}` : "" };
-    }, tsl.inTheDeck(s.name, s.qty - 1));
+    }, tsl.inTheDeck(cn(s.name, s.oracle_id), s.qty - 1));
   }
 
   // Removing: real copies in the deck go to a box, chosen once for all of them.
@@ -350,11 +352,11 @@
 {#snippet cardText(s: SlotView, d: CardDetail | undefined)}
   <div class="text">
     <div class="type">
-      <span>{s.type_line}</span>
+      <span>{typeLine(s.type_line, d)}</span>
       {#if stats(d)}<span class="pt">{stats(d)}</span>{/if}
     </div>
     {#if d}
-      {#each d.faces.length ? d.faces : [d] as f, fi (fi)}
+      {#each textFaces(d) as f, fi (fi)}
         {#if d.faces.length > 1}<p class="face">{f.name}{#if f.type_line} · {f.type_line}{/if}</p>{/if}
         <RulesText text={f.oracle_text} />
       {/each}
@@ -381,7 +383,7 @@
         <img src={cardImage(s.scryfall_id, "art_crop")} alt="" loading="lazy" />
         {#if picking}<span class="chk" class:on={picker!.has(s.slot_id)}>{#if picker!.has(s.slot_id)}<Check size={16} />{/if}</span>{/if}
       </span>
-      <span class="name">{#if s.qty > 1}<b class="qty">{s.qty}</b>{/if}{s.name}</span>
+      <span class="name">{#if s.qty > 1}<b class="qty">{s.qty}</b>{/if}{cn(s.name, s.oracle_id)}</span>
       <span class="cost"><ManaCost cost={s.mana_cost} /></span>
       <span class="status {s.status}">{pill(s)}</span>
     </button>
@@ -397,8 +399,8 @@
       >
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div class="big" onclick={() => (open = null)} in:grow={{ duration: instant ? 0 : motion(260) }} out:grow={{ duration: instant ? 0 : motion(240) }}>
-          <img src={cardImage(s.scryfall_id, "art_crop")} alt={s.name} />
-          <span class="big-name"><strong>{s.name}</strong><ManaCost cost={s.mana_cost} /></span>
+          <img src={cardImage(s.scryfall_id, "art_crop")} alt={cn(s.name, s.oracle_id)} />
+          <span class="big-name"><strong>{cn(s.name, s.oracle_id)}</strong><ManaCost cost={s.mana_cost} /></span>
         </div>
         {@render cardText(s, d)}
         <!-- The neighbours, beside it: a swipe reveals them (and slides one in). -->
@@ -408,7 +410,7 @@
             <div class="peek" class:prev={dir === -1} aria-hidden="true">
               <div class="big">
                 <img src={cardImage(n.scryfall_id, "art_crop")} alt="" />
-                <span class="big-name"><strong>{n.name}</strong><ManaCost cost={n.mana_cost} /></span>
+                <span class="big-name"><strong>{cn(n.name, n.oracle_id)}</strong><ManaCost cost={n.mana_cost} /></span>
               </div>
               {@render cardText(n, details[n.oracle_id])}
             </div>
@@ -446,10 +448,10 @@
 
 {#if menu}
   {@const s = menu}
-  <Sheet label={s.name} onclose={() => (menu = null)}>
+  <Sheet label={cn(s.name, s.oracle_id)} onclose={() => (menu = null)}>
     <div class="menu-head">
       <img src={cardImage(s.scryfall_id, "art_crop")} alt="" />
-      <span><strong>{s.name}</strong><small class="muted">{pill(s)} · {where(s).toLowerCase()}</small></span>
+      <span><strong>{cn(s.name, s.oracle_id)}</strong><small class="muted">{pill(s)} · {where(s).toLowerCase()}</small></span>
     </div>
     <div class="menu">
       <button onclick={() => ((fullDetail = s.oracle_id), (menu = null))}><Info size={19} /> {tsl.cardDetails}</button>
@@ -477,18 +479,18 @@
         {/if}
       {/if}
       {#if picker}<button onclick={() => (picker.start(s.slot_id), (menu = null), (open = null))}><ListChecks size={19} /> {tsl.selectSeveral}</button>{/if}
-      <button disabled={busy} onclick={() => act(() => addToWishlist(s.oracle_id, Math.max(1, s.qty - s.here), deck.id), tsl.addedWishlist(s.name))}
+      <button disabled={busy} onclick={() => act(() => addToWishlist(s.oracle_id, Math.max(1, s.qty - s.here), deck.id), tsl.addedWishlist(cn(s.name, s.oracle_id)))}
         ><Heart size={19} /> {tsl.toWishlist}</button
       >
-      <button disabled={busy} onclick={() => act(() => addToProxies("card", s.scryfall_id, 1, deck.id, proxyLang()), tsl.addedProxies(s.name))}
+      <button disabled={busy} onclick={() => act(() => addToProxies("card", s.scryfall_id, 1, deck.id, proxyLang()), tsl.addedProxies(cn(s.name, s.oracle_id)))}
         ><Printer size={19} /> {tsl.toProxies}</button
       >
       {#if s.here + s.proxies < s.qty}
-        <button disabled={busy} onclick={() => act(() => addProxy(deck.id, s.oracle_id), tsl.proxyRecorded(s.name))}><Copy size={19} /> {tsl.markProxy}</button>
+        <button disabled={busy} onclick={() => act(() => addProxy(deck.id, s.oracle_id), tsl.proxyRecorded(cn(s.name, s.oracle_id)))}><Copy size={19} /> {tsl.markProxy}</button>
       {/if}
       {#if s.here < s.qty}
         {#each s.elsewhere as e (e.location_id)}
-          <button disabled={busy} onclick={() => act(() => bringHere(deck.id, s.oracle_id, e.location_id), tsl.movedHereFrom(s.name, e.name))}>
+          <button disabled={busy} onclick={() => act(() => bringHere(deck.id, s.oracle_id, e.location_id), tsl.movedHereFrom(cn(s.name, s.oracle_id), e.name))}>
             {#if e.kind === "box"}<Package size={19} /> {tsl.pullFromBox(e.name)}{:else}<ArrowLeftRight size={19} /> {tsl.takeFrom(e.name)}{/if}
             {#if e.qty > 1}<small class="muted">{tsl.nThere(e.qty)}</small>{/if}
           </button>
@@ -496,21 +498,21 @@
       {/if}
       <button onclick={() => choosePrinting(s)}><ImagePlus size={19} /> {tsl.choosePrintingDots}</button>
       {#if s.board !== "commander"}
-        <button disabled={busy} onclick={() => act(() => setSlotBoard(deck.id, s.slot_id, "commander"), tsl.isCommander(s.name))}
+        <button disabled={busy} onclick={() => act(() => setSlotBoard(deck.id, s.slot_id, "commander"), tsl.isCommander(cn(s.name, s.oracle_id)))}
           ><Crown size={19} /> {tsl.makeCommander}</button
         >
         {#if deck.commanders.length === 1}
-          <button disabled={busy} onclick={() => act(() => setSlotBoard(deck.id, s.slot_id, "commander", true), tsl.isSecond(s.name))}
+          <button disabled={busy} onclick={() => act(() => setSlotBoard(deck.id, s.slot_id, "commander", true), tsl.isSecond(cn(s.name, s.oracle_id)))}
             ><Crown size={19} /> {tsl.addSecond}</button
           >
         {/if}
       {/if}
       {#if s.board === "main"}
-        <button disabled={busy} onclick={() => act(() => setSlotBoard(deck.id, s.slot_id, "maybe"), tsl.toMaybe(s.name))}
+        <button disabled={busy} onclick={() => act(() => setSlotBoard(deck.id, s.slot_id, "maybe"), tsl.toMaybe(cn(s.name, s.oracle_id)))}
           ><ArrowDownToLine size={19} /> {tsl.moveMaybe}</button
         >
       {:else}
-        <button disabled={busy} onclick={() => act(() => setSlotBoard(deck.id, s.slot_id, "main"), tsl.toMain(s.name))}
+        <button disabled={busy} onclick={() => act(() => setSlotBoard(deck.id, s.slot_id, "main"), tsl.toMain(cn(s.name, s.oracle_id)))}
           ><ArrowDownToLine size={19} /> {tsl.moveMain}</button
         >
       {/if}
@@ -519,7 +521,7 @@
           deckId={deck.id}
           deckName={deck.name}
           oracleId={s.oracle_id}
-          cardName={s.name}
+          cardName={cn(s.name, s.oracle_id)}
           real={s.here}
           proxies={s.proxies}
           basic={/^Basic /.test(s.type_line)}
@@ -544,7 +546,7 @@
   <WhereSheet
     {deck}
     cards={[{ oracle_id: m.oracle_id, name: m.name, scryfall_id: m.scryfall_id, qty: 1, in_boxes: m.elsewhere.filter((e) => e.kind === "box").reduce((n, e) => n + e.qty, 0), in_decks: m.elsewhere.filter((e) => e.kind === "deck").map((e) => e.name) }]}
-    title={tsl.oneMoreWhere(m.name)}
+    title={tsl.oneMoreWhere(cn(m.name, m.oracle_id))}
     onclose={() => (moreOf = null)}
     ondone={async (msg) => ((moreOf = null), notify(msg), await onchange())}
   />
@@ -572,7 +574,7 @@
 
 {#if printingsFor}
   <Sheet label={tsl.choosePrinting} onclose={() => (printingsFor = null)} width={640}>
-    <h3 class="sheet-title">{tsl.chooseFor(printingsFor.name)}</h3>
+    <h3 class="sheet-title">{tsl.chooseFor(cn(printingsFor.name, printingsFor.oracle_id))}</h3>
     <p class="muted small">{tsl.printingNote}</p>
     {#if !printings}
       <p class="muted">{tsl.loadingPrintings}</p>

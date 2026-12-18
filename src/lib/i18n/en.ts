@@ -810,6 +810,8 @@ export const en = {
     nothingYet: "Nothing written yet.",
   },
   card: {
+    englishText: "English text",
+    frenchText: "French text",
     proxyOut: (n: number) => `${n} proxy taken out of that deck.`,
     addedToList: "Added to that deck's list.",
     movedTo: (place: string) => `One copy moved to ${place}.`,
@@ -1308,6 +1310,7 @@ export const en = {
     // The table
     heads: "Heads",
     tails: "Tails",
+    lifeN: (n: number) => `${n} life`,
     poison: "Poison",
     loseAt: (n: number, shared: boolean) => `lose at ${n}${shared ? ", shared by the team" : ""}`,
     energy: "Energy",

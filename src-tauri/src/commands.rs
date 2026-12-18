@@ -502,6 +502,27 @@ pub fn places(state: AppStateRef<'_>) -> Result<Vec<Place>> {
 
 /// Moves one copy of a copy row to another deck or box.
 /// Scryfall's rulings for a card (kept 30 days).
+/// French card names known on this device: [oracle id, English name, French name].
+#[tauri::command]
+pub fn french_names(state: AppStateRef<'_>) -> Result<Vec<(String, String, String)>> {
+    crate::french::names(&*lock(&state)?)
+}
+
+/// Asks Scryfall for the French of cards not known yet (in French only), a batch at a time so
+/// the database stays free between searches. How many cards were asked.
+#[tauri::command]
+pub async fn french_refresh(state: AppStateRef<'_>) -> Result<usize> {
+    if !crate::i18n::french() {
+        return Ok(0);
+    }
+    let ids = crate::french::missing(&*lock(&state)?, crate::db::now())?;
+    for chunk in ids.chunks(100) {
+        let list = crate::french::fetch(&state.scryfall, chunk).await?;
+        crate::french::store(&*lock(&state)?, &list, crate::db::now())?;
+    }
+    Ok(ids.len())
+}
+
 #[tauri::command]
 pub async fn card_rulings(state: AppStateRef<'_>, oracle_id: String) -> Result<Vec<crate::web::Ruling>> {
     crate::web::rulings(&state, &oracle_id).await

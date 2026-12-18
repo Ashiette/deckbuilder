@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { cn } from "$lib/cardnames.svelte";
   import { prefs } from "$lib/prefs.svelte";
   import { t } from "$lib/i18n";
   const tsh = t.shop;
@@ -311,7 +312,7 @@
               <img src={cardImage(e.scryfall_id, "small")} alt="" loading="lazy" />
             </button>
           {/if}
-          <span class="lt"><span>{e.name}</span><small>{sub(e)}</small></span>
+          <span class="lt"><span>{cn(e.name)}</span><small>{sub(e)}</small></span>
           {#if e.kind === "card"}
             <select class="tag" value={e.lang} onchange={(ev) => change(e, { lang: (ev.currentTarget as HTMLSelectElement).value })} aria-label={tsh.language}>
               {#each PROXY_LANGS as l}<option value={l}>{l.toUpperCase()}</option>{/each}

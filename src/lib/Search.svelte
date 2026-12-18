@@ -1,6 +1,7 @@
 <script lang="ts">
   // Search everywhere (the app bar's search; Ctrl K on the PC): cards the app knows (owned first), decks
   // (by name or commander), boxes, opponents. Arrows and Enter work on the PC; Escape or Back closes.
+  import { cn } from "$lib/cardnames.svelte";
   import { onMount, untrack } from "svelte";
   import { t } from "$lib/i18n";
   const tm = t.misc;
@@ -85,7 +86,7 @@
         {#each res.decks as d (d.id)}
           <button class="hit" class:on={flat[cursor]?.kind === "deck" && flat[cursor]?.id === d.id} onmouseenter={() => (cursor = at("deck", d.id))} onclick={() => onopen({ kind: "deck", id: d.id })}>
             {#if d.scryfall_id}<img src={cardImage(d.scryfall_id, "art_crop")} alt="" />{:else}<span class="ph"></span>{/if}
-            <span class="txt"><strong>{d.name}</strong><small class="muted">{d.commander ?? tm.noCommander} · {tm.nCards(d.cards)}</small></span>
+            <span class="txt"><strong>{d.name}</strong><small class="muted">{d.commander ? cn(d.commander) : tm.noCommander} · {tm.nCards(d.cards)}</small></span>
           </button>
         {/each}
       {/if}
@@ -94,7 +95,7 @@
         {#each res.cards as c (c.oracle_id)}
           <button class="hit" class:on={flat[cursor]?.kind === "card" && flat[cursor]?.id === c.oracle_id} onmouseenter={() => (cursor = at("card", c.oracle_id))} onclick={() => onopen({ kind: "card", id: c.oracle_id })}>
             {#if c.scryfall_id}<img src={cardImage(c.scryfall_id, "art_crop")} alt="" loading="lazy" />{:else}<span class="ph"></span>{/if}
-            <span class="txt"><strong>{c.name}</strong><small class="muted">{c.type_line}</small></span>
+            <span class="txt"><strong>{cn(c.name, c.oracle_id)}</strong><small class="muted">{c.type_line}</small></span>
             <small class:owned={c.owned > 0} class="muted">{c.owned ? tm.owned(c.owned) : tm.notOwned}</small>
           </button>
         {/each}

@@ -62,12 +62,14 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src-tauri/src/home.rs` | Everything the Home screen shows, in one call |
 | `src-tauri/src/undo.rs` | Undo: TEMP triggers log how to reverse each change of an undoable command (`commands::undoable`) |
 | `src-tauri/src/search.rs` | Search everywhere: cards, decks, boxes, opponents |
+| `src-tauri/src/french.rs` | French card names, type lines and text from Scryfall's French printings (`card_fr`, display only, never synced) |
 | `src-tauri/src/palette.rs` | Theme colours (tint, accent) computed from a commander's art crop |
 | `src-tauri/src/sync_db.rs` | Records as sync/backup data (permanent `uid`s), applying received ones, JSON backup, TXT decklists |
 | `src-tauri/src/sync_client.rs` | Talking to flavros (`--features sync` only) |
 | `sync-core/` | Sync wire format and conflict rules, shared by the app and the server |
 | `server/` | `deckbuilder-server` for flavros (axum, systemd unit); set-up in `docs/SYNC.md` |
 | `src/lib/api.ts` | Typed wrappers around the commands |
+| `src/lib/i18n/`, `cardnames.svelte.ts` | Interface texts (`en.ts` source, `fr.ts`, `rules.fr.ts` for the tested rules modules); card names shown in French (`cn()`) |
 | `src/lib/theme.svelte.ts` | Dark / Light / Auto and the CSS variables from the commander art; `src/app.css` = shared look |
 | `src/lib/transition.ts` | Tab slide and deck-art transitions (View Transitions API) |
 | `src/lib/grouping.ts` | Collection groups (colour, type, set, box), dividers, order; the collection bar's colours |

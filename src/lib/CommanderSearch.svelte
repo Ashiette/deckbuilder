@@ -1,5 +1,6 @@
 <script lang="ts">
   // Type a commander's name: matches from the offline list of every possible commander.
+  import { cn } from "$lib/cardnames.svelte";
   import Search from "@lucide/svelte/icons/search";
   import { t } from "$lib/i18n";
   const tsg = t.sugList;
@@ -36,7 +37,7 @@
   {#each found as c (c.oracle_id)}
     <button class="hit" onclick={() => onpick(c)}>
       {#if c.scryfall_id}<img src={cardImage(c.scryfall_id, "art_crop")} alt="" loading="lazy" />{/if}
-      <span>{c.name}</span>
+      <span>{cn(c.name, c.oracle_id)}</span>
       <Pips identity={c.color_identity} size={11} />
     </button>
   {:else}

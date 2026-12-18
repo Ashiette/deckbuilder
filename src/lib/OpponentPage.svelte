@@ -4,6 +4,7 @@
   // logged games; + Commander, ×), your games together, rename, delete, Play a game with them.
   // Swipe it sideways for the next or previous profile; on the phone's full screen a swipe to the right
   // goes back to the list instead (like a deck's card pane).
+  import { cn } from "$lib/cardnames.svelte";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import { locale, t } from "$lib/i18n";
   const top = t.opponents;
@@ -98,7 +99,7 @@
     return new Date(t * 1000).toLocaleDateString(locale, { day: "numeric", month: "short" });
   }
   const theirs = (g: Game) => g.opponents.find((o) => o.profile === p.uid);
-  const short = (c: CommanderRef[]) => c.map((x) => x.name.split(",")[0]).join(" + ");
+  const short = (c: CommanderRef[]) => c.map((x) => cn(x.name, x.oracle_id).split(",")[0]).join(" + ");
 </script>
 
 <div class="op" class:full data-noswipe={full ? "" : undefined} use:cardSwipe={{ vertical: false, horizontal: true, can: (d) => (full && d === -1) || can(d), step: (d) => (full && d === -1 ? onback?.() : step(d)) }}>
@@ -162,11 +163,11 @@
           {#each c.commanders as x (x.oracle_id)}{#if x.scryfall_id}<img class="lth" src={cardImage(x.scryfall_id, "art_crop")} alt="" />{/if}{/each}
         </span>
         <span class="lt">
-          <span>{c.commanders.map((x) => x.name).join(" + ")}</span>
+          <span>{c.commanders.map((x) => cn(x.name, x.oracle_id)).join(" + ")}</span>
           <small>{[c.games ? top.nGames(c.games) : "", c.saved ? top.saved : ""].filter(Boolean).join(" · ")}</small>
         </span>
         {#if !c.saved}<button class="link" onclick={() => saveList([...savedIds(), ids])}>{top.keep}</button>{/if}
-        <button class="x" onclick={() => forget(ids, c.games > 0)} aria-label={top.removeName(c.commanders.map((x) => x.name).join(" + "))}><X size={15} /></button>
+        <button class="x" onclick={() => forget(ids, c.games > 0)} aria-label={top.removeName(c.commanders.map((x) => cn(x.name, x.oracle_id)).join(" + "))}><X size={15} /></button>
       </div>
     {:else}
       {#if !adding}<p class="muted note">{top.noneYet}</p>{/if}

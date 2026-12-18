@@ -405,6 +405,20 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE deck ADD COLUMN theme TEXT;
     "#,
+    // 16: French card names, type lines and rules text from Scryfall's French printings (see
+    // french.rs). Display only, never synced: each device asks Scryfall. `fold` = the name in lower
+    // case without accents, for search. A card Scryfall has no French for keeps a row with no name.
+    r#"
+    CREATE TABLE card_fr (
+        oracle_id   TEXT PRIMARY KEY,
+        name        TEXT,
+        fold        TEXT,
+        type_line   TEXT,
+        oracle_text TEXT,
+        faces       TEXT NOT NULL DEFAULT '[]',
+        checked_at  INTEGER NOT NULL
+    );
+    "#,
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

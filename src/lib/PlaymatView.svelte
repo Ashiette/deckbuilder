@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { t } from "$lib/i18n";
+  import { cn, nameHas } from "$lib/cardnames.svelte";
   const tpm = t.playmat;
   // Playmat (round 41): a solo table to try a deck, full screen and always dark, the commander's art as
   // the mat. Touch a card on the battlefield to tap it; hold it (or right-click) for its actions; swipe
@@ -377,7 +378,7 @@
       const q = searchText.trim().toLowerCase();
       const re = KINDS.find(([k]) => k === kind)?.[1];
       return [...g.zones.library]
-        .filter((c) => !q || c.name.toLowerCase().includes(q) || c.typeLine.toLowerCase().includes(q))
+        .filter((c) => !q || nameHas(c.name, c.oracleId, q) || c.typeLine.toLowerCase().includes(q))
         .filter((c) => !re || re.test(c.typeLine))
         .sort((a, b) => a.name.localeCompare(b.name));
     }
@@ -452,7 +453,7 @@
 <svelte:window onkeydown={key} bind:innerWidth={winW} bind:innerHeight={winH} />
 
 {#snippet face(c: PCard, size: "small" | "normal" = "small")}
-  <img decoding="async" src={img(c, size)} alt={c.name} draggable="false" />
+  <img decoding="async" src={img(c, size)} alt={cn(c.name, c.oracleId)} draggable="false" />
   {#if c.zombie}<span class="zmark">Zombie 2/2</span>{:else if c.token}<span class="zmark tok">{tpm.token}</span>{/if}
   {#if c.counters}<span class="ct" class:neg={c.counters < 0}>{c.counters > 0 ? `+${c.counters}` : c.counters}</span>{/if}
 {/snippet}
@@ -470,7 +471,7 @@
     onpointerenter={() => (hovered = c.id)}
     onpointerleave={() => hovered === c.id && (hovered = null)}
     oncontextmenu={(e) => context(e, c)}
-    title={c.name}
+    title={cn(c.name, c.oracleId)}
   >
     {@render face(c)}
     {#if n > 1}<span class="many">×{n}</span>{/if}
@@ -493,7 +494,7 @@
         {#each g!.zones.command as c (c.id)}{@render cardView(c, "command")}{:else}<span class="empty">—</span>{/each}
       </div>
       {#each g!.zones.command.filter((c) => c.casts) as c (c.id)}
-        <small class="tax"><Crown size={12} /> {tpm.tax(tax(c), g!.zones.command.length > 1 ? c.name.split(",")[0] : "")}</small>
+        <small class="tax"><Crown size={12} /> {tpm.tax(tax(c), g!.zones.command.length > 1 ? cn(c.name, c.oracleId).split(",")[0] : "")}</small>
       {/each}
     </div>
     <button class="z" onclick={() => act((g) => draw(g))} {...dropZone("library")} class:over={over === "library"} title={tpm.drawCard}>
@@ -647,7 +648,7 @@
       </div>
       <div class="ohand">
         {#each g.zones.hand as c (c.id)}
-          <button class="pc" onclick={() => (menuFor = c.id)} title={c.name}>{@render face(c)}</button>
+          <button class="pc" onclick={() => (menuFor = c.id)} title={cn(c.name, c.oracleId)}>{@render face(c)}</button>
         {/each}
       </div>
       <div class="ofacts">
@@ -735,7 +736,7 @@
           {/if}
           <div class="bgrid">
             {#each browsed as c (c.id)}
-              <button class="pick" onclick={() => (menuFor = c.id)} title={c.name}><img loading="lazy" decoding="async" src={img(c)} alt={c.name} /></button>
+              <button class="pick" onclick={() => (menuFor = c.id)} title={cn(c.name, c.oracleId)}><img loading="lazy" decoding="async" src={img(c)} alt={cn(c.name, c.oracleId)} /></button>
             {:else}
               <p class="hint">{tpm.empty}</p>
             {/each}
@@ -754,7 +755,7 @@
     {@const close = () => (menuFor = null)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="dim top-layer" onclick={close}></div>
-    <div class="cardview" use:dragClose={close} role="dialog" aria-modal="true" aria-label={c.name}>
+    <div class="cardview" use:dragClose={close} role="dialog" aria-modal="true" aria-label={cn(c.name, c.oracleId)}>
       <div class="grab"></div>
       <div class="cvpic">
         {@render face(c, "normal")}
@@ -762,7 +763,7 @@
       <div class="cvside">
         <div class="shead">
           <div class="cname">
-            <b>{c.name}</b>
+            <b>{cn(c.name, c.oracleId)}</b>
             <small>{ZONE_NAMES[menuZone]}{c.tapped ? tpm.tapped : ""}{c.zombie ? tpm.zombieToken : c.token ? tpm.tokenSuffix : ""}{c.commander && c.casts ? tpm.taxSuffix(tax(c)) : ""}</small>
           </div>
           {#if menuZone === "battlefield"}

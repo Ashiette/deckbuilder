@@ -4,6 +4,7 @@
   // from the window's edge with the details at the bottom (like the deck screen). Your copies and
   // where they are, the price, Wishlist / Proxy / All details. Swipe left or right (and up or down on
   // the tablet) for the next or previous card.
+  import { cn, textFaces, typeLine } from "$lib/cardnames.svelte";
   import X from "@lucide/svelte/icons/x";
   import { t } from "$lib/i18n";
   const tc = t.collection;
@@ -88,11 +89,11 @@
   }
 </script>
 
-<div class="pane {shape}" role="group" aria-label={entry.name} use:cardSwipe={{ vertical: layout === "card", horizontal: true, can, step }}>
+<div class="pane {shape}" role="group" aria-label={cn(entry.name, entry.oracle_id)} use:cardSwipe={{ vertical: layout === "card", horizontal: true, can, step }}>
   {#if shape === "bleed"}
     <div class="art"><img src={cardImage(entry.scryfall_id, "art_crop")} alt="" /></div>
   {:else}
-    <img class="card" src={cardImage(entry.scryfall_id, "normal")} alt={entry.name} />
+    <img class="card" src={cardImage(entry.scryfall_id, "normal")} alt={cn(entry.name, entry.oracle_id)} />
   {/if}
   <div class="tools">
     {#if layout === "bleed"}
@@ -102,17 +103,17 @@
   </div>
   <div class="info" class:glass={shape === "bleed"}>
     <div class="name">
-      <strong>{entry.name}</strong>
+      <strong>{cn(entry.name, entry.oracle_id)}</strong>
       <ManaCost cost={entry.mana_cost} />
     </div>
     <div class="type">
-      <span>{entry.type_line} · {tc.rarities[rarityGroup(entry.rarity)] ?? capitalise(rarityGroup(entry.rarity))}</span>
+      <span>{typeLine(entry.type_line, d)} · {tc.rarities[rarityGroup(entry.rarity)] ?? capitalise(rarityGroup(entry.rarity))}</span>
       {#if stats}<span class="pt">{stats}</span>{/if}
     </div>
     {#if look.details === "brief"}
       <!-- Settings › Cards: only the picture; the text is in All details. -->
     {:else if d}
-      {#each d.faces.length ? d.faces : [d] as f, fi (fi)}
+      {#each textFaces(d) as f, fi (fi)}
         {#if d.faces.length > 1}<p class="face">{f.name}</p>{/if}
         <RulesText text={f.oracle_text} />
       {/each}
@@ -133,8 +134,8 @@
       </div>
     {/each}
     <div class="acts">
-      <button class="pill" onclick={() => quick(() => addToWishlist(entry.oracle_id), tc.addedWishlist(entry.name))}><Heart size={15} /> {tc.wishlist}</button>
-      <button class="pill" onclick={() => quick(() => addToProxies("card", entry.scryfall_id, 1, null, proxyLang()), tc.addedProxies(entry.name))}><Printer size={15} /> {tc.proxy}</button>
+      <button class="pill" onclick={() => quick(() => addToWishlist(entry.oracle_id), tc.addedWishlist(cn(entry.name, entry.oracle_id)))}><Heart size={15} /> {tc.wishlist}</button>
+      <button class="pill" onclick={() => quick(() => addToProxies("card", entry.scryfall_id, 1, null, proxyLang()), tc.addedProxies(cn(entry.name, entry.oracle_id)))}><Printer size={15} /> {tc.proxy}</button>
       <button class="pill" onclick={() => ondetails(entry.oracle_id)}><Info size={15} /> {tc.allDetails}</button>
       {#if d?.can_lead}<button class="pill" title={tc.buildDeckTitle} onclick={() => buildDeckWith(entry.oracle_id)}><Hammer size={15} /> {tc.buildDeck}</button>{/if}
     </div>

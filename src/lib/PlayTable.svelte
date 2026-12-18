@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { cn } from "$lib/cardnames.svelte";
   import { keepScreenOn } from "$lib/wakelock";
   import { buzz } from "$lib/prefs.svelte";
   // Play a game, the table (rounds 34-35): always dark, the phone lying flat with the top row turned,
@@ -246,7 +247,7 @@
         <div class="member" style:--m="hsl({mh.accent}, 70%, 60%)">
           <div class="mhead">
             {#each s.commanders as c (c.oracle_id)}{#if c.scryfall_id}<img src={cardImage(c.scryfall_id, "art_crop")} alt="" />{/if}{/each}
-            <span><b>{s.name}</b>{#if s.commanders.length}<small>{s.commanders.map((c) => c.name.split(",")[0]).join(" + ")}</small>{/if}</span>
+            <span><b>{s.name}</b>{#if s.commanders.length}<small>{s.commanders.map((c) => cn(c.name, c.oracle_id).split(",")[0]).join(" + ")}</small>{/if}</span>
           </div>
           {@render chipsOf(m, T.damageTaken(t, m), t.players[m], true)}
           <div class="mact">
@@ -325,7 +326,7 @@
     <div class="sheet" role="dialog" aria-label="{s.name}">
       <header>
         <span class="num" style:background="hsl({hues[i]?.accent ?? SEAT_HUES[i]}, 55%, 45%)">{i + 1}</span>
-        <span class="title"><strong>{s.name} · {p.life} life</strong><small>{s.commanders.map((c) => c.name).join(" + ")}</small></span>
+        <span class="title"><strong>{s.name} · {tp.lifeN(p.life)}</strong><small>{s.commanders.map((c) => cn(c.name, c.oracle_id)).join(" + ")}</small></span>
         <button class="round" onclick={() => (sheet = null)} aria-label={msg.common.close}><X size={20} /></button>
       </header>
       <div class="body">
@@ -340,7 +341,7 @@
           <div class="line">
             {#if c.scryfall_id}<img decoding="async" src={cardImage(c.scryfall_id, "art_crop")} alt="" />{:else}<span class="noart" style:background="hsl({hues[from]?.accent ?? SEAT_HUES[from]}, 45%, 30%)">{from + 1}</span>{/if}
             <span class="what">
-              <span>{c.name}</span>
+              <span>{cn(c.name, c.oracle_id)}</span>
               <small>{t.seats[from].name}{t.seats[from].commanders.length > 1 ? " · partner" : ""}</small>
               <span class="meter"><span style:width="{Math.min(100, (100 * n) / T.LETHAL_DAMAGE)}%" style:background={n >= 15 ? undefined : `hsl(${hues[from]?.accent ?? SEAT_HUES[from]}, 70%, 58%)`} class:hot={n >= 15}></span></span>
             </span>
@@ -386,7 +387,7 @@
           {#each s.commanders as c (c.oracle_id)}
             {@const casts = p.casts[c.oracle_id] ?? 0}
             <div class="line">
-              <span class="what"><span>{tp.casts(c.name.split(",")[0], casts, 2 * casts)}</span></span>
+              <span class="what"><span>{tp.casts(cn(c.name, c.oracle_id).split(",")[0], casts, 2 * casts)}</span></span>
               <button class="round small" onclick={() => apply(T.addCast(t, i, c.oracle_id, -1))} aria-label="−1"><Minus size={16} /></button>
               <b>{casts}</b>
               <button class="round small" onclick={() => apply(T.addCast(t, i, c.oracle_id, 1))} aria-label="+1"><Plus size={16} /></button>
