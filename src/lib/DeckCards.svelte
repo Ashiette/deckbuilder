@@ -63,6 +63,7 @@
     remember,
     removeManyFromDeck,
     oneLessInDeck,
+    setProxyInDeck,
     setSlotBoard,
     setSlotPrinting,
     type CardDetail,
@@ -487,6 +488,12 @@
       >
       {#if s.here + s.proxies < s.qty}
         <button disabled={busy} onclick={() => act(() => addProxy(deck.id, s.oracle_id), tsl.proxyRecorded(cn(s.name, s.oracle_id)))}><Copy size={19} /> {tsl.markProxy}</button>
+      {:else if s.here > 0}
+        <!-- Every copy is here: one real copy becomes a proxy (as the card details' Proxy box does). -->
+        <button disabled={busy} onclick={() => act(() => setProxyInDeck(deck.id, s.oracle_id, true), tsl.proxyMarked(cn(s.name, s.oracle_id), false))}><Copy size={19} /> {tsl.markProxy}</button>
+      {/if}
+      {#if s.proxies > 0}
+        <button disabled={busy} onclick={() => act(() => setProxyInDeck(deck.id, s.oracle_id, false), tsl.proxyMarked(cn(s.name, s.oracle_id), true))}><Check size={19} /> {tsl.markReal}</button>
       {/if}
       {#if s.here < s.qty}
         {#each s.elsewhere as e (e.location_id)}

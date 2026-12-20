@@ -680,6 +680,30 @@ pub fn set_proxy(conn: &mut Connection, copy_id: i64, is_proxy: bool) -> Result<
     Ok(())
 }
 
+/// The deck's card sheet: turns one copy of the card already in the deck into a proxy (or a proxy
+/// back into a real card). Errors when the deck holds no such copy.
+pub fn set_proxy_in_deck(conn: &mut Connection, deck: i64, oracle_id: &str, is_proxy: bool) -> Result<()> {
+    let id: Option<i64> = conn
+        .query_row(
+            "SELECT cp.id FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+             WHERE cp.location_id = ?1 AND p.oracle_id = ?2 AND cp.is_proxy = ?3 ORDER BY cp.id LIMIT 1",
+            params![deck, oracle_id, !is_proxy],
+            |r| r.get(0),
+        )
+        .optional()?;
+    match id {
+        Some(id) => set_proxy(conn, id, is_proxy),
+        None => Err(Error::Other(
+            if is_proxy {
+                tr("no real copy of this card in the deck", "aucune vraie carte de ce nom dans le deck")
+            } else {
+                tr("no proxy of this card in the deck", "aucun proxy de cette carte dans le deck")
+            }
+            .into(),
+        )),
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct RemoveResult {
     /// Real copies moved out to the box.
@@ -1255,6 +1279,13 @@ mod tests {
             .unwrap();
         assert_eq!(in_red, 0);
         assert!(bring_here(&mut conn, other, "o-sol", red).is_err(), "nothing left to pull");
+
+        // The deck's card sheet: the real copy here becomes a proxy, then real again.
+        set_proxy_in_deck(&mut conn, other, "o-sol", true).unwrap();
+        assert_eq!(slot(&deck_view(&conn, other).unwrap(), "Sol Ring").status, Status::Proxy);
+        assert!(set_proxy_in_deck(&mut conn, other, "o-sol", true).is_err(), "no real copy left here");
+        set_proxy_in_deck(&mut conn, other, "o-sol", false).unwrap();
+        assert_eq!(slot(&deck_view(&conn, other).unwrap(), "Sol Ring").status, Status::Here);
 
         // Moving a copy back to the box by its row id.
         let id: i64 = conn

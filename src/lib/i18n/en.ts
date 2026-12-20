@@ -449,6 +449,8 @@ export const en = {
     toProxies: "Add to proxy list",
     proxyRecorded: (card: string) => `${card}: proxy recorded.`,
     markProxy: "Mark as proxy",
+    markReal: "Mark as real",
+    proxyMarked: (card: string, real: boolean) => `${card}: marked as ${real ? "real" : "proxy"}.`,
     movedHereFrom: (card: string, from: string) => `${card}: moved here from ${from}.`,
     pullFromBox: (box: string) => `Pull it from box ${box}`,
     takeFrom: (deck: string) => `Take it from ${deck}`,

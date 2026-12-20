@@ -109,6 +109,7 @@ macro_rules! all_handlers {
             commands::bring_here,
             commands::add_proxy,
             commands::set_proxy,
+            commands::set_proxy_in_deck,
             commands::remove_from_deck,
             commands::remove_many_from_deck,
             commands::mark_owned,

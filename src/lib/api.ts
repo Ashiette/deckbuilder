@@ -366,6 +366,9 @@ export const oneLessInDeck = (deckId: number, slotId: number, toBox: number | nu
 /** Deletes decks; their real cards go to `toBox`, or are deleted with them when null. Returns the copies moved. */
 export const deleteDecks = (ids: number[], toBox: number | null) => invoke<number>("delete_decks", { ids, toBox });
 export const setProxy = (copyId: number, isProxy: boolean) => invoke<void>("set_proxy", { copyId, isProxy });
+/** The deck's card sheet: one copy of the card already in the deck becomes a proxy (or real again). */
+export const setProxyInDeck = (deckId: number, oracleId: string, isProxy: boolean) =>
+  invoke<void>("set_proxy_in_deck", { deckId, oracleId, isProxy });
 
 // ---------- Stats and checks (phase 6) ----------
 

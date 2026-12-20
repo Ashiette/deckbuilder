@@ -441,6 +441,8 @@ export const fr: Messages = {
     toProxies: "Ajouter à la liste de proxies",
     proxyRecorded: (card) => `${card} : proxy enregistré.`,
     markProxy: "Marquer comme proxy",
+    markReal: "Marquer comme vraie carte",
+    proxyMarked: (card, real) => `${card} : marquée comme ${real ? "vraie carte" : "proxy"}.`,
     movedHereFrom: (card, from) => `${card} : déplacée ici depuis ${from}.`,
     pullFromBox: (box) => `La sortir de la boîte ${box}`,
     takeFrom: (deck) => `La prendre dans ${deck}`,

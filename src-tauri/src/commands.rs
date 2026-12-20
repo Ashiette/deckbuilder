@@ -555,6 +555,13 @@ pub fn add_proxy(state: AppStateRef<'_>, deck_id: i64, oracle_id: String) -> Res
     undoable(&state, tr("Proxy added", "Proxy ajouté").into(), |c| decks::add_proxy(c, deck_id, &oracle_id))
 }
 
+/// The deck's card sheet: one copy of the card in the deck becomes a proxy, or back a real card.
+#[tauri::command]
+pub fn set_proxy_in_deck(state: AppStateRef<'_>, deck_id: i64, oracle_id: String, is_proxy: bool) -> Result<()> {
+    let label = if is_proxy { tr("Marked as proxy", "Marquée comme proxy") } else { tr("Marked as real", "Marquée comme réelle") };
+    undoable(&state, label.into(), |c| decks::set_proxy_in_deck(c, deck_id, &oracle_id, is_proxy))
+}
+
 /// Turns one copy of a row into a proxy, or back into a real card.
 #[tauri::command]
 pub fn set_proxy(state: AppStateRef<'_>, copy_id: i64, is_proxy: bool) -> Result<()> {
