@@ -99,6 +99,8 @@ export type BoxPreview = {
 
 export type DeckPreview = {
   name: string;
+  /** The name the list itself gives (MTG Arena's "Name …"). */
+  list_name: string | null;
   exists: boolean;
   total_cards: number;
   commanders: string[];

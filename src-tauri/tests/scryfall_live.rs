@@ -94,3 +94,14 @@ async fn commander_list_has_names_colours_and_art() {
     assert!(list.iter().any(|c| c.name.starts_with("Thrasios")));
     assert!(list.iter().any(|c| c.name.starts_with("Tymna")));
 }
+
+#[tokio::test]
+#[ignore]
+async fn misspelled_names_found() {
+    let sf = Scryfall::new().unwrap();
+    let found = sf.named_fuzzy("Sakura Tribe Elder").await.unwrap().unwrap();
+    assert_eq!(found.0.name, "Sakura-Tribe Elder");
+    let found = sf.named_fuzzy("atraxa praetors voice").await.unwrap().unwrap();
+    assert_eq!(found.0.name, "Atraxa, Praetors' Voice");
+    assert!(sf.named_fuzzy("qqzzxx not a card").await.unwrap().is_none());
+}

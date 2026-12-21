@@ -88,5 +88,25 @@ pub async fn resolve(state: &AppState, wants: &[Want]) -> Result<Vec<Option<Stri
         fetch(state, second).await?;
         local_pass(state, &fallback, &mut found)?;
     }
+
+    // Last try, one name at a time: Scryfall's spelling-tolerant search ("Sakura Tribe Elder",
+    // "Atraxa Praetors Voice"). Kept to a few names, each one being a call of its own.
+    let left: Vec<usize> = (0..wants.len()).filter(|&i| found[i].is_none()).take(FUZZY_MAX).collect();
+    for i in left {
+        let name = match &fallback[i] {
+            Want::Name(n) => n.clone(),
+            _ => continue,
+        };
+        if let Some(card) = state.scryfall.named_fuzzy(&name).await? {
+            if crate::scryfall::is_game_card(&card.0) {
+                let mut conn = state.db.lock().map_err(|_| Error::Other("database lock poisoned".into()))?;
+                db::store_cards(&mut conn, std::slice::from_ref(&card))?;
+                found[i] = Some(card.0.id.clone());
+            }
+        }
+    }
     Ok(found)
 }
+
+/// Names tried one by one with Scryfall's fuzzy search, at most.
+const FUZZY_MAX: usize = 25;

@@ -128,6 +128,26 @@ pub struct DeckLine {
 pub struct DeckFile {
     pub lines: Vec<DeckLine>,
     pub errors: Vec<String>,
+    /// The deck's name, when the list gives one (MTG Arena's "About" block: "Name My deck").
+    pub name: Option<String>,
+}
+
+/// One line made plain: tabs and runs of spaces become one space, curly quotes straight ones,
+/// "Æ" the "Ae" Scryfall now uses ("Æther Vial" → "Aether Vial").
+fn tidy(raw: &str) -> String {
+    let s: String = raw
+        .trim_start_matches('\u{feff}')
+        .chars()
+        .map(|c| match c {
+            '\t' | '\u{a0}' => ' ',
+            '\u{2018}' | '\u{2019}' | '\u{2032}' => '\'',
+            '\u{201c}' | '\u{201d}' => '"',
+            c => c,
+        })
+        .collect::<String>()
+        .replace('Æ', "Ae")
+        .replace('æ', "ae");
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Reads a TXT decklist (MTG Arena format, as ManaBox, EDHREC, Moxfield export it). Section lines start with `//`
@@ -135,18 +155,39 @@ pub struct DeckFile {
 pub fn parse_deck(text: &str) -> DeckFile {
     let mut out = DeckFile::default();
     let mut board = Board::Main;
+    let mut about = false;
     for (i, raw) in text.lines().enumerate() {
         let line = i + 1;
-        let l = raw.trim().trim_start_matches('\u{feff}');
+        let tidied = tidy(raw);
+        let mut l = tidied.as_str();
         if l.is_empty() {
             // ManaBox ends the commander section with a blank line, without a "// MAIN" header.
             if board == Board::Commander {
                 board = Board::Main;
             }
+            about = false;
             continue;
         }
         if l.starts_with('#') {
             continue;
+        }
+        // MTG Arena: "About" then "Name <deck name>", before the cards.
+        if l.eq_ignore_ascii_case("about") {
+            about = true;
+            continue;
+        }
+        if about && plain_heading(l).is_none() {
+            if let Some(name) = l.strip_prefix("Name ").map(str::trim).filter(|n| !n.is_empty()) {
+                out.name = Some(name.to_string());
+            }
+            continue;
+        }
+        about = false;
+        // MTGO: "SB: 1 Opt" is a sideboard card.
+        let mut line_board = None;
+        if let Some(rest) = l.strip_prefix("SB:") {
+            l = rest.trim_start();
+            line_board = Some(Board::Maybe);
         }
         let heading = l.strip_prefix("//").map(str::to_string).or_else(|| plain_heading(l));
         if let Some(section) = heading {
@@ -161,14 +202,14 @@ pub fn parse_deck(text: &str) -> DeckFile {
             continue;
         }
         match parse_deck_line(l) {
-            Some((qty, name, set, num, finish)) => out.lines.push(DeckLine {
+            Some((qty, name, set, num, finish, marked)) => out.lines.push(DeckLine {
                 line,
                 qty,
                 name,
                 set,
                 collector_number: num,
                 finish,
-                board,
+                board: line_board.or(marked).unwrap_or(board),
             }),
             None => out.errors.push(format!("{} {line}: \"{l}\" {}", tr("line", "ligne"), tr("not understood", "non comprise"))),
         }
@@ -197,7 +238,23 @@ fn plain_heading(l: &str) -> Option<String> {
     (HEADINGS.contains(&word.as_str()) && tail_ok).then_some(word)
 }
 
-type ParsedLine = (i64, String, Option<String>, Option<String>, String);
+/// Quantity, name, set, collector number, finish, and the board the line itself names
+/// (Archidekt's "[Commander]" category, TappedOut's "*CMDR*").
+type ParsedLine = (i64, String, Option<String>, Option<String>, String, Option<Board>);
+
+/// Removes every "^…^" part (Archidekt's labels, e.g. "^Have,#37d67a^").
+fn strip_labels(s: &str) -> String {
+    let mut out = String::new();
+    let mut inside = false;
+    for c in s.chars() {
+        if c == '^' {
+            inside = !inside;
+        } else if !inside {
+            out.push(c);
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
 
 fn parse_deck_line(l: &str) -> Option<ParsedLine> {
     // Quantity: "1 ", "1x " or nothing (then 1).
@@ -212,13 +269,37 @@ fn parse_deck_line(l: &str) -> Option<ParsedLine> {
         }
         (digits.parse().ok()?, after.trim_start())
     };
+    let unlabelled = strip_labels(rest);
+    rest = unlabelled.as_str();
 
-    // Finish marker at the end: *F* (foil) or *E* (etched).
+    // Archidekt's categories at the end: "[Ramp]", "[Commander{top}]", "[Maybeboard{noDeck}]".
+    let mut marked = None;
+    if rest.ends_with(']') {
+        if let Some(open) = rest.rfind(" [") {
+            let cats = rest[open + 2..rest.len() - 1].to_lowercase();
+            if cats.contains("commander") {
+                marked = Some(Board::Commander);
+            } else if ["maybeboard", "sideboard", "considering"].iter().any(|w| cats.contains(w)) {
+                marked = Some(Board::Maybe);
+            }
+            rest = rest[..open].trim_end();
+        }
+    }
+
+    // Markers at the end, in any order: *F* (foil), *E* (etched), *CMDR* (TappedOut's commander).
     let mut finish = "normal".to_string();
-    for (mark, f) in [("*F*", "foil"), ("*E*", "etched")] {
-        if let Some(r) = rest.strip_suffix(mark) {
+    loop {
+        if let Some(r) = rest.strip_suffix("*CMDR*") {
             rest = r.trim_end();
-            finish = f.into();
+            marked = Some(Board::Commander);
+        } else if let Some(r) = rest.strip_suffix("*F*") {
+            rest = r.trim_end();
+            finish = "foil".into();
+        } else if let Some(r) = rest.strip_suffix("*E*") {
+            rest = r.trim_end();
+            finish = "etched".into();
+        } else {
+            break;
         }
     }
 
@@ -243,7 +324,7 @@ fn parse_deck_line(l: &str) -> Option<ParsedLine> {
     if name.is_empty() || qty <= 0 {
         return None;
     }
-    Some((qty, name, set, num, finish))
+    Some((qty, name, set, num, finish, marked))
 }
 
 /// A file name without folder or extension, used as the box or deck name.
@@ -254,6 +335,64 @@ pub fn name_from_file(file: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::Board::{self, *};
+
+    fn boards(text: &str) -> Vec<(String, i64, Option<String>, Option<String>, String, Board)> {
+        let d = super::parse_deck(text);
+        assert!(d.errors.is_empty(), "{:?}", d.errors);
+        d.lines.into_iter().map(|l| (l.name, l.qty, l.set, l.collector_number, l.finish, l.board)).collect()
+    }
+    fn line(name: &str, qty: i64, set: Option<&str>, num: Option<&str>, finish: &str, board: Board) -> (String, i64, Option<String>, Option<String>, String, Board) {
+        (name.into(), qty, set.map(Into::into), num.map(Into::into), finish.into(), board)
+    }
+
+    #[test]
+    fn mtg_arena_export() {
+        let text = "About\nName Atraxa Superfriends\n\nCommander\n1 Atraxa, Praetors' Voice (2X2) 190\n\nDeck\n1 Sol Ring (CMM) 400\n1 Delver of Secrets (MID) 47\n\nSideboard\n1 Opt (XLN) 65\n";
+        let d = super::parse_deck(text);
+        assert_eq!(d.name.as_deref(), Some("Atraxa Superfriends"));
+        assert_eq!(
+            boards(text),
+            [
+                line("Atraxa, Praetors' Voice", 1, Some("2X2"), Some("190"), "normal", Commander),
+                line("Sol Ring", 1, Some("CMM"), Some("400"), "normal", Main),
+                line("Delver of Secrets", 1, Some("MID"), Some("47"), "normal", Main),
+                line("Opt", 1, Some("XLN"), Some("65"), "normal", Maybe),
+            ]
+        );
+    }
+
+    #[test]
+    fn archidekt_export() {
+        let text = "1x Atraxa, Praetors' Voice (2x2) 190 [Commander{top}]\n1x Sol Ring (cmm) 400 *F* [Ramp] ^Have,#37d67a^\n2x Island (unf) 236 [Land]\n1x Opt (xln) 65 [Maybeboard{noDeck}{noPrice},Draw]\n";
+        assert_eq!(
+            boards(text),
+            [
+                line("Atraxa, Praetors' Voice", 1, Some("2X2"), Some("190"), "normal", Commander),
+                line("Sol Ring", 1, Some("CMM"), Some("400"), "foil", Main),
+                line("Island", 2, Some("UNF"), Some("236"), "normal", Main),
+                line("Opt", 1, Some("XLN"), Some("65"), "normal", Maybe),
+            ]
+        );
+    }
+
+    #[test]
+    fn other_sites_and_messy_text() {
+        // TappedOut's commander marker, MTGO's sideboard prefix, Moxfield's etched marker, tabs,
+        // curly apostrophes, "Æ" and stray spaces.
+        let text = "1x Atraxa, Praetors\u{2019} Voice *CMDR*\n1\tÆther Vial\n1  Sol Ring (CMM) 400 *E*\nSB: 1 Opt\n1 Sakura-Tribe Elder *F* *CMDR*\n";
+        assert_eq!(
+            boards(text),
+            [
+                line("Atraxa, Praetors' Voice", 1, None, None, "normal", Commander),
+                line("Aether Vial", 1, None, None, "normal", Main),
+                line("Sol Ring", 1, Some("CMM"), Some("400"), "etched", Main),
+                line("Opt", 1, None, None, "normal", Maybe),
+                line("Sakura-Tribe Elder", 1, None, None, "foil", Commander),
+            ]
+        );
+    }
+
     #[test]
     fn plain_text_headings() {
         let d = super::parse_deck(

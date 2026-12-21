@@ -43,6 +43,11 @@ pub struct Lookup {
     pub not_found: Vec<serde_json::Value>,
 }
 
+/// A card that can be in a deck (not a token, emblem or art card).
+pub fn is_game_card(card: &ScryCard) -> bool {
+    !matches!(card.layout.as_str(), "token" | "double_faced_token" | "emblem" | "art_series")
+}
+
 pub struct Scryfall {
     http: reqwest::Client,
     last_call: Mutex<Option<Instant>>,
@@ -281,6 +286,21 @@ impl Scryfall {
             }
         }
         Ok(out)
+    }
+
+    /// The card whose name is closest to `name` (`/cards/named?fuzzy=`: typos, missing words, any
+    /// case). None when Scryfall finds nothing, or several cards could be meant.
+    pub async fn named_fuzzy(&self, name: &str) -> Result<Option<(ScryCard, serde_json::Value)>> {
+        let url = format!("{API}/cards/named");
+        match self.send_with_retry(|| self.http.get(&url).query(&[("fuzzy", name)])).await {
+            Ok(text) => {
+                let raw: serde_json::Value = serde_json::from_str(&text)?;
+                let card: ScryCard = serde_json::from_value(raw.clone())?;
+                Ok(Some((card, raw)))
+            }
+            Err(Error::Scryfall { status: 404, .. }) => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     /// The same printing in another language (`/cards/{set}/{number}/{lang}`); None when

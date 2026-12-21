@@ -281,6 +281,8 @@ pub async fn apply_box_import(state: AppStateRef<'_>, name: String, text: String
 #[derive(Serialize)]
 pub struct DeckPreview {
     name: String,
+    /// The name the list itself gives (MTG Arena's "Name …" line), to offer for a new deck.
+    list_name: Option<String>,
     exists: bool,
     total_cards: i64,
     commanders: Vec<String>,
@@ -397,6 +399,7 @@ pub async fn preview_deck_import(
         unmatched,
         errors,
         name,
+        list_name: import::parse_deck(&text).name,
     })
 }
 
