@@ -11,87 +11,102 @@
 
 ---
 
-Khonsu keeps track of the cards you own and where each one physically is (a storage box or a deck), builds
-and checks Commander decks against that collection, and helps at the table. It was written to replace
-ManaBox for one player's collection, and is shared in case it helps others.
+Khonsu answers three questions a Commander player keeps asking:
+
+1. **What cards do I own, and where are they?** Every physical card has a place: a storage box, a deck,
+   or "missing".
+2. **Can I build this deck with what I have?** Decklists are checked against your collection and against
+   the Commander rules, with suggestions from what you already own.
+3. **Who's winning?** At the table, it keeps life totals and commander damage, and logs your games.
+
+It is free, works offline once your cards are cached, and keeps everything on your devices. If you have
+several devices, they can sync through a small server you host yourself.
 
 *Khonsu is the Egyptian god of the moon and protector of travellers, which suits a game whose heroes,
 the planeswalkers, travel between planes.*
 
-## What it does
+## The apps
+
+| | What it is | Download |
+| --- | --- | --- |
+| **Android** | The app on a phone or tablet (Android 7 or later) | `Khonsu_<version>_android-arm64.apk` |
+| **Linux** | The same app on a PC, phone and PC layouts alike | `Khonsu_<version>_amd64.AppImage` |
+| **Windows** | The same app on a PC (Windows 10 or 11) | `Khonsu_<version>_x64-setup.exe` |
+| **Sync server** *(optional)* | Keeps your devices in step: a small program for a Linux machine, or a few PHP files for a web host | `khonsu-sync-server_<version>_…` |
+
+Everything is on the [Releases page](https://github.com/Ashiette/deckbuilder/releases).
+The three apps are the same program with the same features; the sync server is only needed to use more
+than one device.
+
+## What the app does
 
 **Collection**
 - Import from ManaBox (binder CSV, deck TXT), or paste a decklist.
-- Every physical copy has a place: a box, a deck, or "missing". Cards shared between decks are sorted out
-  in one place.
-- Browse by colour, type, set or box, with filters, search, prices (Scryfall's euro prices, which follow
-  Cardmarket), a wishlist and a shopping list.
+- Browse by colour, type, set or box, with filters, search and prices (Scryfall's euro prices, which follow
+  Cardmarket). Cards shared between several decks are sorted out in one place.
+- A wishlist and a shopping list, with links to Cardmarket.
 
 **Decks**
 - For each card of a decklist: here, a proxy, in a box, in another deck, or missing. "Pull everything from
-  boxes" gathers a deck.
+  boxes" gathers a deck in one go.
 - Stats: mana curve, colours and land sources with mana-base advice, card types, Commander rule checks
-  (size, colour identity, banned cards) and a bracket estimate.
-- EDHREC suggestions matched against what you own, two-card combos from Commander Spellbook, swaps to
-  consider, notes and per-deck colours.
-- **Build** tab: start a deck from a commander you own (partners too), by EDHREC theme, bracket or budget.
+  (deck size, colour identity, banned cards) and a bracket estimate.
+- Suggestions from EDHREC matched against what you own, two-card combos from Commander Spellbook, swaps
+  to consider, notes and per-deck colours.
+- **Build**: start a new deck from a commander you own (partners too), by EDHREC theme, bracket or budget.
 
 **At the table**
-- **Play a game**: life, commander damage, counters, commander tax, monarch, dice, turns; saved after
-  every change.
-- **Playmat**: a solo goldfish table with zones, mulligans, tapping, library search, tokens and drag and
-  drop on PC.
-- Game log and history: who played what, who won, your nemesis, stats by deck and table size.
+- **Play a game**: life, commander damage, counters, commander tax, monarch, dice, turns, and several game
+  modes (free-for-all, Two-Headed Giant, teams…). Saved after every change.
+- **Playmat**: a solo table to test a deck: draw, mulligan, tap, search the library, make tokens.
+- **Game log and history**: who played what, who won, your nemesis, stats by deck and by table size.
 
 **Proxies**
-- A print sheet (A4 PDF, 3×3 cards at real size with cut marks) for proxies and copy tokens. Card images
-  are printed as Scryfall serves them, never altered.
+- A print sheet (A4 PDF, 3×3 cards at real size with cut marks) for proxies and copy tokens. Card pictures
+  are printed exactly as Scryfall serves them, never altered.
 
 **Everywhere**
-- Works offline once cards are cached; dark, light or automatic theme, with colours taken from your
-  commander's art; layouts for phone, tablet and PC; undo.
-- Optional sync between your own devices through a small server you host yourself (see below).
+- Dark, light or automatic theme, with colours taken from your commander's art; layouts for phone, tablet
+  and PC; undo; English and French.
+- A JSON backup of everything, to save and restore in Settings.
 
-## Getting the app
+## Installing
 
-Download the latest version from the [Releases page](https://github.com/Ashiette/deckbuilder/releases):
-the Android APK, the Linux AppImage and the Windows installer. Or build it yourself, either on GitHub
-(nothing to install) or on your PC.
-
-### Making a release
-
-Push a tag such as `v0.2.0` (`git tag v0.2.0 && git push origin v0.2.0`). GitHub builds all three apps
-with that version number, without the owner's sync, the APK signed with the own key, and puts them in a
-**draft** release. Check it under **Releases**, edit the notes if needed, then **Publish release**.
-Each new tag must be a higher version than the last, or phones won't take the update.
-
-### On GitHub (Actions)
-
-1. Fork or open the repository on GitHub, then **Actions → Build → Run workflow**.
-2. Choose the options:
-   - **Include flavros sync**: only for the owner's builds; untick it for a build to share.
-   - **Sign with my own key**: needs the signing secrets below; otherwise a throwaway key is used.
-   - **Also build the Linux AppImage** / **Also build the Windows installer** (Android is always built).
-     Windows minutes count double on GitHub's free plan.
-3. After 20–30 minutes, download the files under **Artifacts** at the bottom of the run page
-   (kept 5 days): `khonsu-android-…` (APK), `khonsu-linux-…` (AppImage), `khonsu-windows-…` (installer).
-
-### Installing
-
-- **Android** (7 or later; made on Android 15): copy the APK to the phone and open it; Android asks once to allow installing
-  apps from that source.
+- **Android**: copy the APK to the phone and open it; Android asks once to allow installing apps from that
+  source. Updates install over the previous version and keep your data.
 - **Linux**: `chmod +x Khonsu_*.AppImage && ./Khonsu_*.AppImage`
-- **Windows** (10 or 11): run `Khonsu_…_x64-setup.exe`. It installs for your account only, without
-  administrator rights. The installer is not code-signed, so SmartScreen warns the first time:
-  **More info → Run anyway**.
+- **Windows**: run `Khonsu_…_x64-setup.exe`. It installs for your account only, without administrator
+  rights. The installer is not code-signed, so SmartScreen warns the first time: **More info → Run anyway**.
 
 Your data lives in the app's folder: Android's app storage, `~/.local/share/fr.madwar.deckbuilder` on
-Linux, `%APPDATA%\fr.madwar.deckbuilder` on Windows. Settings can save a JSON backup and restore it.
+Linux, `%APPDATA%\fr.madwar.deckbuilder` on Windows.
 
-## Building on your own computer
+## Syncing your devices
 
-You need Rust (stable), Node.js 20.19 or later, and for the desktop app WebKitGTK 4.1 on Linux
-(WebView2 on Windows). The full set-up on Arch Linux, Android SDK and NDK included, is in
+Each device works on its own. To share one collection between, say, a phone and a PC, run the **Khonsu sync
+server** somewhere you control, then enter its address and token in each app (**Settings › Sync**).
+
+- **On a Linux machine** (a Raspberry Pi at home, a small rented server…): unpack, run `sudo ./install.sh`,
+  done. It prints the token to enter in the app.
+- **On a web host** (any ordinary hosting plan with PHP): upload a folder, write the token in one file.
+
+Step-by-step instructions for both, HTTPS and backups included: [**docs/SYNC.md**](docs/SYNC.md).
+
+## Privacy
+
+No account, no analytics, no advertising. The app talks only to:
+
+- [Scryfall](https://scryfall.com), for card data, pictures and prices;
+- [EDHREC](https://edhrec.com) and [Commander Spellbook](https://commanderspellbook.com), read-only, when you
+  ask for suggestions or combos;
+- your own sync server, if you set one up.
+
+Cardmarket links open in your browser; the app never calls Cardmarket itself.
+
+## Building it yourself
+
+You need Rust (stable) and Node.js 20.19 or later; for the desktop app, WebKitGTK 4.1 on Linux (WebView2
+on Windows); for Android, the Android SDK and NDK. The full set-up is in
 [`docs/LOCAL_BUILD.md`](docs/LOCAL_BUILD.md).
 
 ```sh
@@ -101,6 +116,7 @@ npm run tauri build -- --bundles appimage           # Linux AppImage
 npm run tauri android init                          # once, for Android
 scripts/android-dev.sh                              # live on a connected phone, signed with your key
 scripts/android-release.sh                          # signed release APK, installed with adb
+scripts/build-server.sh x86_64-unknown-linux-musl   # the Linux sync server (see docs/SYNC.md)
 ```
 
 Tests:
@@ -110,61 +126,32 @@ npm run check                                       # Svelte and TypeScript
 npm test                                            # interface rules (game table, playmat, filters…)
 cd src-tauri && cargo test                          # backend, offline
 cd src-tauri && cargo test -- --include-ignored     # also the tests that call Scryfall
+scripts/test-sync.sh                                # sync, against a local sync server
 ```
 
-### Build options
+GitHub can build everything too, without installing anything, and a version tag makes a release:
+[`docs/RELEASING.md`](docs/RELEASING.md) (Android signing included).
 
-| Cargo feature | Effect |
-| --- | --- |
-| *(none)* | The shareable app: everything above except sync. |
-| `--features sync` | Sync with your own server (`server/`, set-up in [`docs/SYNC.md`](docs/SYNC.md)); also brings `ratadrabik`. |
-| `--features ratadrabik` | Proxy sheets for Ratadrabik of Urborg's 2/2 Zombie copies. |
-
-### Signing the Android app
-
-Android only updates an app in place when every version is signed with the same key. Without the secrets
-below, GitHub builds use a throwaway key, and the app must be uninstalled (losing its data) before the
-next build installs.
-
-1. Create a key (`keytool` comes with any JDK):
-
-   ```sh
-   keytool -genkeypair -v -keystore deckbuilder.jks -storetype PKCS12 \
-     -keyalg RSA -keysize 4096 -validity 10000 -alias deckbuilder
-   base64 -w0 deckbuilder.jks > deckbuilder.jks.b64
-   ```
-
-2. On GitHub, **Settings → Secrets and variables → Actions**, add:
-
-   | Name | Value |
-   | --- | --- |
-   | `ANDROID_KEYSTORE_B64` | the content of `deckbuilder.jks.b64` (one long line) |
-   | `ANDROID_KEYSTORE_PASSWORD` | the password you chose |
-   | `ANDROID_KEY_ALIAS` | `deckbuilder` |
-
-   With the GitHub CLI: `gh secret set ANDROID_KEYSTORE_B64 < deckbuilder.jks.b64`.
-
-3. Keep the keystore and its password safe, outside the repository: without them the app can no longer
-   be updated in place. Local scripts read the password from `.env` (see `.env.example`), which git ignores.
+One optional Cargo feature, `ratadrabik`, adds proxy sheets for Ratadrabik of Urborg's 2/2 Zombie copies
+(the author's own deck); release builds leave it out.
 
 ## How it is made
 
-- [Tauri 2](https://tauri.app): a Rust backend (`src-tauri/`) with SQLite, and a
-  [SvelteKit](https://svelte.dev) interface (Svelte 5, TypeScript) in `src/`.
-- `sync-core/` holds the sync format shared by the app and `server/`, the optional sync server (axum).
-- Card data and images come from [Scryfall](https://scryfall.com) and are cached on the device; deck
-  suggestions from [EDHREC](https://edhrec.com) and combos from
-  [Commander Spellbook](https://commanderspellbook.com), read-only and cached. No account, no analytics.
-- The app icon is drawn from SVG sources in `src-tauri/icons/source/`; `scripts/make-icons.sh` renders
-  every size.
+- [Tauri 2](https://tauri.app): a Rust backend with SQLite, and a [SvelteKit](https://svelte.dev) interface
+  (Svelte 5, TypeScript). One code base for Android, Linux and Windows.
+- Card data and images come from Scryfall and are cached on the device; EDHREC and Commander Spellbook
+  answers are cached too.
+- The sync server exists twice with the same rules: in Rust (axum) for Linux, and in plain PHP for web hosts.
 
 | Path | What |
 | --- | --- |
-| `src-tauri/src/` | Database and migrations, Scryfall client, import, decks, stats, proxies and PDF, sync |
-| `src/lib/` | Screens and the pure rules behind them (`table.ts`, `playmat.ts`, `grouping.ts`…, tested) |
-| `server/`, `sync-core/` | The sync server and its shared format |
-| `scripts/` | Android builds, icons, the sync server build |
-| `docs/` | Local set-up, sync set-up |
+| `src-tauri/src/` | The backend: database and migrations, Scryfall client, import, decks, stats, proxies and PDF, sync |
+| `src/lib/` | The screens, and the pure rules behind them (`table.ts`, `playmat.ts`, `grouping.ts`…, tested) |
+| `sync-core/` | The sync format and conflict rules, shared by the app and the Linux server |
+| `server/` | The sync server for Linux, with its systemd service and installer |
+| `server-php/` | The sync server for web hosts (PHP and SQLite) |
+| `scripts/` | Android builds, the sync servers' builds and tests, icons |
+| `docs/` | Local set-up, sync servers, GitHub builds and releases |
 
 ## Credits
 
