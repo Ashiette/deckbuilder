@@ -20,7 +20,21 @@
   import * as H from "$lib/history";
   import { tabActive } from "$lib/tabs";
 
-  let { wide = false, onback, deck = null }: { wide?: boolean; onback: () => void; deck?: number | null } = $props();
+  let {
+    wide = false,
+    onback,
+    deck = null,
+    latestOf = null,
+  }: {
+    wide?: boolean;
+    onback: () => void;
+    deck?: number | null;
+    /** Home's "Recently played": open this deck's latest game straight away; its back goes back to Home. */
+    latestOf?: number | null;
+  } = $props();
+  // Opened straight on a game (from Home): leaving the game leaves the history too.
+  // svelte-ignore state_referenced_locally
+  let direct = latestOf !== null;
   // Back gesture: a game's page goes back to the list, the list goes back where it came from. Inside a
   // deck, the deck screen handles it (it shows this screen).
   const active = tabActive();
@@ -28,7 +42,7 @@
     if (deck !== null || !active()) return;
     return untrack(() =>
       backable(() => {
-        if (openId !== null && !wide) {
+        if (openId !== null && !wide && !direct) {
           openId = null;
           return true;
         }
@@ -49,6 +63,11 @@
   async function load() {
     try {
       all = await loadGames();
+      if (latestOf !== null && openId === null) {
+        const mine = all.filter((g) => g.deck_id === latestOf);
+        openId = mine.reduce<Game | null>((a, g) => (!a || g.played_at > a.played_at ? g : a), null)?.id ?? null;
+        if (openId === null) direct = false;
+      }
     } catch (e) {
       error = String(e);
     }
@@ -174,7 +193,7 @@
   {#each months as m (m.key)}
     <div class="month"><h3>{m.label}</h3><small>{tg.monthLine(m.games.length, m.wins)}</small></div>
     {#each m.games as g (g.id)}
-      <button class="game glass" class:on={wide && current?.id === g.id} onclick={() => (openId = g.id)}>
+      <button class="game glass" class:on={wide && current?.id === g.id} onclick={() => ((openId = g.id), (direct = false))}>
         {#if g.commanders[0]?.scryfall_id}<img class="gart" src={cardImage(g.commanders[0].scryfall_id, "art_crop")} alt="" loading="lazy" />{:else}<span class="gart"></span>{/if}
         <span class="gtext">
           <strong>{g.deck_name || tg.noDeck} · <span class={g.result}>{RESULT_LABEL[g.result]}</span></strong>
@@ -194,7 +213,7 @@
     <div class="strip">
       {#if g.commanders[0]?.scryfall_id}<img src={cardImage(g.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
       <div class="strip-top">
-        <button class="round" onclick={() => (openId = null)} aria-label={tg.backGames}><ChevronLeft size={20} /></button>
+        <button class="round" onclick={() => (direct ? onback() : (openId = null))} aria-label={tg.backGames}><ChevronLeft size={20} /></button>
         {#if wide}<span class="crumb">{tg.games}</span>{/if}
         <span class="sp"></span>
         <button class="pill act" onclick={() => (editing = g)}><Pencil size={14} /> {tg.edit}</button>

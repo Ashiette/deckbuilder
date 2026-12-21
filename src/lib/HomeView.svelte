@@ -58,6 +58,8 @@
   // Game history opens inside Home (remembered, like the open deck).
   let history = $state<boolean>(remember("homeHistory", false));
   $effect(() => keep("homeHistory", history));
+  // "Recently played": the deck whose latest game is shown (null: the whole history).
+  let latestOf = $state<number | null>(null);
 
   async function load() {
     try {
@@ -204,7 +206,7 @@
 </script>
 
 {#if history}
-  {#await import("$lib/GameHistory.svelte") then { default: GameHistory }}<GameHistory {wide} onback={() => ((history = false), load())} />{/await}
+  {#await import("$lib/GameHistory.svelte") then { default: GameHistory }}<GameHistory {wide} {latestOf} onback={() => ((history = false), (latestOf = null), load())} />{/await}
 {:else}
 {#if frontDeck?.commanders[0]}
   <div class="backdrop" aria-hidden="true">
@@ -275,11 +277,11 @@
         <section class="a-recent">
           <div class="sec">
             <h2>{t.home.recentlyPlayed}</h2>
-            <button class="link muted" onclick={() => (history = true)}>{t.home.allGames}</button>
+            <button class="link muted" onclick={() => ((latestOf = null), (history = true))}>{t.home.allGames}</button>
           </div>
           <div class="rows">
             {#each recent as d (d.id)}
-              <button class="row glass" use:press={() => (held = d)} onclick={() => openDeck(d.id)}>
+              <button class="row glass" use:press={() => (held = d)} onclick={() => ((latestOf = d.id), (history = true))}>
                 {#if d.commanders[0]}<img src={cardImage(d.commanders[0].scryfall_id, "art_crop")} alt="" loading="lazy" />{/if}
                 <span class="row-text">
                   <strong>{d.name}</strong>
@@ -300,7 +302,7 @@
       <section class="games glass a-games">
         <div class="sec in">
           <h2>{t.home.yourGames}</h2>
-          <button class="pill" onclick={() => (history = true)}><Trophy size={14} /> {t.home.gamesLink(data.games.games)}</button>
+          <button class="pill" onclick={() => ((latestOf = null), (history = true))}><Trophy size={14} /> {t.home.gamesLink(data.games.games)}</button>
         </div>
         {#if data.games.games}
           <div class="figures">
