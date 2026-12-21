@@ -15,7 +15,7 @@
   import X from "@lucide/svelte/icons/x";
   import { cardImage, gameDefaults, home, keep, profiles, remember, saveProfile, type CommanderRef, type HomeDeck, type Profile } from "$lib/api";
   import CommanderSearch from "$lib/CommanderSearch.svelte";
-  import { enemies, facingRows, MODES, newTable, roleOf, teamsFor, type Mode, type Seat, type Table } from "$lib/table";
+  import { enemies, facingRows, MODES, newTable, roleOf, teamsChosen, teamsFor, teamsValid, type Mode, type Seat, type Table } from "$lib/table";
   import { SEAT_HUES } from "$lib/seats";
 
   let {
@@ -25,7 +25,8 @@
   }: { onstart: (t: Table) => void; oncancel: () => void; /** A profile's uid to seat first among the others. */ opponent?: string | null } = $props();
   onMount(() => backable(() => oncancel()));
 
-  type SetupSeat = Seat & { key: number };
+  // `team`: the player's team where teams are chosen (Two-Headed Giant, Teams); it follows them when seats move.
+  type SetupSeat = Seat & { key: number; team: number };
   let decks = $state<HomeDeck[]>([]);
   let people = $state<Profile[]>([]);
   let seats = $state<SetupSeat[]>([]);
@@ -48,7 +49,7 @@
   const myDeck = $derived(deckOf(seats.find((s) => s.me)?.deckId ?? null));
   let readyFor = $state<number | null>(null);
   const deckCommanders = (d: HomeDeck | null) => (d?.commanders ?? []).map((c) => ({ oracle_id: c.oracle_id, name: c.name, scryfall_id: c.scryfall_id }));
-  const guest = (i: number): SetupSeat => ({ key: nextKey++, profile: null, name: tp.player(i + 1), me: false, deckId: null, commanders: [] });
+  const guest = (i: number): SetupSeat => ({ key: nextKey++, profile: null, name: tp.player(i + 1), me: false, deckId: null, commanders: [], team: 0 });
 
   onMount(async () => {
     try {
@@ -57,7 +58,7 @@
       people = p;
       const me = p.find((x) => x.is_me);
       const deck = deckOf(defaults.deck_id) ?? deckOf(h.recently_played[0]) ?? decks[0] ?? null;
-      seats = [{ key: nextKey++, profile: me?.uid ?? null, name: me?.name ?? tp.player(1), me: true, deckId: deck?.id ?? null, commanders: deckCommanders(deck) }];
+      seats = [{ key: nextKey++, profile: me?.uid ?? null, name: me?.name ?? tp.player(1), me: true, deckId: deck?.id ?? null, commanders: deckCommanders(deck), team: 0 }];
       setPlayers(modeInfo.players.includes(defaults.players) ? defaults.players : modeInfo.players[0]);
       const them = opponent ? p.find((x) => x.uid === opponent) : null;
       const seat = seats.findIndex((s) => !s.me);
@@ -79,14 +80,25 @@
     if (m === "2hg" && was !== "2hg") ((life = 60), (otherLife = false));
     if (m !== "2hg" && was === "2hg") ((life = prefs.startLife), (otherLife = false));
     if (m === "archenemy") ((starter = "random"), (choosing = false));
+    resetTeams();
   }
-  // The seats as the table will see them, for the team labels.
-  const shape = $derived({ mode, team: teamsFor(mode, seats.length) ?? undefined, seats } as unknown as Table);
+  /** Teams back to the mode's usual seating (A B A B, or A A B B in Two-Headed Giant). */
+  function resetTeams() {
+    const d = teamsFor(mode, seats.length);
+    seats = seats.map((s, i) => ({ ...s, team: d?.[i] ?? 0 }));
+  }
+  const toggleTeam = (i: number) => (seats[i].team = 1 - seats[i].team);
+  // The seats as the table will see them, for the team labels (`list`: an order being dragged).
+  const shapeOf = (list: SetupSeat[]) =>
+    ({ mode, team: (teamsChosen(mode) ? list.map((s) => s.team) : teamsFor(mode, list.length)) ?? undefined, seats: list }) as unknown as Table;
+  const shape = $derived(shapeOf(seats));
+  const teamsOk = $derived(!shape.team || !teamsChosen(mode) || teamsValid(shape.team));
   const role = (i: number) => {
     if (mode === "star") return tp.against(enemies(shape, i).map((e) => seats[e]?.name).join(" & "));
     return roleOf(shape, i);
   };
-  const teamHue = (i: number) => (shape.team ? [205, 15][shape.team[i]] : null);
+  const hueOfTeam = (team: number) => [205, 15][team];
+  const teamHue = (i: number) => (shape.team ? hueOfTeam(shape.team[i]) : null);
 
   function setPlayers(n: number) {
     const next = seats.slice(0, n);
@@ -94,6 +106,7 @@
     if (!next.some((s) => s.me)) next[next.length - 1] = seats.find((s) => s.me)!;
     while (next.length < n) next.push(guest(next.length));
     seats = next;
+    resetTeams();
     if (typeof starter === "number" && starter >= n) starter = "random";
   }
 
@@ -181,7 +194,7 @@
   function start() {
     const n = seats.length;
     const first = starter === "random" ? Math.floor(Math.random() * n) : starter;
-    onstart(newTable(seats.map(({ key: _k, ...s }) => s), life, first, Date.now(), mode));
+    onstart(newTable(seats.map(({ key: _k, team: _t, ...s }) => s), life, first, Date.now(), mode, shape.team));
   }
 
   const rows = $derived(facingRows(seats.length));
@@ -195,20 +208,64 @@
   };
 
   // Reordering the list: drag the handle up or down.
-  let drag = $state<{ from: number; dy: number; height: number } | null>(null);
+  // `height`: the dragged row plus the gap (how far the others slide); `centres`: each row's middle when
+  // the drag began (rows differ in height: usual commanders, an open picker), `min`/`max`: how far it goes.
+  let drag = $state<{ from: number; dy: number; height: number; centres: number[]; min: number; max: number } | null>(null);
   let startY = 0;
   function dragStart(e: PointerEvent, i: number) {
     const row = (e.currentTarget as HTMLElement).closest("li")!;
+    const rects = [...row.parentElement!.children].map((li) => li.getBoundingClientRect());
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     startY = e.clientY;
-    drag = { from: i, dy: 0, height: row.offsetHeight + 8 };
+    const own = rects[i];
+    drag = {
+      from: i,
+      dy: 0,
+      height: own.height + 8,
+      centres: rects.map((r) => r.top + r.height / 2),
+      min: rects[0].top - own.top,
+      max: rects[rects.length - 1].bottom - own.bottom,
+    };
   }
   function dragMove(e: PointerEvent) {
-    if (drag) drag.dy = e.clientY - startY;
+    // Kept within the list, so the row never leaves it.
+    if (drag) drag.dy = Math.max(drag.min, Math.min(drag.max, e.clientY - startY));
   }
+  // Where the dragged row would land: the other rows slide aside to make room, the numbers and the
+  // table preview follow, so the drop is never blind.
+  // It takes the place of every row whose middle its own middle has passed.
+  const dragTo = $derived.by(() => {
+    if (!drag) return null;
+    const { from, dy, centres } = drag;
+    const c = centres[from] + dy;
+    return from + centres.filter((m, j) => j > from && m < c).length - centres.filter((m, j) => j < from && m > c).length;
+  });
+  /** Position row `i` takes once dropped (its own index without a drag). */
+  function landing(i: number) {
+    if (!drag || dragTo === null) return i;
+    if (i === drag.from) return dragTo;
+    if (drag.from < i && i <= dragTo) return i - 1;
+    if (dragTo <= i && i < drag.from) return i + 1;
+    return i;
+  }
+  function rowShift(i: number) {
+    if (!drag) return undefined;
+    if (i === drag.from) return `translateY(${drag.dy}px)`;
+    const d = landing(i) - i;
+    return d ? `translateY(${d * drag.height}px)` : undefined;
+  }
+  // The table preview during a drag: the order as it will be.
+  const shown = $derived.by(() => {
+    if (!drag || dragTo === null) return seats;
+    const list = [...seats];
+    const [s] = list.splice(drag.from, 1);
+    list.splice(dragTo, 0, s);
+    return list;
+  });
+  const shownShape = $derived(drag ? shapeOf(shown) : shape);
   function dragEnd() {
     if (!drag) return;
-    const to = Math.max(0, Math.min(seats.length - 1, drag.from + Math.round(drag.dy / drag.height)));
+    const to = dragTo ?? drag.from;
     move(drag.from, to);
     drag = null;
   }
@@ -253,12 +310,18 @@
       <li
         class="seat glass"
         class:dragging={drag?.from === i}
-        style:transform={drag?.from === i ? `translateY(${drag.dy}px)` : undefined}
+        class:sliding={drag !== null && drag.from !== i}
+        style:transform={rowShift(i)}
       >
         <div class="row">
-          <span class="num" style:background="hsl({SEAT_HUES[i]}, 55%, 45%)">{i + 1}</span>
+          <span class="num" style:background="hsl({SEAT_HUES[landing(i)]}, 55%, 45%)">{landing(i) + 1}</span>
+          {#if teamsChosen(mode)}
+            <button class="teampick" style:--th={hueOfTeam(s.team)} onclick={() => toggleTeam(i)} aria-label={tp.teamTap("AB"[s.team])} title={tp.teamTap("AB"[s.team])}
+              >{"AB"[s.team]}</button
+            >
+          {/if}
           <button class="who" onclick={() => openPicker("profile", i)}>
-            <strong>{s.name}{#if role(i)}<span class="role" style:--th={teamHue(i)}>{role(i)}</span>{/if}</strong>
+            <strong>{s.name}{#if role(i) && !teamsChosen(mode)}<span class="role" style:--th={teamHue(i)}>{role(i)}</span>{/if}</strong>
             <small>{sub(s)}</small>
           </button>
           {#if s.me}
@@ -332,6 +395,9 @@
       </li>
     {/each}
   </ul>
+  {#if teamsChosen(mode)}
+    <p class="about" class:error={!teamsOk}>{teamsOk ? tp.teamsHint : tp.teamsUneven(seats.length / 2)}</p>
+  {/if}
   {#if myDeck}
     <button class="ready" onclick={() => (readyFor = myDeck.id)}>{tp.readyAsk(myDeck.name)}</button>
   {/if}
@@ -341,8 +407,8 @@
     <div class="preview">
       {#each [rows.top, rows.bottom] as row, r (r)}
         <div class="prow" class:top={r === 0}>
-          {#each row as i (seats[i]?.key ?? i)}
-            {@const s = seats[i]}
+          {#each row as i (shown[i]?.key ?? i)}
+            {@const s = shown[i]}
             {#if s}
               <button
                 class="pseat"
@@ -353,7 +419,7 @@
               >
                 <span class="pnum">{i + 1}</span>
                 <span class="pname">{s.name}</span>
-                {#if shape.team}<span class="pteam" style:--th={teamHue(i)}>{mode === "archenemy" ? (shape.team[i] === 0 ? tp.archenemy : "") : tp.team("AB"[shape.team[i]])}</span>{/if}
+                {#if shownShape.team}<span class="pteam" style:--th={hueOfTeam(shownShape.team[i])}>{mode === "archenemy" ? (shownShape.team[i] === 0 ? tp.archenemy : "") : tp.team("AB"[shownShape.team[i]])}</span>{/if}
               </button>
             {/if}
           {/each}
@@ -388,7 +454,7 @@
 
   <footer>
     <button class="cancel" onclick={oncancel}>{t.common.cancel}</button>
-    <button class="primary go" disabled={!seats.length || life < 1} onclick={start}>{tp.start}</button>
+    <button class="primary go" disabled={!seats.length || life < 1 || !teamsOk} onclick={start}>{tp.start}</button>
   </footer>
 </div>
 
@@ -535,9 +601,27 @@
     border-radius: 16px;
     touch-action: pan-y;
   }
+  .seat.sliding {
+    transition: transform 0.15s ease;
+  }
+  .teampick {
+    width: 30px;
+    height: 30px;
+    flex: none;
+    padding: 0;
+    border-radius: 50%;
+    font-weight: 800;
+    font-size: 13px;
+    color: hsl(var(--th), 80%, 82%);
+    background: hsla(var(--th), 60%, 50%, 0.25);
+    border: 1px solid hsla(var(--th), 60%, 60%, 0.7);
+    cursor: pointer;
+  }
   .seat.dragging {
     position: relative;
     z-index: 2;
+    /* Solid while held, so its text never mixes with the row it passes over. */
+    background: linear-gradient(var(--glass-strong), var(--glass-strong)), var(--bg2);
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
   }
   .row {

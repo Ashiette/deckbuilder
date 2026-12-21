@@ -25,6 +25,9 @@ import {
   isActive,
   rollPlanar,
   roleOf,
+  teammates,
+  teamsChosen,
+  teamsValid,
   type Seat,
 } from "./table.ts";
 
@@ -243,6 +246,28 @@ test("Teams: seated A B A B, a team wins when every opponent is out", () => {
   t = addLife(t, 3, -40);
   assert.deepEqual(outcome(t), { result: "win", winner: 2, winners: [0, 2] });
   assert.equal(roleOf(t, 3), "Team B");
+});
+
+test("Chosen teams: kept when valid (and on restart), else the seats decide", () => {
+  // Two-Headed Giant with teammates across the table: A B A B.
+  let t = newTable(players(4), 60, 3, 0, "2hg", [0, 1, 0, 1]);
+  assert.deepEqual(t.team, [0, 1, 0, 1]);
+  assert.equal(t.first, 1, "seat 4's team starts from its first seat");
+  assert.deepEqual(teammates(t, 0), [0, 2]);
+  t = addLife(t, 2, -5);
+  assert.deepEqual(t.players.map((p) => p.life), [55, 60, 55, 60]);
+  t = nextTurn(t);
+  assert.equal(t.active, 0, "seats 1 and 3 play together");
+  t = nextTurn(t);
+  assert.equal(t.active, 1);
+  assert.deepEqual(restart(t, 5).team, [0, 1, 0, 1]);
+  // Teams: A A B B instead of A B A B.
+  assert.deepEqual(newTable(players(4), 40, 0, 0, "teams", [0, 0, 1, 1]).team, [0, 0, 1, 1]);
+  // Uneven, or in a mode where the seats decide: the default.
+  assert.deepEqual(newTable(players(4), 40, 0, 0, "teams", [0, 0, 0, 1]).team, [0, 1, 0, 1]);
+  assert.deepEqual(newTable(players(6), 40, 0, 0, "emperor", [0, 1, 0, 1, 0, 1]).team, [0, 0, 0, 1, 1, 1]);
+  assert.ok(teamsChosen("2hg") && teamsChosen("teams") && !teamsChosen("emperor") && !teamsChosen("archenemy"));
+  assert.ok(teamsValid([1, 0, 0, 1]) && !teamsValid([0, 0, 0, 1]) && !teamsValid([]));
 });
 
 test("Emperor: the team falls with its emperor", () => {

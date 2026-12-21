@@ -11,7 +11,7 @@ export const frTable: TableText = {
       "Troll à deux têtes",
       "Deux équipes de deux. Chaque équipe partage ses points de vie (60) et ses marqueurs poison (perdue à 15) et joue ses tours ensemble. 21 dégâts d'un même commandant à l'un des deux joueurs et l'équipe perd.",
     ],
-    teams: ["Équipes", "Deux équipes assises A B A B, chaque joueur avec ses points de vie et son tour. Une équipe gagne quand tous ses adversaires sont éliminés."],
+    teams: ["Équipes", "Deux équipes de même taille, chaque joueur avec ses points de vie et son tour. Une équipe gagne quand tous ses adversaires sont éliminés."],
     emperor: [
       "Empereur",
       "Deux équipes de trois ; celui du milieu de chaque équipe est son empereur. Éliminer l'autre empereur pour gagner. D'habitude chaque joueur n'atteint que ses voisins (les empereurs à deux places).",

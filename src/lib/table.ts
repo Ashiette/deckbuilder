@@ -50,7 +50,7 @@ export const TABLE_TEXT = {
   modes: {
     ffa: ["Free-for-all", "Every player for themselves; the last one standing wins."],
     "2hg": ["Two-Headed Giant", "Two teams of two. Each team shares its life (60) and poison (lose at 15) and takes its turns together. 21 damage from one commander to either player and the team loses."],
-    teams: ["Teams", "Two teams seated A B A B, each player with their own life and turn. A team wins when all its opponents are out."],
+    teams: ["Teams", "Two teams of the same size, each player with their own life and turn. A team wins when all its opponents are out."],
     emperor: ["Emperor", "Two teams of three; the one in the middle of each team is its emperor. Take out the other emperor to win. Usually each player only reaches their neighbours (emperors two seats away)."],
     star: ["Star", "Five players, each against the two across the table; your neighbours are your allies. Win when both your enemies are out."],
     archenemy: ["Archenemy", "Seat 1 is the archenemy, against all the others as one team. The archenemy starts."],
@@ -92,7 +92,7 @@ const T = TABLE_TEXT;
 export const MODES: { id: Mode; name: string; players: number[]; about: string }[] = [
   { id: "ffa", name: "Free-for-all", players: [2, 3, 4, 5, 6], about: "Every player for themselves; the last one standing wins." },
   { id: "2hg", name: "Two-Headed Giant", players: [4], about: "Two teams of two. Each team shares its life (60) and poison (lose at 15) and takes its turns together. 21 damage from one commander to either player and the team loses." },
-  { id: "teams", name: "Teams", players: [4, 6], about: "Two teams seated A B A B, each player with their own life and turn. A team wins when all its opponents are out." },
+  { id: "teams", name: "Teams", players: [4, 6], about: "Two teams of the same size, each player with their own life and turn. A team wins when all its opponents are out." },
   { id: "emperor", name: "Emperor", players: [6], about: "Two teams of three; the one in the middle of each team is its emperor. Take out the other emperor to win. Usually each player only reaches their neighbours (emperors two seats away)." },
   { id: "star", name: "Star", players: [5], about: "Five players, each against the two across the table; your neighbours are your allies. Win when both your enemies are out." },
   { id: "archenemy", name: "Archenemy", players: [3, 4, 5, 6], about: "Seat 1 is the archenemy, against all the others as one team. The archenemy starts." },
@@ -113,6 +113,13 @@ export function teamsFor(mode: Mode, players: number): number[] | null {
       return null;
   }
 }
+
+/** Modes whose teams are chosen at set-up (they start as `teamsFor` gives them); in the others the
+ *  seats decide (Emperor: the middle of each side; Archenemy: seat 1). */
+export const teamsChosen = (mode: Mode) => mode === "2hg" || mode === "teams";
+/** Chosen teams must be two teams of the same size. */
+export const teamsValid = (team: number[]) =>
+  team.length > 0 && team.every((x) => x === 0 || x === 1) && team.filter((x) => x === 0).length * 2 === team.length;
 
 export type Table = {
   version: 1;
@@ -205,8 +212,9 @@ const teamName = (t: Table, seat: number) =>
     .join(" & ");
 const UNDO_DEPTH = 60;
 
-export function newTable(seats: Seat[], startLife: number, first: number, now = Date.now(), mode: Mode = "ffa"): Table {
-  const team = teamsFor(mode, seats.length) ?? undefined;
+export function newTable(seats: Seat[], startLife: number, first: number, now = Date.now(), mode: Mode = "ffa", chosen?: number[]): Table {
+  const fits = teamsChosen(mode) && chosen?.length === seats.length && teamsValid(chosen);
+  const team = (fits ? [...chosen!] : teamsFor(mode, seats.length)) ?? undefined;
   // Two-Headed Giant: the team's first seat starts (teammates share the turn). Archenemy: the archenemy.
   if (mode === "2hg" && team) first = team.indexOf(team[first]);
   if (mode === "archenemy") first = 0;
@@ -236,7 +244,7 @@ function freshPlayer(life: number): Player {
 
 /** The same players, everything back to the start. */
 export function restart(t: Table, now = Date.now()): Table {
-  return newTable(t.seats, t.startLife, t.first, now, modeOf(t));
+  return newTable(t.seats, t.startLife, t.first, now, modeOf(t), t.team);
 }
 
 export const damageKey = (seat: number, oracle: string) => `${seat}:${oracle}`;
