@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Builds the Android app (with sync), signs it with your own key and installs it
+# Builds the Android app (with Ratadrabik's copies), signs it with your own key and installs it
 # on the phone connected by USB (or Wi-Fi adb). Run it from anywhere:
 #     scripts/android-release.sh
 # Settings, if yours differ:
-#     KEYSTORE=~/keys/deckbuilder.jks KEY_ALIAS=deckbuilder FEATURES="sync" scripts/android-release.sh
-# Leave FEATURES empty for a build to share with colleagues: FEATURES="" scripts/android-release.sh
+#     KEYSTORE=~/keys/deckbuilder.jks KEY_ALIAS=deckbuilder FEATURES="ratadrabik" scripts/android-release.sh
+# Leave FEATURES empty for a build to share: FEATURES="" scripts/android-release.sh
 #
 # The same settings, and the keystore password, can be kept in a .env file at the project's root
 # (copy .env.example). .env is never committed to git.
@@ -23,7 +23,9 @@ fi
 
 KEYSTORE="${KEYSTORE:-$HOME/keys/deckbuilder.jks}"
 KEY_ALIAS="${KEY_ALIAS:-deckbuilder}"
-FEATURES="${FEATURES-sync}"
+FEATURES="${FEATURES-ratadrabik}"
+# "sync" was the old name (sync is now in every build); it brought Ratadrabik's copies.
+FEATURES="${FEATURES//sync/ratadrabik}"
 
 : "${ANDROID_HOME:?ANDROID_HOME is not set: see docs/LOCAL_BUILD.md}"
 # Gradle refuses two different SDK paths; Arch's android-sdk-cmdline-tools package sets

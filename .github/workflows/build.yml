@@ -1,8 +1,9 @@
-# Builds the Android APK, and when asked the Linux AppImage and the Windows installer.
+# Builds the Android APK, and when asked the Linux AppImage, the Windows installer and the sync servers.
 # Runs only when started by hand (Actions tab > Build > Run workflow) or when a tag like v0.2.0 is pushed,
 # so the free monthly minutes are not spent on every commit.
-# A tag is a public release: all three are built WITHOUT sync, version = the tag, the APK signed with the
-# own key, and a draft GitHub Release holds the files (publish it on GitHub when it looks right).
+# A tag is a public release: all three apps are built without the owner's extras (Ratadrabik's copies),
+# version = the tag, the APK signed with the own key; the sync servers (Linux x86_64 / arm64 / armv7, and
+# PHP) are packed too, and a draft GitHub Release holds the files (publish it on GitHub when it looks right).
 # Windows minutes count double on GitHub's free plan: tick Windows only when you need it.
 
 name: Build
@@ -10,8 +11,8 @@ name: Build
 on:
   workflow_dispatch:
     inputs:
-      sync:
-        description: "Include flavros sync (untick for a build to share with colleagues)"
+      ratadrabik:
+        description: "Include Ratadrabik's Zombie copies (the owner's builds; untick for a build to share)"
         type: boolean
         default: true
       own_key:
@@ -26,13 +27,17 @@ on:
         description: "Also build the Windows installer"
         type: boolean
         default: false
+      servers:
+        description: "Also build the sync servers (Linux and PHP)"
+        type: boolean
+        default: false
   push:
     tags: ["v*"]
 
 env:
-  # Tag builds are public releases: no sync (and no Ratadrabik copies).
-  FEATURES: ${{ (github.event_name != 'push' && inputs.sync) && '--features sync' || '' }}
-  SUFFIX: ${{ github.event_name == 'push' && github.ref_name || (inputs.sync && 'sync' || 'share') }}
+  # Tag builds are public releases: no Ratadrabik copies. (Sync is in every build.)
+  FEATURES: ${{ (github.event_name != 'push' && inputs.ratadrabik) && '--features ratadrabik' || '' }}
+  SUFFIX: ${{ github.event_name == 'push' && github.ref_name || (inputs.ratadrabik && 'own' || 'share') }}
 
 jobs:
   linux:
@@ -231,10 +236,52 @@ jobs:
           path: out/*.apk
           retention-days: 5
 
-  # A tag: a draft release with the three files. Check it on GitHub (Releases), edit the notes, publish.
+  # The sync servers: deckbuilder-server for Linux (static, three processors) with its installer, and the
+  # PHP version for web hosts, each packed by its script in scripts/.
+  servers:
+    if: ${{ inputs.servers || github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          git fetch -q --depth 1 origin "${{ github.ref }}"
+          git checkout -q FETCH_HEAD
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl,aarch64-unknown-linux-musl,armv7-unknown-linux-musleabihf
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: server -> target
+
+      - name: Version from the tag
+        if: github.event_name == 'push'
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          sed -i "0,/^version = .*/s//version = \"$v\"/" server/Cargo.toml
+          sed -i "s/^const VERSION = '.*';/const VERSION = '$v';/" server-php/index.php
+
+      - name: Build and pack
+        run: |
+          for t in x86_64-unknown-linux-musl aarch64-unknown-linux-musl armv7-unknown-linux-musleabihf; do
+            scripts/build-server.sh "$t"
+          done
+          scripts/package-server-php.sh
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: khonsu-sync-servers-${{ env.SUFFIX }}
+          path: dist/*
+          retention-days: 5
+
+  # A tag: a draft release with the apps and the servers. Check it on GitHub (Releases), edit the notes, publish.
   release:
     if: ${{ github.event_name == 'push' }}
-    needs: [linux, windows, android]
+    needs: [linux, windows, android, servers]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

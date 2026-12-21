@@ -14,11 +14,9 @@ type AppStateRef<'a> = State<'a, Arc<AppState>>;
 #[derive(Serialize)]
 pub struct AppInfo {
     version: String,
-    /// True only when the app was built with `--features sync`.
-    sync_enabled: bool,
     /// "linux", "android", ...
     platform: &'static str,
-    /// Ratadrabik's Zombie copies are offered (builds with `sync` or `ratadrabik`).
+    /// Ratadrabik's Zombie copies are offered (builds with `--features ratadrabik`).
     ratadrabik: bool,
 }
 
@@ -26,7 +24,6 @@ pub struct AppInfo {
 pub fn app_info(app: tauri::AppHandle) -> AppInfo {
     AppInfo {
         version: app.package_info().version.to_string(),
-        sync_enabled: cfg!(feature = "sync"),
         platform: std::env::consts::OS,
         ratadrabik: cfg!(feature = "ratadrabik"),
     }
@@ -1380,9 +1377,8 @@ pub fn save_prepared_proxies(app: tauri::AppHandle, path: String) -> Result<()> 
     write_chosen(&app, &path, &bytes)
 }
 
-// ---------- Sync with flavros (phase 7, sync builds only) ----------
+// ---------- Sync with a self-hosted server (phase 7) ----------
 
-#[cfg(feature = "sync")]
 mod sync_commands {
     use super::*;
     use crate::sync_client::{self, FirstSync, SyncOutcome};
@@ -1398,7 +1394,13 @@ mod sync_commands {
     pub fn set_sync_settings(state: AppStateRef<'_>, url: String, token: Option<String>, device_name: String) -> Result<sync_db::SyncState> {
         let conn = lock(&state)?;
         sync_db::set_settings(&conn, &url, token.as_deref().filter(|t| !t.trim().is_empty()), &device_name)?;
-        sync_db::state(&conn)
+        let st = sync_db::state(&conn)?;
+        // From the first server on, changes are logged to be sent.
+        if st.url.is_some() {
+            sync_db::start_tracking(&conn)?;
+            return sync_db::state(&conn);
+        }
+        Ok(st)
     }
 
     #[tauri::command]
@@ -1423,7 +1425,6 @@ mod sync_commands {
         sync_db::mark_conflicts_seen(&*lock(&state)?)
     }
 }
-#[cfg(feature = "sync")]
 pub use sync_commands::*;
 
 // ---------- Phase 13: profiles, game log, game in progress, commanders, deck accent ----------

@@ -37,8 +37,12 @@ The full specification (decisions, data model, screens, build order) is the Clau
   writes to the chosen path or Android content:// address with `tauri-plugin-fs`).
 - Images are cached in `<app data>/images/<size>/<id>.jpg` and served to the interface through the
   `img` URL scheme: `cardImage(id, size)` in `src/lib/api.ts`.
-- Cargo feature `sync` (off by default): Warren's builds add `--features sync`; colleagues' builds leave it out.
-  `sync` brings feature `ratadrabik` (Ratadrabik's Zombie copies), so colleagues' builds have neither.
+- Sync is in every build (off until a server is entered in Settings › Sync; change tracking starts then).
+  Cargo feature `ratadrabik` (Ratadrabik's Zombie copies): Warren's builds add `--features ratadrabik`
+  (the Android scripts' default; an old `FEATURES=sync` is read as `ratadrabik`); releases leave it out.
+- Sync servers, self-hosted by anyone: `server/` (Rust, Linux, `install.sh` + systemd) and `server-php/`
+  (PHP 8.1 + SQLite for web hosts). Same protocol and rules as `sync-core/`: change one, change the other.
+  Guide for users: `docs/SYNC.md` (no machine names in public docs). Tags release both (job `servers`).
 
 ## Layout
 
@@ -65,9 +69,10 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src-tauri/src/french.rs` | French card names, type lines and text from Scryfall's French printings (`card_fr`, display only, never synced) |
 | `src-tauri/src/palette.rs` | Theme colours (tint, accent) computed from a commander's art crop |
 | `src-tauri/src/sync_db.rs` | Records as sync/backup data (permanent `uid`s), applying received ones, JSON backup, TXT decklists |
-| `src-tauri/src/sync_client.rs` | Talking to flavros (`--features sync` only) |
+| `src-tauri/src/sync_client.rs` | Talking to the sync server (a new address = a first sync again) |
 | `sync-core/` | Sync wire format and conflict rules, shared by the app and the server |
-| `server/` | `deckbuilder-server` for flavros (axum, systemd unit); set-up in `docs/SYNC.md` |
+| `server/` | `deckbuilder-server` for Linux (axum, systemd unit, `install.sh`); Warren's runs on flavros |
+| `server-php/` | The same server in PHP + SQLite for web hosts (`index.php`, `config.example.php`, `.htaccess`) |
 | `src/lib/api.ts` | Typed wrappers around the commands |
 | `src/lib/i18n/`, `cardnames.svelte.ts` | Interface texts (`en.ts` source, `fr.ts`, `rules.fr.ts` for the tested rules modules); card names shown in French (`cn()`) |
 | `src/lib/theme.svelte.ts` | Dark / Light / Auto and the CSS variables from the commander art; `src/app.css` = shared look |
@@ -104,7 +109,9 @@ cd src-tauri && cargo test -- --include-ignored   # + live Scryfall tests
 scripts/android-dev.sh                     # live on the phone, signed with Warren's key (keeps data)
 scripts/android-release.sh                 # signed APK, installed with adb
 scripts/test-sync.sh                       # app sync code against a local server
-scripts/build-server.sh                    # server for flavros (aarch64, static)
+scripts/build-server.sh [target]           # Linux sync server, static, packed in dist/ (default aarch64 = flavros)
+scripts/package-server-php.sh              # PHP sync server zipped in dist/
+SERVER=php scripts/test-sync.sh            # sync tests against the PHP server (needs php locally)
 scripts/make-icons.sh                      # every app icon from src-tauri/icons/source/*.svg (needs resvg)
 ```
 

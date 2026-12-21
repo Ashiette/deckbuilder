@@ -20,7 +20,7 @@
   import "@fontsource-variable/mulish";
   import "mana-font/css/mana.min.css";
   import "../app.css";
-  import { appInfo, clearLiveGame, keep, liveGame, remember, saveLiveGame, syncSettings } from "$lib/api";
+  import { clearLiveGame, keep, liveGame, remember, saveLiveGame, syncSettings } from "$lib/api";
   import { sync } from "$lib/sync.svelte";
   import { startTheme } from "$lib/theme.svelte";
   import { pager, slide } from "$lib/pager";
@@ -237,15 +237,14 @@
         /* an unreadable saved game is left alone */
       }
       try {
-        const info = await appInfo();
-        if (info.sync_enabled) {
-          sync.enabled = true;
-          sync.conflicts = (await syncSettings()).conflicts;
-          sync.run(null, true);
-          document.addEventListener("visibilitychange", () => {
-            if (document.visibilityState === "visible") sync.run(null, true);
-          });
-        }
+        // Sync runs once a server is set in Settings (sync.enabled).
+        const st = await syncSettings();
+        sync.enabled = !!(st.url && st.has_token);
+        sync.conflicts = st.conflicts;
+        sync.run(null, true);
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") sync.run(null, true);
+        });
       } catch (e) {
         error = String(e);
       }

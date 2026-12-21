@@ -1,6 +1,5 @@
 //! The app's sync code against the real server, over HTTP. Run by `scripts/test-sync.sh`,
 //! which starts the server on this computer and passes its address and token.
-#![cfg(feature = "sync")]
 
 use deckbuilder_lib::import::CsvRow;
 use deckbuilder_lib::sync_client::{sync_now, FirstSync, SyncOutcome};
@@ -85,12 +84,12 @@ async fn phone_then_pc() {
     }
     assert_eq!(snapshot(&pc), snapshot(&phone));
 
-    // The server loses its data (here: another, empty server): both devices send everything
-    // again, without false conflicts, and still agree.
+    // The server loses its data (here: another, empty server, put in place of the saved address
+    // the way a restored server would look; a new address in Settings would be a first sync):
+    // both devices send everything again, without false conflicts, and still agree.
     let empty = std::env::var("DECKBUILDER_TEST_SERVER2").unwrap();
-    let token = std::env::var("DECKBUILDER_TEST_TOKEN").unwrap();
     for (dev, name) in [(&phone, "Phone"), (&pc, "PC")] {
-        sync_db::set_settings(&dev.db.lock().unwrap(), &empty, Some(&token), name).unwrap();
+        dev.db.lock().unwrap().execute("UPDATE sync_state SET url = ?1", [&empty]).unwrap();
         match sync_now(dev, None).await.unwrap().0 {
             SyncOutcome::Done { sent, conflicts, .. } => assert_eq!((sent, conflicts), (3, 0), "{name}"),
             o => panic!("{o:?}"),

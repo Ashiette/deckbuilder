@@ -1,7 +1,7 @@
-# systemd unit for the Deckbuilder sync server on flavros.
-# Install: see docs/SYNC.md. Settings come from /etc/deckbuilder-sync.env.
+# systemd unit for the Khonsu sync server (deckbuilder-server).
+# Installed by install.sh (see docs/SYNC.md). Settings come from /etc/deckbuilder-sync.env.
 [Unit]
-Description=Deckbuilder sync server
+Description=Khonsu sync server
 Wants=network-online.target
 After=network-online.target
 
@@ -16,7 +16,7 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 NoNewPrivileges=yes
-# The WireGuard address may not exist yet at boot: try again until it does.
+# The address to listen on (a VPN's, for example) may not exist yet at boot: try again until it does.
 Restart=always
 RestartSec=10
 

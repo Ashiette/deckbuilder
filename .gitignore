@@ -12,3 +12,9 @@ vite.config.ts.timestamp-*
 
 # Screenshots from the phone, for Claude to look at
 /shots
+
+# Sync server packages (scripts/build-server.sh, package-server-php.sh); a local PHP server's settings and data
+/dist
+/server-php/config.php
+/server-php/data/*.sqlite*
+/server-php/data/backups

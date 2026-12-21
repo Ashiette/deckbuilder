@@ -18,7 +18,9 @@ fi
 
 KEYSTORE="${KEYSTORE:-$HOME/keys/deckbuilder.jks}"
 KEY_ALIAS="${KEY_ALIAS:-deckbuilder}"
-FEATURES="${FEATURES-sync}"
+FEATURES="${FEATURES-ratadrabik}"
+# "sync" was the old name (sync is now in every build); it brought Ratadrabik's copies.
+FEATURES="${FEATURES//sync/ratadrabik}"
 
 : "${ANDROID_HOME:?ANDROID_HOME is not set: see docs/LOCAL_BUILD.md}"
 # Gradle refuses two different SDK paths; Arch's android-sdk-cmdline-tools package sets

@@ -1,6 +1,6 @@
-//! Deckbuilder sync: what travels between a device and the flavros server, and the rules the
-//! server applies. Shared by the app (`src-tauri`) and the server (`server/`), so both sides
-//! always agree. No network and no files here: just data and decisions, easy to test.
+//! Khonsu sync: what travels between a device and the sync server, and the rules the server
+//! applies. Shared by the app (`src-tauri`) and the server (`server/`), so both sides always
+//! agree. `server-php/index.php` follows the same rules: change one, change the other. No network and no files here: just data and decisions, easy to test.
 //!
 //! The model:
 //! - Every synced record (a box or deck, a copy, a deck slot, a sorted-out shared card) has a

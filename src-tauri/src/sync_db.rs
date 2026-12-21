@@ -77,19 +77,29 @@ fn default_device_name() -> String {
 }
 
 /// Saves the server address, the token (None keeps the current one) and the device's name.
+/// A new address (once this device has synced) counts as a new server.
 pub fn set_settings(conn: &Connection, url: &str, token: Option<&str>, device_name: &str) -> Result<()> {
     let url = url.trim().trim_end_matches('/');
     if !url.is_empty() && !(url.starts_with("http://") || url.starts_with("https://")) {
-        return Err(Error::Other("the address starts with http:// (for example http://10.0.0.2:8787)".into()));
+        return Err(Error::Other("the address starts with https:// or http:// (for example https://sync.example.com)".into()));
     }
+    let (old, synced): (Option<String>, bool) =
+        conn.query_row("SELECT url, last_sync_at IS NOT NULL FROM sync_state", [], |r| Ok((r.get(0)?, r.get(1)?)))?;
     conn.execute(
         "UPDATE sync_state SET url = NULLIF(?1, ''), device_name = NULLIF(?2, ''), token = COALESCE(?3, token)",
         params![url, device_name.trim(), token.map(str::trim)],
     )?;
+    // Another server: start again as on a first sync, or this device would only ask the new
+    // server for changes numbered after the old server's last one. Everything is sent again (or,
+    // when the new server already holds data, the person chooses Replace or Keep both).
+    if synced && !url.is_empty() && old.as_deref().is_some_and(|o| o != url) {
+        conn.execute("UPDATE sync_state SET last_pull = 0, last_sync_at = NULL", [])?;
+        log_everything(conn)?;
+    }
     Ok(())
 }
 
-/// Turns change tracking on (sync builds, at start). The first time, every existing record is
+/// Turns change tracking on (once a server is set: at start, and when it is saved). The first time, every existing record is
 /// logged as changed, so that a first sync sends everything.
 pub fn start_tracking(conn: &Connection) -> Result<()> {
     let tracking: bool = conn.query_row("SELECT tracking FROM sync_state", [], |r| r.get(0))?;
@@ -1181,6 +1191,20 @@ mod tests {
         assert!(set_settings(&pc, "10.0.0.2", None, "PC").is_err());
         let json = serde_json::to_string(&st).unwrap();
         assert!(!json.contains("secret"), "the token never goes to the interface");
+
+        // Synced with this server, everything sent: the same address changes nothing...
+        library::replace_box(&mut pc, "New", &[csv("p-sol", 1)]).unwrap();
+        let (_, upto) = pending(&pc).unwrap();
+        mark_pushed(&pc, upto).unwrap();
+        pc.execute("UPDATE sync_state SET last_pull = 7, last_sync_at = 1", []).unwrap();
+        set_settings(&pc, "http://10.0.0.2:8787/", None, "PC").unwrap();
+        let st = state(&pc).unwrap();
+        assert_eq!((st.last_pull, st.last_sync_at.is_some(), st.pending), (7, true, 0));
+        // ...another server starts again: a first sync that sends everything.
+        set_settings(&pc, "https://sync.example.com", None, "PC").unwrap();
+        let st = state(&pc).unwrap();
+        assert_eq!((st.last_pull, st.last_sync_at), (0, None));
+        assert!(st.pending > 0, "everything is sent to the new server");
     }
 
     #[test]

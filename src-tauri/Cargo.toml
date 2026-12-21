@@ -39,13 +39,9 @@ jpeg-decoder = { version = "0.3", default-features = false }
 
 
 [features]
-# Sync with the flavros server over WireGuard.
-# Off by default, so a plain build (for colleagues) contains no sync code.
-# Warren's builds turn it on with `--features sync`.
 default = []
-sync = ["ratadrabik"]
-# Ratadrabik of Urborg's Zombie copies in the proxy list: Warren's own deck. Comes with `sync`,
-# so colleagues' builds (no features) leave it out.
+# Ratadrabik of Urborg's Zombie copies in the proxy list: the owner's own deck, so builds to share
+# leave it out. (Sync is in every build: it stays off until a server is entered in Settings.)
 ratadrabik = []
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

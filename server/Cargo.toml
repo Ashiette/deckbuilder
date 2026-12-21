@@ -2,7 +2,7 @@
 name = "deckbuilder-server"
 version = "0.1.0"
 license = "GPL-3.0-or-later"
-description = "Deckbuilder sync server for flavros (reachable only through WireGuard)"
+description = "Khonsu sync server: keeps your devices' collections and decks in step (self-hosted, Linux)"
 authors = ["Warren"]
 edition = "2024"
 

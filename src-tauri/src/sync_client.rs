@@ -1,4 +1,4 @@
-//! Talking to the flavros server (only in builds with `--features sync`).
+//! Talking to the sync server (the owner's own: `server/` on Linux or `server-php/` on a web host).
 //!
 //! One sync: send this device's unsent changes, apply what the server kept instead when another
 //! device's change won, then receive the other devices' changes. Scryfall data a received record
@@ -59,9 +59,10 @@ impl Client {
     }
 
     async fn send<T: for<'de> Deserialize<'de>>(&self, req: reqwest::RequestBuilder) -> Result<T> {
-        let resp = req.bearer_auth(&self.token).send().await.map_err(|e| {
+        // The token also goes in its own header: some web hosts drop "Authorization" before PHP sees it.
+        let resp = req.bearer_auth(&self.token).header("X-Khonsu-Token", &self.token).send().await.map_err(|e| {
             if e.is_connect() || e.is_timeout() {
-                Error::Other(format!("{} {} {}", tr("cannot reach the server at", "impossible de joindre le serveur"), self.url, tr("(is WireGuard on?)", "(WireGuard est-il activé ?)")))
+                Error::Other(format!("{} {} {}", tr("cannot reach the server at", "impossible de joindre le serveur"), self.url, tr("(is the server on, and this device on its network?)", "(le serveur est-il allumé, et cet appareil sur son réseau ?)")))
             } else {
                 Error::Http(e)
             }

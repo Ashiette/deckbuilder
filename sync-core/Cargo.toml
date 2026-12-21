@@ -2,7 +2,7 @@
 name = "deckbuilder-sync"
 version = "0.1.0"
 license = "GPL-3.0-or-later"
-description = "Deckbuilder sync: wire format and the server's record store (shared by the app and the flavros server)"
+description = "Deckbuilder sync: wire format and the server's record store (shared by the app and the sync server)"
 authors = ["Warren"]
 edition = "2024"
 

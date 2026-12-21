@@ -24,7 +24,6 @@ pub mod resolve;
 pub mod scryfall;
 pub mod search;
 pub mod stats;
-#[cfg(feature = "sync")]
 pub mod sync_client;
 pub mod sync_db;
 pub mod tags;
@@ -42,14 +41,7 @@ pub struct AppState {
     pub images: images::ImageCache,
 }
 
-/// Every command the interface can call; sync builds add the sync commands.
-#[cfg(not(feature = "sync"))]
-macro_rules! handlers {
-    () => {
-        all_handlers!()
-    };
-}
-#[cfg(feature = "sync")]
+/// Every command the interface can call.
 macro_rules! handlers {
     () => {
         all_handlers!(
@@ -272,9 +264,10 @@ pub fn run() {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
             let conn = db::open(&data_dir.join("deckbuilder.sqlite"))?;
-            // Sync builds log every change from now on (the first time, everything is logged).
-            #[cfg(feature = "sync")]
-            sync_db::start_tracking(&conn)?;
+            // Once a sync server is set, every change is logged (the first time, everything is).
+            if sync_db::state(&conn)?.url.is_some() {
+                sync_db::start_tracking(&conn)?;
+            }
             let state = AppState {
                 db: Mutex::new(conn),
                 scryfall: scryfall::Scryfall::new()?,

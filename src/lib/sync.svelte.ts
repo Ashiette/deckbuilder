@@ -1,9 +1,10 @@
-// Sync state shared by the header and the Settings tab (sync builds only).
+// Sync state shared by the header and the Settings tab.
 // Syncs at start, when the app comes back to the foreground, and with the Sync button.
 import { syncNow, type FirstSync, type SyncOutcome } from "$lib/api";
 import { locale, t } from "$lib/i18n";
 
 class Sync {
+  /** A server address and token are saved (Settings › Sync). */
   enabled = $state(false);
   running = $state(false);
   /** Short status for the header: "Synced 14:02", "Sync failed", ... */

@@ -1,0 +1,16 @@
+# Khonsu sync server, for Apache hosts (most shared hosting).
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # Some hosts drop the Authorization header before PHP sees it (the app also sends X-Khonsu-Token).
+  RewriteCond %{HTTP:Authorization} .
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+  # https://example.com/khonsu-sync/status goes to index.php.
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteRule ^ index.php [L]
+</IfModule>
+
+<FilesMatch "^(config|config\.example)\.php$|\.(sqlite|md)$">
+  Require all denied
+</FilesMatch>

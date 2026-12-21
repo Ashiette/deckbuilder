@@ -104,7 +104,7 @@ It signs the debug version with your own key (same `.env` and keystore as the re
 over your signed app and keeps its data. The signing settings are in `scripts/android-dev-signing.gradle`;
 the script adds the line that loads them to `src-tauri/gen/android/app/build.gradle.kts`, which is not in git.
 
-Plain `npm run tauri android dev -- --features sync` still works, but signs with Android's debug key:
+Plain `npm run tauri android dev -- --features ratadrabik` still works, but signs with Android's debug key:
 Android then refuses to put it over your signed app, and uninstalling that app deletes its data.
 
 **Tests:**
@@ -118,8 +118,8 @@ cargo test -- --include-ignored # also the tests that call Scryfall
 **Linux version:**
 
 ```sh
-npm run tauri dev -- --features sync      # run it
-npm run tauri build -- --bundles appimage --features sync
+npm run tauri dev -- --features ratadrabik      # run it
+npm run tauri build -- --bundles appimage --features ratadrabik
 ```
 
 ## 7. Claude Code, sandboxed to this project

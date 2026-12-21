@@ -1,11 +1,13 @@
-//! Deckbuilder sync server, for flavros.
+//! Khonsu sync server (`deckbuilder-server`), for any Linux machine: a Raspberry Pi at home, a
+//! small rented server... `server-php/` is the same server for ordinary web hosts.
 //!
 //! Keeps the latest state of every synced record (boxes, decks, copies, deck slots, sorted-out
 //! shared cards) and hands each device the changes the others made. The rules (who wins a
 //! conflict, what a device gets back) live in `deckbuilder-sync`, shared with the app.
 //!
 //! Settings, from the environment (the systemd unit reads them from /etc/deckbuilder-sync.env):
-//! - DECKBUILDER_LISTEN  address to listen on, e.g. 10.8.0.1:8787 (flavros's WireGuard address)
+//! - DECKBUILDER_LISTEN  address to listen on: 127.0.0.1:8787 behind a reverse proxy that adds
+//!   HTTPS, or a private address (VPN, home network) such as 10.8.0.1:8787
 //! - DECKBUILDER_TOKEN   the shared secret the app sends (at least 16 characters)
 //! - DECKBUILDER_DATA    folder for the data, default /var/lib/deckbuilder-sync
 //! - DECKBUILDER_BACKUP_DAYS  nightly copies kept, default 14
@@ -54,7 +56,11 @@ fn fail(msg: impl std::fmt::Display) -> ! {
 
 #[tokio::main]
 async fn main() {
-    let listen = env("DECKBUILDER_LISTEN").unwrap_or_else(|| fail("set DECKBUILDER_LISTEN (e.g. 10.8.0.1:8787)"));
+    if std::env::args().any(|a| a == "--version" || a == "-V") {
+        println!("deckbuilder-server {} (Khonsu sync version {PROTOCOL})", env!("CARGO_PKG_VERSION"));
+        return;
+    }
+    let listen = env("DECKBUILDER_LISTEN").unwrap_or_else(|| fail("set DECKBUILDER_LISTEN (e.g. 127.0.0.1:8787)"));
     let token = env("DECKBUILDER_TOKEN").unwrap_or_else(|| fail("set DECKBUILDER_TOKEN"));
     if token.len() < 16 {
         fail("DECKBUILDER_TOKEN must be at least 16 characters");
@@ -76,7 +82,7 @@ async fn main() {
 
     let listener = tokio::net::TcpListener::bind(&listen)
         .await
-        .unwrap_or_else(|e| fail(format!("cannot listen on {listen}: {e} (is WireGuard up?)")));
+        .unwrap_or_else(|e| fail(format!("cannot listen on {listen}: {e} (does this machine have that address yet?)")));
     axum::serve(listener, router(server))
         .with_graceful_shutdown(async {
             let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("signal handler");
@@ -100,11 +106,13 @@ fn router(server: Shared) -> Router {
 }
 
 /// The token check, taking the same time whatever the guess (so it cannot be found bit by bit).
+/// The app sends it twice: "Authorization: Bearer …" and "X-Khonsu-Token" (for PHP hosts).
 fn authorised(server: &Server, headers: &HeaderMap) -> Result<(), Response> {
     let given = headers
         .get("authorization")
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
+        .or_else(|| headers.get("x-khonsu-token").and_then(|v| v.to_str().ok()))
         .unwrap_or("");
     let (a, b) = (given.as_bytes(), server.token.as_bytes());
     let same = a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0;

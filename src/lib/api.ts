@@ -11,7 +11,7 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
   return r;
 }
 
-export type AppInfo = { version: string; sync_enabled: boolean; platform: string; ratadrabik: boolean };
+export type AppInfo = { version: string; platform: string; ratadrabik: boolean };
 
 export type PrintingSummary = {
   scryfall_id: string;
@@ -519,7 +519,7 @@ export const PROXY_LANGS = ["en", "fr", "de", "it", "es", "pt", "ja", "ko", "ru"
 /** Settings › Proxies (prefs.proxyLang), read where proxies are added. */
 export const proxyLang = () => remember("proxyLang", "en");
 
-// The commands below exist only in sync builds (AppInfo.sync_enabled).
+// Sync with the owner's own server (Settings › Sync).
 export type SyncState = {
   device: string;
   device_name: string;

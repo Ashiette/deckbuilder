@@ -69,7 +69,7 @@
     }
   }
   onMount(load);
-  // Pull down at the top: sync with flavros (sync builds), the wishlist's prices again, Home again.
+  // Pull down at the top: sync (once a server is set), the wishlist's prices again, Home again.
   let pulled = $state(0);
   let refreshing = $state(false);
   let pullNote = $state("");

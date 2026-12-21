@@ -168,7 +168,6 @@
   let busy = $state(false);
 
   async function loadSync() {
-    if (!sync.enabled) return;
     st = await syncSettings();
     url = st.url ?? "";
     deviceName = st.device_name;
@@ -188,6 +187,7 @@
     syncMsg = "";
     try {
       st = await setSyncSettings(url, token || null, deviceName);
+      sync.enabled = !!(st.url && st.has_token);
       token = "";
       syncMsg = t.common.saved;
     } catch (e) {
@@ -264,14 +264,12 @@
     {#if wide || section === null}
       <nav class="list" aria-label={ts.title}>
         {#each SECTIONS as [k, label, Icon, sub] (k)}
-          {#if k !== "sync" || sync.enabled}
-            <button class="srow" class:on={wide && shown === k} onclick={() => (section = k)}>
-              <span class="sicon"><Icon size={18} /></span>
-              <span class="stext"><strong>{label}</strong>{#if !wide}<small>{sub()}</small>{/if}</span>
-              {#if k === "sync" && sync.conflicts}<span class="badge">{sync.conflicts}</span>{/if}
-              {#if !wide}<ChevronRight size={18} />{/if}
-            </button>
-          {/if}
+          <button class="srow" class:on={wide && shown === k} onclick={() => (section = k)}>
+            <span class="sicon"><Icon size={18} /></span>
+            <span class="stext"><strong>{label}</strong>{#if !wide}<small>{sub()}</small>{/if}</span>
+            {#if k === "sync" && sync.conflicts}<span class="badge">{sync.conflicts}</span>{/if}
+            {#if !wide}<ChevronRight size={18} />{/if}
+          </button>
         {/each}
         {#if info && !wide}<p class="hint version">Khonsu {info.version}</p>{/if}
       </nav>
@@ -285,7 +283,7 @@
         {:else if shown === "proxies"}{@render proxies()}
         {:else if shown === "profile"}{@render profile()}
         {:else if shown === "import"}{@render importPanel()}
-        {:else if shown === "sync" && sync.enabled}{@render syncPanel()}
+        {:else if shown === "sync"}{@render syncPanel()}
         {:else if shown === "backup"}{@render backup()}
         {:else if shown === "data"}{@render data()}
         {:else if shown === "about"}{@render about()}
@@ -480,8 +478,9 @@
       {/if}
 
       <h3>{ts.server}</h3>
+      <p class="hint">{ts.serverHint}</p>
       <div class="fields">
-        <label>{ts.address} <input bind:value={url} placeholder="http://10.0.0.1:8787" autocapitalize="off" spellcheck="false" /></label>
+        <label>{ts.address} <input bind:value={url} placeholder="https://sync.example.com" autocapitalize="off" spellcheck="false" /></label>
         <label>
           {ts.token}
           <input
@@ -584,7 +583,7 @@
   <section class="panel glass">
     <h2><Info size={18} /> {ts.sections.about}</h2>
     {#if info}<p><strong>Khonsu : MTG Commander Deckbuilder</strong></p>
-    <p>{ts.versionLine(info.version, info.platform, info.sync_enabled)}</p>{/if}
+    <p>{ts.versionLine(info.version, info.platform, sync.enabled)}</p>{/if}
     <p class="hint">{ts.licence}</p>
     <p class="hint">{ts.sources}</p>
     <p class="hint">{ts.fanContent}</p>
