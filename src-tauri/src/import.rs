@@ -1,4 +1,4 @@
-//! Reading ManaBox exports: binder CSV files and TXT decklists.
+//! Reading imports: ManaBox binder CSV files, and TXT decklists in MTG Arena format.
 //! Pure parsing only: no database or network here, so it is easy to test.
 
 use crate::i18n::tr;
@@ -130,7 +130,7 @@ pub struct DeckFile {
     pub errors: Vec<String>,
 }
 
-/// Reads a ManaBox TXT decklist. Section lines start with `//`
+/// Reads a TXT decklist (MTG Arena format, as ManaBox, EDHREC, Moxfield export it). Section lines start with `//`
 /// (`// COMMANDER`, `// SIDEBOARD`, ...); a blank line ends the commander section; other lines are `qty name [(SET) number] [*F*]`.
 pub fn parse_deck(text: &str) -> DeckFile {
     let mut out = DeckFile::default();

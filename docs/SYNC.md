@@ -12,7 +12,7 @@ There are two versions of the same server; pick the one that suits what you have
 | Runs on | any Linux machine: a Raspberry Pi at home, a small rented server, a NAS… | an ordinary web hosting plan with PHP 8.1+ and SQLite |
 | Download | `khonsu-sync-server_<version>_linux-<arch>.tar.gz` | `khonsu-sync-server_<version>_php.zip` |
 | You need | a terminal on that machine (`sudo`) | the host's file manager or FTP |
-| HTTPS | a reverse proxy, or a private network (VPN, home Wi-Fi) | the host's certificate (most offer one free) |
+| Reached | on your home network, through a VPN (Tailscale, WireGuard…), or on the internet with HTTPS | on the internet, with the host's HTTPS (most offer it free) |
 
 Both are on the [Releases page](https://github.com/Ashiette/deckbuilder/releases), next to the apps.
 They speak the same language, so the app works with either, and you can switch later (see
@@ -46,39 +46,64 @@ Find the machine's processor with `uname -m` and take the matching download:
 ```sh
 tar xzf khonsu-sync-server_*_linux-*.tar.gz
 cd khonsu-sync-server_*/
-sudo ./install.sh                  # or: sudo ./install.sh 10.8.0.1:8787  (see step 2)
+sudo ./install.sh
 ```
 
-The installer puts the program in `/usr/local/bin/deckbuilder-server`, starts it as a systemd service
+The installer asks how your devices will reach the server (step 2 below) and finds the right address by
+itself. It then puts the program in `/usr/local/bin/deckbuilder-server`, starts it as a systemd service
 (`deckbuilder-sync`, started again at every boot), writes the settings to `/etc/deckbuilder-sync.env` with a
-new random token, and **prints the token**: keep it in your password manager.
+new random token, and **prints the address and the token to type in the app**: keep the token in your
+password manager.
 
 The server is a single file with nothing else to install. It runs as a throwaway system user that can only
 write its own data folder.
 
-### 2. Make it reachable from your devices
+### 2. How your devices reach it
 
-Choose one:
+Pick what suits you; you can change later by running `sudo ./install.sh` again with another choice
+(or `sudo ./install.sh <address>:8787`).
 
-- **A private network** (simplest): your home Wi-Fi, or a VPN such as WireGuard or Tailscale so it also
-  works away from home. Install with the machine's address on that network, for example
-  `sudo ./install.sh 192.168.1.20:8787`, or `sudo ./install.sh 0.0.0.0:8787` for every address. In the app,
-  the address is then `http://192.168.1.20:8787`. Traffic stays inside your network.
-- **The internet, with HTTPS**: keep the default (`127.0.0.1:8787`, reachable only from the machine itself)
-  and put a web server in front of it that adds HTTPS. With [Caddy](https://caddyserver.com), which gets
-  the certificate by itself, the whole configuration (`/etc/caddy/Caddyfile`) is:
+**1) The same home network**, the simplest: the server and your devices are on the same Wi-Fi or router.
+The devices sync only at home (changes wait until you are back, which is fine for most people). The address
+in the app looks like `http://192.168.1.20:8787`. Reserve that address for the server in your router's
+settings (often called "DHCP reservation" or "static lease"), so it does not change.
 
-  ```
-  sync.example.com {
-      reverse_proxy 127.0.0.1:8787
-  }
-  ```
+**2) A VPN**, to sync from anywhere without opening your server to the internet. The server listens only on
+its VPN address, so only your own devices can reach it. Any VPN works; the installer finds the address of
+these by itself:
 
-  The address in the app is then `https://sync.example.com`. Nginx or Apache work the same way
-  (`proxy_pass http://127.0.0.1:8787;`); allow request bodies of a few megabytes for the first sync.
+- [**Tailscale**](https://tailscale.com) (easiest): install it on the server (`curl -fsSL https://tailscale.com/install.sh | sh`,
+  then `sudo tailscale up`) and the Tailscale app on each phone and PC, signed in to the same account.
+  The address looks like `http://100.x.y.z:8787`. Free for personal use.
+  For HTTPS inside your Tailscale network, choose 3) below and run `sudo tailscale serve --bg 8787`:
+  the address is then `https://<machine>.<your-tailnet>.ts.net`.
+- **WireGuard**: fast and built into Linux, but each device's keys are set up by hand. The address looks like
+  `http://10.8.0.1:8787`.
+- **ZeroTier**, **OpenVPN**, **Nebula**…: the same idea; the server listens on its address in that network.
 
-If a firewall runs on the machine, open the port only where it is needed (the VPN interface, or 443 for the
-web server).
+On the phone, the VPN app must be on for sync to work (Tailscale and WireGuard can stay on all the time).
+
+**3) The internet, with HTTPS**: no VPN app on the devices, the server is reachable from anywhere. It listens
+only on `127.0.0.1:8787` and a web server in front of it adds HTTPS. You need a domain name pointing to the
+server (and, at home, ports 80 and 443 forwarded by your router). With [Caddy](https://caddyserver.com), which
+gets the certificate by itself, the whole configuration (`/etc/caddy/Caddyfile`) is:
+
+```
+sync.example.com {
+    reverse_proxy 127.0.0.1:8787
+}
+```
+
+The address in the app is then `https://sync.example.com`. Nginx or Apache work the same way
+(`proxy_pass http://127.0.0.1:8787;`); allow request bodies of a few megabytes for the first sync.
+Without opening ports at home, a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
+(`cloudflared`) to `http://127.0.0.1:8787` does the same job for a domain managed by Cloudflare.
+
+The token protects the server in every case, but with 1) and 2) it never travels over the internet.
+Only use plain `http://` addresses inside your home network or a VPN.
+
+If a firewall runs on the machine, open the port only where it is needed (8787 on the home network or the
+VPN interface, or 80 and 443 for the web server).
 
 ### Settings
 

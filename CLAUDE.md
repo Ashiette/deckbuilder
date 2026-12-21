@@ -18,6 +18,8 @@ Warren reviews and builds; Claude writes the code. Explain things in English, pl
   `scripts/android-dev.sh` (live on the phone, signed with the same key) runs outside the sandbox without asking:
   Warren allowed it (`.claude/settings.local.json`). It runs until stopped, so start it in the background.
   Never read `.env` or `~/keys`.
+- Warren's machines (his sync server and how it is reached) are in `CLAUDE.local.md`, which git ignores:
+  never write machine names, addresses or network details in tracked files.
 - Commit with clear messages; never push. Warren reviews (`git log -p`) and pushes himself.
 Warren uses `nano` as terminal editor, zsh, Arch Linux with Hyprland.
 
@@ -71,7 +73,7 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src-tauri/src/sync_db.rs` | Records as sync/backup data (permanent `uid`s), applying received ones, JSON backup, TXT decklists |
 | `src-tauri/src/sync_client.rs` | Talking to the sync server (a new address = a first sync again) |
 | `sync-core/` | Sync wire format and conflict rules, shared by the app and the server |
-| `server/` | `deckbuilder-server` for Linux (axum, systemd unit, `install.sh`); Warren's runs on flavros |
+| `server/` | `deckbuilder-server` for Linux (axum, systemd unit, `install.sh`) |
 | `server-php/` | The same server in PHP + SQLite for web hosts (`index.php`, `config.example.php`, `.htaccess`) |
 | `src/lib/api.ts` | Typed wrappers around the commands |
 | `src/lib/i18n/`, `cardnames.svelte.ts` | Interface texts (`en.ts` source, `fr.ts`, `rules.fr.ts` for the tested rules modules); card names shown in French (`cn()`) |
@@ -109,7 +111,7 @@ cd src-tauri && cargo test -- --include-ignored   # + live Scryfall tests
 scripts/android-dev.sh                     # live on the phone, signed with Warren's key (keeps data)
 scripts/android-release.sh                 # signed APK, installed with adb
 scripts/test-sync.sh                       # app sync code against a local server
-scripts/build-server.sh [target]           # Linux sync server, static, packed in dist/ (default aarch64 = flavros)
+scripts/build-server.sh [target]           # Linux sync server, static, packed in dist/ (default aarch64)
 scripts/package-server-php.sh              # PHP sync server zipped in dist/
 SERVER=php scripts/test-sync.sh            # sync tests against the PHP server (needs php locally)
 scripts/make-icons.sh                      # every app icon from src-tauri/icons/source/*.svg (needs resvg)
@@ -129,7 +131,7 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
 4. Collection tab: done
 5. Decks tab, card detail with location tracking and moves: done
 6. Stats, rule checks, mana-base advice, bracket estimate: done (two-card combos wait for phase 10)
-7. Sync with flavros (Warren's Raspberry Pi, over WireGuard), JSON backup, TXT decklists: done (flavros set-up: `docs/SYNC.md`)
+7. Sync with a self-hosted server, JSON backup, TXT decklists: done (set-up: `docs/SYNC.md`)
 8. Proxy list and token maker (A4 PDF, 63×88 mm 3 mm apart, original images unaltered; Ratadrabik 2/2 black Zombie copies): done
 9. Search/filters, wishlist (Cardmarket links, no API), deck notes, pasted decklists with a crown for the commander,
    planned decks (list only) and "Pull everything from boxes": done
@@ -191,4 +193,4 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
       opening hand screen, card actions sheet, library search chips, instants and sorceries cast to the graveyard,
       three columns on tablet and PC (drag and drop, keys); the deck's Play tab opens it: done.
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
-    both syncing with flavros like the phone.
+    both syncing like the phone.

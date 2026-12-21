@@ -18,3 +18,6 @@ vite.config.ts.timestamp-*
 /server-php/config.php
 /server-php/data/*.sqlite*
 /server-php/data/backups
+
+# Claude Code notes about Warren's own machines
+CLAUDE.local.md

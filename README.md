@@ -41,7 +41,8 @@ than one device.
 ## What the app does
 
 **Collection**
-- Import from ManaBox (binder CSV, deck TXT), or paste a decklist.
+- Import decklists in MTG Arena format (a TXT file or pasted text, as EDHREC, Moxfield, Archidekt and
+  ManaBox export them), and boxes from ManaBox's binder CSV.
 - Browse by colour, type, set or box, with filters, search and prices (Scryfall's euro prices, which follow
   Cardmarket). Cards shared between several decks are sorted out in one place.
 - A wishlist and a shopping list, with links to Cardmarket.
@@ -86,8 +87,9 @@ Linux, `%APPDATA%\fr.madwar.deckbuilder` on Windows.
 Each device works on its own. To share one collection between, say, a phone and a PC, run the **Khonsu sync
 server** somewhere you control, then enter its address and token in each app (**Settings › Sync**).
 
-- **On a Linux machine** (a Raspberry Pi at home, a small rented server…): unpack, run `sudo ./install.sh`,
-  done. It prints the token to enter in the app.
+- **On a Linux machine** (a Raspberry Pi at home, a small rented server…): unpack and run `sudo ./install.sh`.
+  It asks how your devices reach it (your home network, a VPN such as Tailscale or WireGuard, or the
+  internet with HTTPS) and prints the address and token to enter in the app.
 - **On a web host** (any ordinary hosting plan with PHP): upload a folder, write the token in one file.
 
 Step-by-step instructions for both, HTTPS and backups included: [**docs/SYNC.md**](docs/SYNC.md).
