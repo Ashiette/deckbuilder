@@ -1,6 +1,6 @@
 <script lang="ts">
   // Import tab: first what is imported (a deck or a box), then the steps for it
-  // (DeckImport / BoxImport). Below: the boxes and decks already there, shared cards, card data.
+  // (the deck import screen, DeckImportView / BoxImport). Below: the boxes and decks already there, shared cards, card data.
   import { onMount } from "svelte";
   import { t } from "$lib/i18n";
   import { cn, refreshFrench } from "$lib/cardnames.svelte";
@@ -16,7 +16,7 @@
     type LocationSummary,
   } from "$lib/api";
   import SharedCards from "$lib/SharedCards.svelte";
-  import DeckImport from "$lib/DeckImport.svelte";
+  import DeckImportView from "$lib/DeckImportView.svelte";
   import BoxImport from "$lib/BoxImport.svelte";
 
   let what = $state<"deck" | "box" | null>(remember("importWhat", null));
@@ -28,6 +28,7 @@
   let confirmDelete = $state<number | null>(null);
   let sharedKey = $state(0); // bumped to reload the shared-cards list
   let flowKey = $state(0); // bumped to start the steps again with fresh lists
+  let importing = $state(false);
 
   const boxList = $derived(locations.filter((l) => l.kind === "box"));
   const deckList = $derived(locations.filter((l) => l.kind === "deck"));
@@ -66,6 +67,10 @@
   onMount(reload);
 </script>
 
+{#if importing}
+  <DeckImportView onclose={(d) => ((importing = false), d && done(d.message))} />
+{/if}
+
 <div class="view">
   {#if busy}<p class="busy">{busy}</p>{/if}
   {#if message}<p class="message">{message}</p>{/if}
@@ -82,7 +87,7 @@
     </div>
     {#key flowKey}
       {#if what === "deck"}
-        <DeckImport ondone={done} />
+        <button class="primary open" onclick={() => (importing = true)}>{t.importDeck.title}</button>
       {:else if what === "box"}
         <BoxImport ondone={done} />
       {/if}
@@ -237,5 +242,8 @@
   }
   .busy {
     color: var(--a1);
+  }
+  .open {
+    margin-top: 12px;
   }
 </style>

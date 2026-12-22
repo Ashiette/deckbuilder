@@ -54,6 +54,8 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src-tauri/src/db.rs` | Database, migrations, storing Scryfall cards |
 | `src-tauri/src/import.rs` | ManaBox CSV / TXT parsers (pure, tested on Warren's files in `tests/fixtures/warren/`) |
 | `src-tauri/src/library.rs` | Boxes, decks, copies, shared cards |
+| `src-tauri/src/links.rs` | Deck links read into MTG Arena text: Archidekt, Moxfield (their JSON APIs), EDHREC average decks; others named as blocked |
+| `src-tauri/src/deckimport.rs` | The deck import's check (where each card is, names corrected) and updating a deck from a new list (added / taken out / unchanged) |
 | `src-tauri/src/resolve.rs` | Matching imported lines to printings (database first, then Scryfall) |
 | `src-tauri/src/collection.rs` | Collection screen data and card detail |
 | `src-tauri/src/decks.rs` | Deck tiles, slot status (Here / Proxy / In a box / In another deck / Missing), moves |
@@ -75,6 +77,7 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `sync-core/` | Sync wire format and conflict rules, shared by the app and the server |
 | `server/` | `deckbuilder-server` for Linux (axum, systemd unit, `install.sh`) |
 | `server-php/` | The same server in PHP + SQLite for web hosts (`index.php`, `config.example.php`, `.htaccess`) |
+| `src/lib/DeckImportView.svelte` | Import a deck (round 42): link / paste / file, the check, updating one of your decks; Decks tab, Settings › Import, a deck's ⋯ |
 | `src/lib/api.ts` | Typed wrappers around the commands |
 | `src/lib/i18n/`, `cardnames.svelte.ts` | Interface texts (`en.ts` source, `fr.ts`, `rules.fr.ts` for the tested rules modules); card names shown in French (`cn()`) |
 | `src/lib/theme.svelte.ts` | Dark / Light / Auto and the CSS variables from the commander art; `src/app.css` = shared look |
@@ -188,6 +191,10 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
       columns; preferences in `lib/prefs.svelte.ts` (cards per page: art / whole card, all details / picture
       only; interface size; animations `stillMotion()`; vibration `buzz()`; open on; starting life; keep
       screen on; proxy language); Data and storage (`storage_info`, `clear_cache`): done.
+    - Deck import redo (round 42, OPEN-QUESTIONS item 28): one full screen (`DeckImportView.svelte`) from the Decks tab,
+      Settings › Import and a deck's ⋯; links (`links.rs`), the check with pictures, lines to check, "Is this deck built?"
+      (a plan for a link or paste, built for a file), missing cards to the wishlist; updating a deck asks, for each card
+      taken out, which box its real copies go to (or they stay); Build › + Decklist keeps its own screen: done.
     - Playmat restyle (round 41, OPEN-QUESTIONS item 27): full screen, always dark, the commander's art as the mat;
       battlefield sorted (creatures / other permanents / lands and mana rocks, same lands stacked), commander tax,
       opening hand screen, card actions sheet, library search chips, instants and sorceries cast to the graveyard,

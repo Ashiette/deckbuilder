@@ -106,18 +106,35 @@ export type DeckPreview = {
   commanders: string[];
   lines: PreviewLine[];
   unmatched: string[];
+  not_found: NotFound[];
   errors: string[];
+  missing_price: number;
 };
 export type PreviewLine = {
   line: number;
   qty: number;
   name: string;
+  oracle_id: string;
   scryfall_id: string;
+  type_line: string;
   board: "commander" | "main" | "maybe";
   can_lead: boolean;
+  /** Real copies in boxes, in other decks, and in the deck imported into. */
   in_boxes: number;
   in_decks: number;
+  here: number;
+  /** The box (or else deck) holding the card. */
+  place: string | null;
+  price_eur: number | null;
+  /** The name as written, when Khonsu corrected it to this card. */
+  corrected_from: string | null;
 };
+export type NotFound = { line: number; text: string; name: string };
+export type LinkedDeck = { source: string; name: string; text: string; cards: number; maybe: number };
+export type Owned = { in_boxes: number; in_decks: number; here: number; place: string | null };
+export type DeckChange = { oracle_id: string; name: string; scryfall_id: string; qty: number; board: string; owned: Owned };
+export type DeckDiff = { added: DeckChange[]; removed: DeckChange[]; unchanged: number };
+export type UpdatePreview = { preview: DeckPreview; diff: DeckDiff };
 
 export type Holding = "real" | "proxy" | "absent";
 export type DeckHolding = { deck_id: number; deck_name: string; real: number; proxies: number };
@@ -139,8 +156,16 @@ export const applyBoxImport = (name: string, text: string) =>
 export const previewDeckImport = (name: string, text: string, commanders: number[] | null = null) =>
   invoke<DeckPreview>("preview_deck_import", { name, text, commanders });
 /** `physical`: the cards are in the deck (ManaBox list); false = a plan, only the list is recorded. */
-export const applyDeckImport = (name: string, text: string, commanders: number[] | null = null, physical = true) =>
-  invoke<LocationSummary[]>("apply_deck_import", { name, text, commanders, physical });
+export const applyDeckImport = (name: string, text: string, commanders: number[] | null = null, physical = true, wishMissing = false) =>
+  invoke<LocationSummary[]>("apply_deck_import", { name, text, commanders, physical, wishMissing });
+/** A deck from an Archidekt, Moxfield or EDHREC link, as a list to check. */
+export const readDeckLink = (url: string) => invoke<LinkedDeck>("read_deck_link", { url });
+/** A new version of one of your decks' lists: the check and what changes. */
+export const previewDeckUpdate = (deckId: number, text: string, commanders: number[] | null = null) =>
+  invoke<UpdatePreview>("preview_deck_update", { deckId, text, commanders });
+/** `removed`: for each card taken out, the box its real copies go to (null: they stay in the deck). */
+export const applyDeckUpdate = (deckId: number, text: string, commanders: number[] | null, removed: { oracle_id: string; to_box: number | null }[], wishMissing = false) =>
+  invoke<void>("apply_deck_update", { deckId, text, commanders, removed, wishMissing });
 /** True when the two printings' cards can lead a deck together (Partner, Background...). */
 export const canPair = (a: string, b: string) => invoke<boolean>("can_pair", { a, b });
 export const sharedCards = () => invoke<SharedCard[]>("shared_cards");

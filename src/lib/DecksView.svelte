@@ -7,6 +7,7 @@
   import { t } from "$lib/i18n";
   const td = t.decks;
   import { onMount, tick } from "svelte";
+  import DeckImportView from "$lib/DeckImportView.svelte";
   import Plus from "@lucide/svelte/icons/plus";
   import ArrowUpDown from "@lucide/svelte/icons/arrow-up-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
@@ -50,6 +51,8 @@
   let colours = $state<string[]>([]);
   let bracket = $state<number | null>(null);
   let newMenu = $state(false);
+  /** "+ Import a deck": the import screen is open. */
+  let importing = $state(false);
   $effect(() => keep("deckSort", sort));
   $effect(() => keep("openDeck", open));
 
@@ -222,6 +225,16 @@
   {/if}
 {/snippet}
 
+{#if importing}
+  <DeckImportView
+    onclose={async (done) => {
+      importing = false;
+      if (!done) return;
+      await load();
+      if (done.deckId !== null) openDeck(done.deckId);
+    }}
+  />
+{/if}
 {#if open !== null}
   <DeckView
     deckId={open}
@@ -277,7 +290,7 @@
     {#if newMenu}
       <div class="menu glass">
         <button onclick={() => go("build")}>{td.buildFromOwned}</button>
-        <button onclick={() => go("import")}>{td.importList}</button>
+        <button onclick={() => ((importing = true), (newMenu = false))}>{td.importList}</button>
       </div>
     {/if}
 
@@ -285,7 +298,7 @@
       <p class="error">{error}</p>
     {:else if loaded && decks.length === 0}
       <p class="glass empty">
-        {td.noDecks} <button class="link" onclick={() => go("import")}>{td.importList}</button> {td.or}
+        {td.noDecks} <button class="link" onclick={() => (importing = true)}>{td.importList}</button> {td.or}
         <button class="link" onclick={() => go("build")}>{td.buildOne}</button> {td.fromOwned}
       </p>
     {:else}

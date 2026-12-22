@@ -10,6 +10,7 @@ mod commands;
 pub mod db;
 pub mod games;
 pub mod home;
+pub mod deckimport;
 pub mod decks;
 pub mod error;
 pub mod french;
@@ -17,6 +18,7 @@ pub mod i18n;
 pub mod images;
 pub mod import;
 pub mod library;
+pub mod links;
 pub mod palette;
 pub mod pdf;
 pub mod proxies;
@@ -83,6 +85,9 @@ macro_rules! all_handlers {
             commands::preview_box_import,
             commands::apply_box_import,
             commands::preview_deck_import,
+            commands::read_deck_link,
+            commands::preview_deck_update,
+            commands::apply_deck_update,
             commands::apply_deck_import,
             commands::list_locations,
             commands::delete_location,

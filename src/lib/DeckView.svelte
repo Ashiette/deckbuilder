@@ -39,7 +39,7 @@
   import DeckStatsView from "$lib/DeckStatsView.svelte";
   import DeckInfoView from "$lib/DeckInfoView.svelte";
   import DeckBuildView from "$lib/DeckBuildView.svelte";
-  import DeckImport from "$lib/DeckImport.svelte";
+  import DeckImportView from "$lib/DeckImportView.svelte";
   import AddCardSheet from "$lib/AddCardSheet.svelte";
   import WhereSheet, { type WhereCard } from "$lib/WhereSheet.svelte";
   import DeckColours from "$lib/DeckColours.svelte";
@@ -617,10 +617,7 @@
 {/if}
 
 {#if importing && deck}
-  <Sheet label={tk.importCards} onclose={() => (importing = false)} width={640}>
-    <h3 class="sheet-title">{tk.importIntoName(deck.name)}</h3>
-    <DeckImport deckId={deck.id} ondone={(m) => ((message = m), (importing = false), load())} />
-  </Sheet>
+  <DeckImportView deckId={deck.id} onclose={(done) => ((importing = false), done && ((message = done.message), load()))} />
 {/if}
 
 {#if addingCards && deck}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   // Adding a list to an existing deck (the deck's "Import cards", Settings › Import into a deck):
   // 1. the list (pasted, or a TXT / ManaBox CSV file), 2. the check (what is new, where you have it,
   // what was not found), 3. "Where are they?" (WhereSheet, as for "+ Add card"), which adds them.
@@ -13,7 +14,12 @@
   import { addToDeckList, cardImage, deckView, keep, previewAddToDeck, remember, type AddPreview, type DeckView } from "$lib/api";
   import WhereSheet, { type WhereCard } from "$lib/WhereSheet.svelte";
 
-  let { deckId, ondone, onreplace }: { deckId: number; ondone: (message: string) => void; onreplace?: () => void } = $props();
+  let {
+    deckId,
+    ondone,
+    onreplace,
+    initial = "",
+  }: { deckId: number; ondone: (message: string) => void; onreplace?: () => void; initial?: string } = $props();
 
   type Line = AddPreview["lines"][number];
   let source = $state<"paste" | "file">(remember("importSource", "paste"));
@@ -60,6 +66,14 @@
       busy = "";
     }
   }
+
+  // Opened from the deck import with its list already read: checked at once.
+  onMount(() => {
+    if (initial.trim()) {
+      text = initial;
+      void check();
+    }
+  });
 
   const whereCards = $derived<WhereCard[]>(
     fresh.map((l) => ({

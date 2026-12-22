@@ -286,11 +286,24 @@ pub struct DeckPreview {
     exists: bool,
     total_cards: i64,
     commanders: Vec<String>,
-    /// Every matched line, for the crown (commander) choice.
+    /// Every matched line, for the crown (commander) choice and the check's pictures.
     lines: Vec<PreviewLine>,
     /// Lines no card could be matched to (they will be left out).
     unmatched: Vec<String>,
+    /// The same, with their line number and text, for "Lines to check".
+    not_found: Vec<NotFound>,
     errors: Vec<String>,
+    /// What the missing cards would cost (Cardmarket euros, the cheapest printing when the listed one has no price).
+    missing_price: f64,
+}
+
+#[derive(Serialize)]
+pub struct NotFound {
+    line: usize,
+    /// The line as written.
+    text: String,
+    /// The card name read from it.
+    name: String,
 }
 
 #[derive(Serialize)]
@@ -299,13 +312,21 @@ pub struct PreviewLine {
     line: usize,
     qty: i64,
     name: String,
+    oracle_id: String,
     scryfall_id: String,
+    type_line: String,
     board: String,
     /// Allowed to lead a deck (Scryfall's list; true when the list is not downloaded yet).
     can_lead: bool,
-    /// Real copies owned: in storage boxes, and in decks (with the deck's own if it exists).
+    /// Real copies owned: in storage boxes, and in other decks; in the deck imported into.
     in_boxes: i64,
     in_decks: i64,
+    here: i64,
+    /// The box (or else deck) holding the card.
+    place: Option<String>,
+    price_eur: Option<f64>,
+    /// The name as written, when it was corrected to this card.
+    corrected_from: Option<String>,
 }
 
 /// The crown choice: the given lines become the commanders, other commander lines go to the deck.
@@ -321,7 +342,7 @@ fn crown(matched: &mut [(DeckLine, String)], commanders: &Option<Vec<usize>>) {
     }
 }
 
-async fn read_deck(state: &AppState, text: &str) -> Result<(Vec<(DeckLine, String)>, Vec<String>, Vec<String>)> {
+async fn read_deck_full(state: &AppState, text: &str) -> Result<(Vec<(DeckLine, String)>, Vec<DeckLine>, Vec<String>)> {
     let file = import::parse_deck(text);
     let wants: Vec<Want> = file
         .lines
@@ -337,10 +358,79 @@ async fn read_deck(state: &AppState, text: &str) -> Result<(Vec<(DeckLine, Strin
     for (l, f) in file.lines.into_iter().zip(found) {
         match f {
             Some(id) => matched.push((l, id)),
-            None => unmatched.push(format!("line {}: {}", l.line, l.name)),
+            None => unmatched.push(l),
         }
     }
     Ok((matched, unmatched, file.errors))
+}
+
+async fn read_deck(state: &AppState, text: &str) -> Result<(Vec<(DeckLine, String)>, Vec<String>, Vec<String>)> {
+    let (matched, unmatched, errors) = read_deck_full(state, text).await?;
+    let unmatched = unmatched.iter().map(|l| format!("line {}: {}", l.line, l.name)).collect();
+    Ok((matched, unmatched, errors))
+}
+
+/// The check of a list: every matched line with where the card is, its price and whether its name
+/// was corrected; the lines not found; the commanders. `deck_id`: the deck imported into, if any.
+fn build_preview(
+    conn: &rusqlite::Connection,
+    name: String,
+    text: &str,
+    matched: &[(DeckLine, String)],
+    unmatched: &[DeckLine],
+    errors: Vec<String>,
+    deck_id: Option<i64>,
+) -> Result<DeckPreview> {
+    let tags = tags::Tags::load(conn)?;
+    let raw: Vec<&str> = text.lines().collect();
+    let mut lines = Vec::new();
+    let mut missing_price = 0.0;
+    for (l, id) in matched {
+        let (oracle, card_name, type_line, oracle_text, price): (String, String, String, String, Option<f64>) = conn.query_row(
+            "SELECT c.oracle_id, c.name, c.type_line, COALESCE(c.oracle_text, '') || ' ' || c.faces,
+                    COALESCE(p.price_eur, (SELECT MIN(q.price_eur) FROM printing q WHERE q.oracle_id = c.oracle_id))
+             FROM printing p JOIN card c ON c.oracle_id = p.oracle_id WHERE p.scryfall_id = ?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )?;
+        let o = crate::deckimport::owned(conn, &oracle, deck_id)?;
+        let missing = (l.qty - o.here - o.in_boxes - o.in_decks).max(0);
+        if l.board != import::Board::Maybe && !type_line.starts_with("Basic ") {
+            missing_price += missing as f64 * price.unwrap_or(0.0);
+        }
+        lines.push(PreviewLine {
+            line: l.line,
+            qty: l.qty,
+            corrected_from: crate::deckimport::corrected(&l.name, &card_name),
+            name: card_name,
+            oracle_id: oracle.clone(),
+            scryfall_id: id.clone(),
+            board: l.board.as_str().to_string(),
+            can_lead: !tags.known(tags::COMMANDER) || tags.can_lead(&oracle, &type_line, &oracle_text),
+            type_line,
+            in_boxes: o.in_boxes,
+            in_decks: o.in_decks,
+            here: o.here,
+            place: o.place,
+            price_eur: price,
+        });
+    }
+    let commanders = lines.iter().filter(|l| l.board == "commander").map(|l| l.name.clone()).collect();
+    Ok(DeckPreview {
+        exists: library::location_id(conn, "deck", &name)?.is_some(),
+        total_cards: matched.iter().filter(|(l, _)| l.board != import::Board::Maybe).map(|(l, _)| l.qty).sum(),
+        commanders,
+        lines,
+        unmatched: unmatched.iter().map(|l| format!("line {}: {}", l.line, l.name)).collect(),
+        not_found: unmatched
+            .iter()
+            .map(|l| NotFound { line: l.line, text: raw.get(l.line - 1).map(|t| t.trim().to_string()).unwrap_or_default(), name: l.name.clone() })
+            .collect(),
+        errors,
+        missing_price: (missing_price * 100.0).round() / 100.0,
+        list_name: import::parse_deck(text).name,
+        name,
+    })
 }
 
 #[tauri::command]
@@ -351,56 +441,63 @@ pub async fn preview_deck_import(
     commanders: Option<Vec<usize>>,
 ) -> Result<DeckPreview> {
     let name = library::clean_name(&name)?;
-    let (mut matched, unmatched, errors) = read_deck(&state, &text).await?;
+    let (mut matched, unmatched, errors) = read_deck_full(&state, &text).await?;
     crown(&mut matched, &commanders);
     let conn = lock(&state)?;
-    let tags = tags::Tags::load(&conn)?;
-    let mut lines = Vec::new();
-    for (l, id) in &matched {
-        let (oracle, card_name, type_line, text): (String, String, String, String) = conn.query_row(
-            "SELECT c.oracle_id, c.name, c.type_line, COALESCE(c.oracle_text, '') || ' ' || c.faces
-             FROM printing p JOIN card c ON c.oracle_id = p.oracle_id WHERE p.scryfall_id = ?1",
-            [id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-        )?;
-        let (in_boxes, in_decks): (i64, i64) = conn.query_row(
-            "SELECT COALESCE(SUM(CASE WHEN l.kind = 'box' THEN cp.qty END), 0),
-                    COALESCE(SUM(CASE WHEN l.kind = 'deck' THEN cp.qty END), 0)
-             FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id JOIN location l ON l.id = cp.location_id
-             WHERE p.oracle_id = ?1 AND NOT cp.is_proxy",
-            [&oracle],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )?;
-        lines.push(PreviewLine {
-            in_boxes,
-            in_decks,
-            line: l.line,
-            qty: l.qty,
-            name: card_name,
-            scryfall_id: id.clone(),
-            board: l.board.as_str().to_string(),
-            can_lead: !tags.known(tags::COMMANDER) || tags.can_lead(&oracle, &type_line, &text),
-        });
+    let deck = library::location_id(&conn, "deck", &name)?;
+    build_preview(&conn, name, &text, &matched, &unmatched, errors, deck)
+}
+
+/// A deck read from an Archidekt, Moxfield or EDHREC link, as a list to check like a pasted one.
+#[tauri::command]
+pub async fn read_deck_link(state: AppStateRef<'_>, url: String) -> Result<crate::links::LinkedDeck> {
+    crate::links::read_link(&state, &url).await
+}
+
+#[derive(Serialize)]
+pub struct UpdatePreview {
+    preview: DeckPreview,
+    diff: crate::deckimport::Diff,
+}
+
+/// A new version of one of your decks' lists: the check, and what would be added and taken out.
+#[tauri::command]
+pub async fn preview_deck_update(state: AppStateRef<'_>, deck_id: i64, text: String, commanders: Option<Vec<usize>>) -> Result<UpdatePreview> {
+    let (mut matched, unmatched, errors) = read_deck_full(&state, &text).await?;
+    crown(&mut matched, &commanders);
+    let conn = lock(&state)?;
+    let name = place_name(&conn, deck_id);
+    let diff = crate::deckimport::diff(&conn, deck_id, &matched)?;
+    Ok(UpdatePreview { preview: build_preview(&conn, name, &text, &matched, &unmatched, errors, Some(deck_id))?, diff })
+}
+
+/// Replaces a deck's list with the new version; the real copies of cards taken out go to the box
+/// chosen for each, or stay in the deck. One undoable step.
+#[tauri::command]
+pub async fn apply_deck_update(
+    state: AppStateRef<'_>,
+    deck_id: i64,
+    text: String,
+    commanders: Option<Vec<usize>>,
+    removed: Vec<crate::deckimport::Removed>,
+    wish_missing: Option<bool>,
+) -> Result<()> {
+    let (mut matched, _, _) = read_deck(&state, &text).await?;
+    crown(&mut matched, &commanders);
+    let ids: Vec<String> = matched.iter().map(|(_, id)| id.clone()).collect();
+    {
+        let mut conn = lock(&state)?;
+        let label = fmt2("{} updated", "{} mis à jour", &place_name(&conn, deck_id));
+        crate::undo::step(&mut conn, &label, |c| {
+            crate::deckimport::apply_update(c, deck_id, &matched, &removed)?;
+            if wish_missing.unwrap_or(false) {
+                crate::wishlist::add_missing(c, deck_id)?;
+            }
+            Ok(())
+        })?;
     }
-    let mut commanders = Vec::new();
-    for (_, id) in matched.iter().filter(|(l, _)| l.board == import::Board::Commander) {
-        let n: String = conn.query_row(
-            "SELECT c.name FROM printing p JOIN card c ON c.oracle_id = p.oracle_id WHERE p.scryfall_id = ?1",
-            [id],
-            |r| r.get(0),
-        )?;
-        commanders.push(n);
-    }
-    Ok(DeckPreview {
-        exists: library::location_id(&conn, "deck", &name)?.is_some(),
-        total_cards: matched.iter().map(|(l, _)| l.qty).sum(),
-        commanders,
-        lines,
-        unmatched,
-        errors,
-        name,
-        list_name: import::parse_deck(&text).name,
-    })
+    prefetch_later(&state, ids);
+    Ok(())
 }
 
 /// True when the two printings' cards can lead a deck together.
@@ -416,6 +513,7 @@ pub async fn apply_deck_import(
     text: String,
     commanders: Option<Vec<usize>>,
     physical: Option<bool>,
+    wish_missing: Option<bool>,
 ) -> Result<Vec<LocationSummary>> {
     let name = library::clean_name(&name)?;
     let (mut matched, _, _) = read_deck(&state, &text).await?;
@@ -424,7 +522,11 @@ pub async fn apply_deck_import(
     let ids: Vec<String> = matched.iter().map(|(_, id)| id.clone()).collect();
     let list = {
         let mut conn = lock(&state)?;
-        library::replace_deck_with(&mut conn, &name, &matched, physical)?;
+        let id = library::replace_deck_with(&mut conn, &name, &matched, physical)?;
+        // The missing cards on the wishlist, for this deck.
+        if wish_missing.unwrap_or(false) {
+            crate::wishlist::add_missing(&conn, id)?;
+        }
         library::list_locations(&conn)?
     };
     prefetch_later(&state, ids);
