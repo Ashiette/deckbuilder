@@ -903,6 +903,7 @@ export const fr: Messages = {
     nothingYet: "Rien d'écrit pour l'instant.",
   },
   card: {
+    tryAgain: "Réessayer",
     englishText: "Texte anglais",
     frenchText: "Texte français",
     proxyOut: (n) => `${n} proxy retiré${n > 1 ? "s" : ""} de ce deck.`,

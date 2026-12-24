@@ -244,6 +244,30 @@ fn printing_extras(conn: &Connection, oracle_id: &str, owned: Option<&str>) -> R
     Ok((pick("flavor_text"), pick("defense")))
 }
 
+/// Makes sure a card is stored: an opponent's commander is often known only by the offline commander list
+/// (name, colours, art). Fetched from Scryfall by the printing given, else (none given, or an id Scryfall
+/// has since replaced) by the card itself.
+pub async fn ensure_card(state: &crate::AppState, oracle_id: &str, scryfall_id: Option<&str>) -> Result<()> {
+    let db = || state.db.lock().map_err(|_| crate::error::Error::Other("database lock".into()));
+    let known = || -> Result<bool> { Ok(db()?.query_row("SELECT EXISTS (SELECT 1 FROM card WHERE oracle_id = ?1)", [oracle_id], |r| r.get(0))?) };
+    if known()? {
+        return Ok(());
+    }
+    if let Some(id) = scryfall_id {
+        let found = state.scryfall.collection(&[crate::scryfall::Identifier::Id { id: id.to_string() }]).await?;
+        crate::db::store_cards(&mut *db()?, &found.cards)?;
+        if known()? {
+            return Ok(());
+        }
+    }
+    let prints = state.scryfall.prints_of(oracle_id).await?;
+    crate::db::store_cards(&mut *db()?, &prints)?;
+    if known()? {
+        return Ok(());
+    }
+    Err(crate::error::Error::Other(crate::i18n::tr("Scryfall doesn't know this card", "Scryfall ne connaît pas cette carte").into()))
+}
+
 pub fn card_detail(conn: &Connection, oracle_id: &str) -> Result<CardDetail> {
     let mut d = conn.query_row(
         "SELECT oracle_id, name, mana_cost, type_line, oracle_text, power, toughness, loyalty, faces,

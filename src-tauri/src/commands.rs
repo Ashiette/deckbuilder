@@ -578,20 +578,10 @@ pub fn card_detail(state: AppStateRef<'_>, oracle_id: String) -> Result<CardDeta
     collection::card_detail(&*lock(&state)?, &oracle_id)
 }
 
-/// Fetches a card that isn't stored yet (an opponent's commander, known only by the offline commander list)
-/// from Scryfall, by one of its printings, so its details can be shown.
+/// Fetches a card that isn't stored yet (an opponent's commander), so its details can be shown.
 #[tauri::command]
-pub async fn ensure_card(state: AppStateRef<'_>, oracle_id: String, scryfall_id: String) -> Result<()> {
-    let known: bool = lock(&state)?.query_row("SELECT EXISTS (SELECT 1 FROM card WHERE oracle_id = ?1)", [&oracle_id], |r| r.get(0))?;
-    if known {
-        return Ok(());
-    }
-    let lookup = state.scryfall.collection(&[Identifier::Id { id: scryfall_id }]).await?;
-    if lookup.cards.is_empty() {
-        return Err(Error::Other(tr("Scryfall doesn't know this card", "Scryfall ne connaît pas cette carte").into()));
-    }
-    db::store_cards(&mut *lock(&state)?, &lookup.cards)?;
-    Ok(())
+pub async fn ensure_card(state: AppStateRef<'_>, oracle_id: String, scryfall_id: Option<String>) -> Result<()> {
+    collection::ensure_card(&state, &oracle_id, scryfall_id.as_deref()).await
 }
 
 // ---------- Decks (phase 5) ----------

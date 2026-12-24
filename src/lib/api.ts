@@ -270,8 +270,8 @@ export type PrintingPrice = {
 export const collectionEntries = (includeDecks: boolean) =>
   invoke<CollectionEntry[]>("collection_entries", { includeDecks });
 export const cardDetail = (oracleId: string) => invoke<CardDetail>("card_detail", { oracleId });
-/** Fetches a card the database doesn't have yet (an opponent's commander) from Scryfall, by one of its printings. */
-export const ensureCard = (oracleId: string, scryfallId: string) => invoke<void>("ensure_card", { oracleId, scryfallId });
+/** Fetches a card the database doesn't have yet (an opponent's commander) from Scryfall, by one of its printings when known. */
+export const ensureCard = (oracleId: string, scryfallId: string | null) => invoke<void>("ensure_card", { oracleId, scryfallId });
 
 // ---------- Decks (phase 5) ----------
 

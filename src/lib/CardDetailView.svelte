@@ -176,8 +176,7 @@
   async function detailOf(oracle: string, printing: string | null) {
     try {
       return await cardDetail(oracle);
-    } catch (e) {
-      if (!printing) throw e;
+    } catch {
       fetching = true;
       try {
         await ensureCard(oracle, printing);
@@ -196,13 +195,15 @@
     }
   }
 
-  onMount(async () => {
+  async function open() {
+    error = "";
     try {
       if (!picture) await Promise.all([load(), places().then((p) => (where = p))]);
     } catch (e) {
       error = String(e);
     }
-  });
+  }
+  onMount(open);
 
   async function act(what: () => Promise<unknown>, done: string) {
     busy = true;
@@ -373,7 +374,10 @@
       <span class="hero-btns"><button class="round" onclick={onclose} aria-label={t.common.close}><X size={18} /></button></span>
     </div>
   {:else if error}
+    <!-- Offline, a card not stored yet: its picture when there is one, and another try. -->
+    {#if !d && fallback}<div class="hero"><img class="art" src={cardImage(fallback, "art_crop")} alt="" /></div>{/if}
     <p class="error">{error}</p>
+    {#if !d}<button class="pill" onclick={open}>{tcd.tryAgain}</button>{/if}
   {:else if !d && fetching}
     <p class="muted">{t.common.loading}</p>
   {:else if d}

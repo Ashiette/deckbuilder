@@ -918,6 +918,7 @@ export const en = {
     nothingYet: "Nothing written yet.",
   },
   card: {
+    tryAgain: "Try again",
     englishText: "English text",
     frenchText: "French text",
     proxyOut: (n: number) => `${n} proxy taken out of that deck.`,
