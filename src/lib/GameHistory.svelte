@@ -11,8 +11,10 @@
   import Pencil from "@lucide/svelte/icons/pencil";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import Crown from "@lucide/svelte/icons/crown";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import { cardImage, deleteGame, games as loadGames, type Game } from "$lib/api";
+  import CardDetailView from "$lib/CardDetailView.svelte";
   import Hex from "$lib/Hex.svelte";
   import Pips from "$lib/Pips.svelte";
   import { markdown, markdownLine } from "$lib/markdown";
@@ -58,6 +60,14 @@
   let openId = $state<number | null>(null);
   let editing = $state<Game | null>(null);
   let adding = $state(false);
+  // An opponent's commander, tapped on a game's page: its card (fetched from Scryfall when not known yet).
+  // Sideways: the other commanders of that game.
+  let card = $state<{ oracle: string; all: Game["opponents"][number]["commanders"] } | null>(null);
+  const printingOf = (o: string) => card?.all.find((c) => c.oracle_id === o)?.scryfall_id ?? null;
+  function showCommander(g: Game, oracle: string) {
+    const all = g.opponents.flatMap((o) => o.commanders);
+    card = { oracle, all: all.filter((c, i) => all.findIndex((x) => x.oracle_id === c.oracle_id) === i) };
+  }
   let askDelete = $state(false);
 
   async function load() {
@@ -237,14 +247,15 @@
         <div class="opps glass">
           <h4>{tg.opponents}</h4>
           {#each g.opponents as o, i (i)}
-            <div class="opp">
+            <button class="opp" disabled={!o.commanders.length} onclick={() => showCommander(g, o.commanders[0].oracle_id)} aria-label={o.commanders.length ? t.play.seeCommander(o.name) : o.name}>
               {#if o.commanders[0]?.scryfall_id}<img src={cardImage(o.commanders[0].scryfall_id, "art_crop")} alt="" loading="lazy" />{:else}<span class="oface">{o.name.charAt(0)}</span>{/if}
               <span class="otext">
                 <strong>{o.name}</strong>
                 {#if o.commanders.length}<small>{o.commanders.map((c) => cn(c.name, c.oracle_id)).join(" + ")}</small>{/if}
               </span>
               {#if o.winner}<span class="won"><Crown size={13} /> {tg.wonBadge}</span>{/if}
-            </div>
+              {#if o.commanders.length}<ChevronRight size={16} />{/if}
+            </button>
           {:else}
             <p class="muted">{tg.noOpponent}</p>
           {/each}
@@ -325,6 +336,16 @@
 
 {#if editing}{#await import("$lib/LogGame.svelte") then { default: LogGame }}<LogGame initial={toInitial(editing)} onclose={edited} />{/await}{/if}
 {#if adding}{#await import("$lib/LogGame.svelte") then { default: LogGame }}<LogGame onclose={edited} />{/await}{/if}
+{#if card}
+  <CardDetailView
+    page="decks"
+    oracleId={card.oracle}
+    scryfallId={printingOf(card.oracle)}
+    list={card.all.map((c) => c.oracle_id)}
+    printingFor={printingOf}
+    onclose={() => (card = null)}
+  />
+{/if}
 
 <style>
   .history {
@@ -702,6 +723,13 @@
     font-size: 12px;
   }
   .opp {
+    width: 100%;
+    background: none;
+    border: none;
+    border-radius: 0;
+    color: inherit;
+    text-align: left;
+    opacity: 1;
     display: flex;
     align-items: center;
     gap: 10px;
