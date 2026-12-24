@@ -1,7 +1,7 @@
 // @ts-nocheck
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addLine, cut, settle, Watcher } from "./scan.ts";
+import { addLine, already, cut, settle, Watcher } from "./scan.ts";
 
 const card = (name, id = name, more = {}) => ({
   printings: [{ scryfall_id: id, name, has_normal: true, has_foil: true }, { scryfall_id: id + "-other", name, has_normal: true, has_foil: true }],
@@ -80,6 +80,15 @@ test("the list: same printing, foil and language on one line", () => {
   const only = card("Foil", "f");
   only.printings[0].has_normal = false;
   assert.equal(addLine(lines, only).foil, true, "a printing that only exists in foil");
+});
+
+test("a card already in the list is not counted again by itself", () => {
+  const lines = [];
+  addLine(lines, card("Sol Ring", "a"));
+  assert.equal(already(lines, card("Sol Ring", "a", { foil: true, lang: "fr" }))?.printing.scryfall_id, "a");
+  assert.equal(already(lines, card("Sol Ring", "b")), undefined, "another printing for certain is another card");
+  assert.ok(already(lines, card("Sol Ring", "b", { exact: false })), "perhaps the same one: a tap decides");
+  assert.equal(already(lines, card("Fog", "c")), undefined);
 });
 
 test("the cut shows the frame with its margin, whatever the screen's shape", () => {

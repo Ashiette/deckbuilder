@@ -19,14 +19,14 @@
   import { locale, t } from "$lib/i18n";
   import {
     addScanned, cardImage, keep, places, remember, scanCard, scanClose, scanPhoto, scanReady, scanUpdate,
-    type Place, type ScanPrinting,
+    type Place, type Scanned, type ScanPrinting,
   } from "$lib/api";
   import { cn } from "$lib/cardnames.svelte";
   import { backable } from "$lib/back";
   import { accentVars, themeVars } from "$lib/palette";
   import { portal } from "$lib/portal";
   import { buzz } from "$lib/prefs.svelte";
-  import { addLine, cut, Watcher, type ScanLine } from "$lib/scan";
+  import { addLine, already, cut, Watcher, type ScanLine } from "$lib/scan";
   import { theme } from "$lib/theme.svelte";
   import { keepScreenOn } from "$lib/wakelock";
 
@@ -60,6 +60,9 @@
   let choosing = $state<ScanLine | null>(null);
   let emptying = $state(false);
   let flash = $state(0);
+  /** The card under the camera, once counted or found in the list: a tap adds another copy of it. */
+  let last = $state<Scanned | null>(null);
+  let again = $state(false);
 
   let boxes = $state<Place[]>([]);
   let box = $state<number | "new" | null>(remember("addToBox", null));
@@ -163,6 +166,7 @@
         if (gone || paused) continue;
         const counted = watcher.see(found);
         mood = watcher.state;
+        if (mood !== "counted") last = null;
         if (counted) count(counted);
         error = "";
       } catch (e) {
@@ -174,17 +178,31 @@
     }
   }
 
-  function count(found: Parameters<typeof addLine>[1]) {
+  /** A tap on the camera's picture: another copy of the card that is there. */
+  function another() {
+    if (!last) return;
+    addLine(lines, last);
+    again = false;
+    flash++;
+    buzz(15);
+  }
+
+  /** Lists a card, once: identical cards are only added by a tap. False: it was already there. */
+  function count(found: Scanned): boolean {
     const p = found.printings[0];
     if (p.token) {
       note = ts.token(p.name);
       buzz(30);
-      return;
+      return true;
     }
     note = "";
+    last = $state.snapshot(found) as Scanned;
+    again = !!already(lines, found);
+    if (again) return false;
     addLine(lines, found);
     flash++;
     buzz(found.exact ? 15 : 40);
+    return true;
   }
 
   /** Photos of cards, one card each. */
@@ -193,6 +211,7 @@
     const files = [...(input.files ?? [])];
     input.value = "";
     let missed = 0;
+    let twice = 0;
     note = "";
     for (const [i, file] of files.entries()) {
       busy = ts.readingPhoto(i + 1, files.length);
@@ -200,14 +219,15 @@
         const img = await createImageBitmap(file);
         const found = await scanPhoto(await jpeg(img, 0, 0, img.width, img.height, 1900, 0.9));
         img.close();
-        if (found) count(found);
-        else missed++;
+        if (!found) missed++;
+        else if (!count(found)) twice++;
       } catch {
         missed++;
       }
     }
     busy = "";
-    if (missed) note = ts.notFound(missed);
+    last = null;
+    note = [missed && ts.notFound(missed), twice && ts.photosAgain(twice)].filter(Boolean).join(" ") || note;
   }
 
   function choose(l: ScanLine, p: ScanPrinting) {
@@ -253,7 +273,7 @@
   }
 
   const says = $derived(
-    camera === "starting" ? ts.starting : paused ? ts.pause : mood === "reading" ? ts.holdOn : mood === "counted" ? ts.nextCard : ts.aim,
+    camera === "starting" ? ts.starting : paused ? ts.pause : mood === "reading" ? ts.holdOn : last ? (again ? ts.again : ts.nextCard) : ts.aim,
   );
   const day = (d: string) => new Date(d).toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" });
 </script>
@@ -271,10 +291,11 @@
       <!-- svelte-ignore a11y_media_has_caption -->
       <video bind:this={video} playsinline muted autoplay></video>
       <div class="hole">
-        <div class="frame {mood}" class:paused bind:this={frame}>
+        <div class="frame {mood}" class:again class:paused bind:this={frame}>
           {#key flash}{#if flash}<i class="flash"></i>{/if}{/key}
         </div>
       </div>
+      {#if last && !paused}<button class="tap" onclick={another} aria-label={ts.addCopy(cn(last.printings[0].name))}></button>{/if}
       <p class="says" role="status">{busy || says}</p>
     {:else}
       <div class="nocam">
@@ -370,7 +391,7 @@
   <Sheet label={ts.clear} onclose={() => (emptying = false)}>
     <h3 class="sheet-title">{ts.clearSure}</h3>
     <div class="acts">
-      <button class="danger" onclick={() => ((lines = []), watcher.forget(), (emptying = false))}>{ts.clear}</button>
+      <button class="danger" onclick={() => ((lines = []), (last = null), watcher.forget(), (emptying = false))}>{ts.clear}</button>
       <button onclick={() => (emptying = false)}>{t.common.cancel}</button>
     </div>
   </Sheet>
@@ -462,6 +483,24 @@
   .frame.counted {
     border-color: var(--win);
   }
+  .frame.counted.again {
+    border-color: var(--warn);
+  }
+  /* The whole picture can be tapped; the header stays above it. */
+  .tap {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .tap:focus-visible {
+    outline: 3px solid var(--a1);
+    outline-offset: -6px;
+  }
   .frame.paused {
     border-style: dashed;
   }
@@ -490,7 +529,10 @@
     background: rgba(0, 0, 0, 0.7);
     color: #fff;
     font-size: 14px;
-    white-space: nowrap;
+    width: max-content;
+    max-width: calc(100% - 24px);
+    text-align: center;
+    pointer-events: none;
   }
   .nocam {
     height: 100%;

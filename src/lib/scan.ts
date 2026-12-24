@@ -18,7 +18,7 @@ export type ScanLine = {
 const AGREE = 2;
 /** More pictures given to read the exact printing, when the card itself is known. */
 const PATIENCE = 4;
-/** Thorough looks without the card before the same card can count again (the next copy of a playset). */
+/** Thorough looks without the card before the same card is read again (`already` then decides). */
 const GONE = 3;
 
 /** Watches the camera's pictures one after the other: feed it each answer, it says when a card counts. */
@@ -111,6 +111,13 @@ export function settle(seen: Scanned[]): Scanned {
 }
 
 let next = Date.now();
+
+/** The line of a card already in the list: the camera never counts it again by itself, only a tap does.
+ *  The same card in another printing is another card, unless one of the two printings is not certain. */
+export function already(lines: ScanLine[], found: Scanned): ScanLine | undefined {
+  const p = found.printings[0];
+  return lines.find((l) => l.printing.scryfall_id === p.scryfall_id || (l.printing.name === p.name && !(l.certain && found.exact)));
+}
 
 /** Adds a counted card: one more copy of a line already there, or a new line at the top. */
 export function addLine(lines: ScanLine[], found: Scanned): ScanLine {
