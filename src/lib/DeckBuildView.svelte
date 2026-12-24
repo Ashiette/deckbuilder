@@ -1,7 +1,7 @@
 <script lang="ts">
   // A deck's Build sub-tab (round 14): how it compares with a usual skeleton, EDHREC's suggestions for its
-  // commander (cards you own first; "Show all" opens the full list with its filters), and its combos
-  // (Commander Spellbook).
+  // commander (cards you own first; "Show all" opens the build screen, DeckBuildScreen.svelte), and its
+  // combos (Commander Spellbook).
   import { cn, cnText } from "$lib/cardnames.svelte";
   import Plus from "@lucide/svelte/icons/plus";
   import { locale, t } from "$lib/i18n";
@@ -24,7 +24,7 @@
     type SlotView,
     type Tally,
   } from "$lib/api";
-  import SuggestionList from "$lib/SuggestionList.svelte";
+  import DeckBuildScreen from "$lib/DeckBuildScreen.svelte";
   import CardDetailView from "$lib/CardDetailView.svelte";
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import { swaps } from "$lib/swaps";
@@ -33,12 +33,18 @@
     deckId,
     onchange,
     slots = [],
+    name = "",
+    identity = "",
     theme = null,
     bracket = 0,
   }: {
     deckId: number;
-    onchange: () => void;
+    /** The deck changed: reload it (awaited, so the screen shows the change when it is done). */
+    onchange: () => unknown;
     slots?: SlotView[];
+    name?: string;
+    /** The deck's colours ("WB"). */
+    identity?: string;
     /** The kind of deck and bracket aimed for (Info): the suggestions and swaps follow them. */
     theme?: string | null;
     bracket?: number;
@@ -188,6 +194,10 @@
     slots.find((s) => s.name === name)?.scryfall_id ?? sug?.cards.find((c) => c.name === name)?.scryfall_id ?? combos?.pictures?.[name] ?? null;
 </script>
 
+{#if showAll && sug}
+  <DeckBuildScreen {deckId} {name} {identity} {slots} first={sug} {onchange} onclose={() => ((showAll = false), loadSuggestions())} />
+{/if}
+
 <!-- ---------- Skeleton ---------- -->
 {#if sug?.tally}
   {@const tl = sug.tally}
@@ -241,7 +251,7 @@
 <section class="card glass">
   <h3>
     {ta.suggestions}
-    {#if sug && !showAll}
+    {#if sug}
       <label class="pill sel">
         <select bind:value={role} aria-label={ta.role}>
           <option value="">{ta.anyRole}</option>
@@ -254,21 +264,6 @@
     <p class="error">{sugError}</p>
   {:else if !sug}
     <p class="sub">{ta.asking}</p>
-  {:else if showAll}
-    <p class="sub">{ta.fromDecks(sug.num_decks.toLocaleString(locale), sug.commanders.map((x) => cn(x)).join(" + "), pageName)}</p>
-    <SuggestionList
-      cards={sug.cards}
-      actionLabel={ta.addToDeck}
-      doneText={ta.addedToDeck}
-      onaction={async (s) => {
-        await addToDeckList(deckId, s.oracle_id!);
-        s.in_deck = true;
-        if (sug?.tally) sug.tally.cards++;
-        onchange();
-      }}
-      onopen={(s, o) => ((detail = s.oracle_id), (detailList = o))}
-    />
-    <p class="links"><button class="link" onclick={() => (showAll = false)}>{ta.showFewer}</button> · <button class="link" onclick={() => openUrl(sug!.url)}>{ta.openEdhrec}</button></p>
   {:else}
     <p class="sub">{ta.fromEdhrec(sug.num_decks.toLocaleString(locale), pageName)}</p>
     {#if themeMissing}<p class="sub">{ta.noThemePage(themeName(theme))}</p>{/if}

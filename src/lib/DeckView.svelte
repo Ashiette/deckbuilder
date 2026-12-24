@@ -524,7 +524,7 @@
                   </div>
                 </div>
               {:else if ps === "build"}
-                <DeckBuildView {deckId} onchange={load} slots={deck.slots} theme={deck.theme} bracket={deck.bracket} />
+                <DeckBuildView {deckId} name={deck.name} identity={deck.color_identity} onchange={load} slots={deck.slots} theme={deck.theme} bracket={deck.bracket} />
               {:else}
                 {#if !pc}{@render chips()}{/if}
                 <DeckCards

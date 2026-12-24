@@ -23,6 +23,7 @@
     pickedLabel = tsg.inTheDeck,
     onopen,
     unpick = false,
+    undoneText = null,
     sectionNames = $bindable([]),
     panels = false,
     sel = null,
@@ -43,8 +44,10 @@
     pickedLabel?: string;
     /** `order`: the cards shown, in order (card details swipe through them). */
     onopen?: (s: Suggestion, order: string[]) => void;
-    /** Picked cards keep a button that undoes the pick (calls onaction again). */
-    unpick?: boolean;
+    /** Picked cards keep a button that undoes the pick (calls onaction again): all, or those it says. */
+    unpick?: boolean | ((s: Suggestion) => boolean);
+    /** Said when a pick is undone ("" = nothing: the screen says it another way). */
+    undoneText?: string | null;
     /** The card types shown, in order (for a bar that jumps to them). */
     sectionNames?: string[];
   } = $props();
@@ -89,6 +92,8 @@
   };
   let message = $state("");
   let busy = $state(false);
+  const canUnpick = (s: Suggestion) => (typeof unpick === "function" ? unpick(s) : unpick);
+  const undone = (s: Suggestion) => undoneText ?? tsg.removedPicks(cn(s.name, s.oracle_id));
   $effect(() => keep("sugShow2", show));
   $effect(() => keep("sugHidePicked2", hidePicked));
   $effect(() => keep("sugSort3", sort));
@@ -264,9 +269,9 @@
             <button
               class="bpick"
               class:on={picked(s)}
-              disabled={busy || (picked(s) && !unpick)}
-              onclick={() => run(() => onaction(s), picked(s) ? tsg.removedPicks(cn(s.name, s.oracle_id)) : tsg.did(cn(s.name, s.oracle_id), doneText))}
-              aria-label={picked(s) ? tsg.tapUndo(pickedLabel) : actionLabel}
+              disabled={busy || (picked(s) && !canUnpick(s))}
+              onclick={() => run(() => onaction(s), picked(s) ? undone(s) : tsg.did(cn(s.name, s.oracle_id), doneText))}
+              aria-label={picked(s) ? (canUnpick(s) ? tsg.tapUndo(pickedLabel) : pickedLabel) : actionLabel}
               title={picked(s) ? pickedLabel : actionLabel}
             >
               {#if picked(s)}<Check size={19} />{:else}<Plus size={19} />{/if}
@@ -298,8 +303,8 @@
           {/if}
         </button>
         <div class="acts">
-          {#if picked(s) && unpick}
-            <button class="on" disabled={busy} onclick={() => run(() => onaction(s), tsg.removedPicks(cn(s.name, s.oracle_id)))}>{pickedLabel} ✓</button>
+          {#if picked(s) && canUnpick(s)}
+            <button class="on" disabled={busy} onclick={() => run(() => onaction(s), undone(s))}>{pickedLabel} ✓</button>
           {:else if picked(s)}
             <span class="done">{pickedLabel}</span>
           {:else}
@@ -628,7 +633,7 @@
   }
   .toast {
     position: fixed;
-    z-index: 30;
+    z-index: 45; /* above a full-screen layer (38) */
     left: 50%;
     transform: translateX(-50%);
     bottom: calc(160px + env(safe-area-inset-bottom));

@@ -79,6 +79,7 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `server/` | `deckbuilder-server` for Linux (axum, systemd unit, `install.sh`) |
 | `server-php/` | The same server in PHP + SQLite for web hosts (`index.php`, `config.example.php`, `.htaccess`) |
 | `src/lib/DeckImportView.svelte` | Import a deck (round 42): link / paste / file, the check, updating one of your decks; Decks tab, Settings › Import, a deck's ⋯ |
+| `src/lib/DeckBuildScreen.svelte` | A deck's build screen ("Show all" in its Build sub-tab): EDHREC, All I own, Added, search; `EdhrecFilters`, `TallyPanel`, `TypesBar` are shared with the Build tab |
 | `src/lib/api.ts` | Typed wrappers around the commands |
 | `src/lib/i18n/`, `cardnames.svelte.ts` | Every text of the app, one file per language found by itself (`en.ts` is the source, also for the game rules and, in `engine`, the Rust messages; missing texts show in English; adding one: `docs/TRANSLATING.md`); card names shown in French (`cn()`) |
 | `src/lib/theme.svelte.ts` | Dark / Light / Auto and the CSS variables from the commander art; `src/app.css` = shared look |

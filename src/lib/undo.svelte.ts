@@ -1,6 +1,7 @@
 // Undo: after an action that can be undone (removing a card, moving a copy, deleting a deck…), the app
 // shows "<what happened> · Undo" for a few seconds. The database remembers how to put things back
 // (src-tauri/src/undo.rs); after an undo, every screen showing data reloads ("datachanged").
+import { t } from "$lib/i18n";
 import { invoke } from "@tauri-apps/api/core";
 
 /** `local`: an undo kept on this device only (not a database step), e.g. a shopping row left out. */
@@ -49,13 +50,13 @@ export async function runUndo() {
   clearTimeout(timer);
   if (offer.local) {
     offer.local();
-    undoState.done = `Undone: ${offer.label}`;
+    undoState.done = t.tableRules.undone(offer.label);
     timer = setTimeout(() => (undoState.done = ""), 2500);
     return;
   }
   try {
     const label = await invoke<string>("undo", { id: offer.id });
-    undoState.done = `Undone: ${label}`;
+    undoState.done = t.tableRules.undone(label);
   } catch (e) {
     undoState.done = String(e);
   }

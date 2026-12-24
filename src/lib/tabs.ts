@@ -16,7 +16,7 @@ export function tabActive(): () => boolean {
 }
 
 /** The element that scrolls a screen: its tab's page (not a deck's or Lists' sub-tab page, which
- *  carry data-page too but do not scroll), else the window's. */
+ *  carry data-page too but do not scroll), a full-screen layer ([data-scrolls]), else the window's. */
 export function scrollBox(el: Element | null | undefined): HTMLElement {
-  return (el?.closest<HTMLElement>("section.page[data-page]") ?? document.scrollingElement ?? document.documentElement) as HTMLElement;
+  return (el?.closest<HTMLElement>("section.page[data-page], [data-scrolls]") ?? document.scrollingElement ?? document.documentElement) as HTMLElement;
 }

@@ -1,13 +1,3 @@
-<script module lang="ts">
-  const BRACKETS: [number, string, string][] = [
-    [1, "Exhibition", "#3fa766"],
-    [2, "Battlecruiser", "#3b8de0"],
-    [3, "Clash", "#c9a03a"],
-    [4, "High-Power", "#d9783a"],
-    [5, "Unlimited", "#d24a5a"],
-  ];
-</script>
-
 <script lang="ts">
   // Build tab (round 40): start a new deck from a commander you own, with the cards you have.
   // 1. Commanders you own as art tiles (colours, Not in a deck, order); a deck in progress is offered
@@ -74,6 +64,9 @@
   } from "$lib/api";
   import { buildWith } from "$lib/buildwith.svelte";
   import SuggestionList from "$lib/SuggestionList.svelte";
+  import EdhrecFilters, { themeNameOf } from "$lib/EdhrecFilters.svelte";
+  import TallyPanel from "$lib/TallyPanel.svelte";
+  import TypesBar from "$lib/TypesBar.svelte";
   import CardDetailView from "$lib/CardDetailView.svelte";
   import Sheet from "$lib/Sheet.svelte";
   import { euros } from "$lib/euros";
@@ -261,7 +254,6 @@
   let detailList = $state<string[]>([]);
   let sel = $state<string | null>(null);
   let visible = $state<string[]>([]);
-  let showFilters = $state(false);
   let showMenu = $state(false);
   let finishing = $state(false);
   let decklistOpen = $state(false);
@@ -325,8 +317,7 @@
       edhrecBusy = false;
     }
   }
-  let themesAll = $state(false);
-  const themeName = $derived(filter.theme ? (sug?.themes.find((t) => t.slug === filter.theme)?.name ?? filter.theme) : tb.anyTheme);
+  const themeName = $derived(themeNameOf(sug, filter));
   function setFilter(f: Partial<EdhrecFilter>) {
     draft.filter = { ...filter, ...f };
     if ("bracket" in f) keep("buildBracket", f.bracket ?? null);
@@ -482,14 +473,6 @@
     }
     return t;
   });
-  const CELLS: { key: keyof Tally; label: string; of: number; low?: number }[] = [
-    { key: "cards", label: tb.bars.cards, of: 100 },
-    { key: "ramp", label: tb.bars.ramp, of: 10, low: 5 },
-    { key: "draw", label: tb.bars.draw, of: 10, low: 5 },
-    { key: "removal", label: tb.bars.removal, of: 8, low: 4 },
-    { key: "board_wipe", label: tb.bars.board_wipe, of: 3, low: 2 },
-    { key: "lands", label: tb.bars.lands, of: 36 },
-  ];
   // Picked, by EDHREC's type sections.
   const SECTION_ORDER = ["Creatures", "Instants", "Sorceries", "Artifacts", "Enchantments", "Planeswalkers", "Battles", "Lands", "Other"];
   const sectionOf = (p: Suggestion) => {
@@ -610,59 +593,10 @@
     setTimeout(() => (message = ""), 3000);
   }
 
-  // ---------- Card types bar (jumps to a type, follows the one on screen) ----------
+  // The bar of card types (TypesBar.svelte) needs the screen and the part that stays at the top.
   let types = $state<string[]>([]);
-  let current = $state("");
   let stickyEl: HTMLElement | undefined = $state();
   let root: HTMLElement | undefined = $state();
-  const heading = (t: string) =>
-    [...(root?.querySelectorAll<HTMLElement>(".blist.on [data-section]") ?? [])].find((h) => h.dataset.section === t);
-  // While a jump scrolls, the pill chosen stays lit and the bar is left alone: scrolling the bar with
-  // scrollIntoView mid-jump also scrolled the page and, in Android's WebView, stopped the jump on the
-  // next section (always the second pill).
-  let jumping: ReturnType<typeof setTimeout> | undefined;
-  function jump(t: string) {
-    const h = heading(t);
-    if (!h || !stickyEl || !root) return;
-    const box = scrollBox(root);
-    // Where the bar's bottom will be once it sticks (before the first scroll it sits lower down).
-    const boxTop = box === document.scrollingElement ? 0 : box.getBoundingClientRect().top;
-    const stuck = Math.min(stickyEl.getBoundingClientRect().bottom, boxTop + (parseFloat(getComputedStyle(stickyEl).top) || 0) + stickyEl.offsetHeight);
-    const top = h.getBoundingClientRect().top + box.scrollTop - stuck - 6;
-    current = t;
-    centerPill(t);
-    clearTimeout(jumping);
-    const target = box === document.scrollingElement ? window : box;
-    const done = () => (clearTimeout(jumping), (jumping = undefined), target.removeEventListener("scrollend", done));
-    target.addEventListener("scrollend", done);
-    jumping = setTimeout(done, 1200);
-    box.scrollTo({ top, behavior: stillMotion() ? "auto" : "smooth" });
-  }
-  // Scrolls only the bar of pills (never the page) so the lit pill is in its middle.
-  function centerPill(t: string) {
-    const nav = root?.querySelector<HTMLElement>(".types");
-    const b = nav?.querySelector<HTMLElement>(`[data-type="${CSS.escape(t)}"]`);
-    if (!nav || !b) return;
-    const left = nav.scrollLeft + b.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - b.offsetWidth) / 2;
-    nav.scrollTo({ left, behavior: stillMotion() ? "auto" : "smooth" });
-  }
-  $effect(() => {
-    if (!root) return;
-    const box = scrollBox(root);
-    const target = box === document.scrollingElement ? window : box;
-    target.addEventListener("scroll", follow, { passive: true });
-    return () => target.removeEventListener("scroll", follow);
-  });
-  function follow() {
-    if (!stickyEl || jumping) return;
-    const line = stickyEl.getBoundingClientRect().bottom + 20;
-    let on = types[0] ?? "";
-    for (const t of types) if ((heading(t)?.getBoundingClientRect().top ?? Infinity) < line) on = t;
-    if (on !== current) {
-      current = on;
-      centerPill(on);
-    }
-  }
 
   // ---------- Keys (PC) ----------
   function onkey(e: KeyboardEvent) {
@@ -755,21 +689,6 @@
   {/if}
 {/snippet}
 
-{#snippet tallyPanel()}
-  <div class="lpanel tally">
-    {#each CELLS as c (c.key)}
-      {@const v = tally[c.key]}
-      <!-- Red only once the deck takes shape: at the start everything is low. -->
-      <div class:low={c.low != null && v < c.low && draft.picked.length >= 30}>
-        <b>{v}</b>
-        <span class="bar"><i style:width="{Math.min(100, (100 * v) / c.of)}%"></i></span>
-        <small>{c.label}</small>
-        <small class="of">{tb.ofGoal(c.of)}</small>
-      </div>
-    {/each}
-  </div>
-{/snippet}
-
 {#snippet actions(withMenu: boolean)}
   <div class="acts">
     {#if draft.commanders.length === 1}<button class="pill" disabled={busy} onclick={findPartners}><Plus size={15} /> {tb.partner}</button>{/if}
@@ -780,53 +699,6 @@
       <button class="pill" onclick={() => (leaving = "drop")}>{tb.startOver}</button>
     {/if}
   </div>
-{/snippet}
-
-{#snippet filtersPanel()}
-  {#if showFilters && sug}
-    <div class="lpanel efilters">
-      <button class="lhead" onclick={() => (showFilters = false)}>
-        <SlidersHorizontal size={16} />
-        <span class="ltt"><b>EDHREC</b></span>
-        <small class="muted">{tb.decksMatch(sug.num_decks.toLocaleString(locale))}</small>
-        <span class="chev up"><ChevronDown size={18} /></span>
-      </button>
-      <h4>{tb.theme}</h4>
-      <div class="chips wrap">
-        <button class="pill" class:soft={!filter.theme} onclick={() => setFilter({ theme: null })}>{tb.any}</button>
-        {#each sug.themes.slice(0, themesAll ? 40 : 7) as t (t.slug)}
-          <button class="pill" class:soft={filter.theme === t.slug} onclick={() => setFilter({ theme: t.slug })}>
-            {t.name} <small class="muted">{t.count.toLocaleString(locale)}</small>
-          </button>
-        {/each}
-        {#if sug.themes.length > 7 && !themesAll}<button class="pill" onclick={() => (themesAll = true)}>{tb.moreThemes}</button>{/if}
-      </div>
-      <h4>{tb.bracket} <small class="muted">{tb.aimFor}</small></h4>
-      <div class="hexes">
-        {#each BRACKETS as [n, label, colour] (n)}
-          <button class="hex" class:on={filter.bracket === n} onclick={() => setFilter({ bracket: filter.bracket === n ? null : n })}>
-            <i style:background={colour}>{n}</i>{label}<small>{(sug.brackets[String(n)] ?? 0).toLocaleString(locale)}</small>
-          </button>
-        {/each}
-      </div>
-      <div class="budget">
-        <h4>{tb.budget}</h4>
-        <div class="seg">
-          {#each [[null, tb.budgets.any], ["budget", tb.budgets.budget], ["expensive", tb.budgets.expensive]] as [k, l] (l)}
-            <button class:soft={filter.budget === k} onclick={() => setFilter({ budget: k })}>{l}</button>
-          {/each}
-        </div>
-      </div>
-      <p class="muted small">{tb.fromDecks(sug.num_decks.toLocaleString(locale))} <button class="link" onclick={() => openUrl(sug!.url)}>{tb.openEdhrec}</button></p>
-    </div>
-  {:else}
-    <button class="lpanel eline" onclick={() => (showFilters = true)} disabled={!sug}>
-      <SlidersHorizontal size={16} />
-      <span>{themeName} · {filter.bracket ? tb.bracketN(filter.bracket) : tb.anyBracket} · {filter.budget === "budget" ? tb.budgets.budget : filter.budget === "expensive" ? tb.budgets.expensive : tb.anyBudget}</span>
-      <small class="muted">{edhrecBusy ? "…" : sug ? sug.num_decks.toLocaleString(locale) : ""}</small>
-      <span class="chev"><ChevronDown size={18} /></span>
-    </button>
-  {/if}
 {/snippet}
 
 {#snippet pickedRows(compact: boolean)}
@@ -882,13 +754,7 @@
         {/each}
       </nav>
     {/if}
-    {#if list !== "picked" && types.length > 1}
-      <nav class="types" aria-label={tb.cardTypes}>
-        {#each types as ty (ty)}
-          <button class="pill" class:soft={current === ty} data-type={ty} onclick={() => jump(ty)}>{tb.sections[ty] ?? ty}</button>
-        {/each}
-      </nav>
-    {/if}
+    {#if list !== "picked"}<TypesBar {types} {root} bar={stickyEl} />{/if}
   </div>
   <div
     class="pages"
@@ -902,7 +768,7 @@
     {#each lists as l, i (l)}
       <div class="blist" class:on={list === l} data-page={i}>
         {#if l === "edhrec"}
-          {@render filtersPanel()}
+          <EdhrecFilters {sug} {filter} busy={edhrecBusy} onfilter={setFilter} />
           {#if sug}
             {#if !sug.roles_known}<p class="hint">{tb.rolesLater}</p>{/if}
             <SuggestionList
@@ -1149,7 +1015,7 @@
             <h2>{names}</h2>
             <small class="muted"><span>{#each pips(identity) as p}<i class="ms ms-{p} ms-cost ms-shadow"></i>{/each}</span> {sug ? tb.decksOnEdhrec(sug.num_decks.toLocaleString(locale)) : ""}</small>
             {@render actions(false)}
-            {@render tallyPanel()}
+            <TallyPanel {tally} warn={draft.picked.length >= 30} />
             {@render cmdText()}
             <div class="keys">
               <span><kbd>1</kbd>–<kbd>{lists.length}</kbd> {tb.keysStep2[0]}</span><span><kbd>↑</kbd><kbd>↓</kbd> {tb.keysStep2[1]}</span><span><kbd>{t.common.key.space}</kbd> {tb.keysStep2[2]}</span>
@@ -1173,9 +1039,9 @@
           <small><span>{#each pips(identity) as p}<i class="ms ms-{p} ms-cost ms-shadow"></i>{/each}</span> {sug ? tb.decksOnEdhrec(sug.num_decks.toLocaleString(locale)) : edhrecBusy ? tb.askingLower : ""}</small>
           {@render actions(true)}
         </div>
-        {#if !phone}<div class="htally">{@render tallyPanel()}</div>{/if}
+        {#if !phone}<div class="htally"><TallyPanel {tally} warn={draft.picked.length >= 30} /></div>{/if}
       </header>
-      {#if phone}{@render tallyPanel()}{/if}
+      {#if phone}<TallyPanel {tally} warn={draft.picked.length >= 30} />{/if}
       {@render cmdText()}
       {#if phone}
         {@render listBody()}
@@ -1464,11 +1330,7 @@
   .chev.shut {
     transform: rotate(-90deg);
   }
-  .chev.up {
-    transform: rotate(180deg);
-  }
-  .lhead.fold,
-  .efilters .lhead {
+  .lhead.fold {
     width: 100%;
     background: none;
     border: none;
@@ -1626,8 +1488,7 @@
     flex-direction: column;
     gap: 6px;
   }
-  .cfilters h4,
-  .efilters h4 {
+  .cfilters h4 {
     margin: 10px 0 4px;
     font-size: 13px;
     font-weight: 500;
@@ -1834,46 +1695,6 @@
     width: 340px;
     flex: none;
   }
-  .tally {
-    display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    gap: 4px;
-    text-align: center;
-    padding: 10px 6px;
-  }
-  .tally b {
-    display: block;
-    font-size: 21px;
-    font-weight: 600;
-    line-height: 1.1;
-  }
-  .tally small {
-    display: block;
-    font-size: 11px;
-    color: var(--muted);
-  }
-  .tally .of {
-    opacity: 0.7;
-  }
-  .tally .bar {
-    display: block;
-    height: 4px;
-    border-radius: 2px;
-    background: var(--faint);
-    margin: 5px 6px 3px;
-    overflow: hidden;
-  }
-  .tally .bar i {
-    display: block;
-    height: 100%;
-    background: var(--a1);
-  }
-  .tally .low b {
-    color: var(--danger);
-  }
-  .tally .low .bar i {
-    background: var(--danger);
-  }
   .types-bar {
     position: sticky;
     top: var(--content-top, 0px);
@@ -1917,16 +1738,6 @@
     font-weight: 600;
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a1) 50%, transparent);
   }
-  .types {
-    display: flex;
-    gap: 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .types .pill {
-    flex: none;
-    cursor: pointer;
-  }
   .pages {
     position: relative;
     overflow: clip;
@@ -1947,83 +1758,6 @@
   }
   .blist:global(.peek) {
     visibility: visible;
-  }
-  .eline {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 12px 10px 14px;
-    width: 100%;
-    color: var(--text);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-  .eline span:not(.chev) {
-    flex: 1;
-    font-size: 14px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .efilters .lhead {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .efilters .ltt b {
-    font-size: 16px;
-  }
-  .hexes {
-    display: flex;
-    gap: 5px;
-  }
-  .hex {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 3px;
-    padding: 8px 2px;
-    border-radius: 14px;
-    border: 1px solid var(--edge);
-    background: none;
-    color: var(--text);
-    font: inherit;
-    font-size: 11.5px;
-    cursor: pointer;
-    min-width: 0;
-  }
-  .hex i {
-    width: 26px;
-    height: 26px;
-    display: grid;
-    place-items: center;
-    clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
-    font-style: normal;
-    font-weight: 700;
-    font-size: 13px;
-    color: #fff;
-  }
-  .hex small {
-    color: var(--muted);
-    font-size: 10.5px;
-  }
-  .hex.on {
-    background: color-mix(in srgb, var(--a1) 18%, transparent);
-    border-color: color-mix(in srgb, var(--a1) 55%, transparent);
-  }
-  .budget {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-top: 10px;
-  }
-  .budget h4 {
-    margin: 0;
-  }
-  .budget .seg {
-    flex: 1;
   }
   .scry {
     display: flex;
