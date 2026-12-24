@@ -111,7 +111,7 @@
     border: none;
     border-radius: 999px;
     padding: 8px 14px;
-    background: var(--a1);
+    background: var(--f1);
     color: var(--on-accent);
     font-weight: 700;
     cursor: pointer;

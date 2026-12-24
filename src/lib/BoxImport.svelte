@@ -197,7 +197,7 @@
     width: 1.6rem;
     height: 1.6rem;
     border-radius: 50%;
-    background: var(--a1);
+    background: var(--f1);
     color: var(--on-accent);
     font-weight: 700;
     display: grid;
@@ -253,7 +253,7 @@
     opacity: 0.5;
   }
   button.primary {
-    background: var(--a1);
+    background: var(--f1);
     color: var(--on-accent);
     border: none;
     font-weight: 600;

@@ -843,7 +843,7 @@
     border: 1px solid currentColor;
   }
   .gc {
-    color: #e0b04f;
+    color: var(--warn);
   }
   .ban {
     color: var(--danger);

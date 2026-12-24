@@ -778,10 +778,10 @@
     border-color: color-mix(in srgb, var(--danger) 50%, transparent);
   }
   .pill.box {
-    color: #5aa6cf;
+    color: var(--st-box);
   }
   .pill.deckp {
-    color: #c9a95e;
+    color: var(--st-other);
   }
   .pill.proxy {
     color: var(--a1);
@@ -791,7 +791,7 @@
     align-items: center;
     gap: 5px;
     border: none;
-    background: linear-gradient(135deg, var(--a1), var(--a2));
+    background: linear-gradient(135deg, var(--f1), var(--f2));
     color: var(--on-accent);
     cursor: pointer;
   }
@@ -817,7 +817,7 @@
     left: 5px;
     width: calc((100% - 10px - 4px * (var(--n) - 1)) / var(--n));
     border-radius: 999px;
-    background: linear-gradient(135deg, var(--a1), var(--a2));
+    background: linear-gradient(135deg, var(--f1), var(--f2));
     box-shadow: 0 0 14px var(--glow);
     transform: translateX(calc(var(--at) * (100% + 4px)));
     transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -887,7 +887,7 @@
     color: var(--text);
   }
   .ready strong {
-    color: #e0b04f;
+    color: var(--warn);
   }
   .ready.ok {
     color: var(--muted);
@@ -1026,7 +1026,7 @@
     color: var(--text);
   }
   .subs-bottom button.on .ic {
-    background: linear-gradient(135deg, var(--a1), var(--a2));
+    background: linear-gradient(135deg, var(--f1), var(--f2));
     color: var(--on-accent);
     box-shadow: 0 0 14px var(--glow);
   }
@@ -1043,7 +1043,7 @@
     color: var(--muted);
   }
   .icon-subs button.on {
-    color: var(--a1);
+    color: var(--soft-text);
     background: color-mix(in srgb, var(--a1) 14%, transparent);
   }
   /* No stretch at the ends of the list (Android): it would move the side pane too. */

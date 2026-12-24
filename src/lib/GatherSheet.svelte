@@ -193,7 +193,7 @@
     display: flex;
     gap: 8px;
     align-items: center;
-    color: var(--good, #3ddc97);
+    color: var(--win);
   }
   .message {
     margin: 0 0 10px;
@@ -257,7 +257,7 @@
     font-weight: 700;
   }
   .row.on .tick {
-    background: var(--a1);
+    background: var(--f1);
     border-color: var(--a1);
     color: var(--on-accent);
   }

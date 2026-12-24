@@ -397,46 +397,91 @@
       "day-win": {
         "role": "status",
         "displayName": "Day win",
-        "canonical": "hsl(152, 70%, 30%)",
+        "canonical": "hsl(152, 70%, 24%)",
         "tonalRamp": [
-          "oklch(15% 0.054 157)",
-          "oklch(26% 0.085 157)",
-          "oklch(38% 0.109 157)",
-          "oklch(49% 0.121 157)",
-          "oklch(61% 0.121 157)",
-          "oklch(72% 0.097 157)",
-          "oklch(84% 0.060 157)",
-          "oklch(95% 0.024 157)"
+          "oklch(15% 0.046 157)",
+          "oklch(26% 0.071 157)",
+          "oklch(38% 0.091 157)",
+          "oklch(49% 0.102 157)",
+          "oklch(61% 0.102 157)",
+          "oklch(72% 0.081 157)",
+          "oklch(84% 0.051 157)",
+          "oklch(95% 0.020 157)"
         ]
       },
       "day-danger": {
         "role": "status",
         "displayName": "Day danger",
-        "canonical": "hsl(352, 65%, 44%)",
+        "canonical": "hsl(352, 65%, 42%)",
         "tonalRamp": [
-          "oklch(15% 0.081 20)",
-          "oklch(26% 0.126 20)",
-          "oklch(38% 0.162 20)",
-          "oklch(49% 0.180 20)",
-          "oklch(61% 0.180 20)",
-          "oklch(72% 0.144 20)",
-          "oklch(84% 0.090 20)",
-          "oklch(95% 0.036 20)"
+          "oklch(15% 0.078 20)",
+          "oklch(26% 0.122 20)",
+          "oklch(38% 0.157 20)",
+          "oklch(49% 0.174 20)",
+          "oklch(61% 0.174 20)",
+          "oklch(72% 0.139 20)",
+          "oklch(84% 0.087 20)",
+          "oklch(95% 0.035 20)"
         ]
       },
       "day-info": {
         "role": "status",
         "displayName": "Day info",
-        "canonical": "#2f7bab",
+        "canonical": "hsl(204, 60%, 34%)",
         "tonalRamp": [
-          "oklch(15% 0.047 240)",
-          "oklch(26% 0.073 240)",
-          "oklch(38% 0.094 240)",
-          "oklch(49% 0.105 240)",
-          "oklch(61% 0.105 240)",
-          "oklch(72% 0.084 240)",
-          "oklch(84% 0.052 240)",
-          "oklch(95% 0.021 240)"
+          "oklch(15% 0.041 242)",
+          "oklch(26% 0.064 242)",
+          "oklch(38% 0.083 242)",
+          "oklch(49% 0.092 242)",
+          "oklch(61% 0.092 242)",
+          "oklch(72% 0.074 242)",
+          "oklch(84% 0.046 242)",
+          "oklch(95% 0.018 242)"
+        ]
+      },
+      "day-status-here": {
+        "role": "status",
+        "displayName": "Day status here",
+        "canonical": "hsl(152, 70%, 24%)",
+        "tonalRamp": [
+          "oklch(15% 0.046 157)",
+          "oklch(26% 0.071 157)",
+          "oklch(38% 0.091 157)",
+          "oklch(49% 0.102 157)",
+          "oklch(61% 0.102 157)",
+          "oklch(72% 0.081 157)",
+          "oklch(84% 0.051 157)",
+          "oklch(95% 0.020 157)"
+        ]
+      },
+      "day-status-box": {
+        "role": "status",
+        "displayName": "Day status box",
+        "canonical": "hsl(204, 60%, 34%)",
+        "tonalRamp": [
+          "oklch(15% 0.041 242)",
+          "oklch(26% 0.064 242)",
+          "oklch(38% 0.083 242)",
+          "oklch(49% 0.092 242)",
+          "oklch(61% 0.092 242)",
+          "oklch(72% 0.074 242)",
+          "oklch(84% 0.046 242)",
+          "oklch(95% 0.018 242)"
+        ]
+      },
+      "day-status-other-deck": {
+        "role": "status",
+        "displayName": "Day status other deck",
+        "canonical": "hsl(41, 60%, 28%)",
+        "tonalRamp": [
+          "oklch(15% 0.037 83)",
+          "oklch(26% 0.058 83)",
+          "oklch(38% 0.074 83)",
+          "oklch(49% 0.083 83)",
+          "oklch(61% 0.083 83)",
+          "oklch(72% 0.066 83)",
+          "oklch(84% 0.041 83)",
+          "oklch(95% 0.017 83)"
         ]
       },
       "bracket-1": {
@@ -863,7 +908,7 @@
     ],
     "dos": [
       "Do let the commander's art be the strongest thing on the screen, and give a new screen art when a deck or a card is its subject.",
-      "Do use the CSS variables from `src/lib/theme.svelte.ts` for every colour that is not a fixed meaning.",
+      "Do use the CSS variables from `src/lib/palette.ts` for every colour that is not a fixed meaning.",
       "Do reuse the shared classes in `src/app.css` (`.glass`, `.lpanel`, `.lrow`, `.pill`, `.seg`, `.chk`, `.round`) before writing new ones.",
       "Do write a status as a word as well as a colour.",
       "Do check new screens in dark and light, in French, at 360, 412 and 800px wide, at 880 by 400, and on the PC.",
@@ -884,6 +929,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "6677956bc0f2dc8a69c0dfa68e1de4f7fae1f17b8247f19e406fd9f266765bf0"
+    "digest": "dd54857903c3264f7f5fa8f2dde664dfee0f49a5000dade9cc553edd6305d2dc"
   }
 }

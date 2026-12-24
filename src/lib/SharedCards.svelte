@@ -141,7 +141,7 @@
     border-radius: 0 5px 5px 0;
   }
   .choice button.on {
-    background: var(--a1);
+    background: var(--f1);
     color: var(--on-accent);
     border-color: var(--a1);
   }

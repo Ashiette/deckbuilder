@@ -30,7 +30,8 @@
   import LogOut from "@lucide/svelte/icons/log-out";
   import AlertTriangle from "@lucide/svelte/icons/alert-triangle";
   import { artPalette, cardImage, saveLiveGame } from "$lib/api";
-  import { DEFAULT_PALETTE, themeVars } from "$lib/theme.svelte";
+  import { themeVars } from "$lib/palette";
+  import { DEFAULT_PALETTE } from "$lib/theme.svelte";
   import CardDetailView from "$lib/CardDetailView.svelte";
   import { portal } from "$lib/portal";
   import { SEAT_HUES } from "$lib/seats";
@@ -1136,7 +1137,7 @@
   .status button.on,
   .dice button.on {
     border-color: var(--a1);
-    color: var(--a1);
+    color: var(--soft-text);
     background: color-mix(in srgb, var(--a1) 18%, transparent);
   }
   .dice {

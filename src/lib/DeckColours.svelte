@@ -243,13 +243,13 @@
     font-size: 14px;
   }
   .chip.solid {
-    background: linear-gradient(135deg, var(--a1), var(--a2));
+    background: linear-gradient(135deg, var(--f1), var(--f2));
     color: var(--on-accent);
     border: none;
   }
   .chip.on {
     border-color: var(--a1);
-    color: var(--a1);
+    color: var(--soft-text);
     background: color-mix(in srgb, var(--a1) 15%, transparent);
   }
   .bar {

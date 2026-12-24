@@ -433,7 +433,7 @@
   .bpick.on {
     background: color-mix(in srgb, var(--a1) 24%, transparent);
     border-color: color-mix(in srgb, var(--a1) 60%, transparent);
-    color: var(--a1);
+    color: var(--soft-text);
   }
   .filters {
     display: flex;
@@ -644,7 +644,7 @@
   }
   .acts button.on {
     border-color: var(--a1);
-    color: var(--a1);
+    color: var(--soft-text);
     background: color-mix(in srgb, var(--a1) 15%, transparent);
   }
 </style>

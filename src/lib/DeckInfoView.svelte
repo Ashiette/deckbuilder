@@ -353,7 +353,7 @@
     font-size: 13px;
   }
   .warn > :global(svg) {
-    color: #e0b04f;
+    color: var(--warn);
   }
   .ok > :global(svg) {
     color: var(--win);

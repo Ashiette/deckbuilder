@@ -669,7 +669,7 @@
     width: 36px;
     height: 36px;
     border-radius: 12px;
-    color: var(--a1);
+    color: var(--soft-text);
     background: color-mix(in srgb, var(--a1) 14%, transparent);
   }
   .stext {
@@ -939,7 +939,7 @@
     opacity: 0.5;
   }
   button.primary {
-    background: linear-gradient(135deg, var(--a1), var(--a2));
+    background: linear-gradient(135deg, var(--f1), var(--f2));
     color: var(--on-accent);
     border-color: transparent;
   }
@@ -976,7 +976,7 @@
     cursor: pointer;
   }
   .badge {
-    background: var(--a1);
+    background: var(--f1);
     color: var(--on-accent);
     border-radius: 9px;
     padding: 0 0.45rem;

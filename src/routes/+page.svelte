@@ -621,7 +621,7 @@
     color: var(--text);
   }
   .tab.on .ic {
-    background: linear-gradient(135deg, var(--a1), var(--a2));
+    background: linear-gradient(135deg, var(--f1), var(--f2));
     color: var(--on-accent);
     box-shadow: 0 0 16px var(--glow);
   }
@@ -676,7 +676,7 @@
     color: inherit;
   }
   .short .tab.on {
-    background: linear-gradient(135deg, var(--a1), var(--a2));
+    background: linear-gradient(135deg, var(--f1), var(--f2));
     color: var(--on-accent);
     box-shadow: 0 0 14px var(--glow);
   }
@@ -717,7 +717,7 @@
     color: inherit;
   }
   .wide .tab.on {
-    background: linear-gradient(135deg, var(--a1), var(--a2));
+    background: linear-gradient(135deg, var(--f1), var(--f2));
     color: var(--on-accent);
     box-shadow: 0 0 14px var(--glow);
   }

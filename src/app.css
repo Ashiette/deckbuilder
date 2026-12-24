@@ -46,7 +46,7 @@ button:disabled {
   cursor: default;
 }
 button.primary {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--a1) 80%, var(--bg)), color-mix(in srgb, var(--a2) 80%, var(--bg)));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--b1) 80%, var(--bg)), color-mix(in srgb, var(--b2) 80%, var(--bg)));
   color: var(--on-accent);
   border: none;
 }
@@ -99,9 +99,6 @@ input[type="range"] {
   background: color-mix(in srgb, var(--a1) 20%, transparent);
   color: var(--soft-text, var(--a1));
   border: 1px solid color-mix(in srgb, var(--a1) 55%, transparent);
-}
-[data-theme="light"] {
-  --soft-text: color-mix(in srgb, var(--a1) 55%, #000);
 }
 .round {
   width: 44px;
@@ -395,7 +392,7 @@ button:active:not(:disabled):not(.shade) {
   color: #fff;
 }
 .chk.on {
-  background: linear-gradient(135deg, var(--a1), var(--a2));
+  background: linear-gradient(135deg, var(--f1), var(--f2));
   border-color: transparent;
   color: var(--on-accent, #fff);
 }

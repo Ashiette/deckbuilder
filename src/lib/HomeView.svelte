@@ -509,7 +509,7 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    color: #4cc38a;
+    color: var(--good);
     font-weight: 700;
     white-space: nowrap;
   }
@@ -752,7 +752,7 @@
     gap: 8px;
   }
   .rate {
-    background: linear-gradient(135deg, var(--a1), var(--a2));
+    background: linear-gradient(135deg, var(--f1), var(--f2));
     color: var(--on-accent);
     border: none;
   }

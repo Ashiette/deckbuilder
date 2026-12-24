@@ -406,7 +406,7 @@
     color: var(--muted);
   }
   .add {
-    background: linear-gradient(135deg, var(--a1), var(--a2));
+    background: linear-gradient(135deg, var(--f1), var(--f2));
     color: var(--on-accent);
     border: none;
   }
@@ -775,7 +775,7 @@
     gap: 4px;
     padding: 3px 10px;
     border-radius: 999px;
-    background: linear-gradient(135deg, var(--a1), var(--a2));
+    background: linear-gradient(135deg, var(--f1), var(--f2));
     color: var(--on-accent);
     font-size: 13px;
   }

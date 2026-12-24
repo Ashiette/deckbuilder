@@ -84,6 +84,7 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src/lib/api.ts` | Typed wrappers around the commands |
 | `src/lib/i18n/`, `cardnames.svelte.ts` | Every text of the app, one file per language found by itself (`en.ts` is the source, also for the game rules and, in `engine`, the Rust messages; missing texts show in English; adding one: `docs/TRANSLATING.md`); card names shown in French (`cn()`) |
 | `src/lib/theme.svelte.ts` | Dark / Light / Auto and the CSS variables from the commander art; `src/app.css` = shared look |
+| `src/lib/palette.ts` | A palette as CSS variables: the accent readable (4.5:1) with every commander, the light theme's status colours; tested by `npm test` on hues all around the wheel |
 | `src/lib/transition.ts` | Tab slide and deck-art transitions (View Transitions API) |
 | `src/lib/grouping.ts` | Collection groups (colour, type, set, box), dividers, order; the collection bar's colours |
 | `src/lib/table.ts` | Play a game rules (modes: Free-for-all, Two-Headed Giant, Teams, Emperor, Star, Archenemy; life, commander damage, counters, turns, undo, losses, planar die), tested by `npm test` |

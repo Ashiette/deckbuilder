@@ -28,9 +28,12 @@ colors:
   status-here: "#3ccf9a"
   status-box: "#5aa6cf"
   status-other-deck: "#c9a95e"
-  day-win: "hsl(152, 70%, 30%)"
-  day-danger: "hsl(352, 65%, 44%)"
-  day-info: "#2f7bab"
+  day-win: "hsl(152, 70%, 24%)"
+  day-danger: "hsl(352, 65%, 42%)"
+  day-info: "hsl(204, 60%, 34%)"
+  day-status-here: "hsl(152, 70%, 24%)"
+  day-status-box: "hsl(204, 60%, 34%)"
+  day-status-other-deck: "hsl(41, 60%, 28%)"
   bracket-1: "#5fb894"
   bracket-2: "#5aa6cf"
   bracket-3: "#c9a95e"
@@ -167,13 +170,15 @@ It must never look like a barebones list app, a neon gamer interface, a business
 
 Two moving hues over a dark ground, plus a small fixed set of colours that mean something in the game.
 
-The values in the frontmatter are the app's own palette (tint 225, accent 280), used without art or with dynamic colours off. With a commander, only the hues change; `src/lib/theme.svelte.ts` keeps saturation and lightness, except that warm accents (330° to 75°) are 8 points lighter.
+The values in the frontmatter are the app's own palette (tint 225, accent 280), used without art or with dynamic colours off. With a commander, only the hues change; `src/lib/palette.ts` keeps saturation and lightness, except that warm accents (330° to 75°) are 8 points lighter, and that a lightness whose text could not be read moves just enough to reach 4.5:1. `npm test` checks this on hues all around the wheel, in both themes.
 
 ### Primary
 
 - **Commander's Light** (`accent`, CSS `--a1`): the art's second vivid hue, or a hue derived from its main one. Used for the main button, selected states, links, focus rings and progress bars.
 - **Deep Light** (`accent-deep`, `--a2`): the same hue turned 18° and darker. Only the far end of the accent gradient.
-- **Ink on Light** (`on-accent`, `--on-accent`): white, or a very dark shade of the accent when the accent is light.
+- **Filled light** (`--f1` to `--f2`, and `--b1` to `--b2` for the main button): the same two colours, adjusted where needed so that Ink on Light can be read. Always use these, not `--a1`, behind `--on-accent`.
+- **Accent on its own tint** (`--soft-text`): the text of selected, tinted things.
+- **Ink on Light** (`on-accent`, `--on-accent`): white, or a very dark shade of the accent, whichever changes the accent less.
 
 ### Neutral
 
@@ -187,7 +192,7 @@ The values in the frontmatter are the app's own palette (tint 225, accent 280), 
 
 - **Brackets 1 to 5** (`bracket-1` to `bracket-5`): soft, muted solids with dark numbers, always in a hexagon.
 - **Mana** (`mana-*`): the collection's colour bar and every chart of colours.
-- **Where a card is:** Here (`status-here`), In a box (`status-box`), In another deck (`status-other-deck`), Missing (`danger`). A proxy uses the accent.
+- **Where a card is:** Here (`status-here`), In a box (`status-box`), In another deck (`status-other-deck`), Missing (`danger`). A proxy uses the accent. In CSS: `--st-here`, `--st-box`, `--st-other`; the light theme has its own darker ones (`day-status-*`).
 - **Win**, **Danger**, **Info**: results, errors and removals, neutral marks.
 - **Buy First Gold** (`buy-first-gold`): the border of the wishlist's first panel only.
 
@@ -324,7 +329,7 @@ Movement shows where things come from. Screens and panels take 200 to 280ms on `
 ### Do:
 
 - **Do** let the commander's art be the strongest thing on the screen, and give a new screen art when a deck or a card is its subject.
-- **Do** use the CSS variables from `src/lib/theme.svelte.ts` for every colour that is not a fixed meaning.
+- **Do** use the CSS variables from `src/lib/palette.ts` for every colour that is not a fixed meaning.
 - **Do** reuse the shared classes in `src/app.css` (`.glass`, `.lpanel`, `.lrow`, `.pill`, `.seg`, `.chk`, `.round`) before writing new ones.
 - **Do** write a status as a word as well as a colour.
 - **Do** check new screens in dark and light, in French, at 360, 412 and 800px wide, at 880 by 400, and on the PC.

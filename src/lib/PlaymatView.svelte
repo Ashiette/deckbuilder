@@ -38,6 +38,8 @@
   import CardDetailView from "$lib/CardDetailView.svelte";
   import { buzz } from "$lib/prefs.svelte";
   import { screen } from "$lib/size.svelte";
+  import { accentVars } from "$lib/palette";
+  import { theme } from "$lib/theme.svelte";
   import {
     ZONE_NAMES,
     copyOf,
@@ -448,6 +450,13 @@
     const drop = Math.abs(i - mid) ** 2 * Math.min(2, 12 / n);
     return `left:${left}px;transform:translateY(${drop}px) rotate(${turn}deg)`;
   }
+
+  // Always dark, in the light theme too: the accent has to be the dark theme's.
+  const accent = $derived(
+    Object.entries(accentVars(theme.palette, true))
+      .map(([k, v]) => `${k}:${v}`)
+      .join(";"),
+  );
 </script>
 
 <svelte:window onkeydown={key} bind:innerWidth={winW} bind:innerHeight={winH} />
@@ -576,7 +585,7 @@
   </div>
 {/snippet}
 
-<div class="mat" class:wide class:side class:pcsize={pc} style:--k={k} style:--kk={kk} use:portal data-noswipe>
+<div class="mat" style={accent} class:wide class:side class:pcsize={pc} style:--k={k} style:--kk={kk} use:portal data-noswipe>
   {#if commanderArt}<canvas class="art" use:softArt={commanderArt}></canvas>{/if}
   <div class="shade"></div>
 
@@ -895,7 +904,7 @@
   }
   .btn.acc,
   .agrid button.acc {
-    background: linear-gradient(135deg, var(--a1), var(--a2));
+    background: linear-gradient(135deg, var(--f1), var(--f2));
     border-color: transparent;
     color: var(--on-accent, #fff);
     box-shadow: 0 0 18px var(--glow);
@@ -1827,7 +1836,7 @@
   .chip.on {
     background: color-mix(in srgb, var(--a1) 22%, transparent);
     border-color: color-mix(in srgb, var(--a1) 55%, transparent);
-    color: var(--a1);
+    color: var(--soft-text);
   }
   .bgrid {
     display: grid;

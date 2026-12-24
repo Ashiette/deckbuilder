@@ -1386,7 +1386,7 @@
     border-radius: 0 0 10px 10px;
     display: grid;
     place-items: center;
-    background: linear-gradient(135deg, var(--a1), var(--a2));
+    background: linear-gradient(135deg, var(--f1), var(--f2));
     color: var(--on-accent);
   }
 

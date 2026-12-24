@@ -147,7 +147,7 @@
     border-radius: 16px;
   }
   .score.ok {
-    color: var(--good, #4cc38a);
+    color: var(--good);
   }
   .score span:last-child {
     display: flex;
@@ -210,7 +210,7 @@
     color: #6fb2ff;
   }
   .where.deck {
-    color: #e0b04f;
+    color: var(--warn);
   }
   .where.bad {
     color: var(--danger);

@@ -579,7 +579,7 @@
   }
   .subtabs button.on {
     background: color-mix(in srgb, var(--a1) 22%, transparent);
-    color: var(--a1);
+    color: var(--soft-text);
     font-weight: 600;
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a1) 50%, transparent);
   }

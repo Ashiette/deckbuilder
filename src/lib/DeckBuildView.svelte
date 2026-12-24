@@ -439,7 +439,7 @@
     font-size: 12px;
   }
   .good {
-    color: var(--good, #4cc38a);
+    color: var(--good);
   }
   .small {
     font-size: 13px;
@@ -562,10 +562,10 @@
     text-overflow: ellipsis;
   }
   .where.box {
-    color: #5aa6cf;
+    color: var(--st-box);
   }
   .where.deck {
-    color: #c9a95e;
+    color: var(--st-other);
   }
   .where.none {
     color: var(--muted);

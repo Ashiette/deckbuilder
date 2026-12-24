@@ -219,7 +219,7 @@
     margin-left: 2px;
   }
   .sub button.on {
-    background: linear-gradient(135deg, var(--a1), var(--a2));
+    background: linear-gradient(135deg, var(--f1), var(--f2));
     color: var(--on-accent, #fff);
     box-shadow: 0 0 16px var(--glow);
   }

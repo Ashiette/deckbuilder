@@ -393,7 +393,7 @@
     border-color: #fff;
   }
   .art .chk.on {
-    background: linear-gradient(135deg, var(--a1), var(--a2));
+    background: linear-gradient(135deg, var(--f1), var(--f2));
     border-color: transparent;
   }
   .row.picked {
@@ -475,7 +475,7 @@
     border-radius: 999px;
     padding: 7px 14px;
     border: none;
-    background: linear-gradient(135deg, var(--a1), var(--a2));
+    background: linear-gradient(135deg, var(--f1), var(--f2));
     color: var(--on-accent);
     white-space: nowrap;
   }
@@ -631,10 +631,10 @@
     color: var(--danger);
   }
   .warn.box {
-    color: #5aa6cf;
+    color: var(--st-box);
   }
   .warn.deck {
-    color: #c9a95e;
+    color: var(--st-other);
   }
   .warn.proxy {
     color: var(--a1);

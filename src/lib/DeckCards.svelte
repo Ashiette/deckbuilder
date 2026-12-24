@@ -575,7 +575,7 @@
     border-color: #fff;
   }
   .thumb .chk.on {
-    background: linear-gradient(135deg, var(--a1), var(--a2));
+    background: linear-gradient(135deg, var(--f1), var(--f2));
     border-color: transparent;
   }
   li.picked {
@@ -630,16 +630,16 @@
     text-overflow: ellipsis;
   }
   .status.here {
-    color: #3ccf9a;
+    color: var(--st-here);
   }
   .status.proxy {
     color: var(--a1);
   }
   .status.in_box {
-    color: #5aa6cf;
+    color: var(--st-box);
   }
   .status.other_deck {
-    color: #c9a95e;
+    color: var(--st-other);
   }
   .status.missing {
     color: var(--danger);

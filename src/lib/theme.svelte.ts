@@ -1,7 +1,8 @@
 // Theme (phase 13): dark / light / auto, and colours taken from the commander on screen.
 // The palette (a tint hue and an accent hue) is computed in Rust from the art crop (palette.rs);
-// here it becomes CSS variables on <html>. Bracket, win/loss and mana colours never follow it.
+// here it becomes CSS variables on <html> (palette.ts). Bracket, win/loss and mana colours never follow it.
 import { artPalette, deckTiles, keep, mostPlayedDecks, remember, type Palette } from "$lib/api";
+import { themeVars } from "$lib/palette";
 
 export type Mode = "dark" | "light" | "auto";
 /** What tabs without a deck (Collection, Lists, Build…) take their colours from. */
@@ -57,84 +58,6 @@ export async function refreshMostPlayed() {
 }
 
 const cache = new Map<string, Palette>();
-
-/** Relative luminance (WCAG) of an HSL colour, to choose dark or white text on it. */
-function luminance(h: number, s: number, l: number): number {
-  s /= 100;
-  l /= 100;
-  const k = (n: number) => (n + h / 30) % 12;
-  const a = s * Math.min(l, 1 - l);
-  const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
-  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-  return 0.2126 * lin(f(0)) + 0.7152 * lin(f(8)) + 0.0722 * lin(f(4));
-}
-
-/** The CSS variables of a palette in dark or light mode (values agreed on the mock-ups, rounds 10–31). */
-export function themeVars(p: Palette, dark: boolean): Record<string, string> {
-  const t = p.tint,
-    a = p.accent,
-    up = p.light ? 8 : 0;
-  const S = dark ? 80 : 70,
-    L1 = (dark ? 66 : 44) + up,
-    L2 = (dark ? 46 : 32) + up;
-  const onAccent = luminance(a, S, L1) > 0.4 ? `hsl(${a}, 60%, 10%)` : "#fff";
-  const common = {
-    "--a1": `hsl(${a}, ${S}%, ${L1}%)`,
-    "--a2": `hsl(${(a + 18) % 360}, ${S}%, ${L2}%)`,
-    "--on-accent": onAccent,
-  };
-  if (dark)
-    return {
-      ...common,
-      "--bg": `hsl(${t}, 45%, 5%)`,
-      "--bg2": `hsl(${t}, 50%, 13%)`,
-      "--glass": `hsla(${t}, 50%, 22%, 0.42)`,
-      "--glass-strong": `hsla(${t}, 50%, 16%, 0.74)`,
-      "--edge": `hsla(${t}, 60%, 78%, 0.16)`,
-      "--text": `hsl(${t}, 30%, 95%)`,
-      "--text-soft": `hsl(${t}, 18%, 78%)`,
-      "--muted": `hsl(${t}, 14%, 62%)`,
-      "--faint": `hsl(${t}, 14%, 36%)`,
-      "--scrim1": `hsla(${t}, 60%, 6%, 0.55)`,
-      "--scrim2": `hsla(${t}, 55%, 9%, 0.86)`,
-      "--surface": `hsla(${t}, 45%, 14%, 0.72)`,
-      "--surface-2": `hsla(${t}, 45%, 19%, 0.78)`,
-      "--line": `hsla(${t}, 60%, 78%, 0.14)`,
-      "--line-strong": `hsla(${t}, 60%, 78%, 0.24)`,
-      "--glow": `hsla(${a}, ${S}%, 60%, 0.45)`,
-      "--win": "#3ddc97",
-      "--danger": "#ff6b74",
-      "--info": "#6fb6e8",
-      "--st-box": "#5aa6cf",
-      "--st-other": "#c9a95e",
-      "--shadow": "0 10px 30px rgba(0, 0, 0, 0.4)",
-    };
-  return {
-    ...common,
-    "--bg": `hsl(${t}, 40%, 94%)`,
-    "--bg2": `hsl(${t}, 45%, 86%)`,
-    "--glass": `hsla(${t}, 70%, 98%, 0.78)`,
-    "--glass-strong": `hsla(${t}, 55%, 93%, 0.92)`,
-    "--edge": `hsla(${t}, 45%, 35%, 0.14)`,
-    "--text": `hsl(${t}, 45%, 11%)`,
-    "--text-soft": `hsl(${t}, 30%, 24%)`,
-    "--muted": `hsl(${t}, 18%, 36%)`,
-    "--faint": `hsl(${t}, 18%, 70%)`,
-    "--scrim1": `hsla(${t}, 45%, 95%, 0.66)`,
-    "--scrim2": `hsla(${t}, 45%, 94%, 0.93)`,
-    "--surface": `hsla(${t}, 60%, 98%, 0.85)`,
-    "--surface-2": `hsla(${t}, 50%, 92%, 0.9)`,
-    "--line": `hsla(${t}, 45%, 35%, 0.14)`,
-    "--line-strong": `hsla(${t}, 45%, 35%, 0.26)`,
-    "--glow": `hsla(${a}, ${S}%, 45%, 0.28)`,
-    "--win": "hsl(152, 70%, 30%)",
-    "--danger": "hsl(352, 65%, 44%)",
-    "--info": "#2f7bab",
-    "--st-box": "#2f7bab",
-    "--st-other": "#93702a",
-    "--shadow": `0 6px 18px hsla(${t}, 40%, 25%, 0.1), 0 1px 2px hsla(${t}, 40%, 25%, 0.08)`,
-  };
-}
 
 /** Starts the theme: call once from the app's root component (it sets up effects). */
 export function startTheme() {

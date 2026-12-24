@@ -238,7 +238,7 @@
     text-overflow: ellipsis;
   }
   .owned {
-    color: #4cc38a;
+    color: var(--good);
   }
   .none {
     padding: 20px 6px;
