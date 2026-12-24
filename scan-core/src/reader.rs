@@ -126,7 +126,8 @@ impl Reader {
     }
 
     pub fn read_line(&self, img: &Rgb, card: &Quad, part: [f32; 4], (a, b): (f32, f32)) -> Option<Line> {
-        self.read(&strip(img, card, [part[0], a, part[2], b])).ok()
+        let (left, right) = ends(img, card, [part[0], a, part[2], b]);
+        self.read(&strip(img, card, [left, a, right, b])).ok()
     }
 }
 
@@ -134,6 +135,28 @@ impl Reader {
 pub fn strip(img: &Rgb, card: &Quad, part: [f32; 4]) -> Rgb {
     let w = NARROW * HEIGHT as f32 * (part[2] - part[0]) * 63.0 / ((part[3] - part[1]) * 88.0);
     img.flatten(card, part, ((w / 8.0).round() as usize * 8).clamp(48, 1040), HEIGHT)
+}
+
+/// Where the text of a strip begins and ends: empty ends take as long to read as the rest.
+fn ends(img: &Rgb, card: &Quad, part: [f32; 4]) -> (f32, f32) {
+    let wide = part[2] - part[0];
+    let w = (wide * 400.0) as usize;
+    let g = img.flatten(card, part, w, 20).gray();
+    let busy: Vec<f32> = (0..w - 1).map(|x| (5..15).map(|y| (g.px[y * w + x + 1] - g.px[y * w + x]).abs()).sum()).collect();
+    let mut sorted = busy.clone();
+    sorted.sort_by(f32::total_cmp);
+    let (low, high) = (sorted[w / 10], sorted[w * 9 / 10]);
+    // Too even to tell (blur, noise, a patterned border): all of it.
+    if high < low * 2.5 + 8.0 {
+        return (part[0], part[2]);
+    }
+    let limit = low + (high - low) * 0.3;
+    // A lone scratch is not text: there must be more just after.
+    let text = |x: usize| busy[x] > limit && busy[x.saturating_sub(12)..(x + 13).min(w - 1)].iter().filter(|v| **v > limit).count() >= 4;
+    let first = (0..w - 1).find(|&x| text(x)).unwrap_or(0);
+    let last = (0..w - 1).rev().find(|&x| text(x)).unwrap_or(w - 1);
+    let at = |x: f32| part[0] + wide * x / w as f32;
+    (at(first as f32 - 6.0).max(part[0]), at(last as f32 + 8.0).min(part[2]))
 }
 
 /// Where the lines are: the rows with the most small changes of light, `tall` high.

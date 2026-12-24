@@ -7,7 +7,7 @@ use std::collections::HashMap;
 /// Where the title is (x0, y0, x1, y1 from 0 to 1), all frames.
 pub const TITLE: [f32; 4] = [0.055, 0.03, 0.80, 0.10];
 /// The corner with number, set and language since 2015.
-pub const CORNER: [f32; 4] = [0.055, 0.915, 0.36, 0.985];
+pub const CORNER: [f32; 4] = [0.055, 0.915, 0.24, 0.985];
 /// The copyright line before 2015, with the number at its end since 1998.
 pub const COPYRIGHT: [f32; 4] = [0.06, 0.915, 0.83, 0.968];
 

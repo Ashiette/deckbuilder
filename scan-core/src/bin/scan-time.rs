@@ -22,7 +22,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let t = Instant::now(); std::hint::black_box(outline::tilted(&g, 28)); lap(t);
         let t = Instant::now(); let f = fingerprint(&c, &q[0]); lap(t);
         let t = Instant::now(); std::hint::black_box(s.index.closest(&Matcher::new(&f), 12)); lap(t);
-        let corners: [[f32; 2]; 4] = serde_json::from_value(p["corners"].clone())?;
+        let corners: [[f32; 2]; 4] = serde_json::from_value(p["corners"].clone()).unwrap_or([[0.1, 0.08], [0.9, 0.08], [0.9, 0.92], [0.1, 0.92]]);
         let card = corners.map(|c| [c[0] * img.w as f32, c[1] * img.h as f32]);
         for (area, y) in [(text::CORNER, 0.018), (text::COPYRIGHT, 0.018)] {
             let st = strip(&img, &card, [area[0], 0.94, area[2], 0.94 + y * 1.4]);
