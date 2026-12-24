@@ -70,6 +70,7 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src-tauri/src/home.rs` | Everything the Home screen shows, in one call |
 | `src-tauri/src/undo.rs` | Undo: TEMP triggers log how to reverse each change of an undoable command (`commands::undoable`) |
 | `src-tauri/src/search.rs` | Search everywhere: cards, decks, boxes, opponents |
+| `src-tauri/src/i18n.rs` | `tr("English")` / `trf("{n} cards", &[("n", &n)])` for messages: whole sentences, English in the code, listed in `en.ts` `engine` (`npm test` checks it) |
 | `src-tauri/src/french.rs` | French card names, type lines and text from Scryfall's French printings (`card_fr`, display only, never synced) |
 | `src-tauri/src/palette.rs` | Theme colours (tint, accent) computed from a commander's art crop |
 | `src-tauri/src/sync_db.rs` | Records as sync/backup data (permanent `uid`s), applying received ones, JSON backup, TXT decklists |
@@ -79,7 +80,7 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `server-php/` | The same server in PHP + SQLite for web hosts (`index.php`, `config.example.php`, `.htaccess`) |
 | `src/lib/DeckImportView.svelte` | Import a deck (round 42): link / paste / file, the check, updating one of your decks; Decks tab, Settings › Import, a deck's ⋯ |
 | `src/lib/api.ts` | Typed wrappers around the commands |
-| `src/lib/i18n/`, `cardnames.svelte.ts` | Interface texts (`en.ts` source, `fr.ts`, `rules.fr.ts` for the tested rules modules); card names shown in French (`cn()`) |
+| `src/lib/i18n/`, `cardnames.svelte.ts` | Every text of the app, one file per language found by itself (`en.ts` is the source, also for the game rules and, in `engine`, the Rust messages; missing texts show in English; adding one: `docs/TRANSLATING.md`); card names shown in French (`cn()`) |
 | `src/lib/theme.svelte.ts` | Dark / Light / Auto and the CSS variables from the commander art; `src/app.css` = shared look |
 | `src/lib/transition.ts` | Tab slide and deck-art transitions (View Transitions API) |
 | `src/lib/grouping.ts` | Collection groups (colour, type, set, box), dividers, order; the collection bar's colours |

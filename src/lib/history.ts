@@ -1,9 +1,10 @@
 // Game history (rounds 26-29): filters and stats worked out from the logged games, kept apart from
 // the screen (GameHistory.svelte) so they can be tested (`npm test`).
+import { en } from "./i18n/en.ts";
 import type { Game, GameResult } from "./api";
 
 /** "No deck", "4 players" and month names, in the language shown (set at startup by i18n; English for the tests). */
-export const HISTORY_TEXT = { noDeck: "No deck", players: (n: number) => `${n} players`, locale: "en-GB" };
+export const HISTORY_TEXT = { ...en.historyRules, locale: en.language.locale };
 
 export type Filters = { deck: number | null; result: GameResult | null; players: number | null; opponent: string | null };
 export const NO_FILTERS: Filters = { deck: null, result: null, players: null, opponent: null };

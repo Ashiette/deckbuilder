@@ -9,7 +9,7 @@
 //!
 //! Entries you tick are printed; the others wait in the list.
 
-use crate::i18n::{tr};
+use crate::i18n::tr;
 use crate::db::{self, ImageSize};
 use crate::decks::{self, Status};
 use crate::error::{Error, Result};
@@ -341,7 +341,7 @@ pub async fn ensure_printing(state: &AppState, scryfall_id: &str) -> Result<()> 
     }
     let lookup = state.scryfall.collection(&[Identifier::Id { id: scryfall_id.to_string() }]).await?;
     if lookup.cards.is_empty() {
-        return Err(Error::Other(tr("Scryfall does not know this token", "Scryfall ne connaît pas ce jeton").into()));
+        return Err(Error::Other(tr("Scryfall does not know this token").into()));
     }
     db::store_cards(&mut *lock(state)?, &lookup.cards)?;
     Ok(())
@@ -361,7 +361,7 @@ pub struct Sheet {
 pub async fn sheet(state: &AppState) -> Result<(Vec<u8>, Sheet)> {
     let entries: Vec<Entry> = list(&*lock(state)?)?.into_iter().filter(|e| e.selected).collect();
     if entries.is_empty() {
-        return Err(Error::Other(tr("tick at least one entry to print", "cocher au moins une ligne à imprimer").into()));
+        return Err(Error::Other(tr("tick at least one entry to print").into()));
     }
     let mut cells = Vec::new();
     let mut fallback = Vec::new();

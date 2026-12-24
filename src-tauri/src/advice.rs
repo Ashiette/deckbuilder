@@ -2,7 +2,7 @@
 //! (owned or not, where the copies are, already in the deck), with each card's roles; and the
 //! combos Commander Spellbook finds in a deck.
 
-use crate::i18n::{tr};
+use crate::i18n::{tr, trf};
 use crate::error::{Error, Result};
 use crate::scryfall::Identifier;
 use crate::tags::{self, Tags};
@@ -724,7 +724,7 @@ pub async fn create_deck(
     }
     let mut conn = lock(state)?;
     if crate::library::location_id(&conn, "deck", &name)?.is_some() {
-        return Err(Error::Other(if crate::i18n::french() { format!("un deck nommé « {name} » existe déjà") } else { format!("a deck named “{name}” already exists") }));
+        return Err(Error::Other(trf("a deck named “{name}” already exists", &[("name", &name)])));
     }
     let printing = |conn: &Connection, oracle: &str| -> Result<String> {
         conn.query_row(
@@ -734,7 +734,7 @@ pub async fn create_deck(
             |r| r.get(0),
         )
         .optional()?
-        .ok_or_else(|| Error::Other(tr("a picked card is unknown on this device", "une carte choisie est inconnue sur cet appareil").into()))
+        .ok_or_else(|| Error::Other(tr("a picked card is unknown on this device").into()))
     };
     let line = |n: usize, qty: i64, board: Board| DeckLine {
         line: n,
@@ -753,7 +753,7 @@ pub async fn create_deck(
         lines.push((line(lines.len() + 1, 1, Board::Main), printing(&conn, o)?));
     }
     for (b, qty) in basics.iter().filter(|(_, q)| *q > 0) {
-        let id = crate::library::printing_by_name(&conn, b)?.ok_or_else(|| Error::Other(format!("{b} {}", tr("not found", "introuvable"))))?;
+        let id = crate::library::printing_by_name(&conn, b)?.ok_or_else(|| Error::Other(trf("{name} not found", &[("name", &b)])))?;
         lines.push((line(lines.len() + 1, *qty, Board::Main), id));
     }
     crate::library::replace_deck_with(&mut conn, &name, &lines, false)

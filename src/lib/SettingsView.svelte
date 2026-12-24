@@ -52,7 +52,7 @@
     type SyncState,
   } from "$lib/api";
   import { sync } from "$lib/sync.svelte";
-  import { lang, langChoice, locale, setLang, t, type LangChoice } from "$lib/i18n";
+  import { lang, langChoice, languages, locale, setLang, t, type LangChoice } from "$lib/i18n";
   import { frenchWork, refreshFrench } from "$lib/cardnames.svelte";
   const ts = t.settings;
 
@@ -87,7 +87,7 @@
   ];
   const LANG_NAMES = ts.langNames;
   // The interface's language (the app restarts in it).
-  const LANGS: [LangChoice, string][] = [["system", ts.systemLang], ["en", "English"], ["fr", "Français"]];
+  const LANGS: [LangChoice, string][] = [["system", ts.systemLang], ...languages];
   const SCALES: [number, string][] = [[0.9, "90 %"], [1, "100 %"], [1.1, "110 %"], [1.25, "125 %"]];
   const lookText = (l: CardLook) => ts.lookText(l.picture === "art", l.details === "all");
 
@@ -345,7 +345,13 @@
     <h2><Palette size={18} /> {ts.sections.look}</h2>
     <div class="setting">
       <span><strong>{ts.language}</strong><small>{ts.languageSub}</small></span>
-      {@render seg(langChoice, LANGS, (v) => v !== langChoice && setLang(v), ts.language)}
+      {#if LANGS.length > 4}
+        <select value={langChoice} onchange={(e) => setLang(e.currentTarget.value)} aria-label={ts.language}>
+          {#each LANGS as [l, name] (l)}<option value={l}>{name}</option>{/each}
+        </select>
+      {:else}
+        {@render seg(langChoice, LANGS, (v) => v !== langChoice && setLang(v), ts.language)}
+      {/if}
     </div>
     <div class="setting">
       <span><strong>{ts.theme}</strong><small>{ts.themeSub}</small></span>

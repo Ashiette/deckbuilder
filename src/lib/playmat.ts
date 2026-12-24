@@ -1,30 +1,12 @@
 // The playmat's game state: a solo goldfish table for one deck. Pure functions on plain data,
 // so the screen can keep an undo history by copying the state.
+import { en } from "./i18n/en.ts";
 
 export type Zone = "library" | "hand" | "battlefield" | "graveyard" | "exile" | "command";
 export const ZONES: Zone[] = ["library", "hand", "battlefield", "graveyard", "exile", "command"];
-/** Every text the playmat writes (zone names, the log), English by default for the tests; the app
- *  puts the chosen language's in at startup (`setPlaymatText`, from i18n). */
-export const PLAYMAT_TEXT = {
-  zones: { library: "Library", hand: "Hand", battlefield: "Battlefield", graveyard: "Graveyard", exile: "Exile", command: "Command zone" } as Record<Zone, string>,
-  zonesLower: { library: "library", hand: "hand", battlefield: "battlefield", graveyard: "graveyard", exile: "exile", command: "command zone" } as Record<Zone, string>,
-  newGame: "New game: 7 cards drawn.",
-  drew: (n: number) => (n === 1 ? "Drew a card." : `Drew ${n} cards.`),
-  mulligan: (n: number, size: number) => `Mulligan ${n}: new hand of ${size}.`,
-  kept: (n: number) => `Kept ${n} cards.`,
-  tokenGone: (name: string) => `${name} (token) left the battlefield and is gone.`,
-  libraryBottom: "the bottom of the library",
-  libraryTop: "the top of the library",
-  moved: (name: string, from: string, to: string) => `${name}: ${from} → ${to}.`,
-  cast: (name: string) => `Cast ${name}.`,
-  untapDraw: (turn: number) => `Turn ${turn}: untapped, drew a card.`,
-  shuffled: "Library shuffled.",
-  milled: (n: number, names: string) => `Milled ${n}: ${names}.`,
-  coin: (heads: boolean) => `Coin: ${heads ? "heads" : "tails"}.`,
-  rolled: (sides: number, n: number) => `Rolled a d${sides}: ${n}.`,
-  zombieName: (name: string) => `${name} (Zombie copy)`,
-  created: (name: string, zombie: boolean) => `Created ${zombie ? `a Zombie copy of ${name}` : `a ${name} token`}.`,
-};
+/** Every text the playmat writes (zone names, the log): English until the app puts the chosen
+ *  language's in at startup (`setPlaymatText`, from i18n). */
+export const PLAYMAT_TEXT = { ...en.playmatRules };
 export type PlaymatText = typeof PLAYMAT_TEXT;
 export const setPlaymatText = (x: PlaymatText) => {
   Object.assign(PLAYMAT_TEXT, x);

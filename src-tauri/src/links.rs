@@ -106,7 +106,7 @@ fn to_text(name: &str, entries: &[Entry]) -> String {
 
 fn deck(source: &str, name: &str, entries: Vec<Entry>) -> Result<LinkedDeck> {
     if entries.is_empty() {
-        return Err(Error::Other(tr("this deck has no cards", "ce deck n'a aucune carte").into()));
+        return Err(Error::Other(tr("this deck has no cards").into()));
     }
     let count = |f: &dyn Fn(&Entry) -> bool| entries.iter().filter(|e| f(e)).map(|e| e.qty).sum();
     Ok(LinkedDeck {
@@ -202,10 +202,7 @@ pub fn parse_edhrec_average(body: &str) -> Result<LinkedDeck> {
 /// Reads the deck a link points to.
 pub async fn read_link(state: &AppState, url: &str) -> Result<LinkedDeck> {
     let link = parse_link(url).ok_or_else(|| {
-        Error::Other(tr(
-            "Khonsu reads links from Archidekt, Moxfield and EDHREC. For another site, export the list as text and paste it.",
-            "Khonsu lit les liens Archidekt, Moxfield et EDHREC. Pour un autre site, exporter la liste en texte et la coller.",
-        ).into())
+        Error::Other(tr("Khonsu reads links from Archidekt, Moxfield and EDHREC. For another site, export the list as text and paste it.").into())
     })?;
     let http = state.scryfall.http();
     let get = |api: String| async move {
@@ -215,10 +212,7 @@ pub async fn read_link(state: &AppState, url: &str) -> Result<LinkedDeck> {
     let refused = |site: &str| {
         Error::Other(format!(
             "{site} {}",
-            tr(
-                "did not let Khonsu read this deck (private, or the site refuses apps). Export it as text on the site, then paste it.",
-                "n'a pas laissé Khonsu lire ce deck (privé, ou le site refuse les applications). L'exporter en texte sur le site, puis le coller.",
-            )
+            tr("did not let Khonsu read this deck (private, or the site refuses apps). Export it as text on the site, then paste it.")
         ))
     };
     match link {
@@ -233,7 +227,7 @@ pub async fn read_link(state: &AppState, url: &str) -> Result<LinkedDeck> {
         },
         Link::Edhrec(path) => match get(format!("https://json.edhrec.com/pages/average-decks/{path}.json")).await? {
             (s, body) if s.is_success() => parse_edhrec_average(&body),
-            _ => Err(Error::Other(tr("EDHREC has no average deck at this address", "EDHREC n'a pas de deck moyen à cette adresse").into())),
+            _ => Err(Error::Other(tr("EDHREC has no average deck at this address").into())),
         },
     }
 }

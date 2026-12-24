@@ -265,7 +265,7 @@ pub async fn ensure_card(state: &crate::AppState, oracle_id: &str, scryfall_id: 
     if known()? {
         return Ok(());
     }
-    Err(crate::error::Error::Other(crate::i18n::tr("Scryfall doesn't know this card", "Scryfall ne connaît pas cette carte").into()))
+    Err(crate::error::Error::Other(crate::i18n::tr("Scryfall doesn't know this card").into()))
 }
 
 pub fn card_detail(conn: &Connection, oracle_id: &str) -> Result<CardDetail> {

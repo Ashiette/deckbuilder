@@ -7,7 +7,7 @@
 //! Everything lives in the connection's TEMP schema (log and triggers), created at start-up from each
 //! table's current columns, so later migrations need nothing here and nothing is kept across restarts.
 
-use crate::i18n::{tr};
+use crate::i18n::tr;
 use crate::db::now;
 use crate::error::{Error, Result};
 use rusqlite::{params, Connection, OptionalExtension};
@@ -94,7 +94,7 @@ pub fn undo(conn: &mut Connection, id: i64) -> Result<String> {
         .optional()?;
     let label = match latest {
         Some((l, label)) if l == id => label,
-        _ => return Err(Error::Other(tr("too late to undo: something else changed since", "trop tard pour annuler : autre chose a changé depuis").into())),
+        _ => return Err(Error::Other(tr("too late to undo: something else changed since").into())),
     };
     let tx = conn.transaction()?;
     let sqls: Vec<String> = tx

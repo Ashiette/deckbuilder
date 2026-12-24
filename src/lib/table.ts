@@ -1,6 +1,7 @@
 // Play a game (rounds 34-36): the rules of the table, kept apart from the screen (PlayTable.svelte)
 // so they can be tested (`npm test`). The whole state is plain JSON: it is saved in the database
 // after every change (live_game) and restored when the app opens again.
+import { en } from "./i18n/en.ts";
 
 export type SeatCommander = { oracle_id: string; name: string; scryfall_id: string | null };
 
@@ -44,44 +45,9 @@ export type Player = {
  */
 export type Mode = "ffa" | "2hg" | "teams" | "emperor" | "star" | "archenemy";
 
-/** Every text the rules write (mode names, roles, why a player lost, the game log), English by default
- *  for the tests; the app puts the chosen language's in at startup (`setTableText`, from i18n). */
-export const TABLE_TEXT = {
-  modes: {
-    ffa: ["Free-for-all", "Every player for themselves; the last one standing wins."],
-    "2hg": ["Two-Headed Giant", "Two teams of two. Each team shares its life (60) and poison (lose at 15) and takes its turns together. 21 damage from one commander to either player and the team loses."],
-    teams: ["Teams", "Two teams of the same size, each player with their own life and turn. A team wins when all its opponents are out."],
-    emperor: ["Emperor", "Two teams of three; the one in the middle of each team is its emperor. Take out the other emperor to win. Usually each player only reaches their neighbours (emperors two seats away)."],
-    star: ["Star", "Five players, each against the two across the table; your neighbours are your allies. Win when both your enemies are out."],
-    archenemy: ["Archenemy", "Seat 1 is the archenemy, against all the others as one team. The archenemy starts."],
-  } as Record<Mode, [string, string]>,
-  archenemy: "Archenemy",
-  emperor: "Emperor",
-  general: "General",
-  team: (letter: string) => `Team ${letter}`,
-  teamLoss: (why: string) => `team: ${why}`,
-  emperorLost: "their emperor lost",
-  zeroLife: "0 life",
-  damageFrom: (n: number, name: string) => `${n} damage from ${name}`,
-  poisonN: (n: number) => `${n} poison counters`,
-  theirCommander: (name: string) => `${name}'s commander`,
-  undone: (label: string) => `Undone: ${label}`,
-  life: "life",
-  lifeFrom: (name: string) => `life (${name})`,
-  damageUnit: (name: string) => `commander damage from ${name}`,
-  counters: { poison: "poison", energy: "energy", experience: "experience", rad: "rad" } as Record<string, string>,
-  casts: (who: string, n: number) => `${who}: commander cast ${n} time${n === 1 ? "" : "s"}`,
-  nobodyMonarch: "Nobody is the monarch",
-  nobodyInitiative: "Nobody is holding the initiative",
-  isMonarch: (who: string) => `${who} is the monarch`,
-  takesInitiative: (who: string) => `${who} takes the initiative`,
-  itIs: (when: "day" | "night") => `It is ${when}`,
-  dayNightOff: "Day and night off",
-  turnOf: (who: string) => `${who}'s turn`,
-  planar: { planeswalk: "Planeswalk", chaos: "Chaos", blank: "blank" },
-  planarDie: (face: string, cost: number) => `Planar die → ${face}${cost ? ` (cost ${cost})` : ""}`,
-  turnN: (n: number) => `Turn ${n}`,
-};
+/** Every text the rules write (mode names, roles, why a player lost, the game log): English until the
+ *  app puts the chosen language's in at startup (`setTableText`, from i18n). */
+export const TABLE_TEXT = { ...en.tableRules };
 export type TableText = typeof TABLE_TEXT;
 export const setTableText = (x: TableText) => {
   Object.assign(TABLE_TEXT, x);
@@ -89,13 +55,14 @@ export const setTableText = (x: TableText) => {
 };
 const T = TABLE_TEXT;
 
+const mode = (id: Mode, players: number[]) => ({ id, name: T.modes[id][0], players, about: T.modes[id][1] });
 export const MODES: { id: Mode; name: string; players: number[]; about: string }[] = [
-  { id: "ffa", name: "Free-for-all", players: [2, 3, 4, 5, 6], about: "Every player for themselves; the last one standing wins." },
-  { id: "2hg", name: "Two-Headed Giant", players: [4], about: "Two teams of two. Each team shares its life (60) and poison (lose at 15) and takes its turns together. 21 damage from one commander to either player and the team loses." },
-  { id: "teams", name: "Teams", players: [4, 6], about: "Two teams of the same size, each player with their own life and turn. A team wins when all its opponents are out." },
-  { id: "emperor", name: "Emperor", players: [6], about: "Two teams of three; the one in the middle of each team is its emperor. Take out the other emperor to win. Usually each player only reaches their neighbours (emperors two seats away)." },
-  { id: "star", name: "Star", players: [5], about: "Five players, each against the two across the table; your neighbours are your allies. Win when both your enemies are out." },
-  { id: "archenemy", name: "Archenemy", players: [3, 4, 5, 6], about: "Seat 1 is the archenemy, against all the others as one team. The archenemy starts." },
+  mode("ffa", [2, 3, 4, 5, 6]),
+  mode("2hg", [4]),
+  mode("teams", [4, 6]),
+  mode("emperor", [6]),
+  mode("star", [5]),
+  mode("archenemy", [3, 4, 5, 6]),
 ];
 export const modeName = (m: Mode | undefined) => MODES.find((x) => x.id === (m ?? "ffa"))!.name;
 

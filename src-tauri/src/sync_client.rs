@@ -4,7 +4,7 @@
 //! device's change won, then receive the other devices' changes. Scryfall data a received record
 //! needs is fetched first, since card data does not travel through the server.
 
-use crate::i18n::{tr};
+use crate::i18n::{tr, trf};
 use crate::db;
 use crate::error::{Error, Result};
 use crate::scryfall::Identifier;
@@ -49,7 +49,7 @@ impl Client {
     fn new(conn: &rusqlite::Connection) -> Result<(Self, sync_db::SyncState)> {
         let st = sync_db::state(conn)?;
         let (Some(url), Some(token)) = (st.url.clone(), st.token.clone().filter(|t| !t.is_empty())) else {
-            return Err(Error::Other(tr("enter the server address and token in Sync settings first", "saisir d'abord l'adresse du serveur et le jeton dans Paramètres › Synchro").into()));
+            return Err(Error::Other(tr("enter the server address and token in Sync settings first").into()));
         };
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(5))
@@ -62,18 +62,18 @@ impl Client {
         // The token also goes in its own header: some web hosts drop "Authorization" before PHP sees it.
         let resp = req.bearer_auth(&self.token).header("X-Khonsu-Token", &self.token).send().await.map_err(|e| {
             if e.is_connect() || e.is_timeout() {
-                Error::Other(format!("{} {} {}", tr("cannot reach the server at", "impossible de joindre le serveur"), self.url, tr("(is the server on, and this device on its network?)", "(le serveur est-il allumé, et cet appareil sur son réseau ?)")))
+                Error::Other(trf("cannot reach the server at {url} (is the server on, and this device on its network?)", &[("url", &self.url)]))
             } else {
                 Error::Http(e)
             }
         })?;
         let status = resp.status();
         if status == reqwest::StatusCode::UNAUTHORIZED {
-            return Err(Error::Other(tr("the server refused the token: check it in Sync settings", "le serveur a refusé le jeton : le vérifier dans Paramètres › Synchro").into()));
+            return Err(Error::Other(tr("the server refused the token: check it in Sync settings").into()));
         }
         if !status.is_success() {
             let text = resp.text().await.unwrap_or_default();
-            return Err(Error::Other(format!("{} {status}: {text}", tr("the server answered", "réponse du serveur :"))));
+            return Err(Error::Other(trf("the server answered {status}: {text}", &[("status", &status), ("text", &text)])));
         }
         Ok(resp.json().await?)
     }

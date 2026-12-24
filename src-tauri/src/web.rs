@@ -4,7 +4,7 @@
 //! kept 7 days. Commander Spellbook: its public "find my combos" API, one request per deck
 //! list, kept 1 day. Neither needs an account.
 
-use crate::i18n::{tr};
+use crate::i18n::{tr, trf};
 use crate::db::now;
 use crate::error::{Error, Result};
 use crate::AppState;
@@ -198,7 +198,7 @@ struct RawCard {
 }
 
 pub fn parse_edhrec(slug: &str, body: &str) -> Result<EdhrecPage> {
-    let raw: RawPage = serde_json::from_str(body).map_err(|e| Error::Other(format!("EDHREC page not understood: {e}")))?;
+    let raw: RawPage = serde_json::from_str(body).map_err(|e| Error::Other(trf("EDHREC page not understood: {error}", &[("error", &e)])))?;
     let d = raw.container.json_dict;
     let mut themes: Vec<Theme> = raw.tag_counts.into_iter().map(|t| Theme { slug: t.slug, name: t.value, count: t.count }).collect();
     themes.sort_by(|a, b| b.count.cmp(&a.count));
@@ -243,7 +243,7 @@ pub async fn edhrec_page(state: &AppState, commanders: &[String], filter: &Edhre
     let url = format!("https://json.edhrec.com/pages/commanders/{slug}{path}.json");
     let resp = state.scryfall.http().get(&url).send().await?;
     if resp.status() == reqwest::StatusCode::NOT_FOUND {
-        return Err(Error::Other(format!("{} {}", tr("EDHREC has no page for", "EDHREC n'a pas de page pour"), commanders.join(" + "))));
+        return Err(Error::Other(trf("EDHREC has no page for {names}", &[("names", &commanders.join(" + "))])));
     }
     let body = resp.error_for_status()?.text().await?;
     let page = parse_edhrec(&slug, &body)?;
@@ -264,7 +264,7 @@ pub async fn average_deck(state: &AppState, commanders: &[String], filter: &Edhr
             let url = format!("https://json.edhrec.com/pages/average-decks/{slug}{path}.json");
             let resp = state.scryfall.http().get(&url).send().await?;
             if resp.status() == reqwest::StatusCode::NOT_FOUND {
-                return Err(Error::Other(tr("EDHREC has no average deck for these choices", "EDHREC n'a pas de deck moyen pour ces choix").into()));
+                return Err(Error::Other(tr("EDHREC has no average deck for these choices").into()));
             }
             let body = resp.error_for_status()?.text().await?;
             keep(&*lock(state)?, &key, &body)?;
@@ -286,7 +286,7 @@ pub fn parse_average(body: &str) -> Result<Vec<(String, i64)>> {
         #[serde(default)]
         cards: std::collections::BTreeMap<String, Vec<(String, i64)>>,
     }
-    let a: Avg = serde_json::from_str(body).map_err(|e| Error::Other(format!("EDHREC average deck not understood: {e}")))?;
+    let a: Avg = serde_json::from_str(body).map_err(|e| Error::Other(trf("EDHREC average deck not understood: {error}", &[("error", &e)])))?;
     Ok(a.deck.cards.into_values().flatten().filter(|(n, _)| !a.deck.commander.contains(n)).collect())
 }
 
@@ -364,7 +364,7 @@ struct CsbFeature {
 
 pub fn parse_combos(body: &str, deck: &[String]) -> Result<Combos> {
     let a: CsbAnswer =
-        serde_json::from_str(body).map_err(|e| Error::Other(format!("Commander Spellbook answer not understood: {e}")))?;
+        serde_json::from_str(body).map_err(|e| Error::Other(trf("Commander Spellbook answer not understood: {error}", &[("error", &e)])))?;
     let has = |n: &str| deck.iter().any(|d| d == n || d.split(" // ").next() == Some(n));
     let conv = |c: CsbCombo| {
         let cards: Vec<String> = c.uses.into_iter().map(|u| u.card.name).collect();
@@ -529,7 +529,7 @@ pub async fn rulings(state: &AppState, oracle_id: &str) -> Result<Vec<Ruling>> {
     let body = match body {
         Some(b) => b,
         None => {
-            let id = id.ok_or_else(|| Error::Other(tr("no printing of this card is known", "aucune impression connue de cette carte").into()))?;
+            let id = id.ok_or_else(|| Error::Other(tr("no printing of this card is known").into()))?;
             let b = state.scryfall.rulings(&id).await?;
             keep(&*lock(state)?, &key, &b)?;
             b

@@ -246,7 +246,7 @@
       <span class="life">{p.life}{@render delta(lead)}</span>
       <button class="half plus" aria-label={tp.teamPlus} onpointerdown={() => pressStart(lead, 1)} onpointerup={pressEnd} onpointerleave={pressEnd} onpointercancel={pressEnd}><Plus size={22} /></button>
     </div>
-    {#if out}<span class="lost">{tp.outWhy(out.replace(/^(team|équipe ?): /, ""))}</span>{/if}
+    {#if out}<span class="lost">{tp.outWhy(out.replace(T.TABLE_TEXT.teamLoss(""), ""))}</span>{/if}
     {#if p.counters.poison}<button class="chip" class:danger={p.counters.poison >= T.lethalPoison(t) - 3} onclick={() => (sheet = { seat: lead, focus: "counters" })}><Biohazard size={13} /> {p.counters.poison} / {T.lethalPoison(t)}</button>{/if}
     <div class="members">
       {#each team as m (m)}
