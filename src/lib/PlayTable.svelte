@@ -259,8 +259,8 @@
           </button>
           {@render chipsOf(m, T.damageTaken(t, m), t.players[m], true)}
           <div class="mact">
-            <button onclick={() => (sheet = { seat: m, focus: "damage" })} aria-label={tp.damageOf(s.name)}><Swords size={15} /> {tp.damage}</button>
-            <button onclick={() => (sheet = { seat: m, focus: "counters" })} aria-label={tp.countersOf(s.name)}><CirclePlus size={15} /> {tp.counters}</button>
+            <button onclick={() => (sheet = { seat: m, focus: "damage" })} aria-label={tp.damageOf(s.name)}><Swords size={15} /> <span>{tp.damage}</span></button>
+            <button onclick={() => (sheet = { seat: m, focus: "counters" })} aria-label={tp.countersOf(s.name)}><CirclePlus size={15} /> <span>{tp.counters}</span></button>
           </div>
         </div>
       {/each}
@@ -293,8 +293,8 @@
     {/if}
     {@render chipsOf(i, taken, p)}
     <div class="actions">
-      <button onclick={() => (sheet = { seat: i, focus: "damage" })}><Swords size={15} /> {tp.damage}</button>
-      <button onclick={() => (sheet = { seat: i, focus: "counters" })}><CirclePlus size={15} /> {tp.counters}</button>
+      <button onclick={() => (sheet = { seat: i, focus: "damage" })} aria-label={tp.damageOf(s.name)}><Swords size={15} /> <span>{tp.damage}</span></button>
+      <button onclick={() => (sheet = { seat: i, focus: "counters" })} aria-label={tp.countersOf(s.name)}><CirclePlus size={15} /> <span>{tp.counters}</span></button>
     </div>
   </div>
 {/snippet}
@@ -819,6 +819,30 @@
     border: 1px solid rgba(255, 255, 255, 0.16);
     color: #fff;
     white-space: nowrap;
+  }
+  /* Narrow panels: smaller labels, then (5 or 6 players on a phone) only the icons, larger. */
+  .actions,
+  .mact {
+    container-type: inline-size;
+  }
+  @container (max-width: 172px) {
+    .actions button,
+    .mact button {
+      font-size: 11px;
+      gap: 3px;
+      padding-inline: 0;
+    }
+  }
+  @container (max-width: 144px) {
+    .actions button span,
+    .mact button span {
+      display: none;
+    }
+    .actions button :global(svg),
+    .mact button :global(svg) {
+      width: 19px;
+      height: 19px;
+    }
   }
   .centre {
     position: absolute;
