@@ -16,12 +16,15 @@
     picker,
     keys,
     noun = "card",
+    layer = false,
     children,
   }: {
     picker: Picker<K>;
     /** Every item that can be chosen now (for Select all). */
     keys: K[];
     noun?: string;
+    /** Over a full-screen layer: no bottom bar under it, and Back closes it before the layer. */
+    layer?: boolean;
     /** The actions, as buttons. */
     children: Snippet;
   } = $props();
@@ -29,7 +32,7 @@
   // Tabs stay open: the bar shows only while its tab is the one on screen.
   const active = tabActive();
   $effect(() => {
-    if (active()) return untrack(() => backable(() => picker.stop(), BACK.choosing));
+    if (active()) return untrack(() => backable(() => picker.stop(), layer ? BACK.overlay : BACK.choosing));
   });
   $effect(() => {
     if (!active()) return;
@@ -38,7 +41,7 @@
   });
   const all = $derived(picker.allOf(keys));
   // Moved to <body>, so the bottom bar's height is worked out here (as in +page.svelte).
-  const bottom = $derived(screen.size === "short" ? 64 : screen.wide ? 0 : 90);
+  const bottom = $derived(layer ? 0 : screen.size === "short" ? 64 : screen.wide ? 0 : 90);
 </script>
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && active() && !document.querySelector("[role=dialog]") && picker.stop()} />

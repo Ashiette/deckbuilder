@@ -946,15 +946,14 @@ pub fn deck_stats(conn: &Connection, deck: i64, weight: f64) -> Result<DeckStats
     })
 }
 
-/// The bracket shown on a deck's hexagon: the one Warren aims for, else the lowest it fits.
+/// The bracket shown on a deck's hexagon: the one Warren aims for, or the lowest its cards fit when
+/// that is higher (a card added can raise it; the bracket aimed for itself is not changed).
 pub fn shown_bracket(conn: &Connection, deck: i64, tags: &Tags) -> Result<i64> {
     let target: Option<i64> =
         conn.query_row("SELECT target_bracket FROM deck WHERE location_id = ?1", [deck], |r| r.get(0)).optional()?.flatten();
-    if let Some(t) = target {
-        return Ok(t);
-    }
     let cards = load_cards(conn, deck)?;
-    Ok(bracket(&cards, tags, None, crate::advice::two_card_combos(conn, deck)?).minimum)
+    let minimum = bracket(&cards, tags, None, crate::advice::two_card_combos(conn, deck)?).minimum;
+    Ok(minimum.max(target.unwrap_or(1)))
 }
 
 /// The rules a deck fails, for its tile (rules not checked yet are left out).
@@ -1220,6 +1219,11 @@ mod tests {
         assert_eq!(failed.len(), 3);
         set_target_bracket(&conn, deck, Some(3)).unwrap();
         assert!(set_target_bracket(&conn, deck, Some(9)).is_err());
+        let tags = Tags::load(&conn).unwrap();
+        assert_eq!(shown_bracket(&conn, deck, &tags).unwrap(), 5, "its cards need more than the 3 aimed for");
+        conn.execute("UPDATE deck_slot SET board = 'maybe' WHERE deck_id = ?1 AND board = 'main'", [deck]).unwrap();
+        assert_eq!(shown_bracket(&conn, deck, &tags).unwrap(), 3, "nothing asks for more: the one aimed for");
+        conn.execute("UPDATE deck_slot SET board = 'main' WHERE deck_id = ?1 AND board = 'maybe'", [deck]).unwrap();
         assert!(set_deck_theme(&conn, deck, Some("../x")).is_err());
         set_deck_theme(&conn, deck, Some("reanimator")).unwrap();
         let aim = deck_aim(&conn, deck).unwrap();

@@ -36,6 +36,7 @@
     name = "",
     identity = "",
     theme = null,
+    aim = null,
     bracket = 0,
   }: {
     deckId: number;
@@ -47,6 +48,8 @@
     identity?: string;
     /** The kind of deck and bracket aimed for (Info): the suggestions and swaps follow them. */
     theme?: string | null;
+    aim?: number | null;
+    /** The bracket shown on the deck: its cards can raise it above the one aimed for. */
     bracket?: number;
   } = $props();
 
@@ -71,7 +74,7 @@
     swapMessage = "";
     try {
       await swapCards(deckId, outOracle, inOracle);
-      onchange();
+      void changed();
       await loadSuggestions();
     } catch (e) {
       swapMessage = String(e);
@@ -96,6 +99,12 @@
       comboError = String(e);
     }
   }
+  // The deck's list changed: its two-card combos are looked up again, they count in the bracket.
+  async function changed() {
+    await onchange();
+    await loadCombos();
+    await onchange();
+  }
   $effect(() => {
     void deckId;
     loadCombos();
@@ -103,7 +112,7 @@
   $effect(() => {
     void deckId;
     void theme;
-    void bracket;
+    void aim;
     loadSuggestions();
   });
   // Which EDHREC page the suggestions come from, e.g. "Bracket 3 · Reanimator".
@@ -166,7 +175,7 @@
       await addToDeckList(deckId, s.oracle_id!);
       s.in_deck = true;
       if (sug?.tally) sug.tally.cards++;
-      onchange();
+      void changed();
     } catch (e) {
       sugError = String(e);
     } finally {
@@ -182,7 +191,7 @@
     try {
       await addToDeckList(deckId, o);
       added[o] = true;
-      onchange();
+      void changed();
     } catch (e) {
       comboError = String(e);
     } finally {
@@ -195,7 +204,7 @@
 </script>
 
 {#if showAll && sug}
-  <DeckBuildScreen {deckId} {name} {identity} {slots} first={sug} {onchange} onclose={() => ((showAll = false), loadSuggestions())} />
+  <DeckBuildScreen {deckId} {name} {identity} {slots} {bracket} first={sug} {onchange} onclose={() => ((showAll = false), loadSuggestions(), void changed())} />
 {/if}
 
 <!-- ---------- Skeleton ---------- -->

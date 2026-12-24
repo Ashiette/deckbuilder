@@ -45,9 +45,8 @@
   import Minus from "@lucide/svelte/icons/minus";
   import Plus from "@lucide/svelte/icons/plus";
   import ListChecks from "@lucide/svelte/icons/list-checks";
-  import Trash from "@lucide/svelte/icons/trash-2";
   import type { Picker } from "$lib/picker.svelte";
-  import SelectBar from "$lib/SelectBar.svelte";
+  import DeckPickBar from "$lib/DeckPickBar.svelte";
   import {
     addProxy,
     addToProxies,
@@ -57,11 +56,9 @@
     cardImage,
     cardPrintings,
     keep,
-    markOwned,
     places,
     proxyLang,
     remember,
-    removeManyFromDeck,
     oneLessInDeck,
     setProxyInDeck,
     setSlotBoard,
@@ -260,45 +257,6 @@
     const ids = orderIds;
     if (picker?.on) untrack(() => picker.keepOnly(ids));
   });
-  const chosen = $derived(picker ? deck.slots.filter((x) => picker.has(x.slot_id)) : []);
-  const oracles = (list: SlotView[]) => [...new Set(list.map((x) => x.oracle_id))];
-
-  async function bulk(what: () => Promise<string>) {
-    busy = true;
-    try {
-      notify(await what());
-      await onchange();
-    } catch (e) {
-      notify(String(e));
-    } finally {
-      busy = false;
-    }
-  }
-  const markChosenOwned = () =>
-    bulk(async () => {
-      const r = await markOwned(deck.id, oracles(chosen));
-      const parts = [];
-      if (r.added) parts.push(tsl.recordedOwned(r.added));
-      if (r.made_real) parts.push(tsl.nowReal(r.made_real));
-      let m = parts.length ? parts.join(", ") + "." : tsl.nothingToMark;
-      if (r.skipped.length)
-        m += ` ${tsl.leftAlone(r.skipped.slice(0, 3).join(", "), Math.max(0, r.skipped.length - 3))}`;
-      picker?.stop();
-      return m;
-    });
-  const chosenToWishlist = () =>
-    bulk(async () => {
-      const want = chosen.filter((x) => x.here < x.qty);
-      for (const x of want) await addToWishlist(x.oracle_id, Math.max(1, x.qty - x.here), deck.id);
-      picker?.stop();
-      return want.length ? tsl.addedWishlist(tsl.nCards(want.length)) : tsl.allChosenHere;
-    });
-  const chosenToProxies = () =>
-    bulk(async () => {
-      for (const x of chosen) await addToProxies("card", x.scryfall_id, 1, deck.id, proxyLang());
-      picker?.stop();
-      return tsl.addedProxies(tsl.nCards(chosen.length));
-    });
 
   // − / + on a card (main deck): + asks "Where is it?" for the extra copy; − drops a proxy first,
   // else a real copy goes to a box (asked in the menu, the last box used chosen).
@@ -325,29 +283,8 @@
     }, tsl.inTheDeck(cn(s.name, s.oracle_id), s.qty - 1));
   }
 
-  // Removing: real copies in the deck go to a box, chosen once for all of them.
-  let removing = $state(false);
   let boxes = $state<Place[]>([]);
   let box = $state<number | null>(remember("removeToBox", null));
-  const realChosen = $derived(chosen.filter((x) => x.here > 0 && !/^Basic /.test(x.type_line)).reduce((n, x) => n + x.here, 0));
-  async function askRemove() {
-    removing = true;
-    boxes = (await places()).filter((p) => p.kind === "box");
-    if (box === null || !boxes.some((b) => b.id === box)) box = boxes[0]?.id ?? null;
-  }
-  const removeChosen = () =>
-    bulk(async () => {
-      const toBox = realChosen ? box : null;
-      if (toBox !== null) keep("removeToBox", toBox);
-      const n = oracles(chosen).length;
-      const r = await removeManyFromDeck(deck.id, oracles(chosen), toBox);
-      removing = false;
-      picker?.stop();
-      let m = tsl.removedFrom(tsl.nCards(n), deck.name);
-      if (r.moved) m += ` ${tsl.movedToBox(r.moved, boxes.find((b) => b.id === toBox)?.name ?? "")}`;
-      if (r.discarded) m += ` ${tsl.droppedMixed(r.discarded)}`;
-      return m;
-    });
 </script>
 
 {#snippet cardText(s: SlotView, d: CardDetail | undefined)}
@@ -540,12 +477,7 @@
 {/if}
 
 {#if picker?.on}
-  <SelectBar {picker} keys={orderIds}>
-    <button class="primary" disabled={busy || !chosen.length} onclick={markChosenOwned}><Check size={16} /> {tsl.markOwned}</button>
-    <button disabled={busy || !chosen.length} onclick={chosenToWishlist}><Heart size={16} /> {tsl.wishlist}</button>
-    <button disabled={busy || !chosen.length} onclick={chosenToProxies}><Printer size={16} /> {tsl.proxyList}</button>
-    <button class="danger" disabled={busy || !chosen.length} onclick={askRemove}><Trash size={16} /> {tsl.removeDots}</button>
-  </SelectBar>
+  <DeckPickBar deckId={deck.id} deckName={deck.name} slots={deck.slots} keys={orderIds} {picker} {onchange} {notify} />
 {/if}
 
 {#if moreOf}
@@ -557,26 +489,6 @@
     onclose={() => (moreOf = null)}
     ondone={async (msg) => ((moreOf = null), notify(msg), await onchange())}
   />
-{/if}
-
-{#if removing}
-  <Sheet label={tsl.removeFromDeck} onclose={() => (removing = false)}>
-    <h3 class="sheet-title">{tsl.removeQ(tsl.nCards(oracles(chosen).length), deck.name)}</h3>
-    <p class="muted small">{tsl.removeNote}</p>
-    {#if realChosen}
-      <label class="boxpick">
-        {tsl.realGo(realChosen)}
-        <select bind:value={box}>
-          {#each boxes as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
-        </select>
-      </label>
-      {#if !boxes.length}<p class="error">{tsl.boxFirst}</p>{/if}
-    {/if}
-    <div class="sheet-acts">
-      <button class="danger" disabled={busy || (realChosen > 0 && box === null)} onclick={removeChosen}>{tsl.remove}</button>
-      <button onclick={() => (removing = false)}>{t.common.cancel}</button>
-    </div>
-  </Sheet>
 {/if}
 
 {#if printingsFor}
@@ -686,9 +598,6 @@
     display: flex;
     gap: 8px;
     margin-top: 12px;
-  }
-  .sheet-acts .danger {
-    color: var(--danger);
   }
   .row img {
     width: 62px;

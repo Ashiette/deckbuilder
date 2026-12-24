@@ -3,12 +3,13 @@
   // exists. EDHREC's picks (theme, bracket, budget), everything owned in its colours, a Scryfall search,
   // and what was added since the screen opened. + adds a card to the deck's list at once (nothing moves);
   // ✓ takes back a card added here, never one the deck had before.
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { cn } from "$lib/cardnames.svelte";
   import { t } from "$lib/i18n";
   const tb = t.build;
   const td = t.deckBuild;
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
+  import Check from "@lucide/svelte/icons/check";
   import SearchIcon from "@lucide/svelte/icons/search";
   import X from "@lucide/svelte/icons/x";
   import {
@@ -32,6 +33,11 @@
   import { portal } from "$lib/portal";
   import { screen } from "$lib/size.svelte";
   import CardDetailView from "$lib/CardDetailView.svelte";
+  import DeckPickBar from "$lib/DeckPickBar.svelte";
+  import RemoveCards from "$lib/RemoveCards.svelte";
+  import Hex from "$lib/Hex.svelte";
+  import { Picker } from "$lib/picker.svelte";
+  import { press } from "$lib/press";
   import EdhrecFilters from "$lib/EdhrecFilters.svelte";
   import SuggestionList from "$lib/SuggestionList.svelte";
   import TallyPanel from "$lib/TallyPanel.svelte";
@@ -42,6 +48,7 @@
     name,
     identity,
     slots,
+    bracket,
     first,
     onchange,
     onclose,
@@ -51,6 +58,8 @@
     identity: string;
     /** The deck's cards, reloaded by `onchange`: what is in the deck is always read from here. */
     slots: SlotView[];
+    /** The deck's bracket: only the cards added can raise it, never the choices made here. */
+    bracket: number;
     /** The suggestions already loaded for the deck (its bracket and theme), with its tally. */
     first: Suggestions;
     onchange: () => unknown;
@@ -59,7 +68,7 @@
 
   // As it was when the screen opened.
   // svelte-ignore state_referenced_locally
-  const start = { ids: new Set(slots.map((s) => s.oracle_id)), tally: { ...first.tally! } as Tally };
+  const start = { bracket, ids: new Set(slots.map((s) => s.oracle_id)), tally: { ...first.tally! } as Tally };
   const phone = $derived(screen.size === "phone" || screen.size === "short");
   const commanders = $derived(slots.filter((s) => s.board === "commander"));
   const inDeck = $derived(new Set(slots.filter((s) => s.board !== "maybe").map((s) => s.oracle_id)));
@@ -147,11 +156,26 @@
     await onchange();
   }
   async function takeOut(oracle: string) {
+    // Moved into the deck since: its real copy needs a box.
+    const slot = added.find((a) => a.oracle_id === oracle);
+    if (slot && slot.here > 0 && !/^Basic /.test(slot.type_line)) return void (removing = slot);
     // Undoable: the app offers Undo by itself.
     await removeFromDeck(deckId, oracle, null);
     await onchange();
   }
   const drop = (oracle: string) => takeOut(oracle).catch((e) => (error = String(e)));
+
+  // Choosing several of the cards added: where they are, wishlist, proxies, remove.
+  const picker = new Picker<number>();
+  const addedIds = $derived(added.map((a) => a.slot_id));
+  let removing = $state<SlotView | null>(null);
+  let message = $state("");
+  $effect(() => {
+    const ids = addedIds;
+    if (phone && list !== "added") untrack(() => picker.stop());
+    else untrack(() => picker.on && (ids.length ? picker.keepOnly(ids) : picker.stop()));
+  });
+  const leave = () => (picker.on ? picker.stop() : onclose());
 
   // The deck's tally when the screen opened, plus the cards added (counted as the Rust side does).
   const tally = $derived.by<Tally>(() => {
@@ -177,7 +201,9 @@
         ? ["deck", tb.inDecks(a.elsewhere.map((e) => e.name).join(", "))]
         : a.status === "missing"
           ? ["buy", tb.toBuy]
-          : ["box", td.here];
+          : a.status === "proxy"
+            ? ["deck", t.slots.proxy]
+            : ["box", td.here];
 
   // ---------- Card details, keys ----------
   let detail = $state<string | null>(null);
@@ -219,7 +245,7 @@
     } else if (e.key === "/") {
       e.preventDefault();
       root?.querySelector<HTMLInputElement>(".blist.on [data-find]")?.focus();
-    } else if (e.key === "Escape") onclose();
+    } else if (e.key === "Escape") leave();
   }
 </script>
 
@@ -245,15 +271,19 @@
 {#snippet addedRows()}
   {#if added.length}
     <section class="lpanel">
-      <p class="muted small note">{td.addedNote}</p>
+      <div class="ahead">
+        <p class="muted small note">{message || td.addedNote}</p>
+        <button class="pill" class:on={picker.on} aria-pressed={picker.on} onclick={() => (picker.on ? picker.stop() : picker.start())}>{td.select}</button>
+      </div>
       {#each added as a (a.slot_id)}
         {@const [st, where] = statusOf(a)}
-        <div class="lrow">
-          <button class="open" onclick={() => ((detail = a.oracle_id), (detailList = added.map((x) => x.oracle_id)))}>
+        <div class="lrow" class:picked={picker.has(a.slot_id)}>
+          <button class="open" aria-pressed={picker.on ? picker.has(a.slot_id) : undefined} use:press={() => (picker.on ? picker.toggle(a.slot_id) : picker.start(a.slot_id))} onclick={() => picker.on ? picker.toggle(a.slot_id) : ((detail = a.oracle_id), (detailList = added.map((x) => x.oracle_id)))}>
             <img class="lth" src={cardImage(a.scryfall_id, "art_crop")} alt="" loading="lazy" />
             <span class="lt"><span>{cn(a.name, a.oracle_id)}</span><small class={st}>{where}</small></span>
           </button>
-          <button class="lrb" onclick={() => drop(a.oracle_id)} aria-label="{tb.takeOut}: {cn(a.name, a.oracle_id)}"><X size={15} /></button>
+          {#if picker.on}<span class="chk" class:on={picker.has(a.slot_id)}>{#if picker.has(a.slot_id)}<Check size={16} />{/if}</span>
+          {:else}<button class="lrb" onclick={() => drop(a.oracle_id)} aria-label="{tb.takeOut}: {cn(a.name, a.oracle_id)}"><X size={15} /></button>{/if}
         </div>
       {/each}
     </section>
@@ -269,20 +299,22 @@
   data-scrolls
   bind:this={layer}
   use:portal
-  use:swipeBack={onclose}
+  use:swipeBack={leave}
   role="dialog"
   tabindex="-1"
   aria-modal="true"
   aria-label={td.title(name)}
 >
-  <div class="inner" bind:this={root}>
+  <div class="inner" class:choosing={picker.on} bind:this={root}>
     <header>
       {#if commanders[0]}<div class="art" style:background-image="url({cardImage(commanders[0].scryfall_id, 'art_crop')})"></div>{/if}
       <button class="lrb back" onclick={onclose} aria-label={t.common.back}><ChevronLeft size={20} /></button>
       <div class="tt">
         <h2>{td.title(name)}</h2>
         <small>{td.count(tally.cards)}</small>
+        {#if bracket > start.bracket}<small class="raised">{td.raised(start.bracket, bracket)}</small>{/if}
       </div>
+      <span class="hex"><Hex n={bracket} size={38} /></span>
     </header>
 
     <div class="cols" class:two={!phone}>
@@ -347,6 +379,13 @@
     </div>
   </div>
 </div>
+
+{#if picker.on}
+  <DeckPickBar layer {deckId} deckName={name} slots={added} keys={addedIds} {picker} {onchange} notify={(m) => (message = m)} />
+{/if}
+{#if removing}
+  <RemoveCards {deckId} deckName={name} slots={[removing]} onclose={() => (removing = null)} ondone={async (m) => ((removing = null), (message = m), await onchange())} />
+{/if}
 
 {#if detail}
   <CardDetailView
@@ -429,6 +468,29 @@
   .tt small {
     font-size: 13px;
     color: rgba(255, 255, 255, 0.88);
+  }
+  .tt small.raised {
+    display: block;
+    color: #ffd9a0;
+  }
+  .hex {
+    position: relative;
+    margin-left: auto;
+    flex: none;
+  }
+  .ahead {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .lrow.picked {
+    background: color-mix(in srgb, var(--a1) 12%, transparent);
+    border-radius: 10px;
+  }
+  /* Room for the actions bar under the last card. */
+  .inner.choosing {
+    padding-bottom: calc(env(safe-area-inset-bottom) + 170px);
   }
   .cols.two {
     display: grid;

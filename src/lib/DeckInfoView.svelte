@@ -65,7 +65,7 @@
     await setTargetBracket(deckId, b);
     await load();
     loadThemes(); // the themes listed are the bracket's
-    onchange?.(); // the header's hexagon shows the bracket aimed for
+    onchange?.(); // the header's hexagon follows the bracket aimed for
   }
 
   // The kind of deck aimed for: one of the commander's EDHREC themes (for the bracket aimed for).

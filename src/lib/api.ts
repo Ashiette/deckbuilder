@@ -291,7 +291,7 @@ export type DeckTile = {
   failed_rules: string[];
   /** Accent hue chosen by hand (0-359); null = from the commander art. */
   accent: number | null;
-  /** The hexagon's number: the bracket aimed for, else the estimate. */
+  /** The hexagon's number: the bracket aimed for, or a higher one when its cards need it. */
   bracket: number;
   /** A list only: no physical card in it yet. */
   planned: boolean;
@@ -327,8 +327,10 @@ export type DeckView = {
   color_identity: string;
   slots: SlotView[];
   accent: number | null;
-  /** The hexagon's number: the bracket aimed for, else the estimate. */
+  /** The hexagon's number: the bracket aimed for, or a higher one when its cards need it. */
   bracket: number;
+  /** The bracket aimed for (Info), or null. */
+  target: number | null;
   /** The kind of deck aimed for: an EDHREC theme slug of its commander (Info), or null. */
   theme: string | null;
 };
@@ -386,6 +388,11 @@ export const removeManyFromDeck = (deckId: number, oracleIds: string[], toBox: n
 /** New real copies, proxies turned real, and cards left alone (a real copy is elsewhere, or a basic land). */
 export type OwnedResult = { added: number; made_real: number; skipped: string[] };
 export const markOwned = (deckId: number, oracleIds: string[]) => invoke<OwnedResult>("mark_owned", { deckId, oracleIds });
+/** The chosen cards of a deck: "here" (from the boxes), "proxy", or "box" (real copies go to `toBox`). */
+export const setCardsPlace = (deckId: number, oracleIds: string[], place: "here" | "proxy" | "box", toBox: number | null) =>
+  invoke<{ changed: number; skipped: string[] }>("set_cards_place", { deckId, oracleIds, place, toBox });
+export const setSlotsBoard = (deckId: number, slotIds: number[], board: "main" | "maybe") =>
+  invoke<void>("set_slots_board", { deckId, slotIds, board });
 /** "+ Add card": [oracle ID, copies] added to the main deck; those in `here` get real copies in it. */
 export const addCardsToDeck = (deckId: number, items: [string, number][], here: string[]) =>
   invoke<OwnedResult>("add_cards_to_deck", { deckId, items, here });

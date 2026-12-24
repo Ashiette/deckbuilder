@@ -9,7 +9,7 @@ use crate::i18n::tr;
 use crate::error::{Error, Result};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 // ---------- Where copies are ----------
 
@@ -139,7 +139,7 @@ pub struct DeckTile {
     pub failed_rules: Vec<String>,
     /// Accent hue chosen by hand (0-359); None = from the commander's art.
     pub accent: Option<i64>,
-    /// The hexagon's number: the bracket aimed for, else the estimate.
+    /// The hexagon's number: the bracket aimed for, or a higher one when its cards need it.
     pub bracket: i64,
     /// Planned deck: a list only, no physical card in it yet.
     pub planned: bool,
@@ -307,8 +307,10 @@ pub struct DeckView {
     pub slots: Vec<SlotView>,
     /// Accent hue chosen by hand; None = from the commander's art.
     pub accent: Option<i64>,
-    /// The hexagon's number: the bracket aimed for, else the estimate.
+    /// The hexagon's number: the bracket aimed for, or a higher one when its cards need it.
     pub bracket: i64,
+    /// The bracket aimed for (Info), if one is.
+    pub target: Option<i64>,
     /// The kind of deck aimed for (an EDHREC theme slug of its commander), if chosen.
     pub theme: Option<String>,
 }
@@ -426,7 +428,8 @@ pub fn deck_view(conn: &Connection, deck: i64) -> Result<DeckView> {
     }
     slots.sort_by(|a, b| a.name.cmp(&b.name));
     let bracket = crate::stats::shown_bracket(conn, deck, &crate::tags::Tags::load(conn)?)?;
-    Ok(DeckView { id: deck, name, commanders: commanders(conn, deck, &refs)?, color_identity, slots, accent: accent(conn, deck)?, bracket, theme: crate::stats::deck_aim(conn, deck)?.theme })
+    let target = crate::stats::deck_aim(conn, deck)?.bracket.map(i64::from);
+    Ok(DeckView { target, id: deck, name, commanders: commanders(conn, deck, &refs)?, color_identity, slots, accent: accent(conn, deck)?, bracket, theme: crate::stats::deck_aim(conn, deck)?.theme })
 }
 
 // ---------- Moving copies ----------
@@ -881,6 +884,137 @@ pub fn mark_owned(conn: &mut Connection, deck: i64, oracle_ids: &[String], even_
     }
     tx.commit()?;
     Ok(out)
+}
+
+/// Where the chosen cards of a deck are to be ("Where are they?", several cards at once).
+#[derive(Debug, Clone, Copy, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlaceTo {
+    /// Here: real copies come from the boxes (never from another deck).
+    Here,
+    /// A proxy for each copy the deck is short of; real copies here stay.
+    Proxy,
+    /// Out of the deck: real copies go to a box, proxies are dropped. The list still asks for them.
+    Box,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct PlaceResult {
+    /// Cards that changed.
+    pub changed: i64,
+    /// Cards that could not be as asked: no copy in a box (Here, Box), or a real copy here (Proxy).
+    pub skipped: Vec<String>,
+}
+
+/// Puts several cards of a deck in one place. Basic lands are left alone (only decks track them).
+pub fn set_place(conn: &mut Connection, deck: i64, oracle_ids: &[String], place: PlaceTo, to_box: Option<i64>) -> Result<PlaceResult> {
+    let view = deck_view(conn, deck)?;
+    // Checked before anything moves: a batch that stopped halfway could not be undone.
+    if place == PlaceTo::Box
+        && view.slots.iter().any(|s| s.here > 0 && oracle_ids.contains(&s.oracle_id) && !s.type_line.starts_with("Basic "))
+    {
+        let to = to_box.ok_or_else(|| Error::Other(tr("a real copy is still in the deck: choose the box it goes to").into()))?;
+        if !places(conn)?.iter().any(|p| p.id == to && p.kind == "box") {
+            return Err(Error::Other(tr("copies taken out of a deck go to a box").into()));
+        }
+    }
+    let mut out = PlaceResult::default();
+    let mut seen = HashSet::new();
+    for s in view.slots.iter().filter(|s| oracle_ids.contains(&s.oracle_id) && !s.type_line.starts_with("Basic ")) {
+        if !seen.insert(s.oracle_id.clone()) {
+            continue; // in the main deck and the maybeboard: one card
+        }
+        let wanted: i64 = view.slots.iter().filter(|x| x.oracle_id == s.oracle_id).map(|x| x.qty).sum();
+        let (real, proxies): (i64, i64) = conn.query_row(
+            "SELECT COALESCE(SUM(CASE WHEN cp.is_proxy THEN 0 ELSE cp.qty END), 0),
+                    COALESCE(SUM(CASE WHEN cp.is_proxy THEN cp.qty ELSE 0 END), 0)
+             FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+             WHERE cp.location_id = ?1 AND p.oracle_id = ?2",
+            params![deck, s.oracle_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        let boxes: Vec<(i64, i64)> = s.elsewhere.iter().filter(|e| e.kind == "box").map(|e| (e.location_id, e.qty)).collect();
+        match place {
+            PlaceTo::Here => {
+                let mut short = wanted - real;
+                if short <= 0 {
+                    continue;
+                }
+                let before = short;
+                for (from, qty) in boxes {
+                    for _ in 0..qty.min(short) {
+                        bring_here(conn, deck, &s.oracle_id, from)?;
+                        short -= 1;
+                    }
+                }
+                out.changed += i64::from(short < before);
+                if short > 0 {
+                    out.skipped.push(s.name.clone());
+                }
+            }
+            PlaceTo::Proxy => {
+                let short = wanted - real - proxies;
+                for _ in 0..short {
+                    add_proxy(conn, deck, &s.oracle_id)?;
+                }
+                if short > 0 {
+                    out.changed += 1;
+                } else if proxies == 0 {
+                    out.skipped.push(s.name.clone());
+                }
+            }
+            PlaceTo::Box => {
+                if real + proxies > 0 {
+                    empty_out(conn, deck, &s.oracle_id, to_box)?;
+                    out.changed += 1;
+                }
+                if real == 0 && boxes.is_empty() {
+                    out.skipped.push(s.name.clone());
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Takes every copy of a card out of a deck: real ones to `to_box`, proxies dropped.
+fn empty_out(conn: &mut Connection, deck: i64, oracle_id: &str, to_box: Option<i64>) -> Result<()> {
+    let tx = conn.transaction()?;
+    let ids: Vec<i64> = tx
+        .prepare(
+            "SELECT cp.id FROM copy cp JOIN printing p ON p.scryfall_id = cp.scryfall_id
+             WHERE cp.location_id = ?1 AND p.oracle_id = ?2",
+        )?
+        .query_map(params![deck, oracle_id], |r| r.get(0))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    for id in ids {
+        let c = copy_row(&tx, id)?;
+        tx.execute("DELETE FROM copy WHERE id = ?1", [id])?;
+        if c.is_proxy {
+            continue;
+        }
+        let to = to_box.ok_or_else(|| Error::Other(tr("a real copy is still in the deck: choose the box it goes to").into()))?;
+        if location_kind(&tx, to)? != "box" {
+            return Err(Error::Other(tr("copies taken out of a deck go to a box").into()));
+        }
+        put_n(&tx, &c, to, false, c.qty)?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Several cards to the maybeboard or back to the main deck; commanders stay where they are.
+pub fn set_boards(conn: &Connection, deck: i64, slots: &[i64], board: &str) -> Result<()> {
+    if !matches!(board, "main" | "maybe") {
+        return Err(Error::Other(format!("unknown board {board}")));
+    }
+    for id in slots {
+        conn.execute(
+            "UPDATE deck_slot SET board = ?1 WHERE id = ?2 AND deck_id = ?3 AND board <> 'commander' AND board <> ?1",
+            params![board, id, deck],
+        )?;
+    }
+    Ok(())
 }
 
 /// Deletes decks. Their real cards go to `to_box` when one is given, else they are deleted with the
@@ -1436,6 +1570,37 @@ mod tests {
         assert_eq!(in_red, 2);
         let when: String = conn.query_row("SELECT added_at FROM copy WHERE location_id = ?1 AND scryfall_id = 'p-cult'", [red], |r| r.get(0)).unwrap();
         assert!(when.ends_with('Z') && when.contains('T'), "{when}");
+    }
+
+    #[test]
+    fn several_cards_change_place() {
+        let (mut conn, _, other, red) = setup();
+        add(&conn, "o-cult", "Cultivate", "Sorcery", "G", "p-cult");
+        add_to_list(&conn, other, "o-cult", "main").unwrap();
+        let ids: Vec<String> = ["o-cult", "o-signet"].iter().map(|s| s.to_string()).collect();
+        let st = |conn: &Connection, n: &str| slot(&deck_view(conn, other).unwrap(), n).status;
+        assert_eq!(st(&conn, "Arcane Signet"), Status::InBox, "listed, and a copy is in the red box");
+
+        let r = set_place(&mut conn, other, &ids, PlaceTo::Here, None).unwrap();
+        assert_eq!((r.changed, r.skipped), (1, vec!["Cultivate".to_string()]));
+        assert_eq!(st(&conn, "Arcane Signet"), Status::Here);
+
+        let r = set_place(&mut conn, other, &ids, PlaceTo::Proxy, None).unwrap();
+        assert_eq!((r.changed, r.skipped), (1, vec!["Arcane Signet".to_string()]), "a real copy here stays real");
+        assert_eq!((st(&conn, "Cultivate"), st(&conn, "Arcane Signet")), (Status::Proxy, Status::Here));
+
+        assert!(set_place(&mut conn, other, &ids, PlaceTo::Box, None).is_err(), "the real copy needs a box");
+        let r = set_place(&mut conn, other, &ids, PlaceTo::Box, Some(red)).unwrap();
+        assert_eq!((r.changed, r.skipped), (2, vec!["Cultivate".to_string()]));
+        assert_eq!((st(&conn, "Cultivate"), st(&conn, "Arcane Signet")), (Status::Missing, Status::InBox));
+
+        let slots: Vec<i64> = deck_view(&conn, other).unwrap().slots.iter().map(|s| s.slot_id).collect();
+        let boards = |conn: &Connection| -> Vec<String> { deck_view(conn, other).unwrap().slots.into_iter().map(|s| s.board).collect() };
+        let commanders = boards(&conn).iter().filter(|b| *b == "commander").count();
+        set_boards(&conn, other, &slots, "maybe").unwrap();
+        assert!(boards(&conn).iter().all(|b| b == "maybe" || b == "commander"));
+        assert_eq!(boards(&conn).iter().filter(|b| *b == "commander").count(), commanders);
+        assert!(set_boards(&conn, other, &slots, "commander").is_err());
     }
 
     #[test]

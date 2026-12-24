@@ -111,6 +111,8 @@ macro_rules! all_handlers {
             commands::remove_from_deck,
             commands::remove_many_from_deck,
             commands::mark_owned,
+            commands::set_cards_place,
+            commands::set_slots_board,
             commands::add_cards_to_deck,
             commands::one_less_in_deck,
             commands::find_cards,

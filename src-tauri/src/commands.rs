@@ -706,6 +706,26 @@ pub fn mark_owned(state: AppStateRef<'_>, deck_id: i64, oracle_ids: Vec<String>)
     undoable(&state, label, |c| decks::mark_owned(c, deck_id, &oracle_ids, false))
 }
 
+/// The chosen cards of a deck: here (from the boxes), a proxy, or in a box (see `decks::set_place`).
+#[tauri::command]
+pub fn set_cards_place(
+    state: AppStateRef<'_>,
+    deck_id: i64,
+    oracle_ids: Vec<String>,
+    place: decks::PlaceTo,
+    to_box: Option<i64>,
+) -> Result<decks::PlaceResult> {
+    let label = trf("Cards moved in {name}", &[("name", &place_name(&*lock(&state)?, deck_id))]);
+    undoable(&state, label, |c| decks::set_place(c, deck_id, &oracle_ids, place, to_box))
+}
+
+/// Several cards of a deck to the maybeboard ("maybe") or the main deck ("main").
+#[tauri::command]
+pub fn set_slots_board(state: AppStateRef<'_>, deck_id: i64, slot_ids: Vec<i64>, board: String) -> Result<()> {
+    let label = if board == "maybe" { tr("Moved to the maybeboard") } else { tr("Moved to the main deck") };
+    undoable(&state, label.into(), |c| decks::set_boards(c, deck_id, &slot_ids, &board))
+}
+
 /// "+ Add card": cards added to the main deck (qty each); those in `here` get real copies in it.
 #[tauri::command]
 pub fn add_cards_to_deck(state: AppStateRef<'_>, deck_id: i64, items: Vec<(String, i64)>, here: Vec<String>) -> Result<decks::OwnedResult> {
