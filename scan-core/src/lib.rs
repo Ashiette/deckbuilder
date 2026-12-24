@@ -14,6 +14,7 @@ pub mod image;
 pub mod index;
 pub mod outline;
 pub mod reader;
+pub mod sides;
 pub mod signs;
 pub mod symbols;
 pub mod text;
@@ -53,6 +54,7 @@ pub struct Effort<'a> {
 
 pub struct Scanner {
     symbols: symbols::Symbols,
+    sides: sides::Sides,
     star: signs::Sign,
     mark: signs::Sign,
     pub index: Index,
@@ -108,7 +110,7 @@ struct Seen {
 impl Scanner {
     pub fn new(index: Index, model: &'static [u8]) -> Result<Scanner, String> {
         let titles = text::Titles::new(&index);
-        Ok(Scanner { index, reader: Reader::new(model)?, titles, symbols: symbols::Symbols::read(include_bytes!("../data/symbols.bin"))?, star: signs::Sign::read(include_bytes!("../data/star.bin"), signs::STAR)?,
+        Ok(Scanner { index, reader: Reader::new(model)?, titles, symbols: symbols::Symbols::read(include_bytes!("../data/symbols.bin"))?, sides: sides::Sides::read(include_bytes!("../data/sides.bin"))?, star: signs::Sign::read(include_bytes!("../data/star.bin"), signs::STAR)?,
             mark: signs::Sign::read(include_bytes!("../data/mark.bin"), signs::MARK)? })
     }
 
@@ -275,9 +277,25 @@ impl Scanner {
     fn finish(&self, img: &Rgb, small: &image::Gray, card: Quad, name: u32, read: Vec<String>, full: &dyn Fn(&Quad) -> Quad) -> Option<Found> {
         let m = Matcher::new(&fingerprint(small, &card));
         let side = *self.index.printings(name).iter().min_by_key(|&&i| index::mix(m.differences(&self.index.sides[i as usize].print)))?;
-        let (corners, _) = self.adjust(small, card, side, &[0.012, 0.006, 0.003]);
+        let corners = self.settle(small, card, side);
         let seen = Seen { card: corners, best: Vec::new(), matcher: Matcher::new(&fingerprint(small, &corners)) };
         self.which_printing(img, &seen, &full(&corners), name, read)
+    }
+
+    /// The corners exactly, by the sides' networks; by trial when these get lost.
+    fn settle(&self, small: &image::Gray, card: Quad, side: u32) -> Quad {
+        let stored = &self.index.sides[side as usize].print;
+        let score = |q: &Quad| index::mix(Matcher::new(&fingerprint(small, q)).differences(stored));
+        let better = |q: &Quad| self.sides.better(small, &self.sides.better(small, q));
+        let q = better(&card);
+        let d = score(&q);
+        if d <= score(&card) + 15 && d <= SURE {
+            return q;
+        }
+        let (a, da) = self.adjust(small, card, side, &[0.012, 0.006, 0.003]);
+        let b = better(&a);
+        let db = score(&b);
+        [(b, db), (q, d), (a, da + 25)].into_iter().min_by_key(|c| c.1).unwrap().0
     }
 
     /// Moves the corners little by little while the picture gets closer to the card it is known to be:

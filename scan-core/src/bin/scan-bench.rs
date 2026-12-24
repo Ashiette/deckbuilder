@@ -111,6 +111,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let t = scanner.printing(s as u32);
             println!("{file} | {} {} {} | {note}", t.name, t.set, t.number);
         }
+        if let (Some(f), true) = (&found, misses) {
+            let c: Vec<[f32; 2]> = serde_json::from_value(p["corners"].clone()).unwrap();
+            let far = (0..4).map(|i| ((c[i][0] - f.corners[i][0]) * 0.75).hypot(c[i][1] - f.corners[i][1])).fold(0.0, f32::max);
+            println!("OFF {file} {far:.4} {} {}", r[1], r[2]);
+        }
         (p["level"].as_str().unwrap().to_string(), *frame, r, ms)
     };
     let results: Vec<_> = std::thread::scope(|sc| {
