@@ -206,8 +206,8 @@
       {#if p.counters.rad}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}><Radiation size={13} /> {p.counters.rad}</button>{/if}
       {#each Object.entries(p.counters.other).filter(([, n]) => n > 0) as [k, n] (k)}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}>{k} {n}</button>{/each}
       {#if T.tax(p)}<button class="chip" onclick={() => (sheet = { seat: i, focus: "counters" })}>{tp.taxN(T.tax(p))}</button>{/if}
-      {#if t.monarch === i}<span class="chip"><Crown size={13} /> {tp.monarch}</span>{/if}
-      {#if t.initiative === i}<span class="chip"><Compass size={13} /> {tp.initiative}</span>{/if}
+      {#if t.monarch === i}<span class="chip held" title={tp.monarch}><Crown size={13} /> <span>{tp.monarch}</span></span>{/if}
+      {#if t.initiative === i}<span class="chip held" title={tp.initiative}><Compass size={13} /> <span>{tp.initiative}</span></span>{/if}
     </div>
 {/snippet}
 
@@ -533,7 +533,14 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    padding: 12px 8px 64px;
+    /* Above: clear of the centre button; below: of Damage and Counters. */
+    padding: 46px 8px 64px;
+  }
+  .panel.team {
+    padding-bottom: 8px;
+  }
+  .team .pname {
+    margin-top: auto;
   }
   .panel.top {
     transform: rotate(180deg);
@@ -566,12 +573,13 @@
     left: 16px;
   }
   .members {
-    position: absolute !important;
-    left: 8px;
-    right: 8px;
-    bottom: 8px;
+    width: 100%;
+    margin-top: auto;
+    flex: 0 1 auto;
+    min-height: 0;
     display: grid;
     grid-template-columns: 1fr 1fr;
+    grid-template-rows: minmax(0, 1fr);
     gap: 8px;
   }
   .member {
@@ -583,6 +591,11 @@
     background: rgba(0, 0, 0, 0.42);
     border: 1px solid color-mix(in srgb, var(--m) 55%, transparent);
     min-width: 0;
+    min-height: 0;
+  }
+  .mhead,
+  .mact {
+    flex: none;
   }
   .mhead {
     width: 100%;
@@ -628,7 +641,7 @@
   }
   .member .chips {
     justify-content: flex-start;
-    min-height: 0;
+    max-height: 84px;
   }
   .mact {
     display: flex;
@@ -774,8 +787,23 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 6px;
+    align-content: flex-start;
+    gap: 5px 4px;
     min-height: 26px;
+    /* Many badges: they take what the name and the life total leave, then scroll. */
+    width: 100%;
+    flex: 0 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    container-type: inline-size;
+  }
+  .who,
+  .pname,
+  .role,
+  .life-row,
+  .lost {
+    flex: none;
   }
   .chip {
     display: inline-flex;
@@ -831,6 +859,27 @@
       font-size: 11px;
       gap: 3px;
       padding-inline: 0;
+    }
+  }
+  @container (max-width: 144px) {
+    .chip {
+      gap: 2px;
+      padding: 2px 5px;
+      font-size: 12px;
+    }
+    .chip.held span {
+      display: none;
+    }
+  }
+  /* Three of a row on a phone: three badges side by side. */
+  @container (max-width: 112px) {
+    .chip {
+      padding: 2px 3px;
+      font-size: 11.5px;
+    }
+    .chip :global(svg) {
+      width: 11px;
+      height: 11px;
     }
   }
   @container (max-width: 144px) {
@@ -1220,6 +1269,79 @@
       box-shadow:
         0 0 0 4px var(--a),
         0 0 70px 14px color-mix(in srgb, var(--a) 75%, transparent);
+    }
+  }
+  /* Phone held sideways: panels half as high. The name on one line, a smaller life total and centre. */
+  @media (max-height: 500px) {
+    .panel {
+      padding: 6px 8px 46px;
+      gap: 3px;
+    }
+    .centre {
+      width: 64px;
+      height: 64px;
+      font-size: 11px;
+    }
+    .life {
+      font-size: 42px;
+    }
+    .half {
+      min-height: 44px;
+    }
+    .who {
+      padding: 1px 9px;
+    }
+    .who b,
+    .who small {
+      display: inline;
+      font-size: 13px;
+    }
+    .who,
+    .pname {
+      align-self: flex-start;
+      max-width: calc(50% - 34px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .turn-pill,
+    .team .turn-pill {
+      top: 6px;
+      left: auto;
+      right: 8px;
+    }
+    /* The name on the outer side, away from the centre button (the top row is turned around). */
+    .trow:not(.top) > .panel:last-child:not(:first-child) .who,
+    .trow:not(.top) > .panel:last-child:not(:first-child) .pname,
+    .trow.top > .panel:first-child:not(:last-child) .who,
+    .trow.top > .panel:first-child:not(:last-child) .pname {
+      align-self: flex-end;
+    }
+    .trow:not(.top) > .panel:last-child:not(:first-child) .turn-pill,
+    .trow.top > .panel:first-child:not(:last-child) .turn-pill {
+      right: auto;
+      left: 8px;
+    }
+    /* Two-Headed Giant: each player on one row. */
+    .panel.team {
+      padding-bottom: 6px;
+    }
+    .member {
+      flex-direction: row;
+      align-items: center;
+      padding: 4px 8px;
+    }
+    .mhead {
+      width: auto;
+      max-width: 40%;
+    }
+    .member .chips {
+      flex: 1;
+      width: 0;
+      max-height: 28px;
+    }
+    .mact {
+      width: 84px;
     }
   }
   @media (prefers-reduced-motion: reduce) {
