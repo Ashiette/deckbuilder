@@ -1,7 +1,7 @@
 <script lang="ts">
   // Log a game (round 25 + round 36): a sheet over the screen on the phone, a dialog on the PC.
   // Deck (last played first, strip of recent decks), result, players 2-6, opponents (profile or
-  // "Player N", commanders, crown on the winner), when, short note. Also edits a logged game.
+  // "Player N", commanders, crown on each winner: a team wins together), when, short note. Also edits a logged game.
   import { cn } from "$lib/cardnames.svelte";
   import { onMount } from "svelte";
   import { t } from "$lib/i18n";
@@ -119,23 +119,24 @@
   });
 
   function setResult(r: GameResult) {
+    if (result === r) return;
     touched = true;
     result = r;
-    // You won, or nobody did: nobody else wears the crown.
-    if (r !== "loss") seats = seats.map((s) => ({ ...s, winner: false }));
+    // The crowns belonged to the other result: start again (a teammate is then crowned by hand).
+    seats = seats.map((s) => ({ ...s, winner: false }));
   }
 
-  /** "Who won": you (a win) or one opponent (a loss, with the crown). */
-  function setWinner(i: number | "me") {
-    if (i === "me") setResult("win");
-    else if (!seats[i].winner) crown(i);
+  /** "Who won", you: on = a win, together with whoever is already crowned; off = the others won without you. */
+  function crownMe() {
+    touched = true;
+    result = result === "win" ? "loss" : "win";
   }
 
+  /** The crown of another player, on or off. Several can wear it (a team); in a game you won, it marks a teammate. */
   function crown(i: number) {
     touched = true;
-    const on = !seats[i].winner;
-    seats = seats.map((s, j) => ({ ...s, winner: j === i ? on : false }));
-    if (on && result !== "loss") result = "loss";
+    seats[i].winner = !seats[i].winner;
+    if (seats[i].winner && result !== "win") result = "loss";
   }
 
   function openPicker(kind: "profile" | "commander", seat: number) {
@@ -328,15 +329,16 @@
       {/each}
     </ul>
 
-    <h3>{tg.whoWon}</h3>
+    <h3>{tg.whoWon} <small class="muted">{tg.whoWonHint}</small></h3>
     <div class="winners">
-      <button class:soft={result === "win"} onclick={() => setWinner("me")}><Trophy size={15} /> {tg.you}</button>
+      <button class:soft={result === "win"} aria-pressed={result === "win"} onclick={crownMe}><Trophy size={15} /> {tg.you}</button>
       {#each seats as s, i (i)}
-        <button class:soft={s.winner} onclick={() => setWinner(i)}><Crown size={15} /> {s.name}</button>
+        <button class:soft={s.winner} aria-pressed={s.winner} onclick={() => crown(i)}><Crown size={15} /> {s.name}</button>
       {/each}
       <button class:soft={result === "draw"} onclick={() => setResult("draw")}><Handshake size={15} /> {tg.nobody}</button>
     </div>
     {#if result === "loss" && !seats.some((s) => s.winner)}<p class="hint-line">{tg.lossHint}</p>{/if}
+    {#if result === "win" && seats.some((s) => s.winner)}<p class="hint-line">{tg.teamWin(seats.filter((s) => s.winner).map((s) => s.name).join(", "))}</p>{/if}
 
     <h3>{tg.when}</h3>
     {#if editingWhen}

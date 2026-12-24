@@ -36,6 +36,13 @@ test("people, nemesis: profiles only, their most played commander", () => {
   assert.equal(nemesis(games.slice(1)), null, "one win is not enough");
 });
 
+test("a team win shared with someone is not a win against you", () => {
+  const shared = [game(1, "win", 4, [leo(true), guest()], 9), game(1, "win", 4, [leo(true), guest()], 8), game(1, "loss", 4, [leo(true), guest(true)], 7)];
+  const p = people(shared)[0];
+  assert.deepEqual([p.games, p.wins, p.losses, p.theirWins], [3, 2, 1, 1]);
+  assert.equal(nemesis(shared), null);
+});
+
 test("by table size, by deck, last results, months", () => {
   assert.deepEqual(byTableSize(games).map((r) => [r.label, r.games, r.rate]), [["3 players", 1, 100], ["4 players", 4, 0]]);
   assert.deepEqual(byDeck(games).map((r) => [r.label, r.wins, r.losses]), [["Deck 1", 0, 2], ["Deck 2", 1, 1]]);

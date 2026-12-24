@@ -184,7 +184,7 @@
           {#if g.commanders[0]?.scryfall_id}<img class="lth" src={cardImage(g.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
           <span class="lt">
             <span>{g.deck_name}{o?.commanders.length ? top.vs(short(o.commanders)) : ""}</span>
-            <small>{ago(g.played_at)} · {top.players(g.players)}{o?.winner ? top.won(p.name) : ""}</small>
+            <small>{ago(g.played_at)} · {top.players(g.players)}{o?.winner ? (g.result === "win" ? top.wonTogether : top.won(p.name)) : ""}</small>
           </span>
           <span class="res {g.result}">{t.when.result[g.result]}</span>
         </div>

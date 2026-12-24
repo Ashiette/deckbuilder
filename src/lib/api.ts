@@ -783,7 +783,7 @@ export type Profile = {
   games: number;
   wins: number;
   losses: number;
-  /** Games this opponent won. */
+  /** Games this opponent won against you (not the team wins you shared). */
   their_wins: number;
   /** Their commanders: saved by hand first, then those played in logged games. */
   commanders: { commanders: CommanderRef[]; saved: boolean; games: number }[];

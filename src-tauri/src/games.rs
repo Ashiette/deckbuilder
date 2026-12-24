@@ -20,7 +20,7 @@ pub struct Profile {
     pub games: i64,
     pub wins: i64,
     pub losses: i64,
-    /// Games this opponent won.
+    /// Games this opponent won against Warren (a team win shared with them is not one).
     pub their_wins: i64,
     /// Their commanders: saved by hand first, then those they played in logged games (most played first).
     pub commanders: Vec<ProfileCommanders>,
@@ -105,7 +105,7 @@ pub fn profiles(conn: &Connection) -> Result<Vec<Profile>> {
                 "loss" => p.losses += 1,
                 _ => {}
             }
-            if o.winner {
+            if o.winner && g.result == "loss" {
                 p.their_wins += 1;
             }
         }
@@ -162,7 +162,7 @@ pub struct Opponent {
     /// Oracle ids: one commander, or two with partners.
     #[serde(default)]
     pub commanders: Vec<String>,
-    /// This opponent won the game (the crown).
+    /// This player won the game (the crown). Several can: a winning team, and in a game Warren won, his teammates.
     #[serde(default)]
     pub winner: bool,
 }
@@ -338,9 +338,6 @@ pub fn save_game(conn: &Connection, g: &GameInput) -> Result<i64> {
     }
     if g.opponents.len() as i64 > g.players - 1 {
         return Err(Error::Other(tr("more opponents than seats", "plus d'adversaires que de places").into()));
-    }
-    if g.result == "win" && g.opponents.iter().any(|o| o.winner) {
-        return Err(Error::Other(tr("a won game has no other winner", "une partie gagnée n'a pas d'autre vainqueur").into()));
     }
     let deck_name: String = match g.deck_id {
         Some(d) => conn.query_row("SELECT name FROM location WHERE id = ?1", [d], |r| r.get(0)).optional()?.unwrap_or_default(),
@@ -522,6 +519,20 @@ mod tests {
     }
 
     #[test]
+    fn a_team_wins_together() {
+        let conn = db::open_in_memory().unwrap();
+        let tom = save_profile(&conn, None, "Tom", false).unwrap();
+        let uid: String = conn.query_row("SELECT uid FROM profile WHERE id = ?1", [tom], |r| r.get(0)).unwrap();
+        // Won with Tom, then lost to Tom and his teammate.
+        save_game(&conn, &game(None, "win", 4, vec![opp(Some(&uid), "Tom", true), opp(None, "P3", false), opp(None, "P4", false)], 1)).unwrap();
+        save_game(&conn, &game(None, "loss", 4, vec![opp(Some(&uid), "Tom", true), opp(None, "P3", true), opp(None, "P4", false)], 2)).unwrap();
+        let crowns: Vec<Vec<bool>> = games(&conn).unwrap().iter().map(|g| g.opponents.iter().map(|o| o.winner).collect()).collect();
+        assert_eq!(crowns, vec![vec![true, true, false], vec![true, false, false]]);
+        let p = profiles(&conn).unwrap().into_iter().find(|p| p.id == tom).unwrap();
+        assert_eq!((p.games, p.wins, p.losses, p.their_wins), (2, 1, 1, 1), "the shared win is not a win against Warren");
+    }
+
+    #[test]
     fn an_opponents_commanders() {
         let conn = db::open_in_memory().unwrap();
         let tom = save_profile(&conn, None, "Tom", false).unwrap();
@@ -559,7 +570,6 @@ mod tests {
         assert!(save_game(&conn, &game(Some(a), "tie", 4, vec![], 1)).is_err());
         assert!(save_game(&conn, &game(Some(a), "win", 7, vec![], 1)).is_err());
         assert!(save_game(&conn, &game(Some(a), "win", 2, vec![opp(None, "1", false), opp(None, "2", false)], 1)).is_err());
-        assert!(save_game(&conn, &game(Some(a), "win", 3, vec![opp(None, "P2", true)], 1)).is_err(), "two winners");
         assert_eq!(game_defaults(&conn).unwrap(), GameDefaults { deck_id: None, players: 4 });
 
         save_game(&conn, &game(Some(a), "win", 4, vec![], 100)).unwrap();

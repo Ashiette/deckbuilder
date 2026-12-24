@@ -34,7 +34,7 @@ export type Person = {
   /** The commander they played most, for their face. */
   commander: Game["opponents"][number]["commanders"][number] | null;
   games: number;
-  /** Your record against them, and how often they won. */
+  /** Your record against them, and how often they beat you (a team win you shared is not one). */
   wins: number;
   losses: number;
   theirWins: number;
@@ -52,7 +52,7 @@ export function people(games: Game[]): Person[] {
       p.games++;
       if (g.result === "win") p.wins++;
       if (g.result === "loss") p.losses++;
-      if (o.winner) p.theirWins++;
+      if (o.winner && g.result === "loss") p.theirWins++;
       for (const c of o.commanders) {
         const n = (p.cmdCount.get(c.oracle_id) ?? 0) + 1;
         p.cmdCount.set(c.oracle_id, n);
