@@ -162,7 +162,7 @@
       try {
         const [v, f] = [video.getBoundingClientRect(), frame.getBoundingClientRect()];
         const c = cut({ w: video.videoWidth, h: video.videoHeight }, { w: v.width, h: v.height }, { x: f.x - v.x, y: f.y - v.y, w: f.width, h: f.height });
-        const found = await scanCard(await jpeg(video, c.x, c.y, c.w, c.h, 1440, 0.86), c.guide, watcher.deep, watcher.known);
+        const found = await scanCard(await jpeg(video, c.x, c.y, c.w, c.h, 1440, 0.86), c.guide, watcher.deep, watcher.glance, watcher.known);
         if (gone || paused) continue;
         const counted = watcher.see(found);
         mood = watcher.state;

@@ -11,7 +11,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let jpeg = std::fs::read(q["file"].as_str().ok_or("no file")?)?;
         let began = std::time::Instant::now();
         let found = match serde_json::from_value::<[f32; 4]>(q["guide"].clone()) {
-            Ok(g) => s.recognise_frame(&jpeg, g, Effort { deep: q["deep"] == true, known: q["known"].as_str() })?,
+            Ok(g) => s.recognise_frame(&jpeg, g, Effort { deep: q["deep"] == true, known: q["known"].as_str(), glance: q["glance"] == true })?,
             Err(_) => s.recognise_photo(&jpeg)?,
         };
         eprintln!("{:.0} ms {}", began.elapsed().as_secs_f32() * 1000.0, found.as_ref().map_or("nothing", |f| &f.printings[0].name));

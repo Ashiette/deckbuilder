@@ -32,8 +32,12 @@ read it. So the picture finds the card, and the small print chooses between its 
    mark. It says "exact" only when one printing is clearly ahead; if not, the screen offers the others.
 4. **Foil?** `signs.rs` looks for the star. Before 2015 nothing is printed: the screen lets you say it.
 
-The camera sends quick looks (card well in the frame) and a thorough one when a quick one finds nothing. A card counts
-when two pictures agree; the next copy of the same card counts once the first was taken away.
+The lamp is taken out of the picture before step 2 (its colour, haze, the slope of its light), so a card looks the same
+under a candle and in daylight. Reading is the slow part: lines are read one by one, only while there is a doubt.
+
+The camera sends quick looks (card well in the frame) and a thorough one when a quick one finds nothing. The first picture
+of a card only names it, the next one reads its small print; a card counts when two pictures agree. **A card already in the
+list is never added again by itself**: the screen says so, and a tap on the picture adds a copy.
 
 ## The files in `scan-core/data`
 
@@ -59,9 +63,11 @@ Everything is written with numpy and OpenCV, no other library, and runs on a PC 
 T=../../../scan-core/train
 python3 $T/views.py pack small look && python3 $T/views.py clean look            # every card, small
 for s in $(seq 1 11); do python3 $T/views.py make look 0 200000 1 $s & done; wait   # 11 bad photos of each
-HIDDEN=512 python3 $T/look.py look cards.jsonl.gz ../../../scan-core/data/look.bin 10000   # about 20 minutes
+HIDDEN=512 python3 $T/look.py look cards.jsonl.gz ../../../scan-core/data/look.bin 10000   # about half an hour
 python3 $T/photos.py <folder of large pictures> small photos-x 5                 # test photos, true corners known
-python3 $T/sides.py ../../../scan-core/data/sides.bin photos-x                   # about 2 minutes
+SCENES=<folder of pictures of surfaces> PER=6 python3 $T/photos.py <large pictures> small photos-y 6   # scenes and lights
+TIMES=5 python3 $T/sides.py ../../../scan-core/data/sides.bin photos-x photos-y    # about 4 minutes
+python3 $T/signs.py foil ../../../scan-core/data/star.bin cards.jsonl.gz <folders of scans>   # and `list` for mark.bin
 scan-bench cards.scan photos-x --clues=x.clues; python3 $T/rank.py x.clues       # WEIGHTS in lib.rs
 ```
 
@@ -71,7 +77,18 @@ scan-bench cards.scan photos-x --clues=x.clues; python3 $T/rank.py x.clues      
 out of the index first, so every answer is a false alarm), `scan-real` (real photos), `scan-far` (to choose `SURE` and
 `MAYBE`), `scan-time`. `cargo test --release` in `scan-core` runs the offline tests.
 
-RESULTS
+Results on 2026-12-24. The last two sets were made from 400 cards never used for tuning, and measured once:
+
+| Photos | Card right | Edition right | Foil sign read / wrong |
+| --- | --- | --- | --- |
+| Made from scans: easy to hard, sleeved, skewed, dim (1,602) | 99.9 % | 98.7 % | 96 % / 1.4 % |
+| Made from scans, in scenes: wood, cloth, carpets, playmats, binder pages, a hand; bulb, candle, neon, coloured lamps, shadow, haze, light from behind (1,600) | 99.2 % | 96.4 % | 93 % / 2.3 % |
+| Real photos from other projects (303 of 101 cards) | 96.7 % | 98.2 % (215 of the 219 whose set is known) | not known |
+
+The worst light is a candle (card 96.9 %, edition 91.2 %), the worst place a hand with fingers over the card (97.6 %, 91.9 %).
+Every printing's clean picture was used to train the fingerprint, as it is in the index; cards whose names were kept out of
+the training are found as well as the others. On a PC a first look takes about 10 ms, a full reading about 35 ms.
+**The phone's own camera has not been measured.**
 
 ## What it cannot do
 

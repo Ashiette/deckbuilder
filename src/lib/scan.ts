@@ -34,6 +34,11 @@ export class Watcher {
   /** What the screen says: nothing seen, a card being read, or waiting for the next one. */
   state: "empty" | "reading" | "counted" = "empty";
 
+  /** The first picture of a card only has to say which one it is: the next ones read its small print. */
+  get glance(): boolean {
+    return !this.#seen.length;
+  }
+
   /** The card already counted: the scanner only has to say if it is still there. */
   get known(): string | null {
     return this.#done || null;

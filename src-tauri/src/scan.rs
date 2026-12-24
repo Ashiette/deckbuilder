@@ -69,13 +69,13 @@ impl Scan {
         Ok(Ready { date: s.index.date.clone(), printings: s.index.sides.len() })
     }
 
-    /// `deep` and `known`: see `khonsu_scan::Effort`. Without a guide, a photo taken before.
-    pub async fn recognise(&self, jpeg: String, guide: Option<[f32; 4]>, deep: bool, known: Option<String>) -> Result<Option<Found>> {
+    /// `deep`, `glance` and `known`: see `khonsu_scan::Effort`. Without a guide, a photo taken before.
+    pub async fn recognise(&self, jpeg: String, guide: Option<[f32; 4]>, deep: bool, glance: bool, known: Option<String>) -> Result<Option<Found>> {
         let s = self.scanner().await?;
         tauri::async_runtime::spawn_blocking(move || {
             let jpeg = base64::engine::general_purpose::STANDARD.decode(jpeg).map_err(other)?;
             match guide {
-                Some(g) => s.recognise_frame(&jpeg, g, Effort { deep, known: known.as_deref() }),
+                Some(g) => s.recognise_frame(&jpeg, g, Effort { deep, glance, known: known.as_deref() }),
                 None => s.recognise_photo(&jpeg),
             }
             .map_err(other)

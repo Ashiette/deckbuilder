@@ -656,9 +656,10 @@ export type Scanned = {
 /** Loads the scanner; the day its card list is from, and how many printings it knows. */
 export const scanReady = () => invoke<{ date: string; printings: number }>("scan_ready");
 /** The card in a camera picture (JPEG, base64); `guide`: where it is expected (x0, y0, x1, y1, 0 to 1).
- *  `deep`: also a tilted card or through glare, slower. `known`: the card already counted, only checked. */
-export const scanCard = (jpeg: string, guide: [number, number, number, number], deep: boolean, known: string | null) =>
-  invoke<Scanned | null>("scan_card", { jpeg, guide, deep, known });
+ *  `deep`: also a tilted card or through glare, slower. `glance`: only which card, the printing is left for
+ *  the next picture. `known`: the card already counted, only checked. */
+export const scanCard = (jpeg: string, guide: [number, number, number, number], deep: boolean, glance: boolean, known: string | null) =>
+  invoke<Scanned | null>("scan_card", { jpeg, guide, deep, glance, known });
 export const scanPhoto = (jpeg: string) => invoke<Scanned | null>("scan_photo", { jpeg });
 export const scanUpdate = () => invoke<number>("scan_update");
 export const scanClose = () => invoke<void>("scan_close");

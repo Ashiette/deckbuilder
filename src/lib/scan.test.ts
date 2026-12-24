@@ -42,6 +42,15 @@ test("a quick look that finds nothing is followed by a thorough one, and does no
   assert.ok(w.see(card("Fog")));
 });
 
+test("the first picture is a glance, the next one reads the printing", () => {
+  const w = new Watcher();
+  assert.equal(w.glance, true);
+  w.see(card("Fog", "a", { exact: false }));
+  assert.equal(w.glance, false);
+  assert.equal(w.see(card("Fog", "b")).printings[0].scryfall_id, "b", "what was read wins over the glance");
+  assert.equal(w.glance, true);
+});
+
 test("one wrong picture between two cards does not count", () => {
   const w = new Watcher();
   w.see(card("Sol Ring"));

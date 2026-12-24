@@ -11,7 +11,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let guide: [f32; 4] = serde_json::from_value(list["guide"].clone())?;
     let all = list["photos"].as_array().unwrap();
     let n: usize = a.get(3).map_or(40, |n| n.parse().unwrap());
-    let (mut sums, mut levels): ([f64; 10], std::collections::BTreeMap<String, Vec<f64>>) = ([0.0; 10], Default::default());
+    let (mut sums, mut levels): ([f64; 11], std::collections::BTreeMap<String, Vec<f64>>) = ([0.0; 11], Default::default());
     for p in (0..n).map(|i| &all[i * 7919 % all.len()]) {
         let bytes = std::fs::read(format!("{}/{}", a[2], p["file"].as_str().unwrap()))?;
         let mut k = 0;
@@ -31,11 +31,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let t = Instant::now(); std::hint::black_box(s.recognise(&img, guide)); let d = t.elapsed(); lap(t);
         let id = p["id"].as_str().unwrap_or("");
         let name = s.index.sides.iter().find(|c| khonsu_scan::index::uuid(&c.id) == id).map(|c| s.index.names[c.name as usize].as_str());
-        let t = Instant::now(); std::hint::black_box(s.recognise_for(&img, guide, khonsu_scan::Effort { deep: false, known: name })); lap(t);
+        let t = Instant::now(); std::hint::black_box(s.recognise_for(&img, guide, khonsu_scan::Effort { known: name, ..Default::default() })); lap(t);
+        let t = Instant::now(); std::hint::black_box(s.recognise_for(&img, guide, khonsu_scan::Effort { glance: true, ..Default::default() })); lap(t);
         levels.entry(p["level"].as_str().unwrap().into()).or_default().push(d.as_secs_f64() * 1000.0);
     }
     let count = levels.values().map(|v| v.len()).sum::<usize>() as f64;
-    for (name, v) in ["decode", "shrink", "outlines", "tilted", "fingerprint", "closest", "read corner", "read copyright", "recognise", "same card again"].iter().zip(sums) {
+    for (name, v) in ["decode", "shrink", "outlines", "tilted", "fingerprint", "closest", "read corner", "read copyright", "recognise", "same card again", "first glance"].iter().zip(sums) {
         println!("{name:<16}{:>8.2} ms", v / count);
     }
     for (l, mut v) in levels {

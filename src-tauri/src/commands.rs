@@ -761,16 +761,17 @@ pub async fn scan_ready(state: AppStateRef<'_>) -> Result<scan::Ready> {
 }
 
 /// The card in a camera picture (JPEG, base64). `guide`: where the card is expected, 0 to 1.
-/// `deep`: also tilted cards, through glare (slower); `known`: the card already counted.
+/// `deep`: also tilted cards, through glare (slower); `glance`: which card, not yet which
+/// printing; `known`: the card already counted.
 #[tauri::command]
-pub async fn scan_card(state: AppStateRef<'_>, jpeg: String, guide: [f32; 4], deep: bool, known: Option<String>) -> Result<Option<scan::Found>> {
-    state.scan.recognise(jpeg, Some(guide), deep, known).await
+pub async fn scan_card(state: AppStateRef<'_>, jpeg: String, guide: [f32; 4], deep: bool, glance: bool, known: Option<String>) -> Result<Option<scan::Found>> {
+    state.scan.recognise(jpeg, Some(guide), deep, glance, known).await
 }
 
 /// The card in a photo taken before (JPEG, base64).
 #[tauri::command]
 pub async fn scan_photo(state: AppStateRef<'_>, jpeg: String) -> Result<Option<scan::Found>> {
-    state.scan.recognise(jpeg, None, true, None).await
+    state.scan.recognise(jpeg, None, true, false, None).await
 }
 
 /// Learns the cards released since the scanner's list was made. Returns the printings added.

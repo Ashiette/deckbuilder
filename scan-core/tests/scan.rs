@@ -115,11 +115,14 @@ fn an_empty_table_or_an_unknown_card_is_nothing() {
 fn the_card_already_counted_is_only_checked() {
     let s = Scanner::new(index(20), READER).unwrap();
     let p = photo(&card(7), 0.0);
-    let f = s.recognise_for(&p, GUIDE, Effort { deep: false, known: Some("Drawn Card 7") }).unwrap();
+    let f = s.recognise_for(&p, GUIDE, Effort { known: Some("Drawn Card 7"), ..Default::default() }).unwrap();
     assert!(f.read.is_empty() && f.printings.len() == 1);
     assert_eq!(uuid(&s.index.sides[7].id), f.printings[0].scryfall_id);
     // Quick looks do not search for a card that is not in the frame's place.
-    assert!(s.recognise_for(&photo(&card(7), 0.35), GUIDE, Effort { deep: false, known: None }).is_none());
+    assert!(s.recognise_for(&photo(&card(7), 0.35), GUIDE, Effort::default()).is_none());
+    // A glance names the card and reads nothing.
+    let g = s.recognise_for(&p, GUIDE, Effort { glance: true, ..Default::default() }).unwrap();
+    assert!(g.printings[0].name == "Drawn Card 7" && g.read.is_empty() && g.lang.is_none());
 }
 
 #[test]

@@ -39,7 +39,11 @@ pub const CLUES: usize = 15;
 pub const WEIGHTS: [f32; CLUES] = [4.092, 0.533, -0.824, 0.557, 0.212, 0.345, -0.712, 1.396, 0.626, 0.149, 1.422, -0.048, 0.009, 0.318, -0.700];
 /// The first printing's share of the likelihood to call it certain.
 const EXACT: f32 = 0.9;
-/// The same to stop reading.
+/// A card with a single printing: how alike its picture must be to call it certain.
+const ALONE: u16 = 85;
+/// No card, however bad the photo, is this different from itself: nothing is read.
+const NOTHING: u16 = 205;
+/// The same as `EXACT` to stop reading.
 const DECIDED: f32 = 0.98;
 
 /// How much work one picture is worth: the camera sends several a second.
@@ -47,6 +51,8 @@ const DECIDED: f32 = 0.98;
 pub struct Effort<'a> {
     /// Also look for a tilted card, through glare, by its title; if not, only one well placed in the frame.
     pub deep: bool,
+    /// Leave the small print for the next picture: this one only says which card it is.
+    pub glance: bool,
     /// The card already counted: if it is still there, its printing is not looked for again.
     pub known: Option<&'a str>,
 }
@@ -133,7 +139,7 @@ impl Scanner {
 
     /// The card in a JPEG picture. `guide`: where it is expected (x0, y0, x1, y1 from 0 to 1).
     pub fn recognise_jpeg(&self, jpeg: &[u8], guide: [f32; 4]) -> Result<Option<Found>, String> {
-        self.recognise_frame(jpeg, guide, Effort { deep: true, known: None })
+        self.recognise_frame(jpeg, guide, Effort { deep: true, ..Default::default() })
     }
 
     pub fn recognise_frame(&self, jpeg: &[u8], guide: [f32; 4], effort: Effort) -> Result<Option<Found>, String> {
@@ -162,7 +168,7 @@ impl Scanner {
     }
 
     pub fn recognise(&self, img: &Rgb, guide: [f32; 4]) -> Option<Found> {
-        self.recognise_for(img, guide, Effort { deep: true, known: None })
+        self.recognise_for(img, guide, Effort { deep: true, ..Default::default() })
     }
 
     /// `effort`: the camera sends several pictures a second and most need little work.
@@ -186,7 +192,7 @@ impl Scanner {
                     return Some(self.still_there(side, d));
                 }
                 let name = self.same_look(img, first, &full, &mut read).unwrap_or(self.index.sides[side as usize].name);
-                return self.finish(img, &colour, &small, first.card, name, read, &full);
+                return self.finish(img, &colour, &small, first.card, name, read, &full, effort.glance);
             }
         }
         if !effort.deep {
@@ -194,7 +200,7 @@ impl Scanner {
         }
         let mut tries: Vec<Seen> = Vec::new();
         for s in seen {
-            if tries.iter().all(|o| apart(&o.card, &s.card) > 24.0) {
+            if s.best[0].1 <= NOTHING && tries.iter().all(|o| apart(&o.card, &s.card) > 24.0) {
                 tries.push(s);
                 if tries.len() == 3 {
                     break;
@@ -212,7 +218,7 @@ impl Scanner {
                     _ => None,
                 };
                 if let Some(name) = name {
-                    return self.finish(img, &colour, &small, s.card, name, read, &full);
+                    return self.finish(img, &colour, &small, s.card, name, read, &full, effort.glance);
                 }
             }
         }
@@ -223,7 +229,7 @@ impl Scanner {
             line.add(&texts, true);
             read.extend(texts);
             if let Some(i) = line.any(&self.index).filter(|&i| self.difference(s, i) <= MAYBE) {
-                return self.finish(img, &colour, &small, s.card, self.index.sides[i as usize].name, read, &full);
+                return self.finish(img, &colour, &small, s.card, self.index.sides[i as usize].name, read, &full, effort.glance);
             }
         }
         None
@@ -234,8 +240,8 @@ impl Scanner {
     /// to be the same one.
     fn look_at(&self, colour: &Rgb, small: &image::Gray, even: &image::Gray, guide: [f32; 4], step: usize, seen: &mut Vec<Seen>) {
         let outlines = match step {
-            0 => outline::outlines(even, guide, 12),
-            1 => outline::tilted(even, 28),
+            0 => outline::outlines(even, guide, 8),
+            1 => outline::tilted(even, 18),
             _ => seen.iter().take(8).map(|s| [s.card[2], s.card[3], s.card[0], s.card[1]]).collect(),
         };
         for c in outlines {
@@ -314,7 +320,8 @@ impl Scanner {
     }
 
     /// The card is known: its corners exactly, then which printing it is.
-    fn finish(&self, img: &Rgb, colour: &Rgb, small: &image::Gray, card: Quad, name: u32, read: Vec<String>, full: &dyn Fn(&Quad) -> Quad) -> Option<Found> {
+    #[allow(clippy::too_many_arguments)]
+    fn finish(&self, img: &Rgb, colour: &Rgb, small: &image::Gray, card: Quad, name: u32, read: Vec<String>, full: &dyn Fn(&Quad) -> Quad, glance: bool) -> Option<Found> {
         let seen = |card: Quad| Seen { card, best: Vec::new(), matcher: Matcher::new(&fingerprint(colour, &card)) };
         let least = |s: &Seen| self.index.printings(name).iter().map(|&i| self.difference(s, i)).min().unwrap_or(u16::MAX);
         let mut own = seen(card);
@@ -323,7 +330,7 @@ impl Scanner {
         if least(&new) <= least(&own) + 15 {
             own = new;
         }
-        self.which_printing(img, &own, &full(&own.card), name, read)
+        self.which_printing(img, &own, &full(&own.card), name, read, glance)
     }
 
     /// Is the border white? None when it cannot be told (a coloured or missing border).
@@ -344,7 +351,7 @@ impl Scanner {
     }
 
     /// Which printing of the card: those that look like it, ranked by everything that tells them apart.
-    fn which_printing(&self, img: &Rgb, seen: &Seen, card: &Quad, name: u32, mut read: Vec<String>) -> Option<Found> {
+    fn which_printing(&self, img: &Rgb, seen: &Seen, card: &Quad, name: u32, mut read: Vec<String>, glance: bool) -> Option<Found> {
         let side = |i: u32| &self.index.sides[i as usize];
         let mut close: Vec<(u32, u16)> = self.index.printings(name).iter().map(|&i| (i, self.difference(seen, i))).collect();
         close.sort_by_key(|c| c.1);
@@ -358,7 +365,7 @@ impl Scanner {
         let mut print = Print::default();
         let mut line = text::BottomLine::default();
         let (mut ranked, mut clues, mut share) = self.rank(&close, best, None, &print, white, mark, &symbol);
-        if modern {
+        if modern && !glance {
             // The lower line first: the set, and the language, which nothing else says.
             let lines = self.reader.lines(img, card, text::CORNER, 0.018, 2);
             for (k, l) in lines.into_iter().rev().enumerate() {
@@ -371,7 +378,7 @@ impl Scanner {
                 (ranked, clues, share) = self.rank(&close, best, line.exact(&self.index, name), &print, white, mark, &symbol);
             }
         }
-        if old && share <= DECIDED {
+        if old && share <= DECIDED && !glance {
             // From the bottom up: the last line usually has the year and the number.
             for l in self.reader.lines(img, card, text::COPYRIGHT, 0.018, 2).into_iter().rev() {
                 let Some(l) = self.reader.read_line(img, card, text::COPYRIGHT, l) else { continue };
@@ -396,7 +403,7 @@ impl Scanner {
             _ => None,
         };
         Some(Found {
-            exact: share > EXACT && (ranked.len() > 1 || best <= SURE),
+            exact: share > EXACT && (ranked.len() > 1 || best <= ALONE),
             lang: line.lang.clone(),
             foil,
             corners: card.map(|p| [p[0] / img.w as f32, p[1] / img.h as f32]),
