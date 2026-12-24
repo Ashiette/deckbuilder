@@ -880,5 +880,10 @@
       "Don't use a hexagon for anything but a bracket.",
       "Don't animate blur, or run endless animations in lists or tabs kept open."
     ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "6677956bc0f2dc8a69c0dfa68e1de4f7fae1f17b8247f19e406fd9f266765bf0"
   }
 }
