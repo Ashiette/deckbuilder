@@ -627,8 +627,9 @@
   .sp {
     flex: 1;
   }
+  /* Dark enough to read on the palest art. */
   .act {
-    background: rgba(0, 0, 0, 0.45);
+    background: rgba(0, 0, 0, 0.7);
     color: #fff;
     border-color: rgba(255, 255, 255, 0.25);
     cursor: pointer;

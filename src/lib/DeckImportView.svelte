@@ -1347,17 +1347,24 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* White words on the status colour, darkened: the dark theme's colours are paler. */
+  .it .st {
+    --keep: 85%;
+  }
+  :global([data-theme="dark"]) .it .st {
+    --keep: 60%;
+  }
   .it .st.box {
-    background: color-mix(in srgb, var(--st-box) 80%, #000);
+    background: color-mix(in srgb, var(--st-box) var(--keep), #000);
   }
   .it .st.deck {
-    background: color-mix(in srgb, var(--st-other) 75%, #000);
+    background: color-mix(in srgb, var(--st-other) var(--keep), #000);
   }
   .it .st.here {
-    background: color-mix(in srgb, var(--win) 70%, #000);
+    background: color-mix(in srgb, var(--win) var(--keep), #000);
   }
   .it .st.miss {
-    background: color-mix(in srgb, var(--danger) 85%, #000);
+    background: color-mix(in srgb, var(--danger) var(--keep), #000);
   }
   .it .st.basic {
     background: rgba(10, 12, 30, 0.7);

@@ -229,7 +229,7 @@
     border-radius: 999px;
     background: color-mix(in srgb, var(--danger) 16%, transparent);
     border: 1px solid color-mix(in srgb, var(--danger) 50%, transparent);
-    color: var(--danger);
+    color: color-mix(in srgb, var(--danger) 65%, var(--text));
   }
   .card :global(.chev) {
     color: var(--muted);

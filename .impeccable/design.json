@@ -322,16 +322,16 @@
       "danger": {
         "role": "status",
         "displayName": "Danger",
-        "canonical": "#ff6b74",
+        "canonical": "#ff8a90",
         "tonalRamp": [
-          "oklch(15% 0.081 19)",
-          "oklch(26% 0.126 19)",
-          "oklch(38% 0.162 19)",
-          "oklch(49% 0.181 19)",
-          "oklch(61% 0.181 19)",
-          "oklch(72% 0.144 19)",
-          "oklch(84% 0.090 19)",
-          "oklch(95% 0.036 19)"
+          "oklch(15% 0.064 18)",
+          "oklch(26% 0.099 18)",
+          "oklch(38% 0.128 18)",
+          "oklch(49% 0.142 18)",
+          "oklch(61% 0.142 18)",
+          "oklch(72% 0.113 18)",
+          "oklch(84% 0.071 18)",
+          "oklch(95% 0.028 18)"
         ]
       },
       "info": {
@@ -367,16 +367,16 @@
       "status-box": {
         "role": "status",
         "displayName": "Status box",
-        "canonical": "#5aa6cf",
+        "canonical": "#6cb4db",
         "tonalRamp": [
-          "oklch(15% 0.043 234)",
-          "oklch(26% 0.068 234)",
-          "oklch(38% 0.087 234)",
-          "oklch(49% 0.097 234)",
-          "oklch(61% 0.097 234)",
-          "oklch(72% 0.077 234)",
-          "oklch(84% 0.048 234)",
-          "oklch(95% 0.019 234)"
+          "oklch(15% 0.041 234)",
+          "oklch(26% 0.064 234)",
+          "oklch(38% 0.083 234)",
+          "oklch(49% 0.092 234)",
+          "oklch(61% 0.092 234)",
+          "oklch(72% 0.073 234)",
+          "oklch(84% 0.046 234)",
+          "oklch(95% 0.018 234)"
         ]
       },
       "status-other-deck": {
@@ -844,7 +844,7 @@
       "refersTo": "list-panel",
       "description": "A subject and its rows: art, name, second line, value.",
       "html": "<section class=\"ds-panel\"><h3>Added</h3><div class=\"ds-row\"><span class=\"ds-art\"></span><span class=\"ds-text\"><span>Liesa, Shroud of Dusk</span><small>In a box</small></span></div><div class=\"ds-row\"><span class=\"ds-art\"></span><span class=\"ds-text\"><span>Smothering Tithe</span><small class=\"ds-missing\">Missing</small></span></div></section>",
-      "css": ".ds-panel { font-family: \"Mulish Variable\", Mulish, system-ui, sans-serif; min-width: 280px; padding: 12px 14px; border-radius: 22px; color: var(--text, hsl(225, 30%, 95%)); background: var(--glass-strong, hsla(225, 50%, 16%, 0.74)); border: 1px solid var(--edge, hsla(225, 60%, 78%, 0.16)); } .ds-panel h3 { margin: 0 0 10px; font-size: 17px; font-weight: 500; } .ds-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--edge, hsla(225, 60%, 78%, 0.16)); } .ds-art { width: 56px; height: 40px; border-radius: 8px; background: linear-gradient(135deg, var(--bg2, hsl(225, 50%, 13%)), var(--a2, hsl(298, 80%, 46%))); } .ds-text { display: flex; flex-direction: column; font-size: 15px; } .ds-text small { font-size: 12px; color: var(--st-box, #5aa6cf); } .ds-text .ds-missing { color: var(--danger, #ff6b74); }"
+      "css": ".ds-panel { font-family: \"Mulish Variable\", Mulish, system-ui, sans-serif; min-width: 280px; padding: 12px 14px; border-radius: 22px; color: var(--text, hsl(225, 30%, 95%)); background: var(--glass-strong, hsla(225, 50%, 16%, 0.74)); border: 1px solid var(--edge, hsla(225, 60%, 78%, 0.16)); } .ds-panel h3 { margin: 0 0 10px; font-size: 17px; font-weight: 500; } .ds-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--edge, hsla(225, 60%, 78%, 0.16)); } .ds-art { width: 56px; height: 40px; border-radius: 8px; background: linear-gradient(135deg, var(--bg2, hsl(225, 50%, 13%)), var(--a2, hsl(298, 80%, 46%))); } .ds-text { display: flex; flex-direction: column; font-size: 15px; } .ds-text small { font-size: 12px; color: var(--st-box, #6cb4db); } .ds-text .ds-missing { color: var(--danger, #ff8a90); }"
     },
     {
       "name": "Phone Tab Bar",
@@ -929,6 +929,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "dd54857903c3264f7f5fa8f2dde664dfee0f49a5000dade9cc553edd6305d2dc"
+    "digest": "4aa5eb0c1e3f6eeafff4bb0f73e8b4bbda7d9f1a3f6e890026c34527333c1f15"
   }
 }

@@ -39,6 +39,26 @@ test("colours that could be read already are left alone", () => {
   assert.deepEqual([c.text, c.b1, c.b2, c.white], [66, 66, 46, true]);
 });
 
+test("the dark theme's statuses can be read on every panel, and white on them where they are filled", () => {
+  const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16) / 255);
+  const v = themeVars({ tint: 225, accent: 280, light: false }, true);
+  for (const k of ["--st-here", "--st-box", "--st-other", "--danger", "--win", "--info", "--good", "--warn"]) {
+    for (let tint = 0; tint < 360; tint += 5) for (const g of grounds(tint, true)) assert.ok(contrast(hex(v[k]), g) >= AA, `${k} on tint ${tint}`);
+  }
+  // The import screen's words on the pictures (DeckImportView, --keep: 60%).
+  for (const k of ["--st-box", "--st-other", "--win", "--danger"]) assert.ok(contrast([1, 1, 1], over(hex(v[k]), 0.6, [0, 0, 0])) >= AA, `white on ${k}`);
+});
+
+test("the red badges can be read on their own tint", () => {
+  const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16) / 255);
+  for (const dark of [true, false])
+    for (let tint = 0; tint < 360; tint += 5) {
+      const red = dark ? hex(themeVars({ tint, accent: 0, light: false }, true)["--danger"]) : hsl(...DAY_STATUS.red);
+      const text = dark ? hsl(tint, 30, 95) : hsl(tint, 45, 11);
+      for (const g of grounds(tint, dark)) assert.ok(contrast(over(red, 0.65, text), over(red, 0.16, g)) >= AA, `tint ${tint} dark ${dark}`);
+    }
+});
+
 test("the light theme's statuses can be read on every panel", () => {
   for (const [name, c] of Object.entries(DAY_STATUS))
     for (let tint = 0; tint < 360; tint += 5) for (const g of grounds(tint, false).slice(2)) assert.ok(contrast(hsl(...c), g) >= AA, `${name} on tint ${tint}`);
