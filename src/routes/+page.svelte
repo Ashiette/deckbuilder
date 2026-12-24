@@ -23,7 +23,7 @@
   import { clearLiveGame, keep, liveGame, remember, saveLiveGame, syncSettings } from "$lib/api";
   import { sync } from "$lib/sync.svelte";
   import { startTheme } from "$lib/theme.svelte";
-  import { pager, slide } from "$lib/pager";
+  import { pager, slide, swipeBack } from "$lib/pager";
   import TabScope from "$lib/TabScope.svelte";
   import { dataState, offerLocalUndo } from "$lib/undo.svelte";
   import { SvelteSet } from "svelte/reactivity";
@@ -349,7 +349,7 @@
                   {#key jumpVersion}<ListsView onplay={(uid) => ((playWith = uid), (play = live ? "table" : "setup"))} />{/key}
                 {:else}
                   <!-- Settings, Play a game and Log a game load the first time they open (a lighter start). -->
-                  {#await import("$lib/SettingsView.svelte") then { default: SettingsView }}<SettingsView bind:page={settingsPage} />{/await}
+                  {#await import("$lib/SettingsView.svelte") then { default: SettingsView }}<SettingsView bind:page={settingsPage} onback={() => go("home")} />{/await}
                 {/if}
               </div>
             </TabScope>
@@ -383,7 +383,7 @@
 {#if searchCard}<CardDetailView page="search" oracleId={searchCard} onclose={() => (searchCard = null)} />{/if}
 
 {#if play === "setup"}
-  <div class="play-setup">
+  <div class="play-setup" use:swipeBack={() => ((playWith = null), (play = null))}>
     {#await import("$lib/PlaySetup.svelte") then { default: PlaySetup }}<PlaySetup opponent={playWith} onstart={(t) => ((playWith = null), startGame(t))} oncancel={() => ((playWith = null), (play = null))} />{/await}
   </div>
 {:else if play === "table" && live}

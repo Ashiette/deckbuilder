@@ -7,6 +7,7 @@
   const tg = t.games;
   import { onMount, untrack } from "svelte";
   import { BACK, backable } from "$lib/back";
+  import { swipeBack } from "$lib/pager";
   import Plus from "@lucide/svelte/icons/plus";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Trash2 from "@lucide/svelte/icons/trash-2";
@@ -40,15 +41,18 @@
   // Back gesture: a game's page goes back to the list, the list goes back where it came from. Inside a
   // deck, the deck screen closes the list (it shows this screen); a game's page is closed here.
   const active = tabActive();
+  /** ‹, on the screen showing: from a game's page to the list (or Home, opened from there), from the list out. */
+  function leave() {
+    if (openId !== null && !wide && !direct) openId = null;
+    else onback();
+  }
   $effect(() => {
     if (!active() || (deck !== null && (openId === null || wide || direct))) return;
     return untrack(() =>
       backable(() => {
-        if (openId !== null && !wide && !direct) {
-          openId = null;
-          return true;
-        }
-        onback();
+        const inside = openId !== null && !wide && !direct;
+        leave();
+        return inside;
       }, BACK.inner),
     );
   });
@@ -311,7 +315,7 @@
   {/if}
 {/snippet}
 
-<div class="history" class:wide>
+<div class="history" class:wide use:swipeBack={leave}>
   {#if error}<p class="error">{error}</p>{/if}
   {#if wide}
     <section class="col list-col glass">
@@ -348,6 +352,10 @@
 {/if}
 
 <style>
+  /* As tall as the screen, so a swipe back works below a short page too. */
+  .history:not(.wide) {
+    min-height: 75vh;
+  }
   .history {
     max-width: 760px;
     margin: 0 auto;

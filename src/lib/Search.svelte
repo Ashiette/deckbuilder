@@ -11,6 +11,7 @@
   import User from "@lucide/svelte/icons/user";
   import { portal } from "$lib/portal";
   import { backable } from "$lib/back";
+  import { swipeBack } from "$lib/pager";
   import { cardImage, searchAll, type SearchResults } from "$lib/api";
 
   export type Hit =
@@ -72,7 +73,7 @@
 </script>
 
 <div class="shade" use:portal onclick={onclose} role="presentation"></div>
-<div class="search" use:portal role="dialog" aria-label={tm.search}>
+<div class="search" use:portal use:swipeBack={onclose} role="dialog" aria-label={tm.search}>
   <div class="field glass">
     <SearchIcon size={20} />
     <input bind:this={input} bind:value={query} onkeydown={key} placeholder={tm.searchPlaceholder} type="search" enterkeyhint="search" />

@@ -33,6 +33,7 @@
   } from "$lib/api";
   import { portal } from "$lib/portal";
   import { backable } from "$lib/back";
+  import { swipeBack } from "$lib/pager";
   import { screen } from "$lib/size.svelte";
   import { euros } from "$lib/euros";
   import { showCommander, theme } from "$lib/theme.svelte";
@@ -504,6 +505,7 @@
   class:wide
   class:dragging
   use:portal
+  use:swipeBack={back}
   ondragover={(e) => (e.preventDefault(), (dragging = true))}
   ondragleave={(e) => e.target === e.currentTarget && (dragging = false)}
   ondrop={drop}
@@ -1451,6 +1453,10 @@
     flex-direction: column;
     gap: 6px;
     background: color-mix(in srgb, var(--bg) 86%, transparent);
+  }
+  /* Swiping back: stays in place on a scrolled list (lib/pager.ts, swipeBack). */
+  :global(html.swiping) .bar {
+    translate: 0 var(--scrolled, 0px);
   }
   .bar .primary {
     width: 100%;

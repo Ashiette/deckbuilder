@@ -289,6 +289,30 @@ export function pager(node: HTMLElement, options: PagerOptions) {
   };
 }
 
+/** A screen opened from another one: a swipe right anywhere on it goes back, the screen following the
+ *  finger (`done`: what its ‹ does). A swipe left is left to the tabs around it. */
+export function swipeBack(node: HTMLElement, done: () => unknown) {
+  let go = done;
+  // A moved element takes its `position: fixed` parts along with its scrolling: they correct it with this.
+  const scrolled = () => node.style.setProperty("--scrolled", `${node.scrollTop}px`);
+  node.addEventListener("touchstart", scrolled, { passive: true });
+  const p = pager(node, {
+    index: 0,
+    count: 1,
+    onchange: () => {},
+    back: { el: () => node, under: () => null, done: () => void go() },
+  });
+  return {
+    update(next: () => unknown) {
+      go = next;
+    },
+    destroy() {
+      node.removeEventListener("touchstart", scrolled);
+      p.destroy();
+    },
+  };
+}
+
 /** One item that a sideways swipe replaces by the previous or next one (card details): it follows the
  *  finger, and past a third of the width (or a flick) it leaves, `go(dir)` loads the other item, and
  *  the new one comes in from the other side. `can(dir)`: there is one that way. */

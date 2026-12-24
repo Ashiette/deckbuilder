@@ -7,6 +7,7 @@
   import { onMount, untrack } from "svelte";
   import { tabActive } from "$lib/tabs";
   import { BACK, backable } from "$lib/back";
+  import { swipeBack } from "$lib/pager";
   import ImageIcon from "@lucide/svelte/icons/image";
   import Swords from "@lucide/svelte/icons/swords";
   import Printer from "@lucide/svelte/icons/printer";
@@ -55,7 +56,7 @@
   import { frenchWork, refreshFrench } from "$lib/cardnames.svelte";
   const ts = t.settings;
 
-  let { page = $bindable("main") }: { page?: "main" | "import" } = $props();
+  let { page = $bindable("main"), onback }: { page?: "main" | "import"; /** Leaves Settings (a swipe right). */ onback?: () => void } = $props();
 
   type Section = "cards" | "look" | "play" | "proxies" | "profile" | "import" | "sync" | "backup" | "data" | "about";
   const wide = $derived(screen.size === "middle" || screen.size === "pc");
@@ -259,12 +260,12 @@
 </script>
 
 {#if page === "import"}
-  <div class="view">
+  <div class="view" use:swipeBack={() => (page = "main")}>
     <button class="back" onclick={() => (page = "main")}><ChevronLeft size={18} /> {ts.title}</button>
     <ImportView />
   </div>
 {:else}
-  <div class="settings" class:wide>
+  <div class="settings" class:wide use:swipeBack={() => (!wide && section !== null ? (section = null) : onback?.())}>
     {#if wide || section === null}
       <nav class="list" aria-label={ts.title}>
         {#each SECTIONS as [k, label, Icon, sub] (k)}
@@ -595,6 +596,11 @@
 {/snippet}
 
 <style>
+  /* As tall as the screen, so a swipe back works below a short page too. */
+  .view,
+  .settings:not(.wide) {
+    min-height: 75vh;
+  }
   .back {
     display: inline-flex;
     align-items: center;
