@@ -1,5 +1,5 @@
 //! Time of each kind of work: scan-time <index> <folder with photos.json> [how many]
-use khonsu_scan::{Scanner, fingerprint::*, image::*, index::Index, outline, reader::strip, text};
+use khonsu_scan::{Scanner, look::*, image::*, index::Index, outline, reader::strip, text};
 use std::time::Instant;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -18,10 +18,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut lap = |t: Instant| { sums[k] += t.elapsed().as_secs_f64() * 1000.0; k += 1; };
         let whole = Instant::now();
         let t = Instant::now(); let img = Rgb::from_jpeg(&bytes)?; lap(t);
-        let t = Instant::now(); let g = img.gray().shrink(outline::WORK); lap(t);
+        let t = Instant::now(); let c = img.shrink(outline::WORK); let g = c.gray(); lap(t);
         let t = Instant::now(); let q = outline::outlines(&g, guide, 12); lap(t);
         let t = Instant::now(); std::hint::black_box(outline::tilted(&g, 28)); lap(t);
-        let t = Instant::now(); let f = fingerprint(&g, &q[0]); lap(t);
+        let t = Instant::now(); let f = fingerprint(&c, &q[0]); lap(t);
         let t = Instant::now(); std::hint::black_box(s.index.closest(&Matcher::new(&f), 12)); lap(t);
         let corners: [[f32; 2]; 4] = serde_json::from_value(p["corners"].clone())?;
         let card = corners.map(|c| [c[0] * img.w as f32, c[1] * img.h as f32]);

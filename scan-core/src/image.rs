@@ -38,7 +38,7 @@ impl Rgb {
         Gray { w: self.w, h: self.h, px }
     }
 
-    fn at(&self, x: f32, y: f32) -> [f32; 3] {
+    pub fn at(&self, x: f32, y: f32) -> [f32; 3] {
         let x = x.clamp(0.0, (self.w - 1) as f32);
         let y = y.clamp(0.0, (self.h - 1) as f32);
         let (x0, y0) = (x as usize, y as usize);
@@ -49,6 +49,30 @@ impl Rgb {
         std::array::from_fn(|i| {
             (a[i] as f32 * (1.0 - fx) + b[i] as f32 * fx) * (1.0 - fy) + (c[i] as f32 * (1.0 - fx) + d[i] as f32 * fx) * fy
         })
+    }
+
+    /// Shrunk by averaging, to about `h` pixels high (never enlarged).
+    pub fn shrink(&self, h: usize) -> Rgb {
+        if h >= self.h {
+            return self.clone();
+        }
+        let w = (self.w * h).div_ceil(self.h).max(1);
+        let columns: Vec<(usize, usize)> = (0..w).map(|x| (x * self.w / w, ((x + 1) * self.w / w).max(x * self.w / w + 1))).collect();
+        let mut px = Vec::with_capacity(w * h);
+        for y in 0..h {
+            let (y0, y1) = (y * self.h / h, ((y + 1) * self.h / h).max(y * self.h / h + 1));
+            for &(x0, x1) in &columns {
+                let mut s = [0u32; 3];
+                for r in y0..y1 {
+                    for p in &self.px[r * self.w + x0..r * self.w + x1] {
+                        (0..3).for_each(|k| s[k] += p[k] as u32);
+                    }
+                }
+                let n = ((y1 - y0) * (x1 - x0)) as u32;
+                px.push(s.map(|v| ((v + n / 2) / n) as u8));
+            }
+        }
+        Rgb { w, h, px }
     }
 
     /// A part of the card (x0, y0, x1, y1 from 0 to 1) drawn flat, `w` by `h`.

@@ -2,7 +2,7 @@
 //! build-index <default-cards.jsonl.gz> <folder of <id>_<side>.jpg> <date> <index out>
 //! build-index --missing <default-cards.jsonl.gz> <folder>: the pictures to download, as a curl configuration.
 
-use khonsu_scan::fingerprint::fingerprint;
+use khonsu_scan::look::fingerprint;
 use khonsu_scan::image::{Rgb, whole};
 use khonsu_scan::index::*;
 use serde_json::Value;
@@ -43,7 +43,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 sc.spawn(move || {
                     let one = |(s, f): (&mut Side, &String)| {
                         let Some(img) = std::fs::read(f).ok().and_then(|b| Rgb::from_jpeg(&b).ok()) else { return false };
-                        s.print = fingerprint(&img.gray(), &whole(img.w, img.h)).bits;
+                        s.print = fingerprint(&img, &whole(img.w, img.h)).bits;
                         true
                     };
                     sides.iter_mut().zip(files).map(one).collect::<Vec<_>>()

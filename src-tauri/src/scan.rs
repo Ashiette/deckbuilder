@@ -7,7 +7,7 @@ use crate::error::{Error, Result};
 use base64::Engine;
 use futures::stream::{self, StreamExt};
 use khonsu_scan::{Effort, Scanner};
-use khonsu_scan::fingerprint::fingerprint;
+use khonsu_scan::look::fingerprint;
 use khonsu_scan::image::{Rgb, whole};
 use khonsu_scan::index::{Builder, Index};
 use serde::Serialize;
@@ -109,7 +109,7 @@ pub async fn update(state: &AppState) -> Result<usize> {
             let bytes = http.get(&url).send().await?.error_for_status()?.bytes().await?;
             let made = tauri::async_runtime::spawn_blocking(move || {
                 let img = Rgb::from_jpeg(&bytes).ok()?;
-                side.print = fingerprint(&img.gray(), &whole(img.w, img.h)).bits;
+                side.print = fingerprint(&img, &whole(img.w, img.h)).bits;
                 Some(side)
             });
             Ok::<_, Error>(made.await.map_err(other)?)

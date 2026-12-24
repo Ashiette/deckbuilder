@@ -1,6 +1,6 @@
 //! Recognises a Magic card in a picture, without network. Three steps, the last two checking each other:
-//! 1. `outline`: the likely outlines of the card in the picture;
-//! 2. `fingerprint` + `index`: the outline whose picture looks like a known card gives the card;
+//! 1. `outline` + `sides`: the likely outlines of the card in the picture, then its sides exactly;
+//! 2. `look` + `index`: the outline whose picture looks like a known card gives the card;
 //! 3. `reader`: the collector line at the bottom gives the exact printing (set, number, language, foil).
 //!
 //! What is printed changed over the years, so step 3 depends on the frame:
@@ -8,10 +8,9 @@
 //! - 1998 to 2014: "... Wizards of the Coast, Inc. 182/350", no set code;
 //! - before Exodus (1998): no number at all; only the art, the frame, the border and the year help.
 
-pub mod fingerprint;
-
 pub mod image;
 pub mod index;
+pub mod look;
 pub mod outline;
 pub mod reader;
 pub mod sides;
@@ -19,21 +18,17 @@ pub mod signs;
 pub mod symbols;
 pub mod text;
 
-use fingerprint::{Matcher, fingerprint};
 use image::{Quad, Rgb};
 use index::Index;
+use look::{Matcher, fingerprint};
 use reader::{Line, Reader};
 use serde::Serialize;
 
 /// Under this, the picture alone is enough; between the two, the title has to agree.
-const SURE: u16 = 125;
-/// The same after moving the corners to make it look as alike as possible.
-const ADJUSTED: u16 = 100;
-const MAYBE: u16 = 300;
+const SURE: u16 = 95;
+const MAYBE: u16 = 200;
 /// As alike as a good photo gets: no better outline is looked for.
-const CLEAR: u16 = 45;
-/// How many outlines have their sides placed exactly, at each step.
-const FINE: usize = 5;
+const CLEAR: u16 = 50;
 /// Another card this close to the best one is a look-alike: the title is read.
 const RIVAL: u16 = 45;
 /// Printings of the same card this close to the best one could be it: the text decides.
@@ -107,8 +102,6 @@ struct Seen {
     card: Quad,
     best: Vec<(u32, u16)>,
     matcher: Matcher,
-    /// Its sides were placed exactly.
-    fine: bool,
 }
 
 /// How far apart two outlines are: the sum over the corners.
@@ -162,50 +155,13 @@ impl Scanner {
         if img.w < 60 || img.h < 80 {
             return None;
         }
-        let small = img.gray().shrink(outline::WORK);
+        let colour = img.shrink(outline::WORK);
+        let small = colour.gray();
         let scale = (img.w as f32 / small.w as f32, img.h as f32 / small.h as f32);
         let full = |c: &Quad| c.map(|p| [p[0] * scale.0, p[1] * scale.1]);
-        let look = |card: Quad| {
-            let matcher = Matcher::new(&fingerprint(&small, &card));
-            Seen { card, best: self.index.closest(&matcher, 12), matcher, fine: false }
-        };
-        let turned = |c: &Quad| [c[2], c[3], c[0], c[1]];
-        // First where the frame says, then anywhere and tilted, then upside down.
         let mut seen: Vec<Seen> = Vec::new();
         for step in 0..if effort.deep { 3 } else { 1 } {
-            let more: Vec<Quad> = match step {
-                0 => outline::outlines(&small, guide, 12),
-                1 => outline::tilted(&small, 28),
-                _ => seen.iter().take(8).map(|s| turned(&s.card)).collect(),
-            };
-            for c in more {
-                let s = look(c);
-                let clear = s.best.first().is_some_and(|b| b.1 <= CLEAR);
-                seen.push(s);
-                if clear {
-                    break;
-                }
-            }
-            seen.sort_by_key(|s| s.best.first().map_or(u16::MAX, |b| b.1));
-            // The likeliest outlines with their sides placed exactly: the right one then looks far more alike.
-            if seen.first()?.best.first()?.1 > CLEAR {
-                let mut fine: Vec<Seen> = Vec::new();
-                for s in seen.iter().filter(|s| !s.fine) {
-                    let q = self.sides.better(&small, &s.card);
-                    if fine.iter().any(|o| apart(&o.card, &q) < 8.0) {
-                        continue;
-                    }
-                    let mut new = look(self.sides.better(&small, &q));
-                    new.fine = true;
-                    let clear = new.best[0].1 <= CLEAR;
-                    fine.push(new);
-                    if clear || fine.len() == FINE {
-                        break;
-                    }
-                }
-                seen.extend(fine);
-                seen.sort_by_key(|s| s.best.first().map_or(u16::MAX, |b| b.1));
-            }
+            self.look_at(&colour, &small, guide, step, &mut seen);
             let first = seen.first()?;
             let (side, d) = *first.best.first()?;
             if d <= SURE {
@@ -214,41 +170,33 @@ impl Scanner {
                     return Some(self.still_there(side, d));
                 }
                 let name = self.same_look(img, first, &full, &mut read).unwrap_or(self.index.sides[side as usize].name);
-                return self.finish(img, &small, first.card, name, read, &full);
+                return self.finish(img, &colour, &small, first.card, name, read, &full);
             }
         }
         if !effort.deep {
             return None;
         }
-        // Nearly right corners make a card look like others: move them towards the likeliest cards.
         let mut tries: Vec<Seen> = Vec::new();
-        for s in &seen {
+        for s in seen {
             if tries.iter().all(|o| apart(&o.card, &s.card) > 24.0) {
-                let (q, d) = s.best.iter().take(2).map(|b| self.adjust(&small, s.card, b.0, &[0.02, 0.008])).min_by_key(|a| a.1)?;
-                let new = look(q);
-                if d <= ADJUSTED && new.best[0].1 <= d {
-                    let name = self.index.sides[new.best[0].0 as usize].name;
-                    return self.finish(img, &small, q, name, Vec::new(), &full);
-                }
-                tries.push(new);
-                if tries.len() == 4 {
+                tries.push(s);
+                if tries.len() == 3 {
                     break;
                 }
             }
         }
         // The picture is not enough (glare, blur, a new card): what is written has to agree with it.
-        tries.sort_by_key(|s| s.best[0].1);
         let mut read = Vec::new();
-        for s in tries.iter().take(3) {
+        for s in &tries {
             for Line { text: line, .. } in self.reader.read_lines(img, &full(&s.card), text::TITLE, 0.036, 1) {
                 read.push(line.clone());
                 let near = |name: u32| self.index.printings(name).iter().map(|&i| self.difference(s, i)).min().unwrap_or(u16::MAX);
                 let name = match self.titles.find(&line) {
-                    Some((name, alike)) if near(name) <= if alike > 0.9 { MAYBE + 40 } else { MAYBE } => Some(name),
+                    Some((name, alike)) if near(name) <= if alike > 0.9 { MAYBE + 120 } else { MAYBE } => Some(name),
                     _ => None,
                 };
                 if let Some(name) = name {
-                    return self.finish(img, &small, s.card, name, read, &full);
+                    return self.finish(img, &colour, &small, s.card, name, read, &full);
                 }
             }
         }
@@ -259,10 +207,52 @@ impl Scanner {
             line.add(&texts, true);
             read.extend(texts);
             if let Some(i) = line.any(&self.index).filter(|&i| self.difference(s, i) <= MAYBE) {
-                return self.finish(img, &small, s.card, self.index.sides[i as usize].name, read, &full);
+                return self.finish(img, &colour, &small, s.card, self.index.sides[i as usize].name, read, &full);
             }
         }
         None
+    }
+
+    /// Looks for the card, best guess first in `seen`. Step 0: where the frame says; 1: anywhere and tilted;
+    /// 2: upside down. Each outline has its sides placed exactly before it is compared: many then turn out
+    /// to be the same one.
+    fn look_at(&self, colour: &Rgb, small: &image::Gray, guide: [f32; 4], step: usize, seen: &mut Vec<Seen>) {
+        let outlines = match step {
+            0 => outline::outlines(small, guide, 12),
+            1 => outline::tilted(small, 28),
+            _ => seen.iter().take(8).map(|s| [s.card[2], s.card[3], s.card[0], s.card[1]]).collect(),
+        };
+        for c in outlines {
+            let once = self.sides.better(small, &c);
+            if seen.iter().any(|o| apart(&o.card, &once) < 6.0) {
+                continue;
+            }
+            let card = self.sides.better(small, &once);
+            if seen.iter().any(|o| apart(&o.card, &card) < 6.0) {
+                continue;
+            }
+            let matcher = Matcher::new(&fingerprint(colour, &card));
+            let s = Seen { card, best: self.index.closest(&matcher, 12), matcher };
+            let clear = s.best[0].1 <= CLEAR;
+            seen.push(s);
+            if clear {
+                break;
+            }
+        }
+        seen.sort_by_key(|s| s.best[0].1);
+    }
+
+    /// For measuring: the closest card after each step, whatever the difference.
+    pub fn closest_card(&self, img: &Rgb, guide: [f32; 4]) -> Vec<(u32, u16)> {
+        let colour = img.shrink(outline::WORK);
+        let small = colour.gray();
+        let mut seen = Vec::new();
+        (0..3)
+            .filter_map(|step| {
+                self.look_at(&colour, &small, guide, step, &mut seen);
+                seen.first().map(|s| (self.index.sides[s.best[0].0 as usize].name, s.best[0].1))
+            })
+            .collect()
     }
 
     /// The card that was already counted: nothing more to find out.
@@ -288,8 +278,7 @@ impl Scanner {
         if rivals.iter().all(|&i| side(i).name == side(rivals[0]).name) {
             return None;
         }
-        let (corners, _) = self.adjust(&img.gray().shrink(outline::WORK), seen.card, rivals[0], &[0.012, 0.006, 0.003]);
-        let line = self.reader.read_lines(img, &full(&corners), text::TITLE, 0.036, 1).pop()?.text;
+        let line = self.reader.read_lines(img, &full(&seen.card), text::TITLE, 0.036, 1).pop()?.text;
         read.push(line.clone());
         let like = |i: u32| text::same_title(&line, &self.index.names[side(i).title as usize]);
         let (i, much) = rivals.iter().map(|&i| (i, like(i))).max_by(|a, b| a.1.total_cmp(&b.1))?;
@@ -301,59 +290,16 @@ impl Scanner {
     }
 
     /// The card is known: its corners exactly, then which printing it is.
-    fn finish(&self, img: &Rgb, small: &image::Gray, card: Quad, name: u32, read: Vec<String>, full: &dyn Fn(&Quad) -> Quad) -> Option<Found> {
-        let m = Matcher::new(&fingerprint(small, &card));
-        let side = *self.index.printings(name).iter().min_by_key(|&&i| index::mix(m.differences(&self.index.sides[i as usize].print)))?;
-        let corners = self.settle(small, card, side);
-        let seen = Seen { card: corners, best: Vec::new(), matcher: Matcher::new(&fingerprint(small, &corners)), fine: true };
-        self.which_printing(img, &seen, &full(&corners), name, read)
-    }
-
-    /// The corners exactly, by the sides' networks; by trial when these get lost.
-    fn settle(&self, small: &image::Gray, card: Quad, side: u32) -> Quad {
-        let stored = &self.index.sides[side as usize].print;
-        let score = |q: &Quad| index::mix(Matcher::new(&fingerprint(small, q)).differences(stored));
-        let better = |q: &Quad| self.sides.better(small, &self.sides.better(small, q));
-        let q = better(&card);
-        let d = score(&q);
-        if d <= score(&card) + 15 && d <= SURE {
-            return q;
+    fn finish(&self, img: &Rgb, colour: &Rgb, small: &image::Gray, card: Quad, name: u32, read: Vec<String>, full: &dyn Fn(&Quad) -> Quad) -> Option<Found> {
+        let seen = |card: Quad| Seen { card, best: Vec::new(), matcher: Matcher::new(&fingerprint(colour, &card)) };
+        let least = |s: &Seen| self.index.printings(name).iter().map(|&i| self.difference(s, i)).min().unwrap_or(u16::MAX);
+        let mut own = seen(card);
+        let new = seen(self.sides.better(small, &self.sides.better(small, &card)));
+        // The networks can get lost (an edge that cannot be seen): the card then looks less like itself.
+        if least(&new) <= least(&own) + 15 {
+            own = new;
         }
-        let (a, da) = self.adjust(small, card, side, &[0.012, 0.006, 0.003]);
-        let b = better(&a);
-        let db = score(&b);
-        [(b, db), (q, d), (a, da + 25)].into_iter().min_by_key(|c| c.1).unwrap().0
-    }
-
-    /// Moves the corners little by little while the picture gets closer to the card it is known to be:
-    /// the bottom line can only be read where it is expected.
-    fn adjust(&self, small: &image::Gray, card: Quad, side: u32, steps: &[f32]) -> (Quad, u16) {
-        let stored = &self.index.sides[side as usize].print;
-        let score = |q: &Quad| index::mix(Matcher::new(&fingerprint(small, q)).differences(stored));
-        let mut q = card;
-        let mut best = score(&q);
-        let height = q[3][1] - q[0][1];
-        for step in steps {
-            let step = step * height.abs();
-            for _ in 0..2 {
-                let before = best;
-                // Each edge, then each corner.
-                for group in [&[0usize, 1][..], &[1, 2], &[2, 3], &[3, 0], &[0], &[1], &[2], &[3]] {
-                    for d in [[step, 0.0], [-step, 0.0], [0.0, step], [0.0, -step]] {
-                        let mut t = q;
-                        group.iter().for_each(|&i| t[i] = [t[i][0] + d[0], t[i][1] + d[1]]);
-                        let s = score(&t);
-                        if s < best {
-                            (q, best) = (t, s);
-                        }
-                    }
-                }
-                if best == before {
-                    break;
-                }
-            }
-        }
-        (q, best)
+        self.which_printing(img, &own, &full(&own.card), name, read)
     }
 
     /// Is the border white? None when it cannot be told (a coloured or missing border).
@@ -370,7 +316,7 @@ impl Scanner {
     }
 
     fn difference(&self, s: &Seen, side: u32) -> u16 {
-        index::mix(s.matcher.differences(&self.index.sides[side as usize].print))
+        s.matcher.difference(&self.index.sides[side as usize].print)
     }
 
     /// Which printing of the card: those that look like it, ranked by everything that tells them apart.
@@ -455,8 +401,12 @@ impl Scanner {
     fn clues(&self, i: u32, further: u16, corner: &[Line], copyright: &[Line], white: Option<bool>, mark: [f32; 3], symbol: &symbols::Map) -> [f32; CLUES] {
         let s = &self.index.sides[i as usize];
         let modern = s.frame == 15;
-        let own = text::printed_number(&s.number);
+        let mut own = text::printed_number(&s.number);
         let set = text::printed_set(&self.index, i);
+        // The Salvat magazine's cards: "L41" is number 41 of its part L.
+        if set == "PSAL" {
+            own = own.trim_start_matches(|c: char| c.is_ascii_uppercase());
+        }
         let best = |lines: &[Line], words: &[String]| -> f32 { lines.iter().flat_map(|l| words.iter().map(|w| l.fits(w))).fold(-8.0, f32::max) };
         // 1998's Exodus is the first set with numbers.
         let numbered = s.year >= 1998 && !set.starts_with("WC") && own.starts_with(|c: char| c.is_ascii_digit());

@@ -1,11 +1,11 @@
 //! The index: every paper printing, its fingerprint and what is printed on it. One file, read at start.
 //! It holds no picture: a fingerprint is 32 bytes and cannot be turned back into one.
 
-use crate::fingerprint::{BYTES, Matcher};
+use crate::look::{BYTES, Matcher, STAMP};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 
-const MAGIC: &[u8; 8] = b"KHSCAN01";
+const MAGIC: &[u8; 8] = b"KHSCAN02";
 
 /// One side of one printing.
 #[derive(Debug, Clone, PartialEq)]
@@ -129,13 +129,13 @@ impl Index {
         self.sides.iter().for_each(|s| put(&mut text, &s.number));
         self.sides.iter().for_each(|s| text.extend(s.id));
         self.sides.iter().for_each(|s| text.extend(s.print));
-        let mut z = flate2::write::ZlibEncoder::new(MAGIC.to_vec(), flate2::Compression::best());
+        let mut z = flate2::write::ZlibEncoder::new([&MAGIC[..], &STAMP[..]].concat(), flate2::Compression::best());
         z.write_all(&text).expect("writing to memory");
         z.finish().expect("writing to memory")
     }
 
     pub fn read(bytes: &[u8]) -> Result<Index, String> {
-        let packed = bytes.strip_prefix(MAGIC).ok_or("not a card index, or one from another version")?;
+        let packed = bytes.strip_prefix(MAGIC).and_then(|b| b.strip_prefix(&STAMP[..])).ok_or("not a card index, or one from another version")?;
         let mut text = Vec::new();
         flate2::read::ZlibDecoder::new(packed).read_to_end(&mut text).map_err(|e| e.to_string())?;
         let mut r = Reader(&text);
@@ -174,19 +174,19 @@ impl Index {
         Ok(Index::new(date, names, sets, sides))
     }
 
-    /// The closest sides, best first: (position, how different). The art counts most.
+    /// The closest sides, best first: (position, how different).
     /// A quick count of the differing bits picks a few thousand, which are then compared with care.
     pub fn closest(&self, m: &Matcher, n: usize) -> Vec<(u32, u16)> {
         const CARE: usize = 2500;
         let count = self.counts(m.bits());
-        let mut hist = [0usize; 1300];
+        let mut hist = [0usize; BYTES * 8 + 1];
         count.iter().for_each(|&c| hist[c as usize] += 1);
         let mut kept = 0;
         let limit_count = hist.iter().position(|&h| { kept += h; kept >= CARE }).unwrap_or(hist.len()) as u16;
         let mut best: Vec<(u32, u16)> = Vec::with_capacity(n + 1);
         let mut limit = u16::MAX;
         for (i, _) in count.iter().enumerate().filter(|(_, c)| **c <= limit_count) {
-            let d = m.within(&self.prints[i * BYTES..(i + 1) * BYTES], limit);
+            let d = m.difference(&self.prints[i * BYTES..(i + 1) * BYTES]);
             if d < limit {
                 let at = best.partition_point(|b| b.1 <= d);
                 best.insert(at, (i as u32, d));
@@ -199,7 +199,7 @@ impl Index {
         best
     }
 
-    /// Differing bits of every side (art three, whole card two).
+    /// Differing bits of every side.
     fn counts(&self, bits: &[u8; BYTES]) -> Vec<u16> {
         #[cfg(target_arch = "x86_64")]
         if std::arch::is_x86_feature_detected!("popcnt") {
@@ -224,11 +224,6 @@ impl Index {
     pub fn by_set_number(&self, set: u16, number: &str) -> Option<u32> {
         self.by_number.get(&(set, plain_number(number))).copied()
     }
-}
-
-/// The art counts a little more than the whole card.
-pub fn mix((art, card): (u16, u16)) -> u16 {
-    ((art as u32 * 6 + card as u32 * 4) / 10) as u16
 }
 
 /// Scryfall's identifier, written the usual way.
@@ -351,7 +346,7 @@ fn count_bits(prints: &[u8], bits: &[u8; BYTES]) -> Vec<u16> {
     let own: [u64; 4] = std::array::from_fn(|i| word(bits, i));
     let one = |p: &[u8]| {
         let d = |i: usize| (word(p, i) ^ own[i]).count_ones();
-        ((d(0) + d(1)) * 3 + (d(2) + d(3)) * 2) as u16
+        (d(0) + d(1) + d(2) + d(3)) as u16
     };
     prints.chunks_exact(BYTES).map(one).collect()
 }

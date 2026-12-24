@@ -3,6 +3,7 @@
 //! one side, drawn flat, and say how far off the side is at both ends.
 
 use crate::image::{Gray, Homography, Point, Quad};
+use crate::look::layer;
 
 const ACROSS: usize = 40;
 const ALONG: usize = 24;
@@ -26,19 +27,6 @@ fn place(side: usize, d: f32, t: f32) -> Point {
         2 => [t, d / TALL],
         _ => [t, 1.0 - d / TALL],
     }
-}
-
-fn layer(x: &[f32], weights: &[f32], bias: &[f32], bend: bool) -> Vec<f32> {
-    let mut out = bias.to_vec();
-    for (v, row) in x.iter().zip(weights.chunks_exact(bias.len())) {
-        if *v != 0.0 {
-            out.iter_mut().zip(row).for_each(|(o, w)| *o += v * w);
-        }
-    }
-    if bend {
-        out.iter_mut().for_each(|v| *v = v.max(0.0));
-    }
-    out
 }
 
 impl Sides {
