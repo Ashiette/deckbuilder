@@ -37,6 +37,7 @@ export ANDROID_SDK_ROOT="$ANDROID_HOME"
 [ -d src-tauri/gen/android ] || npm run tauri android init
 # The app icon (Khonsu): the generated project starts with Tauri's; ours are in src-tauri/icons/android.
 cp -r src-tauri/icons/android/. src-tauri/gen/android/app/src/main/res/
+scripts/android-camera.sh
 
 ARGS=(--apk --target aarch64)
 [ -n "$FEATURES" ] && ARGS+=(--features "$FEATURES")

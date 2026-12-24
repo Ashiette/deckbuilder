@@ -38,6 +38,7 @@ export KEYSTORE KEY_ALIAS KEYSTORE_PASSWORD
 [ -d src-tauri/gen/android ] || npm run tauri android init
 # The app icon (Khonsu): the generated project starts with Tauri's; ours are in src-tauri/icons/android.
 cp -r src-tauri/icons/android/. src-tauri/gen/android/app/src/main/res/
+scripts/android-camera.sh
 
 # The generated Gradle file is not in git: (re)add the line that loads the signing settings.
 GRADLE=src-tauri/gen/android/app/build.gradle.kts

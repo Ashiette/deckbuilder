@@ -750,6 +750,54 @@ pub fn add_to_box(state: AppStateRef<'_>, box_id: Option<i64>, new_box: Option<S
     undoable(&state, label, |c| crate::library::add_to_box(c, box_id, new_box.as_deref(), &items))
 }
 
+// ---------- Scanning cards with the camera (scan.rs) ----------
+
+use crate::scan;
+
+/// Loads the scanner (the screen opened); says how many printings it knows and from which day.
+#[tauri::command]
+pub async fn scan_ready(state: AppStateRef<'_>) -> Result<scan::Ready> {
+    state.scan.ready().await
+}
+
+/// The card in a camera picture (JPEG, base64). `guide`: where the card is expected, 0 to 1.
+/// `deep`: also tilted cards, through glare (slower); `known`: the card already counted.
+#[tauri::command]
+pub async fn scan_card(state: AppStateRef<'_>, jpeg: String, guide: [f32; 4], deep: bool, known: Option<String>) -> Result<Option<scan::Found>> {
+    state.scan.recognise(jpeg, Some(guide), deep, known).await
+}
+
+/// The card in a photo taken before (JPEG, base64).
+#[tauri::command]
+pub async fn scan_photo(state: AppStateRef<'_>, jpeg: String) -> Result<Option<scan::Found>> {
+    state.scan.recognise(jpeg, None, true, None).await
+}
+
+/// Learns the cards released since the scanner's list was made. Returns the printings added.
+#[tauri::command]
+pub async fn scan_update(state: AppStateRef<'_>) -> Result<usize> {
+    scan::update(&state).await
+}
+
+/// The screen closed: frees the memory.
+#[tauri::command]
+pub fn scan_close(state: AppStateRef<'_>) {
+    state.scan.close();
+}
+
+/// Records scanned cards in a box (or a new one), fetching from Scryfall the printings not known yet.
+/// Returns the box's id and the copies added.
+#[tauri::command]
+pub async fn add_scanned(state: AppStateRef<'_>, box_id: Option<i64>, new_box: Option<String>, items: Vec<crate::library::NewCopy>) -> Result<(i64, i64)> {
+    let wants: Vec<crate::resolve::Want> = items.iter().map(|i| crate::resolve::Want::Id(i.scryfall_id.clone())).collect();
+    if crate::resolve::resolve(&state, &wants).await?.iter().any(Option::is_none) {
+        return Err(Error::Other(tr("Scryfall does not know one of these cards: choose its printing again").into()));
+    }
+    let n: i64 = items.iter().map(|i| i.qty).sum();
+    let label = if n == 1 { tr("Card added to the collection").to_string() } else { trf("{n} cards added to the collection", &[("n", &n)]) };
+    undoable(&state, label, |c| crate::library::add_copies(c, box_id, new_box.as_deref(), &items))
+}
+
 /// The − button on a deck's card (see `decks::one_less`).
 #[tauri::command]
 pub fn one_less_in_deck(state: AppStateRef<'_>, deck_id: i64, slot_id: i64, to_box: Option<i64>) -> Result<RemoveResult> {

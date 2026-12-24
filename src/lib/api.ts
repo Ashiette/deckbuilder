@@ -624,6 +624,47 @@ export const findCards = (query: string, online: boolean) => invoke<Suggestion[]
 /** Records [printing, copies, foil] in a box, or in a new one named `newBox`. Returns [box id, copies added]. */
 export const addToBox = (boxId: number | null, newBox: string | null, items: [string, number, boolean][]) =>
   invoke<[number, number]>("add_to_box", { boxId, newBox, items });
+// ---------- Scanning cards (src-tauri/src/scan.rs) ----------
+
+/** A printing the scanned card can be. */
+export type ScanPrinting = {
+  scryfall_id: string;
+  name: string;
+  set: string;
+  set_name: string;
+  number: string;
+  year: number;
+  back: boolean;
+  token: boolean;
+  has_normal: boolean;
+  has_foil: boolean;
+};
+export type Scanned = {
+  /** Likeliest first. */
+  printings: ScanPrinting[];
+  /** The first one is the exact printing (its number was read, or no other looks like it). */
+  exact: boolean;
+  /** Read on the card ("fr"), or null. */
+  lang: string | null;
+  /** null: cannot be told (older cards, small print not readable). */
+  foil: boolean | null;
+  /** The card's corners in the picture, 0 to 1. */
+  corners: [number, number][];
+  difference: number;
+  read: string[];
+};
+/** Loads the scanner; the day its card list is from, and how many printings it knows. */
+export const scanReady = () => invoke<{ date: string; printings: number }>("scan_ready");
+/** The card in a camera picture (JPEG, base64); `guide`: where it is expected (x0, y0, x1, y1, 0 to 1).
+ *  `deep`: also a tilted card or through glare, slower. `known`: the card already counted, only checked. */
+export const scanCard = (jpeg: string, guide: [number, number, number, number], deep: boolean, known: string | null) =>
+  invoke<Scanned | null>("scan_card", { jpeg, guide, deep, known });
+export const scanPhoto = (jpeg: string) => invoke<Scanned | null>("scan_photo", { jpeg });
+export const scanUpdate = () => invoke<number>("scan_update");
+export const scanClose = () => invoke<void>("scan_close");
+/** Records scanned cards in a box, or in a new one. Returns [box id, copies added]. */
+export const addScanned = (boxId: number | null, newBox: string | null, items: { scryfall_id: string; qty: number; foil: boolean; lang: string | null }[]) =>
+  invoke<[number, number]>("add_scanned", { boxId, newBox, items });
 export const removeWishes = (ids: number[]) => invoke<void>("remove_wishes", { ids });
 export const addMissingToWishlist = (deckId: number) => invoke<number>("add_missing_to_wishlist", { deckId });
 export const setWishBuyFirst = (ids: number[], on: boolean) => invoke<void>("set_wish_buy_first", { ids, on });

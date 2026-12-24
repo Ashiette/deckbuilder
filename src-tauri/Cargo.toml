@@ -30,6 +30,7 @@ futures = "0.3.34"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "gzip"] }
 csv = "1.4.0"
 deckbuilder-sync = { path = "../sync-core" }
+khonsu-scan = { path = "../scan-core" }
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 png = "0.17"
@@ -45,6 +46,22 @@ default = []
 ratadrabik = []
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+# Recognising a card is far too slow without optimisation, also while developing (tauri dev).
+[profile.dev.package.khonsu-scan]
+opt-level = 3
+[profile.dev.package.rten]
+opt-level = 3
+[profile.dev.package.rten-tensor]
+opt-level = 3
+[profile.dev.package.rten-simd]
+opt-level = 3
+[profile.dev.package.rten-gemm]
+opt-level = 3
+[profile.dev.package.rten-vecmath]
+opt-level = 3
+[profile.dev.package.jpeg-decoder]
+opt-level = 3
+
 [profile.release]
 codegen-units = 1
 lto = true

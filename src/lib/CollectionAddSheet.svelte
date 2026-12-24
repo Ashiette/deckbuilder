@@ -8,13 +8,14 @@
   import Minus from "@lucide/svelte/icons/minus";
   import Plus from "@lucide/svelte/icons/plus";
   import X from "@lucide/svelte/icons/x";
+  import ScanLine from "@lucide/svelte/icons/scan-line";
   import Sparkles from "@lucide/svelte/icons/sparkles";
   import Sheet from "$lib/Sheet.svelte";
   import { t } from "$lib/i18n";
   const ta = t.collection.add;
   import { addToBox, cardImage, cardPrintings, findCards, keep, places, remember, type Place, type PrintingChoice, type Suggestion } from "$lib/api";
 
-  let { onclose, ondone }: { onclose: () => void; ondone: (message: string) => void } = $props();
+  let { onclose, onscan, ondone }: { onclose: () => void; onscan: () => void; ondone: (message: string) => void } = $props();
 
   type Line = { oracle_id: string; name: string; scryfall_id: string; label: string; qty: number; foil: boolean };
   let boxes = $state<Place[]>([]);
@@ -127,6 +128,7 @@
 
 <Sheet label={t.collection.addCards} {onclose} width={600}>
   <h3 class="sheet-title">{ta.title}</h3>
+  <button class="pill scan" onclick={onscan}><ScanLine size={16} /> {t.scan.withCamera}</button>
   <label class="boxrow">
     {ta.intoBox}
     <select bind:value={box} aria-label={ta.box}>
@@ -210,6 +212,12 @@
 <style>
   .sheet-title {
     margin: 0 0 10px;
+  }
+  .scan {
+    min-height: 44px;
+    padding: 0 16px;
+    margin-bottom: 12px;
+    font-size: 15px;
   }
   .boxrow {
     display: flex;

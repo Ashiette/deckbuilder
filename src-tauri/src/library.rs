@@ -245,6 +245,21 @@ pub fn replace_box(conn: &mut Connection, name: &str, rows: &[CsvRow]) -> Result
 /// if no box has that name). Items: (printing, copies, foil). A copy already there with the same
 /// printing and finish just counts more. Returns the box and the copies added.
 pub fn add_to_box(conn: &mut Connection, box_id: Option<i64>, new_box: Option<&str>, items: &[(String, i64, bool)]) -> Result<(i64, i64)> {
+    let items: Vec<NewCopy> = items.iter().map(|(id, qty, foil)| NewCopy { scryfall_id: id.clone(), qty: *qty, foil: *foil, lang: None }).collect();
+    add_copies(conn, box_id, new_box, &items)
+}
+
+/// Copies to record. `lang`: the card's language when it is not English ("fr").
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct NewCopy {
+    pub scryfall_id: String,
+    pub qty: i64,
+    pub foil: bool,
+    pub lang: Option<String>,
+}
+
+/// The same with each card's language (the scanner reads it).
+pub fn add_copies(conn: &mut Connection, box_id: Option<i64>, new_box: Option<&str>, items: &[NewCopy]) -> Result<(i64, i64)> {
     let tx = conn.transaction()?;
     let id = match (box_id, new_box.map(str::trim).filter(|n| !n.is_empty())) {
         (_, Some(name)) => get_or_create_location(&tx, "box", name)?,
@@ -258,7 +273,8 @@ pub fn add_to_box(conn: &mut Connection, box_id: Option<i64>, new_box: Option<&s
         (None, None) => return Err(Error::Other(crate::i18n::tr("choose a box").into())),
     };
     let mut added = 0;
-    for (sid, qty, foil) in items.iter().filter(|(_, q, _)| *q > 0) {
+    for NewCopy { scryfall_id: sid, qty, foil, lang } in items.iter().filter(|i| i.qty > 0) {
+        let lang = lang.as_deref().filter(|l| *l != "en");
         if !has_printing(&tx, sid)? {
             return Err(Error::Other(crate::i18n::tr("a card is not in the database yet: search for it again").into()));
         }
@@ -266,8 +282,8 @@ pub fn add_to_box(conn: &mut Connection, box_id: Option<i64>, new_box: Option<&s
         let same: Option<i64> = tx
             .query_row(
                 "SELECT id FROM copy WHERE location_id = ?1 AND scryfall_id = ?2 AND finish = ?3
-                   AND condition IS NULL AND lang IS NULL AND NOT is_proxy LIMIT 1",
-                params![id, sid, finish],
+                   AND condition IS NULL AND (lang IS ?4 OR (?4 IS NULL AND lang = 'en')) AND NOT is_proxy LIMIT 1",
+                params![id, sid, finish, lang],
                 |r| r.get(0),
             )
             .optional()?;
@@ -275,9 +291,9 @@ pub fn add_to_box(conn: &mut Connection, box_id: Option<i64>, new_box: Option<&s
             Some(c) => tx.execute("UPDATE copy SET qty = qty + ?1 WHERE id = ?2", params![qty, c])?,
             None => tx.execute(
                 // The date as ManaBox writes it (2026-12-09T11:33:40.531Z).
-                "INSERT INTO copy (scryfall_id, location_id, qty, finish, is_proxy, added_at)
-                 VALUES (?1, ?2, ?3, ?4, 0, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
-                params![sid, id, qty, finish],
+                "INSERT INTO copy (scryfall_id, location_id, qty, finish, lang, is_proxy, added_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 0, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+                params![sid, id, qty, finish, lang],
             )?,
         };
         added += qty;

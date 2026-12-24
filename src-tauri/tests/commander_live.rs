@@ -10,7 +10,7 @@ async fn an_unknown_commander_is_fetched() {
     let new_state = || AppState {
         db: Mutex::new(db::open_in_memory().unwrap()),
         scryfall: Scryfall::new().unwrap(),
-        images: ImageCache::new(std::env::temp_dir().join("deckbuilder-test-images")),
+        images: ImageCache::new(std::env::temp_dir().join("deckbuilder-test-images")), scan: deckbuilder_lib::scan::Scan::new(std::env::temp_dir().join("deckbuilder-test-cards.scan")),
     };
     // As the offline list knows them: the same query as the weekly refresh, for one commander.
     let state = new_state();

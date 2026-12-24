@@ -9,6 +9,7 @@
   import Hammer from "@lucide/svelte/icons/hammer";
   import CircleCheck from "@lucide/svelte/icons/circle-check";
   import Heart from "@lucide/svelte/icons/heart";
+  import ScanLine from "@lucide/svelte/icons/scan-line";
   import Play from "@lucide/svelte/icons/play";
   import Trophy from "@lucide/svelte/icons/trophy";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
@@ -54,6 +55,7 @@
   let data = $state<HomeData | null>(null);
   let error = $state("");
   let logging = $state(false);
+  let scanning = $state(false);
   let front = $state(0);
   // Game history opens inside Home (remembered, like the open deck).
   let history = $state<boolean>(remember("homeHistory", false));
@@ -330,6 +332,11 @@
         <h2 class="sec-title">{t.home.quickActions}</h2>
         <button class="play primary" onclick={onplay}><Play size={20} /> {live ? t.home.continueGame : t.home.playGame}</button>
         <div class="actions">
+          <button class="action glass across" onclick={() => (scanning = true)}>
+            <span class="ic"><ScanLine size={40} /></span>
+            <strong>{t.scan.title}</strong>
+            <small class="muted">{t.scan.scanInto}</small>
+          </button>
           <button class="action glass" onclick={() => (logging = true)}>
             <span class="ic"><Swords size={40} /></span>
             <strong>{t.home.logGame}</strong>
@@ -402,6 +409,7 @@
 
 {/if}
 
+{#if scanning}{#await import("$lib/ScanView.svelte") then { default: ScanView }}<ScanView onclose={() => (scanning = false)} ondone={(m) => ((scanning = false), (pullNote = m), load())} />{/await}{/if}
 {#if logging}{#await import("$lib/LogGame.svelte") then { default: LogGame }}<LogGame onclose={logged} />{/await}{/if}
 {#if held}
   <DeckMenu deck={held} onopen={(sub) => (opendeck(held!.id, sub), (held = null))} onclose={() => (held = null)} onlogged={load} />
@@ -600,7 +608,11 @@
   }
   .home.middle .actions,
   .home.short .actions {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
+  }
+  .home.middle .across,
+  .home.short .across {
+    grid-column: auto;
   }
   .home.middle .action,
   .home.short .action {
@@ -981,6 +993,10 @@
     border-radius: 20px;
     min-height: 150px;
     justify-content: flex-end;
+  }
+  /* Five actions in two columns: this one takes a whole row. */
+  .across {
+    grid-column: 1 / -1;
   }
   .action strong {
     font-weight: 600;

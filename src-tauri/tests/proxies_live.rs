@@ -11,7 +11,7 @@ async fn sheet_from_real_cards() {
     let state = AppState {
         db: Mutex::new(db::open_in_memory().unwrap()),
         scryfall: Scryfall::new().unwrap(),
-        images: ImageCache::new(std::env::temp_dir().join("deckbuilder-test-images")),
+        images: ImageCache::new(std::env::temp_dir().join("deckbuilder-test-images")), scan: deckbuilder_lib::scan::Scan::new(std::env::temp_dir().join("deckbuilder-test-cards.scan")),
     };
     let names = ["Sol Ring", "Delver of Secrets", "Gisa, the Hellraiser"];
     let ids: Vec<Identifier> = names.iter().map(|n| Identifier::Name { name: n.to_string() }).collect();

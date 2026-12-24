@@ -27,6 +27,7 @@ pub mod scryfall;
 pub mod search;
 pub mod stats;
 pub mod sync_client;
+pub mod scan;
 pub mod sync_db;
 pub mod tags;
 pub mod undo;
@@ -41,6 +42,7 @@ pub struct AppState {
     pub db: Mutex<rusqlite::Connection>,
     pub scryfall: scryfall::Scryfall,
     pub images: images::ImageCache,
+    pub scan: scan::Scan,
 }
 
 /// Every command the interface can call.
@@ -117,6 +119,12 @@ macro_rules! all_handlers {
             commands::one_less_in_deck,
             commands::find_cards,
             commands::add_to_box,
+            commands::scan_ready,
+            commands::scan_card,
+            commands::scan_photo,
+            commands::scan_update,
+            commands::scan_close,
+            commands::add_scanned,
             commands::bought,
             commands::gather_from_boxes,
             commands::delete_decks,
@@ -280,6 +288,7 @@ pub fn run() {
                 db: Mutex::new(conn),
                 scryfall: scryfall::Scryfall::new()?,
                 images: images::ImageCache::new(data_dir.join("images")),
+                scan: scan::Scan::new(data_dir.join("cards.scan")),
             };
             app.manage(Arc::new(state));
             Ok(())

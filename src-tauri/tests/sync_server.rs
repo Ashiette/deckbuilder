@@ -29,7 +29,7 @@ fn device(name: &str) -> AppState {
     let token = std::env::var("DECKBUILDER_TEST_TOKEN").unwrap();
     sync_db::set_settings(&conn, &url, Some(&token), name).unwrap();
     let tmp = std::env::temp_dir().join(format!("deckbuilder-sync-test-{name}"));
-    AppState { db: Mutex::new(conn), scryfall: scryfall::Scryfall::new().unwrap(), images: images::ImageCache::new(tmp) }
+    AppState { db: Mutex::new(conn), scryfall: scryfall::Scryfall::new().unwrap(), images: images::ImageCache::new(tmp), scan: deckbuilder_lib::scan::Scan::new(std::env::temp_dir().join("deckbuilder-test-cards.scan")) }
 }
 
 fn row(id: &str, qty: i64) -> CsvRow {

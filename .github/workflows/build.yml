@@ -183,6 +183,7 @@ jobs:
           npx tauri android init --ci
           # The app icon (Khonsu) instead of Tauri's.
           cp -r src-tauri/icons/android/. src-tauri/gen/android/app/src/main/res/
+          scripts/android-camera.sh
 
       # Only 64-bit ARM: every phone from the last several years uses it.
       - name: Build APK

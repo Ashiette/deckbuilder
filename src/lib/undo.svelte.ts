@@ -15,7 +15,7 @@ export const UNDOABLE = new Set([
   "move_copy", "bring_here", "add_proxy", "set_proxy", "set_proxy_in_deck", "remove_from_deck", "remove_proxies",
   "add_missing_to_proxies", "remove_wishes", "add_missing_to_wishlist", "pull_from_boxes",
   "apply_add_to_deck", "add_zombie_copies", "delete_profile", "delete_game", "set_slot_board",
-  "set_slot_printing", "delete_location", "remove_many_from_deck", "mark_owned", "set_cards_place", "set_slots_board", "add_cards_to_deck", "one_less_in_deck", "add_to_box", "bought", "gather_from_boxes", "delete_decks", "resolve_shared_card", "swap_cards", "shopping_to_wishlist", "set_profile_commanders", "apply_deck_update",
+  "set_slot_printing", "delete_location", "remove_many_from_deck", "mark_owned", "set_cards_place", "set_slots_board", "add_cards_to_deck", "one_less_in_deck", "add_to_box", "add_scanned", "bought", "gather_from_boxes", "delete_decks", "resolve_shared_card", "swap_cards", "shopping_to_wishlist", "set_profile_commanders", "apply_deck_update",
 ]);
 
 /** Asks the database for the latest step and offers it for 8 seconds. */
@@ -70,7 +70,7 @@ const READS = new Set([
   "card_printings", "card_rulings", "check_sync_server", "collection_entries", "commander_candidates", "deck_combos",
   "deck_list", "deck_notes", "deck_stats", "deck_suggestions", "deck_tiles", "deck_txt", "deck_view", "find_commanders",
   "game_defaults", "games", "home", "is_ratadrabik_deck", "library_stats", "list_locations", "live_game", "lookup_cards",
-  "most_played_decks", "owned_in_identity", "places", "play_deck", "prepare_proxies", "preview_add_to_deck",
+  "most_played_decks", "owned_in_identity", "places", "play_deck", "scan_card", "scan_close", "scan_photo", "scan_ready", "scan_update", "prepare_proxies", "preview_add_to_deck",
   "preview_box_import", "preview_deck_import", "profiles", "proxy_list", "save_text", "search_all", "search_cards",
   "shared_cards", "shopping_list", "sync_conflicts", "sync_settings", "token_card", "undo_offer", "wishlist",
   "wishlist_text", "save_live_game", "mark_sync_conflicts_seen",

@@ -42,7 +42,7 @@ async fn new_deck_from_an_owned_commander() {
     let state = AppState {
         db: Mutex::new(db::open_in_memory().unwrap()),
         scryfall: Scryfall::new().unwrap(),
-        images: ImageCache::new(std::env::temp_dir().join("deckbuilder-test-images")),
+        images: ImageCache::new(std::env::temp_dir().join("deckbuilder-test-images")), scan: deckbuilder_lib::scan::Scan::new(std::env::temp_dir().join("deckbuilder-test-cards.scan")),
     };
     {
         let mut conn = state.db.lock().unwrap();
@@ -76,7 +76,7 @@ async fn new_deck_from_a_commander_not_owned() {
     let state = AppState {
         db: Mutex::new(db::open_in_memory().unwrap()),
         scryfall: Scryfall::new().unwrap(),
-        images: ImageCache::new(std::env::temp_dir().join("deckbuilder-test-images")),
+        images: ImageCache::new(std::env::temp_dir().join("deckbuilder-test-images")), scan: deckbuilder_lib::scan::Scan::new(std::env::temp_dir().join("deckbuilder-test-cards.scan")),
     };
     {
         let conn = state.db.lock().unwrap();

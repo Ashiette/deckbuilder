@@ -129,6 +129,7 @@
   let showMore = $state(false);
   // "+ Add cards" without a CSV.
   let adding = $state(false);
+  let scanning = $state(false);
 
   // Long press (right click on the PC): the whole card, big, with quick actions.
   let peek = $state<CollectionEntry | null>(null);
@@ -660,8 +661,9 @@
   </Sheet>
 {/if}
 
+{#if scanning}{#await import("$lib/ScanView.svelte") then { default: ScanView }}<ScanView onclose={() => (scanning = false)} ondone={() => ((scanning = false), load())} />{/await}{/if}
 {#if adding}
-  <CollectionAddSheet onclose={() => (adding = false)} ondone={() => ((adding = false), load())} />
+  <CollectionAddSheet onclose={() => (adding = false)} onscan={() => ((adding = false), (scanning = true))} ondone={() => ((adding = false), load())} />
 {/if}
 
 {#if showMore}

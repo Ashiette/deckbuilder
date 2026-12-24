@@ -127,7 +127,16 @@ impl Scryfall {
     /// Every card of a Scryfall search as Scryfall sends it (all pages), one printing per card.
     /// A search that matches nothing gives an empty list.
     pub async fn search_raw(&self, query: &str) -> Result<Vec<serde_json::Value>> {
-        let mut url = reqwest::Url::parse_with_params(&format!("{API}/cards/search"), &[("q", query), ("unique", "cards")])
+        self.search_all(query, "cards").await
+    }
+
+    /// Every printing matching a Scryfall search (all pages).
+    pub async fn search_printings(&self, query: &str) -> Result<Vec<serde_json::Value>> {
+        self.search_all(query, "prints").await
+    }
+
+    async fn search_all(&self, query: &str, unique: &str) -> Result<Vec<serde_json::Value>> {
+        let mut url = reqwest::Url::parse_with_params(&format!("{API}/cards/search"), &[("q", query), ("unique", unique)])
             .map_err(|e| Error::Other(e.to_string()))?;
         let mut out = Vec::new();
         loop {
