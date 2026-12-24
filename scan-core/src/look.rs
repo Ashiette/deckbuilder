@@ -15,7 +15,7 @@ const H: usize = 44;
 /// A little inside the edge, so the background hardly counts.
 const AREA: [f32; 4] = [0.03, 0.02, 0.97, 0.98];
 const INPUTS: usize = W * H + W * H / 2;
-const MAGIC: &[u8; 8] = b"KHLOOK01";
+const MAGIC: &[u8; 8] = b"KHLOOK02";
 
 struct Net {
     hidden: usize,
@@ -48,35 +48,58 @@ pub struct Fingerprint {
     pub weight: [f32; BITS],
 }
 
-/// What the network sees: the light (its square root, evened out), then the colour at half the size.
+/// What the network sees. The lamp is taken out first: haze (each colour's darkest points become black), its
+/// colour (each colour's mean becomes 1), its side (the slope of the light). Then the light at each point, and
+/// the colour at half the size. The same as `features` in train/look.py.
 fn features(img: &Rgb, card: &Quad) -> Vec<f32> {
+    const N: usize = W * H;
     let m = Homography::unit_to(card);
-    let mut out = vec![0.0f32; INPUTS];
-    let (light, colour) = out.split_at_mut(W * H);
-    let (mut sum, mut bright) = (0.0, 0.0);
+    let mut c = [[0.0f32; N]; 3];
     for y in 0..H {
         for x in 0..W {
-            let mut c = [0.0f32; 3];
             for (dx, dy) in [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)] {
                 let p = m.map([AREA[0] + (AREA[2] - AREA[0]) * (x as f32 + dx) / W as f32, AREA[1] + (AREA[3] - AREA[1]) * (y as f32 + dy) / H as f32]);
                 let v = img.at(p[0] - 0.5, p[1] - 0.5);
-                (0..3).for_each(|k| c[k] += v[k] * 0.25);
+                (0..3).for_each(|k| c[k][y * W + x] += v[k] * 0.25);
             }
-            let l = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
-            bright += l;
-            light[y * W + x] = l.sqrt();
-            sum += l.sqrt();
-            let at = y / 2 * (W / 2) + x / 2;
-            colour[at] += (c[0] - l) * 0.25;
-            colour[W * H / 4 + at] += (c[2] - l) * 0.25;
         }
     }
-    let n = (W * H) as f32;
-    let mean = sum / n;
-    let std = (light.iter().map(|v| (v - mean).powi(2)).sum::<f32>() / n).sqrt() + 0.3;
-    light.iter_mut().for_each(|v| *v = (*v - mean) / std);
-    let scale = 2.0 / (bright / n + 8.0);
-    colour.iter_mut().for_each(|v| *v *= scale);
+    for c in &mut c {
+        let mut sorted = *c;
+        let low = *sorted.select_nth_unstable_by(70, f32::total_cmp).1 * 0.85;
+        c.iter_mut().for_each(|v| *v = (*v - low).max(0.0));
+        let mean = c.iter().sum::<f32>() / N as f32 + 3.0;
+        c.iter_mut().for_each(|v| *v /= mean);
+    }
+    let mut out = vec![0.0f32; INPUTS];
+    let (light, colour) = out.split_at_mut(N);
+    // The slope of the light: its best plane, taken off.
+    let (mut sum, mut across, mut down, mut across2, mut down2) = (0.0, 0.0, 0.0, 0.0, 0.0);
+    let place = |i: usize| (((i % W) as f32 - 15.5) / W as f32, ((i / W) as f32 - 21.5) / H as f32);
+    for i in 0..N {
+        let y = 0.30 * c[0][i] + 0.59 * c[1][i] + 0.11 * c[2][i];
+        let l = (y + 0.12).ln();
+        light[i] = l;
+        let (u, v) = place(i);
+        sum += l;
+        across += l * u;
+        across2 += u * u;
+        down += l * v;
+        down2 += v * v;
+        let at = i / W / 2 * (W / 2) + i % W / 2;
+        colour[at] += (c[0][i] - y) * 0.25;
+        colour[N / 4 + at] += (c[2][i] - y) * 0.25;
+    }
+    let (mean, across, down) = (sum / N as f32, across / across2, down / down2);
+    let mut square = 0.0;
+    for (i, l) in light.iter_mut().enumerate() {
+        let (u, v) = place(i);
+        *l -= mean + across * u + down * v;
+        square += *l * *l;
+    }
+    let std = (square / N as f32).sqrt() + 0.05;
+    light.iter_mut().for_each(|v| *v /= std);
+    colour.iter_mut().for_each(|v| *v = v.clamp(-2.0, 2.0));
     out
 }
 

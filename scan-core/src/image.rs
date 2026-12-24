@@ -127,6 +127,39 @@ impl Gray {
         Gray { w, h, px }
     }
 
+    /// The same picture as if the light was even: each point against its surroundings, so an edge in a dark
+    /// corner or in a shadow is as clear as one in full light.
+    pub fn even(&self) -> Gray {
+        let (w, h) = (self.w, self.h);
+        // Sums from the top left corner: the mean of any square in four look-ups.
+        let mut sum = vec![0.0f64; (w + 1) * (h + 1)];
+        let mut square = sum.clone();
+        for y in 0..h {
+            let (mut row, mut row2) = (0.0f64, 0.0f64);
+            for x in 0..w {
+                let v = self.px[y * w + x] as f64;
+                row += v;
+                row2 += v * v;
+                sum[(y + 1) * (w + 1) + x + 1] = sum[y * (w + 1) + x + 1] + row;
+                square[(y + 1) * (w + 1) + x + 1] = square[y * (w + 1) + x + 1] + row2;
+            }
+        }
+        let r = h / 9;
+        let mut px = Vec::with_capacity(w * h);
+        for y in 0..h {
+            let (y0, y1) = (y.saturating_sub(r), (y + r).min(h));
+            for x in 0..w {
+                let (x0, x1) = (x.saturating_sub(r), (x + r).min(w));
+                let n = ((y1 - y0) * (x1 - x0)) as f64;
+                let of = |s: &[f64]| (s[y1 * (w + 1) + x1] + s[y0 * (w + 1) + x0] - s[y0 * (w + 1) + x1] - s[y1 * (w + 1) + x0]) / n;
+                let (mean, square) = (of(&sum), of(&square));
+                let spread = (square - mean * mean).max(0.0).sqrt() as f32;
+                px.push(128.0 + (self.px[y * w + x] - mean as f32) * 45.0 / (spread + 5.0));
+            }
+        }
+        Gray { w, h, px }
+    }
+
     pub fn at(&self, x: f32, y: f32) -> f32 {
         let x = x.clamp(0.0, (self.w - 1) as f32);
         let y = y.clamp(0.0, (self.h - 1) as f32);

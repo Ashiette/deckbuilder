@@ -10,13 +10,20 @@ from concurrent.futures import ThreadPoolExecutor
 d, cards, out = sys.argv[1:4]; STEPS = int(sys.argv[4]) if len(sys.argv) > 4 else 6000
 HIDDEN, BITS, BATCH = int(os.environ.get("HIDDEN", 384)), 256, int(os.environ.get("BATCH", 2048))
 
+PLANE = np.stack([np.ones((44, 32)), (np.arange(32) - 15.5)[None].repeat(44, 0) / 32, (np.arange(44) - 21.5)[:, None].repeat(32, 1) / 44], -1).reshape(-1, 3).astype(np.float32)
+UNPLANE = PLANE / (PLANE ** 2).sum(0)
+
 def features(v):
-    """v: n x 44 x 32 x 3 bytes, blue first. Light first (its square root, evened out), then colour at half the size."""
-    v = v.astype(np.float32); y = v @ np.array([0.114, 0.587, 0.299], np.float32); n = len(v)
-    m = y.mean((1, 2), keepdims=True) + 8
-    c = np.stack([v[..., 2] - y, v[..., 0] - y], 1).reshape(n, 2, 22, 2, 16, 2).mean((3, 5)) / m[:, None] * 2
-    s = np.sqrt(y); s = (s - s.mean((1, 2), keepdims=True)) / (s.std((1, 2), keepdims=True) + 0.3)
-    return np.concatenate([s.reshape(n, -1), c.reshape(n, -1)], 1)
+    """v: n x 44 x 32 x 3 bytes, blue first. The lamp is taken out: haze (each colour's darkest points become black),
+    its colour (each colour's mean becomes 1), its side (the slope of the light). Then the light, and the colour at half
+    the size. The same as `features` in src/look.rs."""
+    n = len(v); v = v.astype(np.float32); f = v.reshape(n, -1, 3)
+    low = np.partition(f, 70, axis=1)[:, 70][:, None, None]                  # one point in twenty is darker
+    v = np.maximum(v - 0.85 * low, 0); v = v / (v.mean((1, 2), keepdims=True) + 3)
+    y = v @ np.array([0.11, 0.59, 0.30], np.float32)
+    c = np.stack([v[..., 2] - y, v[..., 0] - y], 1).reshape(n, 2, 22, 2, 16, 2).mean((3, 5)); c = np.clip(c, -2, 2)
+    s = np.log(y + 0.12).reshape(n, -1); s = s - (s @ UNPLANE) @ PLANE.T; s = s / (s.std(1, keepdims=True) + 0.05)
+    return np.concatenate([s, c.reshape(n, -1)], 1)
 
 name = {}
 for l in gzip.open(cards, "rt"):
@@ -50,10 +57,10 @@ def check(k, full=False):
     print(k, "; ".join(note), f"on 1 {B.mean():+.2f}", flush=True)
 
 t = time.time()
-with ThreadPoolExecutor(5) as ex:
-    ahead = [ex.submit(batch, s) for s in range(8)]
+with ThreadPoolExecutor(8) as ex:
+    ahead = [ex.submit(batch, s) for s in range(10)]
     for k in range(1, STEPS + 1):
-        i, xq, xr = ahead.pop(0).result(); ahead.append(ex.submit(batch, k + 7))
+        i, xq, xr = ahead.pop(0).result(); ahead.append(ex.submit(batch, k + 9))
         hq, q = run(xq); hr, r = run(xr)
         b = np.where(r > 0, 1, -1).astype(np.float32)
         nq = np.sqrt((q * q).sum(1, keepdims=True)) + 1e-6; u = q / nq
@@ -73,5 +80,5 @@ with ThreadPoolExecutor(5) as ex:
         if k % 500 == 0: print(k, f"loss {loss:.3f}, {time.time() - t:.0f} s", flush=True)
         if k % 2000 == 0 or k == STEPS: check(k, k == STEPS)
 with open(out, "wb") as f:
-    f.write(b"KHLOOK01")
+    f.write(b"KHLOOK02")
     for p in P: s = float(np.abs(p).max()) / 127; f.write(struct.pack("<f", s)); f.write(np.round(p / s).astype(np.int8).tobytes())

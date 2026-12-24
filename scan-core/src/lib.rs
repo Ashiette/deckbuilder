@@ -36,7 +36,7 @@ const TIE: u16 = 90;
 
 /// What tells printings apart, in the order of `Scanner::clues`, and how much each counts.
 pub const CLUES: usize = 15;
-pub const WEIGHTS: [f32; CLUES] = [4.257, 0.515, -1.082, 0.568, -0.052, 0.349, -0.501, 1.368, 0.798, 0.036, 1.475, 0.047, -0.093, 0.126, -0.700];
+pub const WEIGHTS: [f32; CLUES] = [4.092, 0.533, -0.824, 0.557, 0.212, 0.345, -0.712, 1.396, 0.626, 0.149, 1.422, -0.048, 0.009, 0.318, -0.700];
 /// The first printing's share of the likelihood to call it certain.
 const EXACT: f32 = 0.9;
 /// The same to stop reading.
@@ -172,11 +172,12 @@ impl Scanner {
         }
         let colour = img.shrink(outline::WORK);
         let small = colour.gray();
+        let even = small.even();
         let scale = (img.w as f32 / small.w as f32, img.h as f32 / small.h as f32);
         let full = |c: &Quad| c.map(|p| [p[0] * scale.0, p[1] * scale.1]);
         let mut seen: Vec<Seen> = Vec::new();
         for step in 0..if effort.deep { 3 } else { 1 } {
-            self.look_at(&colour, &small, guide, step, &mut seen);
+            self.look_at(&colour, &small, &even, guide, step, &mut seen);
             let first = seen.first()?;
             let (side, d) = *first.best.first()?;
             if d <= SURE {
@@ -231,10 +232,10 @@ impl Scanner {
     /// Looks for the card, best guess first in `seen`. Step 0: where the frame says; 1: anywhere and tilted;
     /// 2: upside down. Each outline has its sides placed exactly before it is compared: many then turn out
     /// to be the same one.
-    fn look_at(&self, colour: &Rgb, small: &image::Gray, guide: [f32; 4], step: usize, seen: &mut Vec<Seen>) {
+    fn look_at(&self, colour: &Rgb, small: &image::Gray, even: &image::Gray, guide: [f32; 4], step: usize, seen: &mut Vec<Seen>) {
         let outlines = match step {
-            0 => outline::outlines(small, guide, 12),
-            1 => outline::tilted(small, 28),
+            0 => outline::outlines(even, guide, 12),
+            1 => outline::tilted(even, 28),
             _ => seen.iter().take(8).map(|s| [s.card[2], s.card[3], s.card[0], s.card[1]]).collect(),
         };
         for c in outlines {
@@ -268,10 +269,11 @@ impl Scanner {
     pub fn closest_card(&self, img: &Rgb, guide: [f32; 4]) -> Vec<(u32, u16, u16)> {
         let colour = img.shrink(outline::WORK);
         let small = colour.gray();
+        let even = small.even();
         let mut seen = Vec::new();
         (0..3)
             .filter_map(|step| {
-                self.look_at(&colour, &small, guide, step, &mut seen);
+                self.look_at(&colour, &small, &even, guide, step, &mut seen);
                 seen.first().map(|s| (self.index.sides[s.best[0].0 as usize].name, s.best[0].1, self.ahead(s)))
             })
             .collect()
