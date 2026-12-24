@@ -73,6 +73,10 @@ impl Reader {
         Ok(Reader { model: Model::load_static_slice(model).map_err(|e| e.to_string())?, pool: Arc::new(ThreadPool::with_num_threads(THREADS)) })
     }
 
+    pub fn threads(&mut self, n: usize) {
+        self.pool = Arc::new(ThreadPool::with_num_threads(n));
+    }
+
     /// The text of a strip holding one line.
     pub fn read(&self, strip: &Rgb) -> Result<Line, String> {
         let (w, h) = (strip.w, strip.h);

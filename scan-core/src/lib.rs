@@ -25,7 +25,7 @@ use reader::{Line, Reader};
 use serde::Serialize;
 
 /// Under this, the picture alone is enough; between the two, the title has to agree.
-const SURE: u16 = 95;
+const SURE: u16 = 115;
 const MAYBE: u16 = 200;
 /// As alike as a good photo gets: no better outline is looked for.
 const CLEAR: u16 = 50;
@@ -36,9 +36,11 @@ const TIE: u16 = 90;
 
 /// What tells printings apart, in the order of `Scanner::clues`, and how much each counts.
 pub const CLUES: usize = 15;
-pub const WEIGHTS: [f32; CLUES] = [3.546, 0.388, -0.608, 0.593, -0.075, 0.356, -1.313, 1.429, 0.647, -0.061, 1.774, -0.070, 0.041, 0.326, -0.700];
+pub const WEIGHTS: [f32; CLUES] = [4.257, 0.515, -1.082, 0.568, -0.052, 0.349, -0.501, 1.368, 0.798, 0.036, 1.475, 0.047, -0.093, 0.126, -0.700];
 /// The first printing's share of the likelihood to call it certain.
 const EXACT: f32 = 0.9;
+/// The same to stop reading.
+const DECIDED: f32 = 0.98;
 
 /// How much work one picture is worth: the camera sends several a second.
 #[derive(Clone, Copy, Default)]
@@ -98,6 +100,13 @@ pub struct Found {
     pub star: [f32; 3],
 }
 
+/// The lines read at the bottom of the card, as each kind of frame has them.
+#[derive(Default)]
+struct Print {
+    corner: Vec<Line>,
+    copyright: Vec<Line>,
+}
+
 struct Seen {
     card: Quad,
     best: Vec<(u32, u16)>,
@@ -114,6 +123,12 @@ impl Scanner {
         let titles = text::Titles::new(&index);
         Ok(Scanner { index, reader: Reader::new(model)?, titles, symbols: symbols::Symbols::read(include_bytes!("../data/symbols.bin"))?, sides: sides::Sides::read(include_bytes!("../data/sides.bin"))?, star: signs::Sign::read(include_bytes!("../data/star.bin"), signs::STAR)?,
             mark: signs::Sign::read(include_bytes!("../data/mark.bin"), signs::MARK)? })
+    }
+
+    /// More than the two threads a phone is given to read: for measuring many pictures at once.
+    pub fn threads(mut self, n: usize) -> Scanner {
+        self.reader.threads(n);
+        self
     }
 
     /// The card in a JPEG picture. `guide`: where it is expected (x0, y0, x1, y1 from 0 to 1).
@@ -242,15 +257,22 @@ impl Scanner {
         seen.sort_by_key(|s| s.best[0].1);
     }
 
-    /// For measuring: the closest card after each step, whatever the difference.
-    pub fn closest_card(&self, img: &Rgb, guide: [f32; 4]) -> Vec<(u32, u16)> {
+    /// How far ahead of the closest other card: a real card is alone, anything else looks a little like many.
+    fn ahead(&self, s: &Seen) -> u16 {
+        let name = |i: u32| self.index.sides[i as usize].name;
+        let (first, d) = s.best[0];
+        s.best.iter().find(|b| name(b.0) != name(first)).or(s.best.last()).map_or(0, |b| b.1 - d)
+    }
+
+    /// For measuring: the closest card after each step, how different, how far ahead of the next.
+    pub fn closest_card(&self, img: &Rgb, guide: [f32; 4]) -> Vec<(u32, u16, u16)> {
         let colour = img.shrink(outline::WORK);
         let small = colour.gray();
         let mut seen = Vec::new();
         (0..3)
             .filter_map(|step| {
                 self.look_at(&colour, &small, guide, step, &mut seen);
-                seen.first().map(|s| (self.index.sides[s.best[0].0 as usize].name, s.best[0].1))
+                seen.first().map(|s| (self.index.sides[s.best[0].0 as usize].name, s.best[0].1, self.ahead(s)))
             })
             .collect()
     }
@@ -325,53 +347,42 @@ impl Scanner {
         let mut close: Vec<(u32, u16)> = self.index.printings(name).iter().map(|&i| (i, self.difference(seen, i))).collect();
         close.sort_by_key(|c| c.1);
         let best = close.first()?.1;
-        // The small print of each kind of frame still possible. One old printing alone: nothing to read
-        // (a recent one still says its language).
+        let white = Self::white_border(img, card);
+        let mark = if close.iter().any(|c| c.1 <= best + TIE && side(c.0).flags & index::LIST != 0) { self.mark.look(img, card) } else { [0.0, 1.0, 0.0] };
+        let symbol = symbols::map(img, card);
+        // Reading is nine tenths of the work: the small print is read line by line, only while there is a doubt.
         let near = |modern: bool| close.iter().any(|c| c.1 <= best + TIE && (side(c.0).frame == 15) == modern);
-        let one = close.iter().filter(|c| c.1 <= best + TIE).count() == 1;
-        let corner = if near(true) { self.reader.read_lines(img, card, text::CORNER, 0.018, 2) } else { Vec::new() };
-        let mut copyright = Vec::new();
-        if near(false) && !one {
+        let (modern, old) = (near(true), near(false));
+        let mut print = Print::default();
+        let mut line = text::BottomLine::default();
+        let (mut ranked, mut clues, mut share) = self.rank(&close, best, None, &print, white, mark, &symbol);
+        if modern {
+            // The lower line first: the set, and the language, which nothing else says.
+            let lines = self.reader.lines(img, card, text::CORNER, 0.018, 2);
+            for (k, l) in lines.into_iter().rev().enumerate() {
+                if k > 0 && share > DECIDED {
+                    break;
+                }
+                let Some(l) = self.reader.read_line(img, card, text::CORNER, l) else { continue };
+                line.add(&[l.text.clone()], true);
+                print.corner.push(l);
+                (ranked, clues, share) = self.rank(&close, best, line.exact(&self.index, name), &print, white, mark, &symbol);
+            }
+        }
+        if old && share <= DECIDED {
             // From the bottom up: the last line usually has the year and the number.
             for l in self.reader.lines(img, card, text::COPYRIGHT, 0.018, 2).into_iter().rev() {
                 let Some(l) = self.reader.read_line(img, card, text::COPYRIGHT, l) else { continue };
                 let done = l.fits("Wiz") > -1.5;
-                copyright.push(l);
+                line.add(&[l.text.clone()], false);
+                print.copyright.push(l);
                 if done {
                     break;
                 }
             }
+            (ranked, clues, share) = self.rank(&close, best, line.exact(&self.index, name), &print, white, mark, &symbol);
         }
-        read.extend(corner.iter().chain(&copyright).map(|l| l.text.clone()));
-        let mut line = text::BottomLine::default();
-        let texts = |l: &[Line]| -> Vec<String> { l.iter().map(|l| l.text.clone()).collect() };
-        line.add(&texts(&corner), true);
-        line.add(&texts(&copyright), false);
-        // A set and a number that name this card settle it, whatever the picture looks like.
-        let named = line.exact(&self.index, name);
-        close.retain(|c| c.1 <= best + TIE || Some(c.0) == named);
-        let white = Self::white_border(img, card);
-        let mark = if close.iter().any(|c| side(c.0).flags & index::LIST != 0) { self.mark.look(img, card) } else { [0.0, 1.0, 0.0] };
-        let symbol = symbols::map(img, card);
-        let clues: Vec<(u32, [f32; CLUES])> = close
-            .iter()
-            .map(|&(i, d)| (i, self.clues(i, d - best.min(d), &corner, &copyright, white, mark, &symbol)))
-            .collect();
-        let score = |c: &[f32; CLUES]| c.iter().zip(&WEIGHTS).map(|(a, b)| a * b).sum::<f32>();
-        let mut ranked: Vec<(f32, u32)> = clues.iter().map(|(i, c)| (score(c), *i)).collect();
-        ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
-        // The first one's share of the likelihood. Stamped promos carry the same number and set as the
-        // ordinary card: they do not cast doubt on it.
-        let label = |i: u32| (text::printed_set(&self.index, i), text::printed_number(&side(i).number).to_string(), side(i).flags & index::LIST);
-        let first = label(ranked[0].1);
-        let (mut own, mut all) = (0.0, 0.0);
-        for r in &ranked {
-            let p = (r.0 - ranked[0].0).exp();
-            all += p;
-            if label(r.1) == first {
-                own += p;
-            }
-        }
+        read.extend(print.corner.iter().chain(&print.copyright).map(|l| l.text.clone()));
         // The printing itself often says it: many exist in only one of the two.
         let top = side(ranked[0].1);
         let star = if top.frame == 15 && top.year >= 2014 { self.star.look(img, card) } else { [0.0, 0.0, 1.0] };
@@ -383,7 +394,7 @@ impl Scanner {
             _ => None,
         };
         Some(Found {
-            exact: own / all > EXACT && (ranked.len() > 1 || best <= SURE),
+            exact: share > EXACT && (ranked.len() > 1 || best <= SURE),
             lang: line.lang.clone(),
             foil,
             corners: card.map(|p| [p[0] / img.w as f32, p[1] / img.h as f32]),
@@ -395,10 +406,34 @@ impl Scanner {
         })
     }
 
+    /// The printings, likeliest first, their clues, and the first one's share of the likelihood.
+    /// `named`: the printing whose set and number were read, whatever the picture looks like.
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    fn rank(&self, close: &[(u32, u16)], best: u16, named: Option<u32>, print: &Print, white: Option<bool>, mark: [f32; 3], symbol: &symbols::Map) -> (Vec<(f32, u32)>, Vec<(u32, [f32; CLUES])>, f32) {
+        let side = |i: u32| &self.index.sides[i as usize];
+        let clues: Vec<(u32, [f32; CLUES])> =
+            close.iter().filter(|c| c.1 <= best + TIE || Some(c.0) == named).map(|&(i, d)| (i, self.clues(i, d - best.min(d), print, white, mark, symbol))).collect();
+        let score = |c: &[f32; CLUES]| c.iter().zip(&WEIGHTS).map(|(a, b)| a * b).sum::<f32>();
+        let mut ranked: Vec<(f32, u32)> = clues.iter().map(|(i, c)| (score(c), *i)).collect();
+        ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
+        // Stamped promos carry the same number and set as the ordinary card: they do not cast doubt on it.
+        let label = |i: u32| (text::printed_set(&self.index, i), text::printed_number(&side(i).number).to_string(), side(i).flags & index::LIST);
+        let first = label(ranked[0].1);
+        let (mut own, mut all) = (0.0, 0.0);
+        for r in &ranked {
+            let p = (r.0 - ranked[0].0).exp();
+            all += p;
+            if label(r.1) == first {
+                own += p;
+            }
+        }
+        (ranked, clues, own / all)
+    }
+
     /// Everything that tells one printing from another, as numbers. How much each counts was learnt
     /// (scan-core/train/rank.py).
     #[allow(clippy::too_many_arguments)]
-    fn clues(&self, i: u32, further: u16, corner: &[Line], copyright: &[Line], white: Option<bool>, mark: [f32; 3], symbol: &symbols::Map) -> [f32; CLUES] {
+    fn clues(&self, i: u32, further: u16, print: &Print, white: Option<bool>, mark: [f32; 3], symbol: &symbols::Map) -> [f32; CLUES] {
         let s = &self.index.sides[i as usize];
         let modern = s.frame == 15;
         let mut own = text::printed_number(&s.number);
@@ -407,7 +442,8 @@ impl Scanner {
         if set == "PSAL" {
             own = own.trim_start_matches(|c: char| c.is_ascii_uppercase());
         }
-        let best = |lines: &[Line], words: &[String]| -> f32 { lines.iter().flat_map(|l| words.iter().map(|w| l.fits(w))).fold(-8.0, f32::max) };
+        let (corner, copyright) = (&print.corner[..], &print.copyright[..]);
+        let best = |lines: &[Line], words: &[String]| -> f32 { if lines.is_empty() { 0.0 } else { lines.iter().flat_map(|l| words.iter().map(|w| l.fits(w))).fold(-8.0, f32::max) } };
         // 1998's Exodus is the first set with numbers.
         let numbered = s.year >= 1998 && !set.starts_with("WC") && own.starts_with(|c: char| c.is_ascii_digit());
         let bare = own.trim_start_matches('0');

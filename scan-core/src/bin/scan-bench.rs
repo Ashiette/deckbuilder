@@ -14,7 +14,7 @@ fn unknown(index: Index, model: &'static [u8], folder: &str, every: usize) -> Re
     let ids: std::collections::HashSet<&str> = photos.iter().filter_map(|p| p["id"].as_str()).collect();
     let gone: std::collections::HashSet<u32> = index.sides.iter().filter(|s| ids.contains(khonsu_scan::index::uuid(&s.id).as_str())).map(|s| s.name).collect();
     let sides = index.sides.iter().filter(|s| !gone.contains(&s.name)).cloned().collect();
-    let scanner = Scanner::new(Index::new(index.date.clone(), index.names.clone(), index.sets.clone(), sides), model)?;
+    let scanner = Scanner::new(Index::new(index.date.clone(), index.names.clone(), index.sets.clone(), sides), model)?.threads(10);
     let all: Vec<_> = std::thread::scope(|sc| {
         let work: Vec<_> = (0..10).map(|k| { let s = &scanner; sc.spawn(move || photos.iter().skip(k).step_by(10).map(|p| {
             let jpeg = std::fs::read(format!("{folder}/{}", p["file"].as_str().unwrap())).unwrap();
@@ -53,7 +53,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if a.iter().any(|x| x == "--unknown") {
         return unknown(index, model, &a[2], every);
     }
-    let scanner = Scanner::new(index, model)?;
+    let scanner = Scanner::new(index, model)?.threads(10);
     println!("ready in {:?}", t.elapsed());
     let list: serde_json::Value = serde_json::from_slice(&std::fs::read(format!("{}/photos.json", a[2]))?)?;
     let guide: [f32; 4] = serde_json::from_value(list["guide"].clone())?;
