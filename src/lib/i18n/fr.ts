@@ -1413,6 +1413,7 @@ export const fr: Messages = {
     teamTurn: "Tour de son équipe",
     teamMinus: "Équipe : −1 PV",
     teamPlus: "Équipe : +1 PV",
+    seeCommander: (name) => `${name} : voir le commandant`,
     damageOf: (name) => `${name} : dégâts du commandant`,
     countersOf: (name) => `${name} : marqueurs`,
     damage: "Dégâts",

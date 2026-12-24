@@ -4,7 +4,7 @@
   // a full screen on the phone, the pane beside the list elsewhere. Your own profile is in Settings.
   // Keys: ↑ ↓ profile, Enter open, N new profile, Esc close.
   import { cn } from "$lib/cardnames.svelte";
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { t } from "$lib/i18n";
   const top = t.opponents;
   import UserPlus from "@lucide/svelte/icons/user-plus";
@@ -12,7 +12,7 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import { cardImage, games as allGames, profiles, saveProfile, type Game, type Profile } from "$lib/api";
   import { onDataChanged } from "$lib/undo.svelte";
-  import { backable } from "$lib/back";
+  import { BACK, backable } from "$lib/back";
   import { screen } from "$lib/size.svelte";
   import { scrollBox, tabActive } from "$lib/tabs";
   import { forList, reveal, stepIn } from "$lib/listkeys";
@@ -76,11 +76,10 @@
   }
   const full = $derived(!screen.panes && !!open);
   $effect(() => {
-    if (!full) return;
-    tick().then(() => scrollBox(root).scrollTo({ top: 0 }));
-    return backable(() => {
-      openId = null;
-    });
+    if (full) tick().then(() => scrollBox(root).scrollTo({ top: 0 }));
+  });
+  $effect(() => {
+    if (full && active()) return untrack(() => backable(() => void (openId = null), BACK.screen));
   });
 
   function keys(e: KeyboardEvent) {

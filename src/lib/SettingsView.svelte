@@ -6,7 +6,7 @@
   import { prefs, CARD_PAGES, type CardLook, type CardPage } from "$lib/prefs.svelte";
   import { onMount, untrack } from "svelte";
   import { tabActive } from "$lib/tabs";
-  import { backable } from "$lib/back";
+  import { BACK, backable } from "$lib/back";
   import ImageIcon from "@lucide/svelte/icons/image";
   import Swords from "@lucide/svelte/icons/swords";
   import Printer from "@lucide/svelte/icons/printer";
@@ -65,7 +65,11 @@
   const active = tabActive();
   // Back (gesture or key) on the phone goes from a section to the list.
   $effect(() => {
-    if (!wide && section && active()) return untrack(() => backable(() => void (section = null)));
+    if (!wide && section && active()) return untrack(() => backable(() => void (section = null), BACK.screen));
+  });
+  // Import: back to Settings.
+  $effect(() => {
+    if (page === "import" && active()) return untrack(() => backable(() => void (page = "main"), BACK.inner));
   });
   // Each section: its key, name, icon and a line saying what it holds now (the phone's list).
   const SECTIONS: [Section, string, typeof ImageIcon, () => string][] = [

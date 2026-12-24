@@ -31,6 +31,7 @@
   import AlertTriangle from "@lucide/svelte/icons/alert-triangle";
   import { artPalette, cardImage, saveLiveGame } from "$lib/api";
   import { DEFAULT_PALETTE, themeVars } from "$lib/theme.svelte";
+  import CardDetailView from "$lib/CardDetailView.svelte";
   import { portal } from "$lib/portal";
   import { SEAT_HUES } from "$lib/seats";
   import * as T from "$lib/table";
@@ -46,18 +47,16 @@
   let tools = $state(false);
   // The game log (every change, to check the life totals): newest first.
   let showLog = $state(false);
-  // Back gesture: closes an open sheet first, then leaves the table (the game is kept, as "Leave the table").
-  onMount(() =>
-    backable(() => {
-      if (sheet || tools) {
-        sheet = null;
-        tools = false;
-        return true;
-      }
-      onleave(t);
-    }),
-  );
   let restartAsk = $state(false);
+  // Back gesture: closes an open sheet first, then leaves the table (the game is kept, as "Leave the table").
+  onMount(() => backable(() => onleave(t)));
+  $effect(() => (sheet ? backable(() => void (sheet = null)) : undefined));
+  $effect(() => (tools ? backable(() => ((tools = false), void (restartAsk = false))) : undefined));
+  $effect(() => (showLog ? backable(() => void (showLog = false)) : undefined));
+  // A commander's card, over the table; sideways: that player's partner.
+  let card = $state<{ seat: number; oracle: string } | null>(null);
+  const cardSeat = $derived(card ? t.seats[card.seat].commanders : []);
+  const printingOf = (o: string) => cardSeat.find((c) => c.oracle_id === o)?.scryfall_id ?? null;
   let coin = $state<string | null>(null);
   let picked = $state<number | null>(null);
   let otherName = $state("");
@@ -212,6 +211,15 @@
     </div>
 {/snippet}
 
+<!-- The player and their commander: a tap shows the card. -->
+{#snippet who(i: number)}
+  {@const s = t.seats[i]}
+  <button class="who" onclick={() => (card = { seat: i, oracle: s.commanders[0].oracle_id })} aria-label={tp.seeCommander(s.name)}>
+    <b>{s.name}</b>
+    <small>{s.commanders.map((c) => cn(c.name, c.oracle_id).split(",")[0]).join(" + ")}</small>
+  </button>
+{/snippet}
+
 {#snippet delta(seat: number)}
   {#if deltas[seat]}
     <span class="delta" class:neg={deltas[seat] < 0} out:fade={{ duration: 300 }} aria-live="polite">{deltas[seat] > 0 ? "+" : "−"}{Math.abs(deltas[seat])}</span>
@@ -245,10 +253,10 @@
         {@const s = t.seats[m]}
         {@const mh = hues[m] ?? { tint: SEAT_HUES[m], accent: SEAT_HUES[m] }}
         <div class="member" style:--m="hsl({mh.accent}, 70%, 60%)">
-          <div class="mhead">
+          <button class="mhead" disabled={!s.commanders.length} onclick={() => (card = { seat: m, oracle: s.commanders[0].oracle_id })} aria-label={s.commanders.length ? tp.seeCommander(s.name) : s.name}>
             {#each s.commanders as c (c.oracle_id)}{#if c.scryfall_id}<img src={cardImage(c.scryfall_id, "art_crop")} alt="" />{/if}{/each}
             <span><b>{s.name}</b>{#if s.commanders.length}<small>{s.commanders.map((c) => cn(c.name, c.oracle_id).split(",")[0]).join(" + ")}</small>{/if}</span>
-          </div>
+          </button>
           {@render chipsOf(m, T.damageTaken(t, m), t.players[m], true)}
           <div class="mact">
             <button onclick={() => (sheet = { seat: m, focus: "damage" })} aria-label={tp.damageOf(s.name)}><Swords size={15} /> {tp.damage}</button>
@@ -273,7 +281,7 @@
     {#if s.commanders[1]?.scryfall_id}<img class="art second" src={cardImage(s.commanders[1].scryfall_id, "art_crop")} alt="" />{/if}
     <div class="shade"></div>
     {#if myTurn}<span class="turn-pill">{T.sharedLife(t) ? tp.teamTurn : tp.theirTurn}</span>{/if}
-    <span class="pname">{s.name}</span>
+    {#if s.commanders.length}{@render who(i)}{:else}<span class="pname">{s.name}</span>{/if}
     {#if role || T.sharedLife(t)}<span class="role">{role}{T.sharedLife(t) ? " · shared life" : ""}</span>{/if}
     <div class="life-row">
       <button class="half minus" aria-label="{s.name}: −1 life" onpointerdown={() => pressStart(i, -1)} onpointerup={pressEnd} onpointerleave={pressEnd} onpointercancel={pressEnd}><Minus size={22} /></button>
@@ -339,7 +347,7 @@
         {#each T.opposingCommanders(t, i) as { seat: from, commander: c } (from + c.oracle_id)}
           {@const n = p.damage[T.damageKey(from, c.oracle_id)] ?? 0}
           <div class="line">
-            {#if c.scryfall_id}<img decoding="async" src={cardImage(c.scryfall_id, "art_crop")} alt="" />{:else}<span class="noart" style:background="hsl({hues[from]?.accent ?? SEAT_HUES[from]}, 45%, 30%)">{from + 1}</span>{/if}
+            {#if c.scryfall_id}<button class="see" onclick={() => (card = { seat: from, oracle: c.oracle_id })} aria-label={tp.seeCommander(t.seats[from].name)}><img decoding="async" src={cardImage(c.scryfall_id, "art_crop")} alt="" /></button>{:else}<span class="noart" style:background="hsl({hues[from]?.accent ?? SEAT_HUES[from]}, 45%, 30%)">{from + 1}</span>{/if}
             <span class="what">
               <span>{cn(c.name, c.oracle_id)}</span>
               <small>{t.seats[from].name}{t.seats[from].commanders.length > 1 ? " · partner" : ""}</small>
@@ -476,6 +484,17 @@
   {/if}
 </div>
 
+{#if card}
+  <CardDetailView
+    page="decks"
+    oracleId={card.oracle}
+    scryfallId={printingOf(card.oracle)}
+    list={cardSeat.map((c) => c.oracle_id)}
+    printingFor={printingOf}
+    onclose={() => (card = null)}
+  />
+{/if}
+
 <style>
   .layer {
     position: fixed;
@@ -566,6 +585,13 @@
     min-width: 0;
   }
   .mhead {
+    width: 100%;
+    padding: 0;
+    background: none;
+    border: none;
+    color: inherit;
+    text-align: left;
+    opacity: 1;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -645,6 +671,39 @@
     font-weight: 600;
     opacity: 0.8;
     margin-top: -4px;
+  }
+  .who {
+    max-width: 100%;
+    padding: 4px 9px;
+    border-radius: 14px;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #fff;
+    text-align: center;
+  }
+  .who b,
+  .who small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .who b {
+    font-size: 15px;
+  }
+  .who small {
+    font-size: 12px;
+    opacity: 0.8;
+  }
+  .see {
+    padding: 0;
+    background: none;
+    border: none;
+    flex: none;
+    display: block;
+  }
+  .see img {
+    display: block;
   }
   .pname {
     font-size: 16px;

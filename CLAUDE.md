@@ -87,7 +87,7 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src/lib/history.ts` | Game history filters and stats (nemesis, by table size, by deck…), tested by `npm test` |
 | `src/lib/playmat.ts` | Playmat game rules (zones, mulligan 7, 7, 6, 5…, tokens), separate from `PlaymatView.svelte` |
 | `src/lib/markdown.ts` | Small Markdown renderer for deck notes (escapes everything first) |
-| `src/lib/back.ts` | Android back gesture: open screens and sheets register a close handler (one history entry each) |
+| `src/lib/back.ts` | Back gesture: every open screen and sheet registers a close handler with its level (`BACK`); Android uses Tauri's back event, the PC the web history |
 | `src/lib/prefs.svelte.ts` | Settings' preferences (how cards open per page, size, animations, vibration…) |
 | `src/lib/picker.svelte.ts`, `SelectBar.svelte` | Choosing several items for one action (a deck's cards, decks, wishlist): Select all / Unselect all, the actions bar |
 | `src/lib/undo.svelte.ts` | Undo toast; `UNDOABLE` lists the commands recorded as an undoable step |

@@ -6,7 +6,7 @@
   import CardDetailView from "$lib/CardDetailView.svelte";
   import SearchIcon from "@lucide/svelte/icons/search";
   import UndoToast from "$lib/UndoToast.svelte";
-  import { backable } from "$lib/back";
+  import { BACK, backable } from "$lib/back";
   import { onMount } from "svelte";
   import { startFrench } from "$lib/cardnames.svelte";
   import { watchImages } from "$lib/images";
@@ -83,7 +83,7 @@
   // Android's back gesture: anything open closes first (decks, sheets…), then another tab goes back to
   // Home, and only Home lets Android close the app.
   $effect(() => {
-    if (tab !== "home") return backable(() => go("home"), true);
+    if (tab !== "home") return backable(() => go("home"), BACK.tab);
   });
 
   function go(next: Tab | "import") {

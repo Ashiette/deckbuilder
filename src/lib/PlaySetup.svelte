@@ -41,6 +41,8 @@
   let choosing = $state(false); // "I'll choose": the next tap on the preview picks who starts
   let swapFrom = $state<number | null>(null);
   let picker = $state<{ kind: "profile" | "commander" | "deck"; seat: number } | null>(null);
+  // Back closes an open picker before leaving the set-up.
+  $effect(() => (picker ? backable(() => void (picker = null)) : undefined));
   let newName = $state("");
   let error = $state("");
   let nextKey = 0;

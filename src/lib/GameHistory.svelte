@@ -6,7 +6,7 @@
   import { locale, t } from "$lib/i18n";
   const tg = t.games;
   import { onMount, untrack } from "svelte";
-  import { backable } from "$lib/back";
+  import { BACK, backable } from "$lib/back";
   import Plus from "@lucide/svelte/icons/plus";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Trash2 from "@lucide/svelte/icons/trash-2";
@@ -36,10 +36,10 @@
   // svelte-ignore state_referenced_locally
   let direct = latestOf !== null;
   // Back gesture: a game's page goes back to the list, the list goes back where it came from. Inside a
-  // deck, the deck screen handles it (it shows this screen).
+  // deck, the deck screen closes the list (it shows this screen); a game's page is closed here.
   const active = tabActive();
   $effect(() => {
-    if (deck !== null || !active()) return;
+    if (!active() || (deck !== null && (openId === null || wide || direct))) return;
     return untrack(() =>
       backable(() => {
         if (openId !== null && !wide && !direct) {
@@ -47,7 +47,7 @@
           return true;
         }
         onback();
-      }),
+      }, BACK.inner),
     );
   });
 

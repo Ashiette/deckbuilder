@@ -4,6 +4,8 @@
   import Swords from "@lucide/svelte/icons/swords";
   import { locale, t } from "$lib/i18n";
   const tp = t.play;
+  import { onMount } from "svelte";
+  import { backable } from "$lib/back";
   import { portal } from "$lib/portal";
   import { SEAT_HUES } from "$lib/seats";
   import { facingRows, type Table } from "$lib/table";
@@ -17,6 +19,8 @@
     onlater,
   }: { table: Table; savedAt: number; oncontinue: () => void; onend: () => void; ondiscard: () => void; onlater: () => void } = $props();
 
+  // Back gesture: "Later" (the game is kept).
+  onMount(() => backable(() => onlater()));
   let ask = $state(false);
   const started = $derived(new Date(table.startedAt).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }));
   const ago = $derived.by(() => {

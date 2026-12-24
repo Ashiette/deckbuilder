@@ -7,7 +7,7 @@
   import { untrack } from "svelte";
   import X from "@lucide/svelte/icons/x";
   import { portal } from "$lib/portal";
-  import { backable } from "$lib/back";
+  import { BACK, backable } from "$lib/back";
   import type { Picker } from "$lib/picker.svelte";
   import { screen } from "$lib/size.svelte";
   import { tabActive } from "$lib/tabs";
@@ -28,7 +28,9 @@
 
   // Tabs stay open: the bar shows only while its tab is the one on screen.
   const active = tabActive();
-  $effect(() => untrack(() => backable(() => picker.stop())));
+  $effect(() => {
+    if (active()) return untrack(() => backable(() => picker.stop(), BACK.choosing));
+  });
   $effect(() => {
     if (!active()) return;
     document.body.classList.add("picking");

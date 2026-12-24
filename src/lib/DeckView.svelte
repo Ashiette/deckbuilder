@@ -7,7 +7,7 @@
   import { t } from "$lib/i18n";
   const tk = t.deck;
   import { onMount, tick, untrack } from "svelte";
-  import { backable } from "$lib/back";
+  import { BACK, backable } from "$lib/back";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Plus from "@lucide/svelte/icons/plus";
@@ -88,7 +88,7 @@
           return true;
         }
         onback();
-      }),
+      }, BACK.screen),
     );
   });
 

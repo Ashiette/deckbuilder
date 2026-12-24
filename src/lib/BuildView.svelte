@@ -22,7 +22,7 @@
   import { locale, t } from "$lib/i18n";
   const tb = t.build;
   import { scrollBox, tabActive } from "$lib/tabs";
-  import { backable } from "$lib/back";
+  import { BACK, backable } from "$lib/back";
   import { pager } from "$lib/pager";
   import { swipeAway } from "$lib/swipeaway";
   import { screen } from "$lib/size.svelte";
@@ -403,7 +403,7 @@
   }
   $effect(() => {
     if (!active() || !building) return;
-    return untrack(() => backable(() => goBack()));
+    return untrack(() => backable(() => goBack(), BACK.screen));
   });
   function drop() {
     leaving = null;

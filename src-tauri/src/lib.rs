@@ -95,6 +95,7 @@ macro_rules! all_handlers {
             commands::resolve_shared_card,
             commands::collection_entries,
             commands::card_detail,
+            commands::ensure_card,
             commands::deck_tiles,
             commands::deck_list,
             commands::art_colours,

@@ -1436,6 +1436,7 @@ export const en = {
     teamTurn: "Their team's turn",
     teamMinus: "Team: −1 life",
     teamPlus: "Team: +1 life",
+    seeCommander: (name: string) => `${name}: see the commander`,
     damageOf: (name: string) => `${name}: commander damage`,
     countersOf: (name: string) => `${name}: counters`,
     damage: "Damage",

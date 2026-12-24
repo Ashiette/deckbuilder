@@ -27,7 +27,7 @@
   import BoughtSheet from "$lib/BoughtSheet.svelte";
   import { buildDeckWith } from "$lib/buildwith.svelte";
   import { deckList, deckView, type DeckView, type HomeDeck } from "$lib/api";
-  import { addToProxies, addToWishlist, cardDetail, cardImage, bringHere, cardRulings, moveCopy, openUrl, type Ruling, places, proxyLang, setProxy, type CardDetail, type MoveResult, type OwnedCopy, type Place } from "$lib/api";
+  import { addToProxies, addToWishlist, cardDetail, cardImage, ensureCard, bringHere, cardRulings, moveCopy, openUrl, type Ruling, places, proxyLang, setProxy, type CardDetail, type MoveResult, type OwnedCopy, type Place } from "$lib/api";
   import ManaCost from "$lib/ManaCost.svelte";
   import RemoveFromDeck from "$lib/RemoveFromDeck.svelte";
 
@@ -81,9 +81,10 @@
     if (pictures) return void (pic += dir);
     const next = list[at + dir];
     try {
-      const nd = await cardDetail(next);
+      const nextPrinting = printingFor?.(next) ?? null;
+      const nd = await detailOf(next, nextPrinting);
       current = next;
-      fallback = printingFor?.(next) ?? null;
+      fallback = nextPrinting;
       d = nd;
       shown = nd.copies.find((c) => !c.is_proxy)?.scryfall_id ?? nd.copies[0]?.scryfall_id ?? fallback ?? nd.prices[0]?.scryfall_id ?? "";
       back = false;
@@ -141,6 +142,7 @@
 
   let d = $state<CardDetail | null>(null);
   let error = $state("");
+  let fetching = $state(false);
   let shown = $state(""); // scryfall id of the printing shown
   let back = $state(false);
   let where = $state<Place[]>([]);
@@ -170,9 +172,25 @@
     return real.find((c) => c.location_kind === "box") ?? real[0] ?? null;
   }
 
+  /** The card's details; a card the database doesn't have (an opponent's commander) is fetched first. */
+  async function detailOf(oracle: string, printing: string | null) {
+    try {
+      return await cardDetail(oracle);
+    } catch (e) {
+      if (!printing) throw e;
+      fetching = true;
+      try {
+        await ensureCard(oracle, printing);
+      } finally {
+        fetching = false;
+      }
+      return await cardDetail(oracle);
+    }
+  }
+
   async function load() {
     if (picture) return;
-    d = await cardDetail(current);
+    d = await detailOf(current, fallback);
     if (!d.copies.some((c) => c.scryfall_id === shown)) {
       shown = d.copies.find((c) => !c.is_proxy)?.scryfall_id ?? d.copies[0]?.scryfall_id ?? fallback ?? d.prices[0]?.scryfall_id ?? "";
     }
@@ -356,6 +374,8 @@
     </div>
   {:else if error}
     <p class="error">{error}</p>
+  {:else if !d && fetching}
+    <p class="muted">{t.common.loading}</p>
   {:else if d}
     <!-- Pinch the picture to look closer; it goes back when the fingers lift. -->
     <div
