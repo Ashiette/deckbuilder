@@ -32,6 +32,8 @@ const ADJUSTED: u16 = 100;
 const MAYBE: u16 = 300;
 /// As alike as a good photo gets: no better outline is looked for.
 const CLEAR: u16 = 45;
+/// How many outlines have their sides placed exactly, at each step.
+const FINE: usize = 5;
 /// Another card this close to the best one is a look-alike: the title is read.
 const RIVAL: u16 = 45;
 /// Printings of the same card this close to the best one could be it: the text decides.
@@ -39,7 +41,7 @@ const TIE: u16 = 90;
 
 /// What tells printings apart, in the order of `Scanner::clues`, and how much each counts.
 pub const CLUES: usize = 15;
-pub const WEIGHTS: [f32; CLUES] = [2.313, 0.150, -1.385, 0.485, 0.819, 0.231, -1.936, 0.661, 1.350, 0.328, 1.840, -0.078, 0.707, 0.254, -0.700];
+pub const WEIGHTS: [f32; CLUES] = [3.546, 0.388, -0.608, 0.593, -0.075, 0.356, -1.313, 1.429, 0.647, -0.061, 1.774, -0.070, 0.041, 0.326, -0.700];
 /// The first printing's share of the likelihood to call it certain.
 const EXACT: f32 = 0.9;
 
@@ -105,6 +107,13 @@ struct Seen {
     card: Quad,
     best: Vec<(u32, u16)>,
     matcher: Matcher,
+    /// Its sides were placed exactly.
+    fine: bool,
+}
+
+/// How far apart two outlines are: the sum over the corners.
+fn apart(a: &Quad, b: &Quad) -> f32 {
+    (0..4).map(|i| (a[i][0] - b[i][0]).hypot(a[i][1] - b[i][1])).sum()
 }
 
 impl Scanner {
@@ -158,7 +167,7 @@ impl Scanner {
         let full = |c: &Quad| c.map(|p| [p[0] * scale.0, p[1] * scale.1]);
         let look = |card: Quad| {
             let matcher = Matcher::new(&fingerprint(&small, &card));
-            Seen { card, best: self.index.closest(&matcher, 12), matcher }
+            Seen { card, best: self.index.closest(&matcher, 12), matcher, fine: false }
         };
         let turned = |c: &Quad| [c[2], c[3], c[0], c[1]];
         // First where the frame says, then anywhere and tilted, then upside down.
@@ -178,6 +187,25 @@ impl Scanner {
                 }
             }
             seen.sort_by_key(|s| s.best.first().map_or(u16::MAX, |b| b.1));
+            // The likeliest outlines with their sides placed exactly: the right one then looks far more alike.
+            if seen.first()?.best.first()?.1 > CLEAR {
+                let mut fine: Vec<Seen> = Vec::new();
+                for s in seen.iter().filter(|s| !s.fine) {
+                    let q = self.sides.better(&small, &s.card);
+                    if fine.iter().any(|o| apart(&o.card, &q) < 8.0) {
+                        continue;
+                    }
+                    let mut new = look(self.sides.better(&small, &q));
+                    new.fine = true;
+                    let clear = new.best[0].1 <= CLEAR;
+                    fine.push(new);
+                    if clear || fine.len() == FINE {
+                        break;
+                    }
+                }
+                seen.extend(fine);
+                seen.sort_by_key(|s| s.best.first().map_or(u16::MAX, |b| b.1));
+            }
             let first = seen.first()?;
             let (side, d) = *first.best.first()?;
             if d <= SURE {
@@ -195,8 +223,7 @@ impl Scanner {
         // Nearly right corners make a card look like others: move them towards the likeliest cards.
         let mut tries: Vec<Seen> = Vec::new();
         for s in &seen {
-            let apart = |o: &Seen| (0..4).map(|i| (o.card[i][0] - s.card[i][0]).hypot(o.card[i][1] - s.card[i][1])).sum::<f32>() > 24.0;
-            if tries.iter().all(apart) {
+            if tries.iter().all(|o| apart(&o.card, &s.card) > 24.0) {
                 let (q, d) = s.best.iter().take(2).map(|b| self.adjust(&small, s.card, b.0, &[0.02, 0.008])).min_by_key(|a| a.1)?;
                 let new = look(q);
                 if d <= ADJUSTED && new.best[0].1 <= d {
@@ -278,7 +305,7 @@ impl Scanner {
         let m = Matcher::new(&fingerprint(small, &card));
         let side = *self.index.printings(name).iter().min_by_key(|&&i| index::mix(m.differences(&self.index.sides[i as usize].print)))?;
         let corners = self.settle(small, card, side);
-        let seen = Seen { card: corners, best: Vec::new(), matcher: Matcher::new(&fingerprint(small, &corners)) };
+        let seen = Seen { card: corners, best: Vec::new(), matcher: Matcher::new(&fingerprint(small, &corners)), fine: true };
         self.which_printing(img, &seen, &full(&corners), name, read)
     }
 
