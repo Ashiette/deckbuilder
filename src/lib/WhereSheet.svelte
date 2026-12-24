@@ -153,8 +153,8 @@
 
   {#if anyNone}
     <div class="extra">
-      <label><input type="checkbox" bind:checked={wish} /> Add {choice === "mixed" ? "the ones I don't have" : several ? "them" : "it"} to the wishlist</label>
-      <label><input type="checkbox" bind:checked={proxy} /> Add {choice === "mixed" ? "the ones I don't have" : several ? "them" : "it"} to the proxy list</label>
+      <label><input type="checkbox" bind:checked={wish} /> {tac.toWishlist(choice === "mixed" ? "mixed" : several ? "several" : "one")}</label>
+      <label><input type="checkbox" bind:checked={proxy} /> {tac.toProxies(choice === "mixed" ? "mixed" : several ? "several" : "one")}</label>
     </div>
   {/if}
   {#if error}<p class="error">{error}</p>{/if}

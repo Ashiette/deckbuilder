@@ -143,7 +143,7 @@
   </div>
   {#if keys}
     {@const k = tc.paneKeys}
-    <p class="keys"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> {k[0]} · <kbd>Enter</kbd> {k[1]} · <kbd>Esc</kbd> {k[2]} · <kbd>/</kbd> {k[3]} · <kbd>F</kbd> {k[4]} · <kbd>Ctrl</kbd> <kbd>+</kbd> <kbd>−</kbd> {k[5]}</p>
+    <p class="keys"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> {k[0]} · <kbd>{t.common.key.enter}</kbd> {k[1]} · <kbd>{t.common.key.esc}</kbd> {k[2]} · <kbd>/</kbd> {k[3]} · <kbd>F</kbd> {k[4]} · <kbd>Ctrl</kbd> <kbd>+</kbd> <kbd>−</kbd> {k[5]}</p>
   {:else if shape !== "bleed" && (can(1) || can(-1))}
     <p class="hint">{tc.swipeHint}</p>
   {/if}

@@ -220,7 +220,7 @@
         <div class="themes">
           {#each shownThemes as t (t.slug)}
             <button class="chip" class:on={theme === t.slug} aria-pressed={theme === t.slug} onclick={() => chooseTheme(theme === t.slug ? null : t.slug)}>
-              {t.name}{#if t.count}<small>{t.count.toLocaleString()}</small>{/if}
+              {t.name}{#if t.count}<small>{t.count.toLocaleString(locale)}</small>{/if}
             </button>
           {/each}
           {#if !allThemes && themes.length > 12}<button class="link" onclick={() => (allThemes = true)}>{ti.moreThemes(themes.length - 12)}</button>{/if}

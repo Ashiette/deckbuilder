@@ -73,7 +73,7 @@ impl Client {
         }
         if !status.is_success() {
             let text = resp.text().await.unwrap_or_default();
-            return Err(Error::Other(format!("the server answered {status}: {text}")));
+            return Err(Error::Other(format!("{} {status}: {text}", tr("the server answered", "réponse du serveur :"))));
         }
         Ok(resp.json().await?)
     }

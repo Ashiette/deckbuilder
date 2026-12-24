@@ -34,6 +34,8 @@ export const fr: Messages = {
     cards: (n) => `${nb(n)} carte${s(n)}`,
     games: (n) => `${nb(n)} partie${s(n)}`,
     decks: (n) => `${nb(n)} deck${s(n)}`,
+    key: { enter: "Entrée", space: "Espace", del: "Suppr", esc: "Échap" },
+    show: (what) => `Afficher ${what}`,
   },
   colours: { W: "Blanc", U: "Bleu", B: "Noir", R: "Rouge", G: "Vert", M: "Multicolore", C: "Incolore" },
   when: {
@@ -54,6 +56,7 @@ export const fr: Messages = {
     gameNotLogged: "Partie non enregistrée",
     gameLogged: "Partie enregistrée.",
     rematch: "Revanche",
+    noBackend: (e) => `Le moteur de l'app ne répond pas : ${e}`,
   },
   home: {
     syncFailed: "Échec de la synchro",
@@ -388,6 +391,7 @@ export const fr: Messages = {
     showTable: "Afficher en tableau",
     manaValue: "Valeur de mana",
     total: "Total",
+    artBy: (artist) => ` · Illustration : ${artist}`,
   },
   slots: {
     here: "Ici",
@@ -681,6 +685,8 @@ export const fr: Messages = {
     nothingElse: "Scryfall n'a rien d'autre dans les couleurs du deck.",
     hint: "Les cartes possédées dans les couleurs du deck d'abord ; Entrée cherche parmi toutes les cartes.",
     nextN: (n) => (n > 1 ? `Suivant · ${n} cartes` : "Suivant"),
+    toWishlist: (which) => `${{ mixed: "Ajouter celles non possédées", several: "Les ajouter", one: "L'ajouter" }[which]} à la liste d'envies`,
+    toProxies: (which) => `${{ mixed: "Ajouter celles non possédées", several: "Les ajouter", one: "L'ajouter" }[which]} à la liste de proxies`,
   },
   gather: {
     nowIn: (n, deck) => `${n} carte${n > 1 ? "s" : ""} maintenant dans ${deck}.`,
@@ -1124,6 +1130,7 @@ export const fr: Messages = {
     oneMore: "Un de plus",
     remove: "Retirer",
     swipeRemove: "Glisser une entrée sur le côté pour la retirer.",
+    pdfReady: "PDF prêt : choisir où l'enregistrer.",
   },
   opponents: {
     addPeople: "Ajouter les personnes avec qui jouer.",
@@ -1170,6 +1177,8 @@ export const fr: Messages = {
     sharedHint: "Ces cartes sont dans plusieurs listes de decks. Pour chaque deck, indiquer ce qui s'y trouve physiquement. Un deck marqué « Absente » garde la carte dans sa liste ; l'appli l'affichera comme étant dans un autre deck.",
     sharedLabels: { real: "Vraie carte", proxy: "Proxy", absent: "Absente" },
     sharedLine: (decks, real, boxes) => `${decks} decks · ${real} marquée${real > 1 ? "s" : ""} vraie${real > 1 ? "s" : ""}${boxes ? ` · ${boxes} de plus dans des boîtes` : ""}`,
+    hidden: (n) => `${n} masqué${s(n)} · réafficher`,
+    winRate: (n) => `${n} % de victoires`,
   },
   build: {
     orders: { edhrec: "Le plus de decks EDHREC", name: "Nom", recent: "Ajoutés récemment" },
@@ -1322,6 +1331,16 @@ export const fr: Messages = {
     pickedTake: "Choisie ✓ · toucher pour retirer",
     plusPick: "+ Choisir",
     dlPlaceholder: "1 Sol Ring\n1 Swords to Plowshares\n…",
+    ofGoal: (n) => `sur ${n}`,
+    decksMatch: (n) => `${n} decks correspondent`,
+    pickedSum: (n, boxes, decks) => `${n} choisie${s(n)} · ${boxes} dans des boîtes · ${decks} dans d'autres decks`,
+    nothingToBuy: "Rien à acheter",
+    pickedDone: "choisie",
+    searchFor: (q) => `« ${q} » : les plus jouées d'abord.`,
+    finish: (n) => `Terminer · ${n} carte${s(n)}`,
+    noPartner: (name) => `Aucune carte ne peut mener avec ${name} : ce commandant n'a ni partenaire, ni « Friends forever », ni passé, ni compagnon du Docteur.`,
+    landsTo: (n) => `Terrains à ${n}`,
+    unknown: (names) => `Introuvables : ${names}`,
   },
   sugList: {
     done: "fait",
@@ -1356,6 +1375,9 @@ export const fr: Messages = {
     wishlist: "Liste d'envies",
     commanderName: "Nom du commandant",
     noCommander: "Aucun commandant de ce nom (la liste vient de Scryfall, mise à jour chaque semaine).",
+    shown: (n) => `${n} carte${s(n)} affichée${s(n)}.`,
+    hide: (label) => `Masquer « ${label} »`,
+    did: (name, done) => `${name} : ${done}.`,
   },
   play: {
     player: (n) => `Joueur ${n}`,
@@ -1470,6 +1492,13 @@ export const fr: Messages = {
     endLog: "Terminer et enregistrer",
     later: "Plus tard",
     laterNote: "Plus tard la garde : l'Accueil affiche « Reprendre la partie » jusqu'à la fin.",
+    outWhy: (why) => `Éliminé · ${why}`,
+    sharedLife: " · PV partagés",
+    minusLife: (name) => `${name} : −1 PV`,
+    plusLife: (name) => `${name} : +1 PV`,
+    notSaved: (e) => `Non enregistré : ${e}`,
+    turnLess: "Tour −1",
+    turnMore: "Tour +1",
   },
   games: {
     player: (n) => `Joueur ${n}`,
@@ -1546,6 +1575,9 @@ export const fr: Messages = {
     home: "Accueil",
     chooseGame: "Choisir une partie.",
     yourGames: "Mes parties",
+    wonName: (name) => `${name} a gagné`,
+    noteHint: "Facultatif, ex. « trop de terrains ; **Atraxa** a proliféré hors d'atteinte »",
+    markdown: "Markdown accepté : **gras**, *italique*, - listes, {G} symboles de mana.",
   },
   playmat: {
     kinds: { Lands: "Terrains", Creatures: "Créatures", Instants: "Éphémères", Sorceries: "Rituels", Artifacts: "Artefacts", Enchantments: "Enchantements", Planeswalkers: "Planeswalkers" },
@@ -1636,6 +1668,8 @@ export const fr: Messages = {
     cardDetails: "Détails de la carte",
     sheetHintTouch: "Glisser vers le bas pour fermer · toucher un permanent pour l'engager",
     sheetHintMouse: "Échap ferme · cliquer un permanent pour l'engager · glisser les cartes vers une pile",
+    nextTurnBtn: "Tour suivant",
+    untapDrawHint: " · dégager, piocher",
   },
   misc: {
     refreshing: "Actualisation des données des cartes et des prix…",
@@ -1695,6 +1729,7 @@ export const fr: Messages = {
     undo: "Annuler",
     undone: (label) => `Annulé : ${label}`,
     bracket: (n) => `Bracket ${n}`,
+    nothingFound: (q) => `Rien ne correspond à « ${q} ». Les cartes jamais vues par l'app se trouvent avec la recherche de l'onglet Construire.`,
   },
   settings: {
     title: "Paramètres",

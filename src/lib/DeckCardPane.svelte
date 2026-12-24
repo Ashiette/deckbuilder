@@ -99,7 +99,7 @@
       {#if flavourOf(d)}<p class="flavour">{flavourOf(d)}</p>{/if}
     {/if}
     <div class="where"><span class="status {slot.status}">{slotPill(slot)}</span><small>{slotWhere(slot)}</small></div>
-    <small class="credit">{slot.set_code} #{slot.collector_number}{#if slot.artist} · Art: {slot.artist}{/if}</small>
+    <small class="credit">{slot.set_code} #{slot.collector_number}{#if slot.artist}{tk.artBy(slot.artist)}{/if}</small>
     <button class="pill more" onclick={() => ondetails(slot.oracle_id)}><Info size={15} /> {tk.cardDetails}</button>
   </div>
   {#if vertical && (can(1) || can(-1))}<p class="hint">{tk.swipeVertical}</p>{/if}

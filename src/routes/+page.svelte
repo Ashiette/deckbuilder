@@ -300,7 +300,7 @@
   <!-- PC: one top bar that stays; phone: each page has its own app bar (a deck's header replaces it). -->
   {#if wide}<div class="pc-top" bind:clientHeight={topHeight}>{@render appbar()}</div>{/if}
 
-  {#if error}<p class="error">Could not reach the Rust side: {error}</p>{/if}
+  {#if error}<p class="error">{t.app.noBackend(error)}</p>{/if}
   {#if notice}<button class="notice glass" onclick={() => (notice = "")}>{notice}</button>{/if}
 
   <div

@@ -306,7 +306,7 @@
             {#if s.commanders.length < 2}
               <button class="add" onclick={() => openPicker("commander", i)}>+ {s.commanders.length ? tg.partner : tg.cmdr}</button>
             {/if}
-            <button class="crown" class:on={s.winner} onclick={() => crown(i)} aria-label="{s.name} won">
+            <button class="crown" class:on={s.winner} onclick={() => crown(i)} aria-label={tg.wonName(s.name)}>
               <Crown size={16} />
             </button>
           </div>
@@ -316,7 +316,7 @@
               {#each people.filter((p) => !p.is_me) as p (p.id)}
                 <button class:on={p.uid === s.profile} onclick={() => pickProfile(p)}>{p.name}</button>
               {/each}
-              <button onclick={() => pickProfile(null)}>Player {i + 2}</button>
+              <button onclick={() => pickProfile(null)}>{tg.player(i + 2)}</button>
               <form class="new" onsubmit={(e) => (e.preventDefault(), createProfile())}>
                 <input bind:value={newName} placeholder={tg.newProfile} autocapitalize="words" />
                 <button type="submit" disabled={!newName.trim()} aria-label={tg.createProfile}><UserPlus size={16} /></button>
@@ -359,8 +359,8 @@
     {/if}
 
     <h3>{tg.note}</h3>
-    <MarkdownEditor bind:value={note} oninput={() => (touched = true)} rows={3} placeholder={'Optional, e.g. "flooded; **Atraxa** proliferated out of reach"'} />
-    <p class="md-hint muted">Markdown works: **bold**, *italics*, - lists, {"{G}"} mana symbols.</p>
+    <MarkdownEditor bind:value={note} oninput={() => (touched = true)} rows={3} placeholder={tg.noteHint} />
+    <p class="md-hint muted">{tg.markdown}</p>
 
     {#if error}<p class="error">{error}</p>{/if}
     {#if askDiscard}

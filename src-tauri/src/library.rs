@@ -251,16 +251,16 @@ pub fn add_to_box(conn: &mut Connection, box_id: Option<i64>, new_box: Option<&s
         (Some(id), None) => {
             let kind: Option<String> = tx.query_row("SELECT kind FROM location WHERE id = ?1", [id], |r| r.get(0)).optional()?;
             if kind.as_deref() != Some("box") {
-                return Err(Error::Other("cards are added to a box".into()));
+                return Err(Error::Other(crate::i18n::tr("cards are added to a box", "les cartes s'ajoutent à une boîte").into()));
             }
             id
         }
-        (None, None) => return Err(Error::Other("choose a box".into())),
+        (None, None) => return Err(Error::Other(crate::i18n::tr("choose a box", "choisir une boîte").into())),
     };
     let mut added = 0;
     for (sid, qty, foil) in items.iter().filter(|(_, q, _)| *q > 0) {
         if !has_printing(&tx, sid)? {
-            return Err(Error::Other("a card is not in the database yet: search for it again".into()));
+            return Err(Error::Other(crate::i18n::tr("a card is not in the database yet: search for it again", "une carte n'est pas encore dans la base : la chercher à nouveau").into()));
         }
         let finish = if *foil { "foil" } else { "normal" };
         let same: Option<i64> = tx
@@ -448,7 +448,7 @@ pub fn shared_count(conn: &Connection) -> Result<usize> {
 pub fn clean_name(name: &str) -> Result<String> {
     let n = name.trim();
     if n.is_empty() {
-        return Err(Error::Other("the name is empty".into()));
+        return Err(Error::Other(crate::i18n::tr("the name is empty", "le nom est vide").into()));
     }
     Ok(n.to_string())
 }

@@ -173,7 +173,7 @@
       {#if !adding}<p class="muted note">{top.noneYet}</p>{/if}
     {/each}
     {#if p.hidden_commanders.length}
-      <button class="link unhide" onclick={() => saveList(savedIds(), [])}>{p.hidden_commanders.length} hidden · show again</button>
+      <button class="link unhide" onclick={() => saveList(savedIds(), [])}>{top.hidden(p.hidden_commanders.length)}</button>
     {/if}
 
     {#if games.length}
@@ -205,7 +205,7 @@
     {/if}
   </div>
   {#if full && onplay}
-    <button class="primary play" onclick={() => onplay(p.uid)}><Swords size={17} /> Play a game with {p.name}</button>
+    <button class="primary play" onclick={() => onplay(p.uid)}><Swords size={17} /> {top.playWith(p.name)}</button>
   {/if}
 </div>
 

@@ -285,7 +285,7 @@
       {#if colours.length || bracket !== null}
         <button class="pill clear" onclick={() => ((colours = []), (bracket = null))}><X size={14} /> {td.clear}</button>
       {/if}
-      {#if wide}<small class="muted count">{real.length} deck{real.length === 1 ? "" : "s"}</small>{/if}
+      {#if wide}<small class="muted count">{t.common.decks(real.length)}</small>{/if}
     </div>
     {#if newMenu}
       <div class="menu glass">

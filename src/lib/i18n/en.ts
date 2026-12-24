@@ -32,6 +32,8 @@ export const en = {
     cards: (n: number) => `${n} card${s(n)}`,
     games: (n: number) => `${n} game${s(n)}`,
     decks: (n: number) => `${n} deck${s(n)}`,
+    key: { enter: "Enter", space: "Space", del: "Del", esc: "Esc" },
+    show: (what: string) => `Show ${what}`,
   },
   colours: { W: "White", U: "Blue", B: "Black", R: "Red", G: "Green", M: "Multicolour", C: "Colourless" } as Record<string, string>,
   when: {
@@ -52,6 +54,7 @@ export const en = {
     gameNotLogged: "Game not logged",
     gameLogged: "Game logged.",
     rematch: "Rematch",
+    noBackend: (e: string) => `The app's engine does not answer: ${e}`,
   },
   home: {
     syncFailed: "Sync failed",
@@ -395,6 +398,7 @@ export const en = {
     showTable: "Show as a table",
     manaValue: "Mana value",
     total: "Total",
+    artBy: (artist: string) => ` · Art: ${artist}`,
   },
   slots: {
     here: "Here",
@@ -690,6 +694,8 @@ export const en = {
     nothingElse: "Scryfall has nothing else in the deck's colours.",
     hint: "Your cards in the deck's colours come first; Enter searches every card.",
     nextN: (n: number) => (n > 1 ? `Next · ${n} cards` : "Next"),
+    toWishlist: (which: "mixed" | "several" | "one") => `Add ${{ mixed: "the ones I don't have", several: "them", one: "it" }[which]} to the wishlist`,
+    toProxies: (which: "mixed" | "several" | "one") => `Add ${{ mixed: "the ones I don't have", several: "them", one: "it" }[which]} to the proxy list`,
   },
   gather: {
     nowIn: (n: number, deck: string) => `${n} card${n === 1 ? "" : "s"} now in ${deck}.`,
@@ -1143,6 +1149,7 @@ export const en = {
     oneMore: "One more",
     remove: "Remove",
     swipeRemove: "Swipe an entry sideways to remove it.",
+    pdfReady: "PDF ready: choose where to save it.",
   },
   opponents: {
     addPeople: "Add the people you play with.",
@@ -1191,6 +1198,8 @@ export const en = {
     sharedHint: "These cards are in several decklists. For each deck, say what is physically there. A deck marked “Not here” keeps the card in its list; the app will show it as being in another deck.",
     sharedLabels: { real: "Real card", proxy: "Proxy", absent: "Not here" } as Record<string, string>,
     sharedLine: (decks: number, real: number, boxes: number) => `${decks} decks · ${real} marked real${boxes ? ` · ${boxes} more in boxes` : ""}`,
+    hidden: (n: number) => `${n} hidden · show again`,
+    winRate: (n: number) => `${n}% wins`,
   },
   build: {
     orders: { edhrec: "Most EDHREC decks", name: "Name", recent: "Recently added" } as Record<string, string>,
@@ -1343,6 +1352,16 @@ export const en = {
     pickedTake: "Picked ✓ · tap to take out",
     plusPick: "+ Pick",
     dlPlaceholder: "1 Sol Ring\n1 Swords to Plowshares\n…",
+    ofGoal: (n: number) => `of ${n}`,
+    decksMatch: (n: string) => `${n} decks match`,
+    pickedSum: (n: number, boxes: number, decks: number) => `${n} picked · ${boxes} in boxes · ${decks} in other decks`,
+    nothingToBuy: "Nothing to buy",
+    pickedDone: "picked",
+    searchFor: (q: string) => `“${q}”: most played first.`,
+    finish: (n: number) => `Finish · ${n} card${s(n)}`,
+    noPartner: (name: string) => `No card can lead together with ${name}: it has no Partner, Friends forever, Background or Doctor's companion.`,
+    landsTo: (n: number) => `Lands to ${n}`,
+    unknown: (names: string) => `Not found: ${names}`,
   },
   sugList: {
     done: "done",
@@ -1378,6 +1397,9 @@ export const en = {
     // Commander search
     commanderName: "Commander's name",
     noCommander: "No commander by that name (the list comes from Scryfall, refreshed weekly).",
+    shown: (n: number) => `${n} card${s(n)} shown.`,
+    hide: (label: string) => `Hide “${label}”`,
+    did: (name: string, done: string) => `${name}: ${done}.`,
   },
   play: {
     player: (n: number) => `Player ${n}`,
@@ -1494,6 +1516,13 @@ export const en = {
     endLog: "End and log it",
     later: "Later",
     laterNote: 'Later keeps it: Home shows "Continue the game" until it ends.',
+    outWhy: (why: string) => `Out · ${why}`,
+    sharedLife: " · shared life",
+    minusLife: (name: string) => `${name}: −1 life`,
+    plusLife: (name: string) => `${name}: +1 life`,
+    notSaved: (e: string) => `Not saved: ${e}`,
+    turnLess: "Turn −1",
+    turnMore: "Turn +1",
   },
   games: {
     player: (n: number) => `Player ${n}`,
@@ -1571,6 +1600,9 @@ export const en = {
     home: "Home",
     chooseGame: "Choose a game.",
     yourGames: "Your games",
+    wonName: (name: string) => `${name} won`,
+    noteHint: 'Optional, e.g. "flooded; **Atraxa** proliferated out of reach"',
+    markdown: "Markdown works: **bold**, *italics*, - lists, {G} mana symbols.",
   },
   playmat: {
     kinds: {} as Record<string, string>,
@@ -1661,6 +1693,8 @@ export const en = {
     cardDetails: "Card details",
     sheetHintTouch: "Swipe down to close · touch a permanent to tap it",
     sheetHintMouse: "Esc closes · click a permanent to tap it · drag cards to a pile",
+    nextTurnBtn: "Next turn",
+    untapDrawHint: " · untap, draw",
   },
   misc: {
     refreshing: "Refreshing card data and prices…",
@@ -1723,6 +1757,7 @@ export const en = {
     undo: "Undo",
     undone: (label: string) => `Undone: ${label}`,
     bracket: (n: number) => `Bracket ${n}`,
+    nothingFound: (q: string) => `Nothing matches “${q}”. Cards the app has never seen are found from the Build tab's search.`,
   },
   settings: {
     title: "Settings",

@@ -183,7 +183,7 @@
         <button class="pill" onclick={() => skip(c)}><EyeOff size={16} /> {tsh.leaveOut}</button>
       </div>
       <p class="keys muted">
-        {#if screen.size === "pc" && !screen.finger}<kbd>↑</kbd><kbd>↓</kbd> {tsh.keys[0]} · <kbd>Enter</kbd> {tsh.keys[1]} · <kbd>Del</kbd> {tsh.keys[2]}{:else}{tsh.swipeHint}{/if}
+        {#if screen.size === "pc" && !screen.finger}<kbd>↑</kbd><kbd>↓</kbd> {tsh.keys[0]} · <kbd>{t.common.key.enter}</kbd> {tsh.keys[1]} · <kbd>{t.common.key.del}</kbd> {tsh.keys[2]}{:else}{tsh.swipeHint}{/if}
       </p>
     </div>
   {:else}

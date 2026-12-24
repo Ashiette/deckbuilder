@@ -185,7 +185,7 @@
 {#if message}<div use:portal><button class="toast glass" onclick={() => (message = "")}>{message}</button></div>{/if}
 {#if !panels || active || findWords.length}
 <p class="hint">
-  {shown.length} card{shown.length === 1 ? "" : "s"} shown.
+  {tsg.shown(shown.length)}
   {#if active}<button class="link" onclick={reset}>{tsg.clearFilters}</button>{/if}
 </p>
 {/if}
@@ -232,10 +232,10 @@
       {/each}
     </div>
     <p class="f-note">{tsg.priceNote}</p>
-    <label class="f-check"><input type="checkbox" bind:checked={hidePicked} /> Hide “{pickedLabel}”</label>
+    <label class="f-check"><input type="checkbox" bind:checked={hidePicked} /> {tsg.hide(pickedLabel)}</label>
     <div class="f-acts">
       <button class="pill" onclick={reset}>{tsg.clear}</button>
-      <button class="primary" onclick={() => (filtersOpen = false)}>Show {shown.length} card{shown.length === 1 ? "" : "s"}</button>
+      <button class="primary" onclick={() => (filtersOpen = false)}>{t.common.show(t.common.cards(shown.length))}</button>
     </div>
   </Sheet>
 {/if}
@@ -265,7 +265,7 @@
               class="bpick"
               class:on={picked(s)}
               disabled={busy || (picked(s) && !unpick)}
-              onclick={() => run(() => onaction(s), picked(s) ? tsg.removedPicks(cn(s.name, s.oracle_id)) : `${cn(s.name, s.oracle_id)} : ${doneText}.`)}
+              onclick={() => run(() => onaction(s), picked(s) ? tsg.removedPicks(cn(s.name, s.oracle_id)) : tsg.did(cn(s.name, s.oracle_id), doneText))}
               aria-label={picked(s) ? tsg.tapUndo(pickedLabel) : actionLabel}
               title={picked(s) ? pickedLabel : actionLabel}
             >
@@ -303,7 +303,7 @@
           {:else if picked(s)}
             <span class="done">{pickedLabel}</span>
           {:else}
-            <button disabled={busy} onclick={() => run(() => onaction(s), `${cn(s.name, s.oracle_id)} : ${doneText}.`)}>{actionLabel}</button>
+            <button disabled={busy} onclick={() => run(() => onaction(s), tsg.did(cn(s.name, s.oracle_id), doneText))}>{actionLabel}</button>
           {/if}
           {#if s.owned === 0}
             <button class="link" disabled={busy} onclick={() => run(() => addToWishlist(s.oracle_id!), tsg.addedWishlist(cn(s.name, s.oracle_id)))}

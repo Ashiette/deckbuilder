@@ -183,7 +183,7 @@
     </div>
     {#if message}<p class="msg">{message}</p>{/if}
     {#if keys}
-      <p class="keys muted"><kbd>↑</kbd><kbd>↓</kbd> {tl.cardKeys[0]} · <kbd>S</kbd> {tl.cardKeys[1]} · <kbd>+</kbd><kbd>−</kbd> {tl.cardKeys[2]} · <kbd>Enter</kbd> {tl.cardKeys[3]} · <kbd>Del</kbd> {tl.cardKeys[4]}</p>
+      <p class="keys muted"><kbd>↑</kbd><kbd>↓</kbd> {tl.cardKeys[0]} · <kbd>S</kbd> {tl.cardKeys[1]} · <kbd>+</kbd><kbd>−</kbd> {tl.cardKeys[2]} · <kbd>{t.common.key.enter}</kbd> {tl.cardKeys[3]} · <kbd>{t.common.key.del}</kbd> {tl.cardKeys[4]}</p>
     {:else if layout !== "sheet"}
       <p class="keys muted">{tl.swipeHint}</p>
     {/if}

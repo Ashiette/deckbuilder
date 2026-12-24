@@ -328,7 +328,7 @@
           </button>
           {#if s.me}
             <button class="deck" onclick={() => openPicker("deck", i)} aria-label={tp.chooseDeck}>
-              {#if s.commanders[0]?.scryfall_id}<img src={cardImage(s.commanders[0].scryfall_id, "art_crop")} alt="" />{:else}Deck{/if}
+              {#if s.commanders[0]?.scryfall_id}<img src={cardImage(s.commanders[0].scryfall_id, "art_crop")} alt="" />{:else}{t.games.deck}{/if}
             </button>
           {:else}
             {#each s.commanders as c (c.oracle_id)}

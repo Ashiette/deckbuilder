@@ -246,7 +246,7 @@
       <span class="life">{p.life}{@render delta(lead)}</span>
       <button class="half plus" aria-label={tp.teamPlus} onpointerdown={() => pressStart(lead, 1)} onpointerup={pressEnd} onpointerleave={pressEnd} onpointercancel={pressEnd}><Plus size={22} /></button>
     </div>
-    {#if out}<span class="lost">Out · {out.replace(/^team: /, "")}</span>{/if}
+    {#if out}<span class="lost">{tp.outWhy(out.replace(/^(team|équipe ?): /, ""))}</span>{/if}
     {#if p.counters.poison}<button class="chip" class:danger={p.counters.poison >= T.lethalPoison(t) - 3} onclick={() => (sheet = { seat: lead, focus: "counters" })}><Biohazard size={13} /> {p.counters.poison} / {T.lethalPoison(t)}</button>{/if}
     <div class="members">
       {#each team as m (m)}
@@ -282,14 +282,14 @@
     <div class="shade"></div>
     {#if myTurn}<span class="turn-pill">{T.sharedLife(t) ? tp.teamTurn : tp.theirTurn}</span>{/if}
     {#if s.commanders.length}{@render who(i)}{:else}<span class="pname">{s.name}</span>{/if}
-    {#if role || T.sharedLife(t)}<span class="role">{role}{T.sharedLife(t) ? " · shared life" : ""}</span>{/if}
+    {#if role || T.sharedLife(t)}<span class="role">{role}{T.sharedLife(t) ? tp.sharedLife : ""}</span>{/if}
     <div class="life-row">
-      <button class="half minus" aria-label="{s.name}: −1 life" onpointerdown={() => pressStart(i, -1)} onpointerup={pressEnd} onpointerleave={pressEnd} onpointercancel={pressEnd}><Minus size={22} /></button>
+      <button class="half minus" aria-label={tp.minusLife(s.name)} onpointerdown={() => pressStart(i, -1)} onpointerup={pressEnd} onpointerleave={pressEnd} onpointercancel={pressEnd}><Minus size={22} /></button>
       <span class="life">{p.life}{@render delta(i)}</span>
-      <button class="half plus" aria-label="{s.name}: +1 life" onpointerdown={() => pressStart(i, 1)} onpointerup={pressEnd} onpointerleave={pressEnd} onpointercancel={pressEnd}><Plus size={22} /></button>
+      <button class="half plus" aria-label={tp.plusLife(s.name)} onpointerdown={() => pressStart(i, 1)} onpointerup={pressEnd} onpointerleave={pressEnd} onpointercancel={pressEnd}><Plus size={22} /></button>
     </div>
     {#if out}
-      <span class="lost">Out · {out}</span>
+      <span class="lost">{tp.outWhy(out)}</span>
     {/if}
     {@render chipsOf(i, taken, p)}
     <div class="actions">
@@ -321,7 +321,7 @@
     </button>
     {#if t.turn === 1 && t.active === t.first && t.undo.length < 3}<span class="centre-hint">{tp.centreHint}</span>{/if}
     {#if t.day}<span class="day">{t.day === "day" ? tp.day : tp.night}</span>{/if}
-    {#if saveError}<p class="save-error">Not saved: {saveError}</p>{/if}
+    {#if saveError}<p class="save-error">{tp.notSaved(saveError)}</p>{/if}
   </div>
 
   {#if sheet}
@@ -441,8 +441,8 @@
     <div class="sheet" role="dialog" aria-label={tp.tools}>
       <header>
         <span class="title"><strong>{tp.turn(t.turn)}</strong><small>{t.mode && t.mode !== "ffa" ? `${T.modeName(t.mode)} · ` : ""}{tp.turnOf(T.sharedLife(t) ? T.teammates(t, t.active).map((x) => t.seats[x].name).join(" & ") : t.seats[t.active].name, startedAt)}</small></span>
-        <button class="round" onclick={() => apply(T.setTurn(t, t.turn - 1))} aria-label="Turn −1"><Minus size={18} /></button>
-        <button class="round" onclick={() => apply(T.setTurn(t, t.turn + 1))} aria-label="Turn +1"><Plus size={18} /></button>
+        <button class="round" onclick={() => apply(T.setTurn(t, t.turn - 1))} aria-label={tp.turnLess}><Minus size={18} /></button>
+        <button class="round" onclick={() => apply(T.setTurn(t, t.turn + 1))} aria-label={tp.turnMore}><Plus size={18} /></button>
       </header>
       <div class="body">
         <h3>{tp.dice} {#if t.lastRoll}<small class="roll">{tp.last(t.lastRoll)}</small>{/if}</h3>

@@ -153,7 +153,7 @@
           <span class="arts">
             {#each arts as x (x.oracle_id)}<img loading="lazy" decoding="async" src={cardImage(x.scryfall_id!, "art_crop")} alt={cn(x.name, x.oracle_id)} />{:else}<small class="muted">{top.noCommander}</small>{/each}
           </span>
-          {#if r != null}<span class="rate" class:good={r >= 50}>{r}% wins</span>{/if}
+          {#if r != null}<span class="rate" class:good={r >= 50}>{top.winRate(r)}</span>{/if}
         </span>
       </button>
     {/each}

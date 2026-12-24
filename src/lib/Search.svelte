@@ -119,7 +119,7 @@
           </button>
         {/each}
       {/if}
-      {#if empty}<p class="muted none">Nothing matches “{query}”. Cards the app has never seen are found from the Build tab's search.</p>{/if}
+      {#if empty}<p class="muted none">{tm.nothingFound(query)}</p>{/if}
     {:else}
       <p class="muted none">{tm.searchHint}</p>
     {/if}

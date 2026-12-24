@@ -167,7 +167,7 @@
         await saveTokenImage(e.kind, e.scryfall_id, await drawing(e));
       }
       const sheet = await prepareProxies();
-      message = "PDF ready: choose where to save it.";
+      message = tsh.pdfReady;
       const day = new Date().toISOString().slice(0, 10);
       const path = await chooseSavePath(`proxies-${day}.pdf`, "PDF", "pdf");
       if (!path) {

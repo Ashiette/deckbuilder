@@ -81,7 +81,7 @@ fn default_device_name() -> String {
 pub fn set_settings(conn: &Connection, url: &str, token: Option<&str>, device_name: &str) -> Result<()> {
     let url = url.trim().trim_end_matches('/');
     if !url.is_empty() && !(url.starts_with("http://") || url.starts_with("https://")) {
-        return Err(Error::Other("the address starts with https:// or http:// (for example https://sync.example.com)".into()));
+        return Err(Error::Other(crate::i18n::tr("the address starts with https:// or http:// (for example https://sync.example.com)", "l'adresse commence par https:// ou http:// (par exemple https://sync.example.com)").into()));
     }
     let (old, synced): (Option<String>, bool) =
         conn.query_row("SELECT url, last_sync_at IS NOT NULL FROM sync_state", [], |r| Ok((r.get(0)?, r.get(1)?)))?;
@@ -726,9 +726,9 @@ pub fn backup(conn: &Connection) -> Result<Backup> {
 }
 
 pub fn read_backup(text: &str) -> Result<Backup> {
-    let b: Backup = serde_json::from_str(text).map_err(|e| Error::Other(format!("not a Khonsu backup: {e}")))?;
+    let b: Backup = serde_json::from_str(text).map_err(|e| Error::Other(format!("{}: {e}", crate::i18n::tr("not a Khonsu backup", "pas une sauvegarde Khonsu"))))?;
     if b.format != BACKUP_FORMAT || b.version != 1 {
-        return Err(Error::Other("not a Khonsu backup (or one from a newer version)".into()));
+        return Err(Error::Other(crate::i18n::tr("not a Khonsu backup (or one from a newer version)", "pas une sauvegarde Khonsu (ou d'une version plus récente)").into()));
     }
     Ok(b)
 }

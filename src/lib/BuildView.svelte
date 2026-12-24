@@ -432,6 +432,8 @@
 
   // ---------- The tally, what to buy, basic lands ----------
   const BASIC: Record<string, string> = { W: "Plains", U: "Island", B: "Swamp", R: "Mountain", G: "Forest" };
+  /** A basic land's name as shown (the deck and copied lists keep the English one). */
+  const landName = (n: string) => t.stats.lands[Object.keys(BASIC).find((c) => BASIC[c] === n) ?? ""] ?? n;
   const basicNames = $derived(identity ? identity.split("").map((c) => BASIC[c]) : ["Wastes"]);
   const basicCount = $derived(Object.values(draft.basics).reduce((n, q) => n + (q || 0), 0));
   const total = $derived(draft.commanders.length + draft.picked.length + basicCount);
@@ -762,7 +764,7 @@
         <b>{v}</b>
         <span class="bar"><i style:width="{Math.min(100, (100 * v) / c.of)}%"></i></span>
         <small>{c.label}</small>
-        <small class="of">of {c.of}</small>
+        <small class="of">{tb.ofGoal(c.of)}</small>
       </div>
     {/each}
   </div>
@@ -786,7 +788,7 @@
       <button class="lhead" onclick={() => (showFilters = false)}>
         <SlidersHorizontal size={16} />
         <span class="ltt"><b>EDHREC</b></span>
-        <small class="muted">{sug.num_decks.toLocaleString()} decks match</small>
+        <small class="muted">{tb.decksMatch(sug.num_decks.toLocaleString(locale))}</small>
         <span class="chev up"><ChevronDown size={18} /></span>
       </button>
       <h4>{tb.theme}</h4>
@@ -794,7 +796,7 @@
         <button class="pill" class:soft={!filter.theme} onclick={() => setFilter({ theme: null })}>{tb.any}</button>
         {#each sug.themes.slice(0, themesAll ? 40 : 7) as t (t.slug)}
           <button class="pill" class:soft={filter.theme === t.slug} onclick={() => setFilter({ theme: t.slug })}>
-            {t.name} <small class="muted">{t.count.toLocaleString()}</small>
+            {t.name} <small class="muted">{t.count.toLocaleString(locale)}</small>
           </button>
         {/each}
         {#if sug.themes.length > 7 && !themesAll}<button class="pill" onclick={() => (themesAll = true)}>{tb.moreThemes}</button>{/if}
@@ -803,7 +805,7 @@
       <div class="hexes">
         {#each BRACKETS as [n, label, colour] (n)}
           <button class="hex" class:on={filter.bracket === n} onclick={() => setFilter({ bracket: filter.bracket === n ? null : n })}>
-            <i style:background={colour}>{n}</i>{label}<small>{(sug.brackets[String(n)] ?? 0).toLocaleString()}</small>
+            <i style:background={colour}>{n}</i>{label}<small>{(sug.brackets[String(n)] ?? 0).toLocaleString(locale)}</small>
           </button>
         {/each}
       </div>
@@ -821,7 +823,7 @@
     <button class="lpanel eline" onclick={() => (showFilters = true)} disabled={!sug}>
       <SlidersHorizontal size={16} />
       <span>{themeName} · {filter.bracket ? tb.bracketN(filter.bracket) : tb.anyBracket} · {filter.budget === "budget" ? tb.budgets.budget : filter.budget === "expensive" ? tb.budgets.expensive : tb.anyBudget}</span>
-      <small class="muted">{edhrecBusy ? "…" : sug ? sug.num_decks.toLocaleString() : ""}</small>
+      <small class="muted">{edhrecBusy ? "…" : sug ? sug.num_decks.toLocaleString(locale) : ""}</small>
       <span class="chev"><ChevronDown size={18} /></span>
     </button>
   {/if}
@@ -830,8 +832,8 @@
 {#snippet pickedRows(compact: boolean)}
   <div class="lpanel ltotal psum">
     <span class="lsum">
-      <small>{draft.picked.length} picked · {inBoxes} in boxes · {inDecks} in other decks</small>
-      <b>{#if toBuy.length}<span class="buy">{toBuy.length} to buy</span> · {euros(toBuyEur)}{:else}Nothing to buy{/if}</b>
+      <small>{tb.pickedSum(draft.picked.length, inBoxes, inDecks)}</small>
+      <b>{#if toBuy.length}<span class="buy">{tb.toBuyN(toBuy.length)}</span> · {euros(toBuyEur)}{:else}{tb.nothingToBuy}{/if}</b>
     </span>
     <button class="pill" onclick={copyPicked}><Copy size={15} /> {tb.copy}</button>
   </div>
@@ -856,7 +858,7 @@
             {#if !screen.finger}<button class="lrb" onclick={() => unpick(p)} aria-label={tb.takeOut}><X size={15} /></button>{/if}
           </div>
         {/each}
-        {#if g === "Lands" && basicCount}<p class="muted small">+ {Object.entries(draft.basics).filter(([, q]) => q > 0).map(([n, q]) => `${q} ${n}`).join(" · ")}</p>{/if}
+        {#if g === "Lands" && basicCount}<p class="muted small">+ {Object.entries(draft.basics).filter(([, q]) => q > 0).map(([n, q]) => `${q} ${landName(n)}`).join(" · ")}</p>{/if}
       {/if}
     </section>
   {:else}
@@ -864,7 +866,7 @@
   {/each}
   {#if !pickedGroups.some(([g]) => g === "Lands")}
     <div class="lpanel">
-      <div class="lhead"><span class="ltt"><b>{tb.lands} <small>{pickedLands} + {tb.basicsN(basicCount)}</small></b><small>{basicCount ? Object.entries(draft.basics).filter(([, q]) => q > 0).map(([n, q]) => `${n} ${q}`).join(" · ") : tb.basicsLater}</small></span></div>
+      <div class="lhead"><span class="ltt"><b>{tb.lands} <small>{pickedLands} + {tb.basicsN(basicCount)}</small></b><small>{basicCount ? Object.entries(draft.basics).filter(([, q]) => q > 0).map(([n, q]) => `${landName(n)} ${q}`).join(" · ") : tb.basicsLater}</small></span></div>
     </div>
   {/if}
 {/snippet}
@@ -907,7 +909,7 @@
               panels
               cards={sug.cards}
               actionLabel={tb.pick}
-              doneText="picked"
+              doneText={tb.pickedDone}
               onaction={togglePick}
               picked={isPicked}
               pickedLabel={tb.picked}
@@ -927,7 +929,7 @@
               panels
               cards={boxesOnly ? owned.filter((c) => c.in_boxes > 0) : owned}
               actionLabel={tb.pick}
-              doneText="picked"
+              doneText={tb.pickedDone}
               onaction={togglePick}
               picked={isPicked}
               pickedLabel={tb.picked}
@@ -941,12 +943,12 @@
             <p class="hint">{tb.loadingCards}</p>
           {/if}
         {:else if l === "search" && found}
-          <p class="hint">“{query}”: most played first.</p>
+          <p class="hint">{tb.searchFor(query)}</p>
           <SuggestionList
             panels
             cards={found}
             actionLabel={tb.pick}
-            doneText="picked"
+            doneText={tb.pickedDone}
             onaction={togglePick}
             picked={isPicked}
             pickedLabel={tb.picked}
@@ -1024,7 +1026,7 @@
           {/if}
           <div class="keys">
             <span><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> {tb.keysStep1[0]}</span>
-            <span><kbd>Enter</kbd> {tb.keysStep1[1]}</span>
+            <span><kbd>{t.common.key.enter}</kbd> {tb.keysStep1[1]}</span>
             <span><kbd>/</kbd> {tb.keysStep1[2]}</span>
           </div>
         </aside>
@@ -1111,7 +1113,7 @@
                   <div class="prow1"><span>{tb.onEdhrec}</span><span class="muted">{tb.nDecks(preview.num_decks.toLocaleString(locale))}</span></div>
                   {#if preview.themes.length}
                     <h4>{tb.mostThemes}</h4>
-                    <div class="chips wrap">{#each preview.themes.slice(0, 4) as t (t.slug)}<span class="pill">{t.name} <small class="muted">{t.count.toLocaleString()}</small></span>{/each}</div>
+                    <div class="chips wrap">{#each preview.themes.slice(0, 4) as t (t.slug)}<span class="pill">{t.name} <small class="muted">{t.count.toLocaleString(locale)}</small></span>{/each}</div>
                   {/if}
                   {#if preview.average_total}
                     <p>{tb.youOwnOf(preview.average_owned, preview.average_total)}</p>
@@ -1150,8 +1152,8 @@
             {@render tallyPanel()}
             {@render cmdText()}
             <div class="keys">
-              <span><kbd>1</kbd>–<kbd>{lists.length}</kbd> {tb.keysStep2[0]}</span><span><kbd>↑</kbd><kbd>↓</kbd> {tb.keysStep2[1]}</span><span><kbd>Space</kbd> {tb.keysStep2[2]}</span>
-              <span><kbd>Enter</kbd> {tb.keysStep2[3]}</span><span><kbd>/</kbd> {tb.keysStep2[4]}</span><span><kbd>Esc</kbd> {tb.keysStep2[5]}</span>
+              <span><kbd>1</kbd>–<kbd>{lists.length}</kbd> {tb.keysStep2[0]}</span><span><kbd>↑</kbd><kbd>↓</kbd> {tb.keysStep2[1]}</span><span><kbd>{t.common.key.space}</kbd> {tb.keysStep2[2]}</span>
+              <span><kbd>{t.common.key.enter}</kbd> {tb.keysStep2[3]}</span><span><kbd>/</kbd> {tb.keysStep2[4]}</span><span><kbd>{t.common.key.esc}</kbd> {tb.keysStep2[5]}</span>
             </div>
           </div>
         </aside>
@@ -1159,7 +1161,7 @@
         <aside class="lpanel pickpane">
           <div class="phead"><b>{tb.listNames.picked}</b><small class="muted">{draft.picked.length}{toBuy.length ? ` · ${tb.toBuyN(toBuy.length)} · ${euros(toBuyEur)}` : ""}</small></div>
           <div class="pscroll">{@render pickedRows(true)}</div>
-          <button class="primary finish" onclick={openFinish}>Finish · {total} card{total === 1 ? "" : "s"}</button>
+          <button class="primary finish" onclick={openFinish}>{tb.finish(total)}</button>
         </aside>
       </div>
     {:else}
@@ -1177,14 +1179,14 @@
       {@render cmdText()}
       {#if phone}
         {@render listBody()}
-        <button class="primary finish stick" onclick={openFinish}>Finish · {total} card{total === 1 ? "" : "s"}</button>
+        <button class="primary finish stick" onclick={openFinish}>{tb.finish(total)}</button>
       {:else}
         <div class="step2 two">
           <div class="mid">{@render listBody()}</div>
           <aside class="lpanel pickpane">
             <div class="phead"><b>{tb.listNames.picked}</b><small class="muted">{draft.picked.length}{toBuy.length ? ` · ${tb.toBuyN(toBuy.length)}` : ""}</small></div>
             <div class="pscroll">{@render pickedRows(true)}</div>
-            <button class="primary finish" onclick={openFinish}>Finish · {total} card{total === 1 ? "" : "s"}</button>
+            <button class="primary finish" onclick={openFinish}>{tb.finish(total)}</button>
           </aside>
         </div>
       {/if}
@@ -1206,7 +1208,7 @@
     </div>
     <div class="sheet-acts">
       <button class="pill" onclick={() => (colours = [])}>{tb.allColours}</button>
-      <button class="primary" onclick={() => (showColours = false)}>Show {shownCandidates.length}</button>
+      <button class="primary" onclick={() => (showColours = false)}>{t.common.show(String(shownCandidates.length))}</button>
     </div>
   </Sheet>
 {/if}
@@ -1239,7 +1241,7 @@
         {/each}
       </div>
     {:else}
-      <p class="muted">No card can lead together with {draft.commanders[0].name}: it has no Partner, Friends forever, Background or Doctor's companion.</p>
+      <p class="muted">{tb.noPartner(cn(draft.commanders[0].name, draft.commanders[0].oracle_id))}</p>
     {/if}
   </Sheet>
 {/if}
@@ -1267,7 +1269,7 @@
     </div>
     {#each basicNames as b (b)}
       <div class="trow">
-        <span>{b}</span>
+        <span>{landName(b)}</span>
         <span class="stepper">
           <button onclick={() => (draft.basics[b] = Math.max(0, (draft.basics[b] ?? 0) - 1))} aria-label={tb.oneFewer}><Minus size={14} /></button>
           <b>{draft.basics[b] ?? 0}</b>
@@ -1276,7 +1278,7 @@
       </div>
     {/each}
     <div class="chips wrap">
-      <button class="pill" onclick={() => resetBasics("lands")}>Lands to {landAdvice.lands}</button>
+      <button class="pill" onclick={() => resetBasics("lands")}>{tb.landsTo(landAdvice.lands)}</button>
       <button class="pill" onclick={() => resetBasics("deck")}>{tb.fill100}</button>
     </div>
     <div class="lpanel fsum">
@@ -1329,7 +1331,7 @@
         <small class="muted center">
           {tb.nCards(dlCards.length)}{#if dl.basics.length}{tb.plusBasics(dl.basics.reduce((n, [, q]) => n + q, 0))}{/if}{#if dlStats.buy.length}{tb.toBuyAbout(euros(dlStats.buy.reduce((n, c) => n + (c.price_eur ?? 0), 0)))}{/if}
         </small>
-        {#if dl.unknown.length}<small class="muted">Not found: {dl.unknown.join(", ")}</small>{/if}
+        {#if dl.unknown.length}<small class="muted">{tb.unknown(dl.unknown.join(", "))}</small>{/if}
       </div>
       <label class="trow"><span>{tb.onlyOwned}</span><input class="toggle" type="checkbox" role="switch" bind:checked={dlOwnedOnly} /></label>
       <div class="seg">

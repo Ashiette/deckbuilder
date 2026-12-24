@@ -223,7 +223,7 @@
     for (const e of entries) per[barKey(e.colors)] = (per[barKey(e.colors)] ?? 0) + e.qty;
     return ["W", "U", "B", "R", "G", "M", "C"].filter((k) => per[k]).map((k) => [k, per[k]] as const);
   });
-  const euros0 = (n: number) => Math.round(n).toLocaleString() + " €";
+  const euros0 = (n: number) => Math.round(n).toLocaleString(locale) + " €";
 
   function toggle(key: string) {
     collapsed[ck(key)] = !collapsed[ck(key)];
@@ -445,7 +445,7 @@
       </label>
       {#if pc}
         <button class="filters-btn" class:open={showFilters} onclick={() => (showFilters = !showFilters)} aria-expanded={showFilters}>
-          <SlidersHorizontal size={17} /> Filters {#if chips.length}<span class="dot inline">{chips.length}</span>{/if}{#if !screen.finger}<kbd>F</kbd>{/if}
+          <SlidersHorizontal size={17} /> {t.sugList.filters} {#if chips.length}<span class="dot inline">{chips.length}</span>{/if}{#if !screen.finger}<kbd>F</kbd>{/if}
         </button>
       {:else if panes}
         <button class="round" onclick={() => (showFilters = true)} aria-label={tc.filters}>
@@ -502,7 +502,7 @@
           <button class="round small" onclick={() => (showFilters = false)} aria-label={t.common.close}><X size={15} /></button>
         </div>
         <CollectionFilters bind:f sets={allSets} boxes={allBoxes} decks={allDecks} panel />
-        <p class="fkeys">{tc.filtersKeys} <span><kbd>F</kbd> {tc.filtersKeysOpen} · <kbd>Esc</kbd> {tc.filtersKeysClose}</span></p>
+        <p class="fkeys">{tc.filtersKeys} <span><kbd>F</kbd> {tc.filtersKeysOpen} · <kbd>{t.common.key.esc}</kbd> {tc.filtersKeysClose}</span></p>
       </div>
     {/if}
 
@@ -539,7 +539,7 @@
             {#if !shut}
               {#each g.dividers as d (d.key)}
                 {@const s0 = starts.get(`${g.key}|${d.key}`) ?? 0}
-                <div class="divider"><b>{d.label}</b><span>{d.count.toLocaleString()}</span><i></i></div>
+                <div class="divider"><b>{d.label}</b><span>{d.count.toLocaleString(locale)}</span><i></i></div>
                 {#if view === "grid"}
                   <div class="grid">
                     {#each d.cards as c, j (c.oracle_id)}

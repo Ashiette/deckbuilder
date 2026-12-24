@@ -72,7 +72,7 @@
         </button>
       {/each}
       {#if !screen.finger}
-        <p class="keys muted"><kbd>1</kbd>–<kbd>4</kbd> {tl.keys[0]} · <kbd>↑</kbd><kbd>↓</kbd> {tl.keys[1]} · <kbd>Esc</kbd> {tl.keys[2]}</p>
+        <p class="keys muted"><kbd>1</kbd>–<kbd>4</kbd> {tl.keys[0]} · <kbd>↑</kbd><kbd>↓</kbd> {tl.keys[1]} · <kbd>{t.common.key.esc}</kbd> {tl.keys[2]}</p>
       {/if}
     </aside>
   {:else}

@@ -531,7 +531,7 @@
     <button class="btn" onclick={openSearch}><Search size={16} />{tpm.search}</button>
     <button class="btn" onclick={() => (browse = "tokens")}><Sparkles size={16} />{tpm.tokens}</button>
     {#if column}<button class="btn" onclick={() => rolled(6)}><Dices size={16} />{tpm.dice}</button>{/if}
-    <button class="btn acc" onclick={() => (act(nextTurn), buzz(10))}><RefreshCw size={16} />Next turn{column && !side ? " · untap, draw" : ""}</button>
+    <button class="btn acc" onclick={() => (act(nextTurn), buzz(10))}><RefreshCw size={16} />{tpm.nextTurnBtn}{column && !side ? tpm.untapDrawHint : ""}</button>
   </div>
 {/snippet}
 
@@ -626,8 +626,8 @@
           {#if pc}
             <div class="keys">
               <span><kbd>D</kbd>{tpm.keyDraw}</span><span><kbd>N</kbd>{tpm.keyNext}</span><span><kbd>U</kbd>{tpm.keyUntap}</span>
-              <span><kbd>Space</kbd>{tpm.keyTap}</span><span><kbd>S</kbd>{tpm.keySearch} · <kbd>T</kbd>{tpm.keyTokens}</span>
-              <span><kbd>Ctrl Z</kbd>{tpm.keyUndo} · <kbd>Esc</kbd>{tpm.keyBack}</span>
+              <span><kbd>{t.common.key.space}</kbd>{tpm.keyTap}</span><span><kbd>S</kbd>{tpm.keySearch} · <kbd>T</kbd>{tpm.keyTokens}</span>
+              <span><kbd>Ctrl Z</kbd>{tpm.keyUndo} · <kbd>{t.common.key.esc}</kbd>{tpm.keyBack}</span>
             </div>
           {/if}
         {/if}
