@@ -75,6 +75,9 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src-tauri/src/palette.rs` | Theme colours (tint, accent) computed from a commander's art crop |
 | `src-tauri/src/sync_db.rs` | Records as sync/backup data (permanent `uid`s), applying received ones, JSON backup, TXT decklists |
 | `src-tauri/src/sync_client.rs` | Talking to the sync server (a new address = a first sync again) |
+| `src-tauri/src/scan.rs` | The card scanner's app side: loading it, learning new sets (`<app data>/cards.scan`) |
+| `scan-core/` | The card scanner itself, offline: outline, fingerprint (own small network), small print, printing; `train/` = how its networks are made. Read `docs/SCANNING.md` first |
+| `src/lib/ScanView.svelte`, `scan.ts` | Scan screen (camera or photos) and when a card counts: an identical card is only added again by a tap; tested by `npm test` |
 | `sync-core/` | Sync wire format and conflict rules, shared by the app and the server |
 | `server/` | `deckbuilder-server` for Linux (axum, systemd unit, `install.sh`) |
 | `server-php/` | The same server in PHP + SQLite for web hosts (`index.php`, `config.example.php`, `.htaccess`) |
@@ -121,6 +124,9 @@ scripts/test-sync.sh                       # app sync code against a local serve
 scripts/build-server.sh [target]           # Linux sync server, static, packed in dist/ (default aarch64)
 scripts/package-server-php.sh              # PHP sync server zipped in dist/
 SERVER=php scripts/test-sync.sh            # sync tests against the PHP server (needs php locally)
+scripts/build-scan-index.sh                # the scanner's card list, before a release (new sets)
+scripts/scan-bench.sh                      # how well cards are recognised (docs/SCANNING.md)
+cd scan-core && cargo test --release       # the scanner's offline tests
 scripts/make-icons.sh                      # every app icon from src-tauri/icons/source/*.svg (needs resvg)
 ```
 
@@ -203,6 +209,7 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
       battlefield sorted (creatures / other permanents / lands and mana rocks, same lands stacked), commander tax,
       opening hand screen, card actions sheet, library search chips, instants and sorceries cast to the graveyard,
       three columns on tablet and PC (drag and drop, keys); the deck's Play tab opens it: done.
+    - Card scanner (2026-12-24): `scan-core/`, Collection › Add and Home › Scan cards; waits for a test with the phone's camera.
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
     both syncing like the phone.
 

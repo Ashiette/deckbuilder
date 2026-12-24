@@ -1733,7 +1733,7 @@ export const en = {
     starting: "Starting the camera…",
     aim: "Put one card in the frame",
     holdOn: "Hold still…",
-    nextCard: "Added. Next card, or tap for another copy",
+    nextCard: "Added. Tap for another copy",
     again: "Already in the list. Tap to add a copy",
     addCopy: (name: string) => `Add another copy of ${name}`,
     photosAgain: (n: number) => (n === 1 ? "1 photo shows a card already in the list: use + to add a copy." : `${n} photos show cards already in the list: use + to add copies.`),
