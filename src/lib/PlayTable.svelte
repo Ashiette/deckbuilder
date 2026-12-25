@@ -31,6 +31,7 @@
   import AlertTriangle from "@lucide/svelte/icons/alert-triangle";
   import { artPalette, cardImage, saveLiveGame } from "$lib/api";
   import { designStyle } from "$lib/designs";
+  import { moon } from "$lib/moon";
   import { DEFAULT_PALETTE, theme } from "$lib/theme.svelte";
   import CardDetailView from "$lib/CardDetailView.svelte";
   import { portal } from "$lib/portal";
@@ -162,6 +163,8 @@
     const mine = T.teammates(t, Math.max(0, t.seats.findIndex((s) => s.me)));
     return { top: t.seats.map((_, i) => i).filter((i) => !mine.includes(i)), bottom: mine };
   });
+  /** The life left, as a share of the start. */
+  const share = (life: number) => Math.max(0, Math.min(1, life / t.startLife));
   const vars = $derived(designStyle(theme.design, DEFAULT_PALETTE, true));
   const DICE = [4, 6, 8, 10, 12, 20, 100];
   function roll(d: number) {
@@ -231,7 +234,7 @@
   {@const out = T.lostBecause(t, lead)}
   {@const myTurn = T.isActive(t, lead) && !out}
   {@const h = hues[lead] ?? { tint: SEAT_HUES[lead], accent: SEAT_HUES[lead] }}
-  <div class="panel team" class:top class:active={myTurn} class:out={!!out} style:--a="hsl({h.accent}, 75%, 60%)" style:--tint={h.tint} style:--life={Math.max(0, Math.min(1, p.life / t.startLife))}>
+  <div class="panel team" class:top class:active={myTurn} class:out={!!out} style:--a="hsl({h.accent}, 75%, 60%)" style:--tint={h.tint} style:--life={share(p.life)} style:--moon={theme.design === "phases" ? moon(share(p.life)) : undefined}>
     {#each team as m, k (m)}
       {#if t.seats[m].commanders[0]?.scryfall_id}<img class="art half{k}" src={cardImage(t.seats[m].commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
     {/each}
@@ -273,7 +276,7 @@
   {@const h = hues[i] ?? { tint: SEAT_HUES[i], accent: SEAT_HUES[i] }}
   {@const role = T.roleOf(t, i)}
   {@const myTurn = T.isActive(t, i) && !out}
-  <div class="panel" class:top class:active={myTurn} class:out={!!out} style:--a="hsl({h.accent}, 75%, 60%)" style:--tint={h.tint} style:--life={Math.max(0, Math.min(1, p.life / t.startLife))}>
+  <div class="panel" class:top class:active={myTurn} class:out={!!out} style:--a="hsl({h.accent}, 75%, 60%)" style:--tint={h.tint} style:--life={share(p.life)} style:--moon={theme.design === "phases" ? moon(share(p.life)) : undefined}>
     {#if s.commanders[0]?.scryfall_id}<img class="art" src={cardImage(s.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
     {#if s.commanders[1]?.scryfall_id}<img class="art second" src={cardImage(s.commanders[1].scryfall_id, "art_crop")} alt="" />{/if}
     <div class="shade"></div>

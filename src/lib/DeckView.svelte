@@ -46,7 +46,8 @@
   import { pager, slide } from "$lib/pager";
   import { SvelteSet } from "svelte/reactivity";
   import { scrollBox, tabActive } from "$lib/tabs";
-  import { showCommander } from "$lib/theme.svelte";
+  import { showCommander, theme } from "$lib/theme.svelte";
+  import { moon, readiness } from "$lib/moon";
   import { screen } from "$lib/size.svelte";
   import DeckCardPane from "$lib/DeckCardPane.svelte";
   import CardDetailView from "$lib/CardDetailView.svelte";
@@ -204,10 +205,11 @@
 
   // Counts for the pills (maybeboard left out).
   const counts = $derived.by(() => {
-    const c = { cards: 0, proxy: 0, in_box: 0, other_deck: 0, missing: 0 };
+    const c = { cards: 0, here: 0, proxy: 0, in_box: 0, other_deck: 0, missing: 0 };
     for (const s of deck?.slots ?? []) {
       if (s.board === "maybe") continue;
       c.cards += s.qty;
+      c.here += Math.min(s.here + s.proxies, s.qty);
       const short = s.qty - s.here - s.proxies;
       c.proxy += Math.min(s.proxies, s.qty - Math.min(s.here, s.qty));
       if (short > 0 && s.status !== "here" && s.status !== "proxy") c[s.status] += short;
@@ -335,7 +337,7 @@
 <svelte:window onkeydown={arrows} />
 
 {#snippet hero(deck: DeckView)}
-  <section class="hero" class:glass={!pc} class:in-pane={panes} class:pc bind:this={panel}>
+  <section class="hero" style:--moon={theme.design === "phases" ? moon(readiness({ ...counts, planned: !counts.here })) : undefined} class:glass={!pc} class:in-pane={panes} class:pc bind:this={panel}>
           <div class="art" class:pair={deck.commanders.length > 1} class:none={!deck.commanders.length}>
             {#each deck.commanders as c, i (c.oracle_id)}
               <img src={cardImage(c.scryfall_id, "art_crop")} alt={cn(c.name, c.oracle_id)} style:view-transition-name={i === 0 ? "deck-art" : undefined} />

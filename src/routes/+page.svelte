@@ -20,8 +20,10 @@
   import "@fontsource-variable/mulish";
   import "mana-font/css/mana.min.css";
   import "@fontsource-variable/geologica";
+  import "@fontsource-variable/kumbh-sans";
   import "../app.css";
   import "$lib/designs/strata.css";
+  import "$lib/designs/phases.css";
   import { clearLiveGame, keep, liveGame, remember, saveLiveGame, syncSettings } from "$lib/api";
   import { sync } from "$lib/sync.svelte";
   import { startTheme, theme } from "$lib/theme.svelte";

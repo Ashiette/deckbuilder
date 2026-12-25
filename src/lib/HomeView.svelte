@@ -24,6 +24,7 @@
   import { sync } from "$lib/sync.svelte";
   import Hex from "$lib/Hex.svelte";
   import { deckStyle } from "$lib/theme.svelte";
+  import { readiness } from "$lib/moon";
   import Pips from "$lib/Pips.svelte";
   import { RESULT_LABEL, relativeDay } from "$lib/when";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
@@ -250,7 +251,7 @@
           </div>
           <div class="panels" bind:this={strip} onscroll={onScroll}>
             {#each panels as d, i (d.id)}
-              <button class="panel glass" style={deckStyle(d.commanders[0]?.scryfall_id, d.accent)} class:front={i === front} use:press={() => (held = d)} onclick={() => openDeck(d.id)}>
+              <button class="panel glass" style={deckStyle(d.commanders[0]?.scryfall_id, d.accent, readiness(d))} class:front={i === front} use:press={() => (held = d)} onclick={() => openDeck(d.id)}>
                 {#if d.commanders[0]}<img src={cardImage(d.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
                 <span class="panel-top">
                   {#if winRate(d) !== null}<span class="pill rate">{t.home.winsPct(winRate(d) ?? 0)}</span>{/if}
@@ -284,7 +285,7 @@
           </div>
           <div class="rows">
             {#each recent as d (d.id)}
-              <button class="row glass" style={deckStyle(d.commanders[0]?.scryfall_id, d.accent)} use:press={() => (held = d)} onclick={() => ((latestOf = d.id), (history = true))}>
+              <button class="row glass" style={deckStyle(d.commanders[0]?.scryfall_id, d.accent, readiness(d))} use:press={() => (held = d)} onclick={() => ((latestOf = d.id), (history = true))}>
                 {#if d.commanders[0]}<img src={cardImage(d.commanders[0].scryfall_id, "art_crop")} alt="" loading="lazy" />{/if}
                 <span class="row-text">
                   <strong>{d.name}</strong>

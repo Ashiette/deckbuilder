@@ -3,6 +3,7 @@
 // here it becomes CSS variables on <html> (palette.ts). Bracket, win/loss and mana colours never follow it.
 import { artPalette, deckTiles, keep, mostPlayedDecks, remember, type Palette } from "$lib/api";
 import { designStyle, designVars, isDesign, type Design } from "$lib/designs";
+import { moon } from "$lib/moon";
 
 export type Mode = "dark" | "light" | "auto";
 /** What tabs without a deck (Collection, Lists, Build…) take their colours from. */
@@ -69,9 +70,10 @@ const cache = new Map<string, Palette>();
 /** Palettes of the decks in lists, filled in as they come (`deckStyle`). */
 const known = $state<Record<string, Palette>>({});
 const asked = new Set<string>();
-/** The colours of a deck's own sheet in a list, for the designs that give each deck its colour
- *  (undefined in the others, and until the art's colours are known). */
-export function deckStyle(art: string | null | undefined, accent: number | null = null): string | undefined {
+/** What a deck wears wherever it is shown: its own colours in Strata (once the art's are known), in Phases
+ *  its moon, as full as the deck is ready (`ready`, 0 to 1); nothing in the other designs. */
+export function deckStyle(art: string | null | undefined, accent: number | null = null, ready = 1): string | undefined {
+  if (theme.design === "phases") return `--moon:${moon(ready)}`;
   if (theme.design !== "strata" || !art) return undefined;
   if (!asked.has(art)) {
     asked.add(art);

@@ -27,7 +27,7 @@ for (const { id } of DESIGNS.filter((d) => d.id !== "khonsu"))
       for (let tint = 0; tint < 360; tint += 5)
         for (let accent = 0; accent < 360; accent += 15) {
           const v = designVars(id, { tint, accent, light: accent < 75 }, dark), at = `tint ${tint} accent ${accent} dark ${dark}`;
-          const sheets = ["--bg", "--glass", "--glass-strong"].map((k) => parse(v[k]));
+          const sheets = ["--bg", "--bg2", "--glass", "--glass-strong"].map((k) => parse(v[k]));
           for (const k of ["--text", "--text-soft", "--muted", "--a1", "--win", "--good", "--danger", "--info", "--warn", "--st-here", "--st-box", "--st-other"])
             for (const g of sheets) assert.ok(contrast(parse(v[k]), g) >= AA, `${k}: ${at}`);
           for (const g of sheets) assert.ok(contrast(parse(v["--soft-text"]), over(parse(v["--a1"]), 0.24, g)) >= AA, `chip: ${at}`);

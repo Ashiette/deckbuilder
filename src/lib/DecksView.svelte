@@ -31,6 +31,7 @@
   import { screen } from "$lib/size.svelte";
   import { deckStyle, theme } from "$lib/theme.svelte";
   import { designStyle } from "$lib/designs";
+  import { readiness } from "$lib/moon";
 
   let { wide = false, go }: { wide?: boolean; go: (tab: "build" | "import") => void } = $props();
 
@@ -216,7 +217,7 @@
     </div>
     <div class="rows">
       {#each planned as d (d.id)}
-        <button class="row planned" style={deckStyle(d.commanders[0]?.scryfall_id, d.accent)} class:picked={picker.has(d.id)} use:press={() => hold(d)} onclick={() => tap(d)} title={artists(d)}>
+        <button class="row planned" style={deckStyle(d.commanders[0]?.scryfall_id, d.accent, readiness(d))} class:picked={picker.has(d.id)} use:press={() => hold(d)} onclick={() => tap(d)} title={artists(d)}>
           {@render art(d)}
           <span class="text">
             <span class="name"><strong>{d.name}</strong><Pips identity={d.color_identity} /></span>
@@ -310,7 +311,7 @@
         <div class="main-col">
           <div class="rows">
             {#each real as d (d.id)}
-              <button class="row glass" style={deckStyle(d.commanders[0]?.scryfall_id, d.accent)} class:picked={picker.has(d.id)} use:press={() => hold(d)} onclick={() => tap(d)} title={artists(d)}>
+              <button class="row glass" style={deckStyle(d.commanders[0]?.scryfall_id, d.accent, readiness(d))} class:picked={picker.has(d.id)} use:press={() => hold(d)} onclick={() => tap(d)} title={artists(d)}>
                 {@render art(d)}
                 <span class="text" style={onArt}>
                   <span class="name">

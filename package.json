@@ -16,6 +16,7 @@
   "license": "GPL-3.0-or-later",
   "dependencies": {
     "@fontsource-variable/geologica": "^5.3.1",
+    "@fontsource-variable/kumbh-sans": "^5.3.1",
     "@fontsource-variable/mulish": "^5.3.1",
     "@fontsource/crimson-pro": "^5.3.1",
     "@lucide/svelte": "^1.90.0",

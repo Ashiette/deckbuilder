@@ -16,7 +16,7 @@
   import { pager } from "$lib/pager";
   import { swipeAway } from "$lib/swipeaway";
   import { screen } from "$lib/size.svelte";
-  import { showCommander } from "$lib/theme.svelte";
+  import { deckStyle, showCommander, theme } from "$lib/theme.svelte";
   import { offerLocalUndo } from "$lib/undo.svelte";
   import { forList, stepIn, reveal } from "$lib/listkeys";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
@@ -937,6 +937,7 @@
           {#each shown as c (c.oracle_id)}
             <button
               class="ctile"
+              style={theme.design === "phases" ? deckStyle(c.scryfall_id, null, unowned(c) ? 0 : 1) : undefined}
               class:busy={fetching === c.oracle_id}
               class:unowned={unowned(c)}
               class:sel={pc && focusCand === c.oracle_id}
@@ -1100,7 +1101,7 @@
       {/if}
       <div class="ctiles small">
         {#each partnersShown as c (c.oracle_id)}
-          <button class="ctile" class:unowned={unowned(c)} onclick={() => addPartner(c)}>
+          <button class="ctile" style={theme.design === "phases" ? deckStyle(c.scryfall_id, null, unowned(c) ? 0 : 1) : undefined} class:unowned={unowned(c)} onclick={() => addPartner(c)}>
             <img src={cardImage(c.scryfall_id, "art_crop")} alt="" />
             <span class="f"><b>{cn(c.name, c.oracle_id)}</b><span class="fl"><small>{whereOf(c)}</small></span></span>
           </button>
