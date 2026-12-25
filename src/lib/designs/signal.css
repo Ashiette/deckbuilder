@@ -1,0 +1,201 @@
+/* Signal: black, one orange, and tall capitals the art stands in front of (after the AI Futuristic website). */
+html[data-design="signal"] {
+  --title: "Bebas Neue", "Instrument Sans Variable", sans-serif;
+  --loud: var(--a1);
+}
+html[data-design="signal"] :is(h1, h2, h3) {
+  font-family: var(--title);
+  font-size: 1.62em;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0;
+}
+html[data-design="signal"] :is(.glass, .lpanel, .round, .lrb, .srow) {
+  border-color: transparent;
+}
+html[data-design="signal"] .app .top .name strong {
+  font-size: 28px;
+  font-weight: 400;
+}
+html[data-design="signal"] .app:not(.wide) .top .name strong {
+  color: var(--loud);
+  font-size: 46px;
+  line-height: 0.9;
+}
+html[data-design="signal"] .app:not(.wide, .short) > .bar {
+  border: none;
+}
+html[data-design="signal"] .app:not(.wide, .short) > .bar .tab .ic {
+  width: 46px;
+  height: 34px;
+  border-radius: 9px;
+}
+html[data-design="signal"] .app:not(.wide, .short) > .bar .tab.on {
+  font-weight: 700;
+}
+/* Home: the name behind the art. */
+html[data-design="signal"] div.home .panel {
+  border: none;
+  border-radius: 0;
+  background: none;
+}
+html[data-design="signal"] div.home:not(.wide, .short, .middle) .panel {
+  width: calc(100vw - 28px);
+}
+html[data-design="signal"] div.home .panel-name {
+  display: contents;
+}
+html[data-design="signal"] div.home .panel-name strong {
+  order: -1;
+  color: var(--loud);
+  font-size: 40px;
+  font-weight: 400;
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+html[data-design="signal"] div.home:not(.wide, .short, .middle) .panel-name strong {
+  font-size: clamp(56px, 24.5vw, 112px);
+  line-height: 0.88;
+}
+html[data-design="signal"] div.home .panel img {
+  margin-top: -2px;
+  border-radius: 16px;
+}
+html[data-design="signal"] div.home:not(.wide, .short, .middle) .panel img {
+  margin-top: -9px;
+  aspect-ratio: 1.24;
+}
+html[data-design="signal"] div.home .panel-name small {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 5px 11px;
+  border-radius: 9px;
+  background: var(--glass);
+  color: var(--text);
+}
+html[data-design="signal"] div.home .panel-top {
+  top: auto;
+  bottom: 10px;
+  left: 10px;
+  flex-direction: row;
+  align-items: center;
+}
+/* Actions as cards: the first one lit. */
+html[data-design="signal"] div.home:not(.short, .middle) .actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+html[data-design="signal"] div.home:not(.short, .middle) .action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 112px;
+  padding: 14px;
+  border: none;
+  border-radius: 16px;
+  background: var(--glass);
+}
+html[data-design="signal"] div.home:not(.short, .middle) .action:first-child {
+  grid-column: 1 / -1;
+  min-height: 96px;
+  background: var(--fill);
+  color: var(--on-accent);
+}
+html[data-design="signal"] div.home .action:first-child :is(small, .ic) {
+  color: inherit;
+}
+html[data-design="signal"] div.home:not(.short, .middle) .action .ic {
+  justify-content: flex-start;
+  width: auto;
+}
+html[data-design="signal"] div.home:not(.short, .middle) .action strong {
+  font-family: var(--title);
+  font-size: 23px;
+  font-weight: 400;
+  line-height: 1;
+}
+html[data-design="signal"] :is(div.home .rows .row, div.decks .rows .row) {
+  border: none;
+  border-radius: 16px;
+}
+html[data-design="signal"] :is(div.home .rows .row, div.decks .row .name) strong {
+  font-family: var(--title);
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 0.95;
+}
+html[data-design="signal"] div.home .rows .row strong {
+  font-size: 25px;
+}
+html[data-design="signal"] div.decks:not(.tiles) .rows .row {
+  position: relative;
+  min-height: 108px;
+  overflow: hidden;
+}
+html[data-design="signal"] div.decks .rows .row:first-child {
+  background: var(--fill);
+  color: var(--on-accent);
+}
+html[data-design="signal"] div.decks .rows .row:first-child :is(small, .warn, .pip) {
+  color: var(--on-accent);
+}
+html[data-design="signal"] .deck .hero:not(.pc, .in-pane) {
+  display: flex;
+  flex-direction: column;
+}
+html[data-design="signal"] .deck .hero h2 {
+  color: var(--loud);
+  font-size: 46px;
+  font-weight: 400;
+  line-height: 0.88;
+  text-transform: uppercase;
+}
+html[data-design="signal"] .deck .hero:is(.pc, .in-pane) h2 {
+  font-size: 36px;
+}
+html[data-design="signal"] .deck .hero .art {
+  border-radius: 16px;
+}
+html[data-design="signal"] :is(.lpanel, .deck .list, .ctile, .srow) {
+  border: none;
+  border-radius: 16px;
+}
+html[data-design="signal"] .ctile .f b {
+  font-family: var(--title);
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 1;
+}
+html[data-design="signal"] .sicon {
+  border-radius: 9px;
+  background: #ff9900;
+  color: #000;
+}
+html[data-design="signal"] .table .panel {
+  border-radius: 18px;
+}
+html[data-design="signal"] .table .life {
+  color: var(--loud);
+  font-size: clamp(90px, 33vw, 190px);
+  font-weight: 400;
+  line-height: 0.85;
+}
+/* The table is always dark: these follow its own colours, not the page's. */
+html[data-design="signal"] .table {
+  --loud: var(--a1);
+}
+html[data-design="signal"] div.home.short .panel-name strong {
+  font-size: 24px;
+}
+html[data-design="signal"] div.home.short .pill.rate {
+  padding-inline: 7px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+html[data-design="signal"] div.home.short .panel-name small {
+  display: none;
+}
