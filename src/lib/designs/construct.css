@@ -1,0 +1,271 @@
+/* Construct: letters under construction (after the REZE typeface sheets). Black and white, hairlines that cross
+   the page, measuring arrows, one massive typeface; everything draws itself when its page opens. */
+html[data-design="construct"] {
+  --title: "Gasoek One", "Oxanium Variable", sans-serif;
+  --hair: color-mix(in srgb, var(--text) 42%, transparent);
+  /* A measure: a line with an arrow at each end. */
+  --measure: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'%3E%3Cpath d='M9 1V8L0 4.5Z'/%3E%3C/svg%3E") 0 50% / 9px 9px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'%3E%3Cpath d='M0 1V8L9 4.5Z'/%3E%3C/svg%3E") 100% 50% / 9px 9px no-repeat, linear-gradient(#000, #000) 0 50% / 100% 1px no-repeat;
+}
+html[data-design="construct"] :is(h1, h2, h3) {
+  font-family: var(--title);
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+/* Two lines run down every page, just outside its content. */
+html[data-design="construct"] .page::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: linear-gradient(var(--hair), var(--hair)) 7px 0 / 1px 100% no-repeat, linear-gradient(var(--hair), var(--hair)) calc(100% - 7px) 0 / 1px 100% no-repeat;
+}
+html[data-design="construct"] .app:not(.wide) .top {
+  border-bottom: 1px solid var(--hair);
+}
+html[data-design="construct"] .app:not(.wide) .top .name strong {
+  font-size: min(33px, 7.6vw);
+  font-weight: 400;
+  text-transform: uppercase;
+}
+html[data-design="construct"] :is(.round, .lrb, .pill, .dchip, .seg, .stepper, .lists .sub, .glass, .lpanel) {
+  border-color: var(--hair);
+}
+html[data-design="construct"] :is(.round, .lrb) {
+  background: none;
+}
+html[data-design="construct"] :is(.pill, .dchip):not(.on, .set, .soft, .record, .rate) {
+  background: none;
+}
+html[data-design="construct"] .app:not(.wide, .short) > .bar {
+  padding-inline: 0;
+  background: var(--bg);
+  border-color: var(--hair);
+}
+html[data-design="construct"] .app:not(.wide, .short) > .bar .tab {
+  align-self: stretch;
+  justify-content: center;
+  border-left: 1px solid var(--hair);
+}
+html[data-design="construct"] .app:not(.wide, .short) > .bar .tab:first-child {
+  border-left: none;
+}
+html[data-design="construct"] .app:not(.wide, .short) > .bar .tab .ic {
+  height: 26px;
+}
+html[data-design="construct"] .app:not(.wide, .short) > .bar .tab.on {
+  background: var(--fill);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+/* Home: the name as large as it goes, measured. */
+html[data-design="construct"] div.home .panel {
+  border: none;
+  background: none;
+}
+html[data-design="construct"] div.home:not(.wide, .short, .middle) .panel {
+  width: calc(100vw - 28px);
+}
+html[data-design="construct"] div.home .panel-name {
+  position: relative;
+  padding: 30px 0 10px;
+}
+html[data-design="construct"] div.home .panel-name::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 8px;
+  height: 11px;
+  background: var(--text);
+  -webkit-mask: var(--measure);
+  mask: var(--measure);
+}
+html[data-design="construct"] div.home .panel-name strong {
+  font-weight: 400;
+  text-transform: uppercase;
+  line-height: 0.95;
+}
+html[data-design="construct"] div.home:not(.wide, .short, .middle) .panel-name strong {
+  font-size: clamp(34px, 12.6vw, 56px);
+}
+html[data-design="construct"] div.home .panel-name small {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hair);
+}
+html[data-design="construct"] div.home .rows,
+html[data-design="construct"] div.decks:not(.tiles) .rows {
+  gap: 0;
+}
+html[data-design="construct"] :is(div.home .rows .row, div.decks:not(.tiles) .rows .row) {
+  border: none;
+  border-top: 1px solid var(--hair);
+  background: none;
+}
+html[data-design="construct"] div.decks.wide:not(.tiles) .rows {
+  column-gap: 24px;
+}
+html[data-design="construct"] div.decks:not(.tiles) .rows .row {
+  position: relative;
+  min-height: 112px;
+}
+html[data-design="construct"] div.decks:not(.tiles) .rows .row .art {
+  width: 84px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+/* How ready the deck is: a white bar on the line, as under the specimen cards. */
+html[data-design="construct"] div.decks .rows .row::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: -2px;
+  width: calc(var(--ready, 0) * 100%);
+  height: 4px;
+  background: var(--text);
+}
+html[data-design="construct"] div.decks .row .name strong {
+  font-size: 19px;
+  font-weight: 400;
+  text-transform: uppercase;
+  line-height: 1;
+}
+html[data-design="construct"] div.decks.tiles .main-col .row.glass {
+  background: none;
+  border-color: var(--hair);
+}
+html[data-design="construct"] .coll .ghead {
+  border: none;
+  border-block: 1px solid var(--hair);
+  background: none;
+}
+html[data-design="construct"] .deck .hero h2 {
+  position: relative;
+  padding-top: 24px;
+  font-size: 34px;
+  line-height: 0.98;
+}
+html[data-design="construct"] .deck .hero:is(.pc, .in-pane) h2 {
+  font-size: 26px;
+}
+html[data-design="construct"] .deck .hero h2::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 4px;
+  height: 11px;
+  background: var(--text);
+  -webkit-mask: var(--measure);
+  mask: var(--measure);
+}
+html[data-design="construct"] :is(.lpanel, .deck .list, .games.glass, .ctile) {
+  background: none;
+  border: 1px solid var(--hair);
+}
+html[data-design="construct"] .table .panel {
+  background: none;
+  border-color: var(--hair);
+}
+html[data-design="construct"] .table .panel.active {
+  border-color: var(--text);
+}
+html[data-design="construct"] .table .life {
+  padding: 0 0.1em;
+  font-size: clamp(44px, 15.5vw, 100px);
+  font-weight: 400;
+}
+html[data-design="construct"] .table .panel::before {
+  content: "";
+  z-index: 1 !important;
+  opacity: 1 !important;
+  pointer-events: none;
+  position: absolute !important;
+  left: 12px;
+  bottom: 62px;
+  width: calc((100% - 24px) * var(--life, 1));
+  height: 11px;
+  background: var(--text);
+  -webkit-mask: var(--measure);
+  mask: var(--measure);
+  transition: width 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Drawn when its page opens: the lines run, the letters are cut in, the pictures open. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-design="construct"]:not(.still) .page.on::before {
+    animation: con-down 700ms cubic-bezier(0.7, 0, 0.2, 1);
+  }
+  html[data-design="construct"]:not(.still) .page.on :is(.top .name strong, .deck .hero h2, .panel-name strong) {
+    animation: con-cut 620ms cubic-bezier(0.8, 0, 0.1, 1) backwards;
+  }
+  html[data-design="construct"]:not(.still) .page.on .panel-name strong {
+    animation-delay: 160ms;
+  }
+  html[data-design="construct"]:not(.still) .page.on .panel-name::before,
+  html[data-design="construct"]:not(.still) .page.on div.decks .rows .row::before {
+    animation: con-run 760ms cubic-bezier(0.7, 0, 0.1, 1) backwards;
+  }
+  html[data-design="construct"]:not(.still) .page.on :is(.panel img, div.decks .rows .row .art, .deck .hero .art) {
+    animation: con-open 700ms cubic-bezier(0.7, 0, 0.1, 1) backwards;
+  }
+  html[data-design="construct"]:not(.still) .page.on div.decks .rows .row:nth-child(2) :is(.art, .name) {
+    animation-delay: 70ms;
+  }
+  html[data-design="construct"]:not(.still) .page.on div.decks .rows .row:nth-child(3) .art {
+    animation-delay: 140ms;
+  }
+  html[data-design="construct"]:not(.still) .page.on div.decks .rows .row:nth-child(n + 4) .art {
+    animation-delay: 210ms;
+  }
+  html[data-design="construct"]:not(.still) .tab.on .ic svg {
+    animation: con-cut 300ms cubic-bezier(0.8, 0, 0.1, 1);
+  }
+}
+@keyframes con-down {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes con-run {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+/* The blocks of a letter slide in on a slant, then stand up. */
+@keyframes con-cut {
+  0% {
+    clip-path: polygon(0 0, 0 0, 0 100%, 0 100%);
+    transform: skewX(-18deg);
+  }
+  60% {
+    clip-path: polygon(0 0, 100% 0, 82% 100%, 0 100%);
+    transform: skewX(-18deg);
+  }
+  100% {
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+    transform: none;
+  }
+}
+@keyframes con-open {
+  from {
+    clip-path: inset(48% 0 48% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+/* The table is always dark: these follow its own colours, not the page's. */
+html[data-design="construct"] .table {
+  --hair: color-mix(in srgb, var(--text) 42%, transparent);
+}
