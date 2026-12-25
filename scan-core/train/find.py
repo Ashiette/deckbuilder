@@ -9,6 +9,8 @@ import glob, os, sys, time
 import numpy as np, torch, torch.nn as nn, torch.nn.functional as F
 
 STRIDE, UNIT = 8, 64.0
+DEV = "cuda" if torch.cuda.is_available() else "cpu"           # scripts/train-gpu.sh; the processor works too, slower
+BATCH = 128 if DEV == "cuda" else 32
 def conv(i, o, k=3, s=1, g=1): return nn.Sequential(nn.Conv2d(i, o, k, s, k // 2, groups=g, bias=False), nn.BatchNorm2d(o), nn.ReLU(inplace=True))
 class Block(nn.Module):
     def __init__(self, i, o, s=1, k=3, grow=3):
@@ -36,9 +38,9 @@ def grid(h, w): y, x = torch.meshgrid(torch.arange(h), torch.arange(w), indexing
 def loss(p, Q, V, O):
     p = p.permute(0, 2, 3, 1).float(); on = O >= 0; t = on.float()
     # A card of which almost nothing shows is neither asked for nor refused.
-    b = torch.arange(len(O))[:, None, None].expand_as(O); k = O.clamp(min=0).long(); v = V[b, k]; care = ~(on & (v < .06))
+    b = torch.arange(len(O), device=O.device)[:, None, None].expand_as(O); k = O.clamp(min=0).long(); v = V[b, k]; care = ~(on & (v < .06))
     ce = F.binary_cross_entropy_with_logits(p[..., 0], t, reduction="none"); pt = torch.exp(-ce); shows = ((1 - pt) ** 1.5 * ce)[care].mean() * 6
-    use = on & (v >= .06); q = Q[b, k][use]; g = grid(*O.shape[1:]).expand(len(O), -1, -1, -1)[use]
+    use = on & (v >= .06); q = Q[b, k][use]; g = grid(*O.shape[1:]).to(p.device).expand(len(O), -1, -1, -1)[use]
     want = (q - g[:, None]) / UNIT; got = p[..., 1:9][use].reshape(-1, 4, 2); size = ((q[:, 0] - q[:, 3]).norm(dim=1) + (q[:, 1] - q[:, 2]).norm(dim=1)) / 2 / UNIT
     e = (got - want).abs().sum(-1) / size[:, None].clamp(min=.3); s = p[..., 9:13][use].clamp(-6, 3)
     corner = (e * torch.exp(-s) + s).mean(); much = (torch.sigmoid(p[..., 13][use]) - v[use]).abs().mean()
@@ -60,7 +62,7 @@ def cards(p, least=.5):
 
 def check(net, path, n=1200):
     net.eval(); D = np.load(path); I, Q, V = D["I"][:n], D["Q"], D["V"]; H = {}; false = asked = empty = 0; E = []
-    with torch.no_grad(): P = np.concatenate([net(ready(torch.from_numpy(I[k:k + 60]))).numpy() for k in range(0, len(I), 60)])
+    with torch.no_grad(): P = np.concatenate([net(ready(torch.from_numpy(I[k:k + 60]).to(DEV))).float().cpu().numpy() for k in range(0, len(I), 60)])
     for i in range(len(I)):
         got = cards(P[i]); used = set()
         for k in range(Q.shape[1]):
@@ -85,25 +87,26 @@ if __name__ == "__main__":
     what = sys.argv[1]; net = Finder()
     if what == "train":
         torch.set_num_threads(6); files = sorted(glob.glob(sys.argv[2] + "/t_*.npz")); minutes = float(sys.argv[4])
-        if len(sys.argv) > 5: net.load_state_dict(torch.load(sys.argv[5]))
-        net = net.to(memory_format=torch.channels_last); I, Q, V, O = (together(files, k) for k in "IQVO")
+        if len(sys.argv) > 5: net.load_state_dict(torch.load(sys.argv[5], map_location="cpu"))
+        net = net.to(DEV, memory_format=torch.channels_last); I, Q, V, O = (together(files, k) for k in "IQVO")
         print(len(I), "pictures", sum(p.numel() for p in net.parameters()), "weights", flush=True)
         opt = torch.optim.AdamW(net.parameters(), 2e-3, weight_decay=1e-2); r = np.random.default_rng(1); t0 = time.time(); step = 0; S = []; mark = t0; top = 2e-3 if len(sys.argv) <= 5 else float(os.environ.get("TOP", 8e-4))
         while (gone := (time.time() - t0) / 60 / minutes) < 1:
             lr = top * min(1, step / 300 + .02) * (.5 + .5 * np.cos(np.pi * gone)) + 1e-6
             for g in opt.param_groups: g["lr"] = lr
-            at = np.sort(r.choice(len(I), 32, False)); x = torch.from_numpy(I[at]).float(); n = len(at)
-            x = x * torch.from_numpy(np.exp(r.normal(0, .12, (n, 1, 1, 3)))).float() + torch.from_numpy(r.normal(0, 6, (n, 1, 1, 3))).float()   # other lamps
-            x = 255 * (x.clamp(0, 255) / 255) ** torch.from_numpy(r.uniform(.7, 1.4, (n, 1, 1, 1))).float()
-            q, o = torch.from_numpy(Q[at]), torch.from_numpy(O[at])
+            at = np.sort(r.choice(len(I), BATCH, False)); x = torch.from_numpy(I[at]).to(DEV).float(); n = len(at)
+            x = x * torch.from_numpy(np.exp(r.normal(0, .12, (n, 1, 1, 3)))).float().to(DEV) + torch.from_numpy(r.normal(0, 6, (n, 1, 1, 3))).float().to(DEV)   # other lamps
+            x = 255 * (x.clamp(0, 255) / 255) ** torch.from_numpy(r.uniform(.7, 1.4, (n, 1, 1, 1))).float().to(DEV)
+            q, o, v = (torch.from_numpy(t[at]).to(DEV) for t in (Q, O, V))
             if r.random() < .5:                             # the whole table turned round
-                x = x.flip(1, 2); o = o.flip(1, 2); q = torch.tensor([I.shape[2] - 1., I.shape[1] - 1.]) - q
-            with torch.autocast("cpu", torch.bfloat16, enabled=False): L, part = loss(net(ready(x).contiguous(memory_format=torch.channels_last)), q, torch.from_numpy(V[at]), o)
+                x = x.flip(1, 2); o = o.flip(1, 2); q = torch.tensor([I.shape[2] - 1., I.shape[1] - 1.], device=DEV) - q
+            with torch.autocast(DEV, torch.bfloat16, enabled=DEV == "cuda"): p = net(ready(x).contiguous(memory_format=torch.channels_last))
+            L, part = loss(p, q, v, o)
             opt.zero_grad(); L.backward(); nn.utils.clip_grad_norm_(net.parameters(), 5); opt.step(); step += 1; S.append(part)
             if step % 200 == 0: print(step, f"{time.time()-t0:.0f} s", np.mean(S, 0).round(4), flush=True); S = []
             if time.time() - mark > 420: mark = time.time(); torch.save(net.state_dict(), sys.argv[3]); print(check(net, sys.argv[2] + "/check.npz", 400), flush=True)
         torch.save(net.state_dict(), sys.argv[3]); print("end", check(net, sys.argv[2] + "/check.npz"), flush=True)
     else:
-        net.load_state_dict(torch.load(sys.argv[2])); net.eval()
-        if what == "check": print(check(net, sys.argv[3]))
+        net.load_state_dict(torch.load(sys.argv[2], map_location="cpu")); net.eval()
+        if what == "check": print(check(net.to(DEV), sys.argv[3]))
         else: torch.onnx.export(net, (torch.zeros(1, 3, 320, 256),), sys.argv[3], input_names=["picture"], output_names=["grid"], dynamo=False, opset_version=17, dynamic_axes={"picture": {2: "h", 3: "w"}, "grid": {2: "gh", 3: "gw"}})

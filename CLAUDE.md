@@ -128,6 +128,7 @@ scripts/build-server.sh [target]           # Linux sync server, static, packed i
 scripts/package-server-php.sh              # PHP sync server zipped in dist/
 SERVER=php scripts/test-sync.sh            # sync tests against the PHP server (needs php locally)
 scripts/build-scan-index.sh                # the scanner's card list, before a release (new sets)
+scripts/train-gpu.sh check                 # the scanner's training on the graphics card (docs/SCANNING.md)
 scripts/scan-bench.sh                      # how well cards are recognised (docs/SCANNING.md)
 cd scan-core && cargo test --release       # the scanner's offline tests
 scripts/make-icons.sh                      # every app icon from src-tauri/icons/source/*.svg (needs resvg)

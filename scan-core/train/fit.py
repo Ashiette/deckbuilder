@@ -2,10 +2,10 @@
 """The second look (src/find.rs, `Fitter`): each card the finder proposes is drawn flat with a margin around it, and a
 small network says: is this one card, is it upside down, and how far off is each corner. Needs PyTorch.
 fit.py train <folder of shards> <out.pt> <minutes> [start.pt] | fit.py export <net.pt> <out.onnx>"""
-import glob, os, sys, time
+import glob, multiprocessing, os, sys, time
 import numpy as np, torch, torch.nn as nn, torch.nn.functional as F
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from find import conv, together
+from find import conv, together, DEV
 
 W, H, MX, MY = 72, 96, .22, .18                             # the drawing, and its margin around the card
 UNIT = torch.tensor([[0., 0], [1, 0], [1, 1], [0, 1]])
@@ -25,7 +25,7 @@ def through(M, p): r = torch.cat([p, torch.ones_like(p[..., :1])], -1) @ M.trans
 gy, gx = torch.meshgrid((torch.arange(H) + .5) / H * (1 + 2 * MY) - MY, (torch.arange(W) + .5) / W * (1 + 2 * MX) - MX, indexing="ij"); GRID = torch.stack([gx, gy], -1).reshape(1, -1, 2)
 def flat(I, at, q):
     """Each quad drawn flat from its picture; blue first, even light. I: n x 3 x h x w."""
-    p = through(homography(q), GRID.expand(len(q), -1, -1)); h, w = I.shape[2:]; g = torch.stack([p[..., 0] / w, p[..., 1] / h], -1) * 2 - 1
+    p = through(homography(q), GRID.to(q.device).expand(len(q), -1, -1)); h, w = I.shape[2:]; g = torch.stack([p[..., 0] / w, p[..., 1] / h], -1) * 2 - 1
     x = F.grid_sample(I[at], g.reshape(len(q), H, W, 2), align_corners=False, padding_mode="border"); m = x.mean((1, 2, 3), keepdim=True); return (x - m) / (x.std((1, 2, 3), keepdim=True, unbiased=False) + 8)
 
 def proposals(r, Q, V):
@@ -43,25 +43,33 @@ def proposals(r, Q, V):
         out.append((p, None, False))
     return out
 
-def batch(r, I, Q, V, n):
-    at = r.integers(len(I), size=n); X = torch.from_numpy(I[at]).float(); X = X * torch.from_numpy(np.exp(r.normal(0, .12, (n, 1, 1, 3)))).float(); X = X.permute(0, 3, 1, 2); L = [(i, *p) for i, k in enumerate(at) for p in proposals(r, Q[k], V[k])]
-    q = torch.tensor(np.stack([p[1] for p in L]), dtype=torch.float32); yes = torch.tensor([p[2] is not None for p in L]); t = torch.tensor(np.stack([p[2] if p[2] is not None else p[1] for p in L]), dtype=torch.float32); turn = torch.tensor([float(p[3]) for p in L])
+def draw(r, Q, V, n):
+    """Which pictures, the light on each, and their proposals: the part the processor does."""
+    at = r.integers(len(Q), size=n); L = [(i, *p) for i, k in enumerate(at) for p in proposals(r, Q[k], V[k])]
+    return at, np.exp(r.normal(0, .12, (n, 1, 1, 3))).astype(np.float32), np.array([p[0] for p in L]), np.stack([p[1] for p in L]).astype(np.float32), np.array([p[2] is not None for p in L]), np.stack([p[2] if p[2] is not None else p[1] for p in L]).astype(np.float32), np.array([p[3] for p in L], np.float32)
+def batch(I, drawn):
+    at, light, i, q, yes, t, turn = (torch.from_numpy(a) for a in drawn); X = torch.from_numpy(I[at.numpy()]).to(DEV).float() * light.to(DEV); X = X.permute(0, 3, 1, 2); i, q, yes, t, turn = (a.to(DEV) for a in (i, q, yes, t, turn))
     # The true corners, as seen from the proposal.
-    d = through(torch.linalg.inv(homography(q)), t) - UNIT; good = yes & (d.abs().amax((1, 2)) < .6); keep = good | ~yes
-    return flat(X, torch.tensor([p[0] for p in L]), q)[keep], yes[keep].float(), d[keep], turn[keep]
+    d = through(torch.linalg.inv(homography(q)), t) - UNIT.to(DEV); good = yes & (d.abs().amax((1, 2)) < .6); keep = good | ~yes
+    return flat(X, i, q)[keep], yes[keep].float(), d[keep], turn[keep]
 def loss(o, yes, d, turn):
     k = yes > 0; s = o[:, 10:14].clamp(-6, 2)[k]; e = (o[:, 2:10].reshape(-1, 4, 2)[k] * .1 - d[k]).abs().sum(-1); c = F.binary_cross_entropy_with_logits
     a, b = c(o[:, 0], yes), c(o[:, 1][k], turn[k]); return a + b + (e * 10).mean() + .3 * (e * 10 * torch.exp(-s) + s).mean(), (a.item(), b.item(), e.mean().item(), e.median().item())
 
+def ahead(seed): return draw(np.random.default_rng(seed), *BOTH, SIZE)       # in a process of its own
+SIZE = 96 if DEV == "cuda" else 16
+
 if __name__ == "__main__":
     net = Fitter()
     if sys.argv[1] == "train":
-        torch.set_num_threads(int(os.environ.get("N", 4))); files = sorted(glob.glob(sys.argv[2] + "/t_*.npz"))[:int(os.environ.get("SHARDS", 5))]; I, Q, V = (together(files, k) for k in "IQV"); D = np.load(sys.argv[2] + "/check.npz"); T = [batch(np.random.default_rng(k), D["I"], D["Q"], D["V"], 40) for k in range(6)]
-        if len(sys.argv) > 5: net.load_state_dict(torch.load(sys.argv[5]))
-        opt = torch.optim.AdamW(net.parameters(), 2e-3, weight_decay=1e-2); r = np.random.default_rng(1); minutes = float(sys.argv[4]); t0 = time.time(); step = 0; S = []
+        torch.set_num_threads(int(os.environ.get("N", 4))); files = sorted(glob.glob(sys.argv[2] + "/t_*.npz"))[:int(os.environ.get("SHARDS", 5 if DEV == "cpu" else 99))]; I, Q, V = (together(files, k) for k in "IQV")
+        BOTH = (Q, V); pool = multiprocessing.get_context("fork").Pool(6 if DEV == "cuda" else 1); D = np.load(sys.argv[2] + "/check.npz"); T = [batch(D["I"], draw(np.random.default_rng(k), D["Q"], D["V"], 40)) for k in range(6)]
+        if len(sys.argv) > 5: net.load_state_dict(torch.load(sys.argv[5], map_location="cpu"))
+        net = net.to(DEV)
+        opt = torch.optim.AdamW(net.parameters(), 2e-3, weight_decay=1e-2); r = np.random.default_rng(1); minutes = float(sys.argv[4]); t0 = time.time(); step = 0; S = []; drawn = [pool.apply_async(ahead, (k,)) for k in range(24)]
         while (g := (time.time() - t0) / 60 / minutes) < 1:
             for o in opt.param_groups: o["lr"] = 2.5e-3 * min(1, step / 200 + .02) * (.5 + .5 * np.cos(np.pi * g)) + 1e-6
-            x, *y = batch(r, I, Q, V, 16); L, part = loss(net(x), *y); opt.zero_grad(); L.backward(); nn.utils.clip_grad_norm_(net.parameters(), 5); opt.step(); S.append(part); step += 1
+            drawn.append(pool.apply_async(ahead, (step + 24,))); x, *y = batch(I, drawn.pop(0).get()); L, part = loss(net(x), *y); opt.zero_grad(); L.backward(); nn.utils.clip_grad_norm_(net.parameters(), 5); opt.step(); S.append(part); step += 1
             if step % 500 == 0:
                 net.eval()
                 with torch.no_grad(): P = [(net(x), y) for x, *y in T]
@@ -69,4 +77,4 @@ if __name__ == "__main__":
                 print(step, f"{time.time()-t0:.0f} s, card, turned, corner off (mean, median):", np.mean(S, 0).round(4), "new:", C.round(4), f"cards kept {(o[yes > 0] > 0).float().mean():.3f}, others refused {(o[yes < 1] < 0).float().mean():.3f}", flush=True); S = []; torch.save(net.state_dict(), sys.argv[3])
         torch.save(net.state_dict(), sys.argv[3])
     else:
-        net.load_state_dict(torch.load(sys.argv[2])); net.eval(); torch.onnx.export(net, (torch.zeros(1, 3, H, W),), sys.argv[3], input_names=["card"], output_names=["says"], dynamo=False, opset_version=17, dynamic_axes={"card": {0: "n"}, "says": {0: "n"}})
+        net.load_state_dict(torch.load(sys.argv[2], map_location="cpu")); net.eval(); torch.onnx.export(net, (torch.zeros(1, 3, H, W),), sys.argv[3], input_names=["card"], output_names=["says"], dynamo=False, opset_version=17, dynamic_axes={"card": {0: "n"}, "says": {0: "n"}})
