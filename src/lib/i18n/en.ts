@@ -1880,6 +1880,8 @@ export const en = {
     language: "Language",
     languageSub: "The app restarts in it",
     systemLang: "Phone's",
+    design: "Design",
+    designSub: "The whole app's look: colours, type and shapes",
     theme: "Theme",
     themeSub: "Auto follows the system",
     modes: { dark: "Dark", light: "Light", auto: "Auto" },

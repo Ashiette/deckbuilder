@@ -19,10 +19,12 @@
   import Settings from "@lucide/svelte/icons/settings";
   import "@fontsource-variable/mulish";
   import "mana-font/css/mana.min.css";
+  import "@fontsource-variable/geologica";
   import "../app.css";
+  import "$lib/designs/strata.css";
   import { clearLiveGame, keep, liveGame, remember, saveLiveGame, syncSettings } from "$lib/api";
   import { sync } from "$lib/sync.svelte";
-  import { startTheme } from "$lib/theme.svelte";
+  import { startTheme, theme } from "$lib/theme.svelte";
   import { pager, slide, swipeBack } from "$lib/pager";
   import TabScope from "$lib/TabScope.svelte";
   import { dataState, offerLocalUndo } from "$lib/undo.svelte";
@@ -266,12 +268,13 @@
   {/each}
 {/snippet}
 
-{#snippet appbar()}
+{#snippet appbar(title = "")}
   <header class="top" class:glass={wide}>
     <button class="brand" onclick={() => go("home")}>
       <img class="logo" src="/logo.png" alt="" />
       <span class="name">
-        <strong>Khonsu</strong>
+        <!-- Today's look shows the app's name; the other designs the page's, so every page has its title. -->
+        <strong>{theme.design === "khonsu" || wide ? "Khonsu" : title}</strong>
         {#if sync.enabled && sync.label}
           <small class:bad={!!sync.error}>{sync.label}{#if sync.conflicts} · {t.sync.toCheck(sync.conflicts)}{/if}</small>
         {/if}
@@ -316,7 +319,7 @@
         <section class="page {id}" class:on={tab === id} data-page={i}>
           {#if mounted.has(id)}
             <TabScope active={tab === id}>
-              {#if !wide && !short}{@render appbar()}{/if}
+              {#if !wide && !short}{@render appbar(TABS.find((x) => x.id === id)?.label ?? t.nav.settings)}{/if}
               <div class="content">
                 {#if id === "home"}
                   {#key homeVersion}
@@ -444,7 +447,7 @@
   .wide .top {
     margin: 14px 20px 0;
     padding: 10px 14px;
-    border-radius: 20px;
+    border-radius: calc(20px * var(--rp));
     top: 14px;
     /* Opaque: the glass colour over a solid base. On a tablet, what showed through the see-through
        bar differed from the middle of the window on (lighter or darker right half). */
@@ -557,7 +560,7 @@
     align-items: center;
     gap: 10px;
     padding: 8px 8px 8px 16px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     white-space: nowrap;
   }
   .rematch .round {
@@ -572,7 +575,7 @@
     top: 90px;
     transform: translateX(-50%);
     padding: 10px 16px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
   }
 
   /* Phone: icon bar at the bottom. */
@@ -586,7 +589,7 @@
     display: flex;
     justify-content: space-around;
     align-items: center;
-    border-radius: 24px;
+    border-radius: calc(24px * var(--rp));
     /* Almost opaque: content scrolling underneath must not show through the labels. */
     background: color-mix(in srgb, var(--bg2) 72%, var(--bg));
     opacity: 0.97;
@@ -612,7 +615,7 @@
   .tab .ic {
     width: 42px;
     height: 32px;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--rs));
     display: grid;
     place-items: center;
     transition: background 0.2s;
@@ -621,7 +624,7 @@
     color: var(--text);
   }
   .tab.on .ic {
-    background: linear-gradient(135deg, var(--f1), var(--f2));
+    background: var(--fill);
     color: var(--on-accent);
     box-shadow: 0 0 16px var(--glow);
   }
@@ -665,7 +668,7 @@
     flex-direction: row;
     gap: 8px;
     padding: 6px 14px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 14px;
   }
   .short .tab .ic {
@@ -676,7 +679,7 @@
     color: inherit;
   }
   .short .tab.on {
-    background: linear-gradient(135deg, var(--f1), var(--f2));
+    background: var(--fill);
     color: var(--on-accent);
     box-shadow: 0 0 14px var(--glow);
   }
@@ -706,7 +709,7 @@
     flex-direction: row;
     gap: 8px;
     padding: 8px 16px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 15px;
   }
   .wide .tab .ic {
@@ -717,7 +720,7 @@
     color: inherit;
   }
   .wide .tab.on {
-    background: linear-gradient(135deg, var(--f1), var(--f2));
+    background: var(--fill);
     color: var(--on-accent);
     box-shadow: 0 0 14px var(--glow);
   }

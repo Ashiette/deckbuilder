@@ -6,7 +6,7 @@ import type { Palette } from "$lib/api";
 export type Rgb = [number, number, number];
 /** The contrast text must reach, with a little room for the browser's rounding. */
 export const AA = 4.5;
-const GOAL = 4.6;
+export const GOAL = 4.6;
 
 /** An HSL colour as red, green, blue from 0 to 1. */
 export function hsl(h: number, s: number, l: number): Rgb {
@@ -42,20 +42,19 @@ export function grounds(tint: number, dark: boolean): Rgb[] {
 }
 
 /** The lightness nearest to `l`, going `step` by `step`, that `ok` accepts. */
-function fit(l: number, step: 1 | -1, ok: (l: number) => boolean): number {
+export function fit(l: number, step: 1 | -1, ok: (l: number) => boolean): number {
   while (!ok(l) && l + step >= 0 && l + step <= 100) l += step;
   return l;
 }
 
 /** The accent's colours: for text and marks, for text on its own tint, and to fill with text on top. */
-export function accents(p: Palette, dark: boolean) {
+export function accents(p: Palette, dark: boolean, all: Rgb[] = grounds(p.tint, dark)) {
   const a = p.accent,
     a2 = (a + 18) % 360,
     up = p.light ? 8 : 0,
     s = dark ? 80 : 70,
     l1 = (dark ? 66 : 44) + up,
     l2 = (dark ? 46 : 32) + up;
-  const all = grounds(p.tint, dark);
   const away = dark ? 1 : -1; // away from the ground: lighter in the dark theme, darker in the light one
 
   const text = fit(l1, away, (l) => all.every((g) => contrast(hsl(a, s, l), g) >= GOAL));

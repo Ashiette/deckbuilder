@@ -22,6 +22,7 @@
   import Archive from "@lucide/svelte/icons/archive";
   import { screen } from "$lib/size.svelte";
   import ImportView from "$lib/ImportView.svelte";
+  import { DESIGNS, type Design } from "$lib/designs";
   import { theme, type Mode, type NoDeck } from "$lib/theme.svelte";
   import {
     appInfo,
@@ -352,6 +353,10 @@
       {:else}
         {@render seg(langChoice, LANGS, (v) => v !== langChoice && setLang(v), ts.language)}
       {/if}
+    </div>
+    <div class="setting">
+      <span><strong>{ts.design}</strong><small>{ts.designSub}</small></span>
+      {@render seg(theme.design, DESIGNS.map((d) => [d.id, d.name]), (v) => (theme.design = v as Design), ts.design)}
     </div>
     <div class="setting">
       <span><strong>{ts.theme}</strong><small>{ts.themeSub}</small></span>

@@ -39,6 +39,7 @@
   import { buzz } from "$lib/prefs.svelte";
   import { screen } from "$lib/size.svelte";
   import { accentVars } from "$lib/palette";
+  import { designVars } from "$lib/designs";
   import { theme } from "$lib/theme.svelte";
   import {
     ZONE_NAMES,
@@ -453,7 +454,7 @@
 
   // Always dark, in the light theme too: the accent has to be the dark theme's.
   const accent = $derived(
-    Object.entries(accentVars(theme.palette, true))
+    Object.entries(theme.design === "khonsu" ? accentVars(theme.palette, true) : designVars(theme.design, theme.palette, true))
       .map(([k, v]) => `${k}:${v}`)
       .join(";"),
   );

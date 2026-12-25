@@ -30,8 +30,8 @@
   import LogOut from "@lucide/svelte/icons/log-out";
   import AlertTriangle from "@lucide/svelte/icons/alert-triangle";
   import { artPalette, cardImage, saveLiveGame } from "$lib/api";
-  import { themeVars } from "$lib/palette";
-  import { DEFAULT_PALETTE } from "$lib/theme.svelte";
+  import { designStyle } from "$lib/designs";
+  import { DEFAULT_PALETTE, theme } from "$lib/theme.svelte";
   import CardDetailView from "$lib/CardDetailView.svelte";
   import { portal } from "$lib/portal";
   import { SEAT_HUES } from "$lib/seats";
@@ -162,11 +162,7 @@
     const mine = T.teammates(t, Math.max(0, t.seats.findIndex((s) => s.me)));
     return { top: t.seats.map((_, i) => i).filter((i) => !mine.includes(i)), bottom: mine };
   });
-  const vars = $derived(
-    Object.entries(themeVars(DEFAULT_PALETTE, true))
-      .map(([k, v]) => `${k}:${v}`)
-      .join(";"),
-  );
+  const vars = $derived(designStyle(theme.design, DEFAULT_PALETTE, true));
   const DICE = [4, 6, 8, 10, 12, 20, 100];
   function roll(d: number) {
     apply(T.setRoll(t, `d${d} → ${1 + Math.floor(Math.random() * d)}`));
@@ -235,7 +231,7 @@
   {@const out = T.lostBecause(t, lead)}
   {@const myTurn = T.isActive(t, lead) && !out}
   {@const h = hues[lead] ?? { tint: SEAT_HUES[lead], accent: SEAT_HUES[lead] }}
-  <div class="panel team" class:top class:active={myTurn} class:out={!!out} style:--a="hsl({h.accent}, 75%, 60%)" style:--tint={h.tint}>
+  <div class="panel team" class:top class:active={myTurn} class:out={!!out} style:--a="hsl({h.accent}, 75%, 60%)" style:--tint={h.tint} style:--life={Math.max(0, Math.min(1, p.life / t.startLife))}>
     {#each team as m, k (m)}
       {#if t.seats[m].commanders[0]?.scryfall_id}<img class="art half{k}" src={cardImage(t.seats[m].commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
     {/each}
@@ -277,7 +273,7 @@
   {@const h = hues[i] ?? { tint: SEAT_HUES[i], accent: SEAT_HUES[i] }}
   {@const role = T.roleOf(t, i)}
   {@const myTurn = T.isActive(t, i) && !out}
-  <div class="panel" class:top class:active={myTurn} class:out={!!out} style:--a="hsl({h.accent}, 75%, 60%)" style:--tint={h.tint}>
+  <div class="panel" class:top class:active={myTurn} class:out={!!out} style:--a="hsl({h.accent}, 75%, 60%)" style:--tint={h.tint} style:--life={Math.max(0, Math.min(1, p.life / t.startLife))}>
     {#if s.commanders[0]?.scryfall_id}<img class="art" src={cardImage(s.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
     {#if s.commanders[1]?.scryfall_id}<img class="art second" src={cardImage(s.commanders[1].scryfall_id, "art_crop")} alt="" />{/if}
     <div class="shade"></div>

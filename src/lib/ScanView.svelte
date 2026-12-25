@@ -24,7 +24,7 @@
   } from "$lib/api";
   import { cn } from "$lib/cardnames.svelte";
   import { backable } from "$lib/back";
-  import { accentVars, themeVars } from "$lib/palette";
+  import { designStyle } from "$lib/designs";
   import { portal } from "$lib/portal";
   import { buzz, prefs, stillMotion } from "$lib/prefs.svelte";
   import { addLine, already, cut, Watcher, type Mark, type ScanLine } from "$lib/scan";
@@ -38,9 +38,7 @@
 
   const LANGS = ["en", "fr", "de", "it", "es", "pt", "ja", "ru", "ko", "zhs", "zht"];
   const vars = $derived(
-    Object.entries({ ...themeVars(theme.palette, true), ...accentVars(theme.palette, true) })
-      .map(([k, v]) => `${k}:${v}`)
-      .join(";"),
+    designStyle(theme.design, theme.palette, true),
   );
 
   // The list survives leaving the screen or the app: nothing scanned is lost before it is in a box.

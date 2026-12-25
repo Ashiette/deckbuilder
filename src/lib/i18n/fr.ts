@@ -1850,6 +1850,8 @@ const fr: Messages = {
     language: "Langue",
     languageSub: "L'application redémarre dans cette langue",
     systemLang: "Système",
+    design: "Style",
+    designSub: "L'apparence de toute l'application : couleurs, police et formes",
     theme: "Thème",
     themeSub: "Auto suit le système",
     modes: { dark: "Sombre", light: "Clair", auto: "Auto" },

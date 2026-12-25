@@ -29,6 +29,8 @@
   import { press } from "$lib/press";
   import DeckMenu from "$lib/DeckMenu.svelte";
   import { screen } from "$lib/size.svelte";
+  import { deckStyle, theme } from "$lib/theme.svelte";
+  import { designStyle } from "$lib/designs";
 
   let { wide = false, go }: { wide?: boolean; go: (tab: "build" | "import") => void } = $props();
 
@@ -43,6 +45,8 @@
   // Tablet: the decks as tall tiles, three across, planned decks under them (round 37).
   // Phone sideways: the rows two across.
   const middle = $derived(screen.size === "middle");
+  // Tablet tiles: the text lies on darkened art, in the light theme too, so it takes the dark theme's colours.
+  const onArt = $derived(middle && !theme.dark && theme.design === "khonsu" ? designStyle("khonsu", theme.palette, true) + ";color:var(--text)" : undefined);
   const short = $derived(screen.size === "short");
 
   type Sort = "played" | "name" | "games" | "bracket";
@@ -212,7 +216,7 @@
     </div>
     <div class="rows">
       {#each planned as d (d.id)}
-        <button class="row planned" class:picked={picker.has(d.id)} use:press={() => hold(d)} onclick={() => tap(d)} title={artists(d)}>
+        <button class="row planned" style={deckStyle(d.commanders[0]?.scryfall_id, d.accent)} class:picked={picker.has(d.id)} use:press={() => hold(d)} onclick={() => tap(d)} title={artists(d)}>
           {@render art(d)}
           <span class="text">
             <span class="name"><strong>{d.name}</strong><Pips identity={d.color_identity} /></span>
@@ -306,9 +310,9 @@
         <div class="main-col">
           <div class="rows">
             {#each real as d (d.id)}
-              <button class="row glass" class:picked={picker.has(d.id)} use:press={() => hold(d)} onclick={() => tap(d)} title={artists(d)}>
+              <button class="row glass" style={deckStyle(d.commanders[0]?.scryfall_id, d.accent)} class:picked={picker.has(d.id)} use:press={() => hold(d)} onclick={() => tap(d)} title={artists(d)}>
                 {@render art(d)}
-                <span class="text">
+                <span class="text" style={onArt}>
                   <span class="name">
                     <strong style:view-transition-name={named === d.id ? "deck-name" : undefined}>{d.name}</strong>
                     <span class="pips-wrap" style:view-transition-name={named === d.id ? "deck-pips" : undefined}><Pips identity={d.color_identity} /></span>

@@ -1,0 +1,423 @@
+/* Strata: everything is a sheet of solid colour lying on the next one, like cards in a deck, and each deck
+   has its own colour (designs.ts, theme.svelte.ts deckStyle). No glass, no glow, no thin borders. */
+html[data-design="strata"] {
+  --sheet-edge: 0 -1px 0 rgba(255, 255, 255, 0.1), 0 -8px 18px rgba(0, 0, 0, 0.16);
+  --lap: 24px;
+}
+html[data-design="strata"] * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-design="strata"] :is(.glass, .pill, .round, .seg, .stepper, .dchip, .lpanel, .lrb, .chk):not(.soft):not(.sel):not(.on) {
+  border-color: transparent;
+}
+/* What is chosen: a light piece on the sheet, everywhere the same. */
+html[data-design="strata"] :is(.seg button.on, .seg button.soft, .soft, .dchip.on, .pill.on, .pill.set, .filters-btn, .cmd.on) {
+  background: var(--fill);
+  color: var(--on-accent);
+  border-color: transparent;
+}
+html[data-design="strata"] .top .round.on {
+  background: var(--fill);
+  color: var(--on-accent);
+  border-color: transparent;
+}
+html[data-design="strata"] :is(h1, h2, h3) {
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+html[data-design="strata"] .round {
+  border-radius: 14px;
+}
+
+/* The page's title in the bar, large and light; no logo. */
+html[data-design="strata"] .app:not(.wide) .top {
+  background: var(--bg);
+}
+html[data-design="strata"] .app:not(.wide) .top .logo {
+  display: none;
+}
+html[data-design="strata"] .app:not(.wide) .top .brand {
+  flex: 1;
+}
+html[data-design="strata"] .app:not(.wide) .top .name strong {
+  font-size: 32px;
+  font-weight: 350;
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+}
+html[data-design="strata"] .app.wide .top {
+  background: var(--glass);
+}
+/* The title is in the bar already. */
+html[data-design="strata"] .coll > .main > .title h1 {
+  font-size: 0;
+}
+/* Its buttons share a row with the summary. */
+html[data-design="strata"] .coll > .main > .title:has(+ .summary) {
+  height: 44px;
+  margin: 4px 0 -44px;
+}
+html[data-design="strata"] .coll > .main > .title + .summary {
+  height: 44px;
+  margin: 0 164px 10px 0;
+  justify-content: space-between;
+}
+/* No room for the bar of colours there: each colour's sheet gives its number. */
+html[data-design="strata"] .coll > .main > .title + .summary .cbar {
+  display: none;
+}
+
+/* The tab bar: the top sheet of the pile, on the edge of the screen. */
+html[data-design="strata"] .app:not(.short) > .bar {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(72px + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  border-radius: 26px 26px 0 0;
+  background: var(--glass);
+  opacity: 1;
+  box-shadow: var(--sheet-edge);
+}
+html[data-design="strata"] .app:not(.short) > .bar .tab.on {
+  font-weight: 700;
+}
+html[data-design="strata"] .app:not(.short) > .bar .tab .ic {
+  height: 28px;
+  background: none;
+  color: inherit;
+}
+html[data-design="strata"] .app:not(.short) > .bar .tab.on .ic svg {
+  stroke-width: 2.6;
+}
+
+/* Decks: a pile of sheets, the art at the end of each. */
+html[data-design="strata"] div.decks:not(.tiles) .rows {
+  gap: 0;
+}
+html[data-design="strata"] div.decks:not(.tiles) .rows .row {
+  border: none;
+  border-radius: var(--lap) var(--lap) 0 0;
+  min-height: 112px;
+  padding: 0 0 var(--lap) 20px;
+  background: var(--glass);
+  color: var(--text);
+  box-shadow: var(--sheet-edge);
+}
+html[data-design="strata"] div.decks:not(.tiles) .rows .row + .row {
+  margin-top: calc(-1 * var(--lap));
+}
+html[data-design="strata"] div.decks:not(.tiles) .rows .row:last-child {
+  border-radius: var(--lap);
+  min-height: 88px;
+  padding-bottom: 0;
+}
+html[data-design="strata"] div.decks:not(.tiles) .rows .row:last-child .art {
+  margin-bottom: 0;
+}
+html[data-design="strata"] div.decks:not(.tiles) .row .art {
+  order: 3;
+  width: 112px;
+  margin-bottom: calc(-1 * var(--lap));
+  -webkit-mask-image: linear-gradient(270deg, #000 60%, transparent);
+  mask-image: linear-gradient(270deg, #000 60%, transparent);
+}
+html[data-design="strata"] div.decks:not(.tiles) .row .hex {
+  width: 48px;
+}
+html[data-design="strata"] div.decks:not(.tiles) .row .name strong {
+  font-size: 21px;
+  font-weight: 450;
+  letter-spacing: -0.03em;
+}
+html[data-design="strata"] div.decks .warn {
+  border: none;
+  padding: 0;
+  font-weight: 600;
+}
+html[data-design="strata"] div.decks .pills {
+  gap: 2px 12px;
+}
+html[data-design="strata"] div.decks.wide:not(.tiles) .main-col .rows {
+  gap: 0 16px;
+}
+html[data-design="strata"] div.decks.wide:not(.tiles) .main-col .rows .row {
+  margin-top: 0;
+  margin-bottom: 14px;
+  border-radius: var(--lap);
+  min-height: 96px;
+  padding-bottom: 0;
+}
+html[data-design="strata"] div.decks.wide:not(.tiles) .main-col .rows .row .art {
+  margin-bottom: 0;
+}
+
+/* Phone sideways: two columns of sheets, side by side instead of piled. */
+html[data-design="strata"] div.decks.short:not(.tiles) .rows {
+  gap: 8px 10px;
+}
+html[data-design="strata"] div.decks.short:not(.tiles) .rows .row {
+  margin: 0;
+  min-height: 84px;
+  padding-bottom: 0;
+  border-radius: var(--lap);
+}
+html[data-design="strata"] div.decks.short:not(.tiles) .rows .row .art {
+  margin-bottom: 0;
+}
+html[data-design="strata"] .app.short > .bar {
+  background: var(--glass);
+  opacity: 1;
+}
+
+/* Home: the deck on top of the pile first, then Play a game, then the games as sheets. */
+html[data-design="strata"] .backdrop {
+  display: none;
+}
+html[data-design="strata"] div.home:not(.wide):not(.short):not(.middle) :is(.main-col, .side-col) {
+  display: contents;
+}
+html[data-design="strata"] div.home:not(.wide):not(.short):not(.middle) .a-most {
+  order: 1;
+}
+html[data-design="strata"] div.home:not(.wide):not(.short):not(.middle) .a-actions {
+  order: 2;
+}
+html[data-design="strata"] div.home:not(.wide):not(.short):not(.middle) .a-recent {
+  order: 3;
+}
+html[data-design="strata"] div.home:not(.wide):not(.short):not(.middle) :is(.a-games, .a-drops, .a-pending, .a-coll) {
+  order: 4;
+}
+html[data-design="strata"] div.home:not(.wide):not(.short):not(.middle) .panel {
+  width: calc(100vw - 44px);
+  max-width: 420px;
+  aspect-ratio: 1.02;
+}
+html[data-design="strata"] div.home .panel {
+  background: var(--glass);
+  text-align: left;
+}
+html[data-design="strata"] div.home .panel img {
+  bottom: auto;
+  height: calc(100% - 66px);
+}
+html[data-design="strata"] div.home .panel::after {
+  display: none;
+}
+html[data-design="strata"] div.home .panel-name {
+  bottom: 0;
+  padding: 14px 20px 16px;
+  border-radius: var(--lap) var(--lap) 0 0;
+  background: var(--glass);
+  color: var(--text);
+  box-shadow: var(--sheet-edge);
+}
+html[data-design="strata"] div.home .panel-name strong {
+  font-size: 30px;
+  font-weight: 350;
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+}
+html[data-design="strata"] div.home .panel-name small {
+  opacity: 1;
+  color: var(--muted);
+}
+html[data-design="strata"] div.home:not(.wide):not(.short):not(.middle) .a-actions .sec-title {
+  display: none;
+}
+html[data-design="strata"] div.home .play {
+  border-radius: 16px;
+}
+html[data-design="strata"] div.home:not(.wide):not(.short):not(.middle) .action {
+  min-height: 104px;
+}
+html[data-design="strata"] div.home .ic {
+  color: var(--text);
+}
+html[data-design="strata"] div.home:not(.wide):not(.middle) .rows {
+  gap: 0;
+}
+html[data-design="strata"] div.home:not(.wide):not(.middle) .rows .row {
+  height: 92px;
+  padding: 0 0 var(--lap);
+  border: none;
+  border-radius: var(--lap) var(--lap) 0 0;
+  box-shadow: var(--sheet-edge);
+}
+html[data-design="strata"] div.home:not(.wide):not(.middle) .rows .row + .row {
+  margin-top: calc(-1 * var(--lap));
+}
+html[data-design="strata"] div.home:not(.wide):not(.middle) .rows .row:last-child {
+  height: 68px;
+  padding-bottom: 0;
+  border-radius: var(--lap);
+}
+html[data-design="strata"] div.home .rows .row img {
+  align-self: flex-start;
+  height: calc(100% + var(--lap));
+}
+html[data-design="strata"] div.home .rows .row strong {
+  font-weight: 450;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+
+html[data-design="strata"] div.home.short .panel-name {
+  padding: 12px 12px 14px;
+}
+html[data-design="strata"] div.home.short .panel-name strong {
+  font-size: 21px;
+  font-weight: 450;
+}
+
+/* Collection: one sheet per colour of mana. */
+html[data-design="strata"] .coll .group {
+  background: var(--glass);
+  color: var(--text);
+  border-radius: var(--lap) var(--lap) 0 0;
+  padding: 4px 10px calc(var(--lap) + 10px);
+  margin: 0;
+  box-shadow: var(--sheet-edge);
+}
+html[data-design="strata"] .coll .group + .group {
+  margin-top: calc(-1 * var(--lap));
+}
+html[data-design="strata"] .coll .group:last-child {
+  border-radius: var(--lap);
+  padding-bottom: 10px;
+}
+html[data-design="strata"] .coll .ghead {
+  background: none;
+  font-weight: 500;
+  font-size: 19px;
+  padding: 12px 6px;
+}
+html[data-design="strata"] .coll .group .rows {
+  background: none;
+}
+
+/* A deck: its art, then the sheets. */
+html[data-design="strata"] .deck .subs {
+  background: var(--glass);
+  border: none;
+}
+html[data-design="strata"] .deck .hero::after {
+  display: none;
+}
+/* Its name on a sheet of its own: over the art, no colour of text is readable with every picture. */
+html[data-design="strata"] .deck .hero .hero-text {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 16px 18px;
+  border-radius: var(--lap) var(--lap) 0 0;
+  background: var(--glass);
+  box-shadow: var(--sheet-edge);
+}
+html[data-design="strata"] .deck .hero:not(.in-pane):not(.pc) .hero-text {
+  position: relative;
+  margin-top: calc(-1 * var(--lap));
+}
+html[data-design="strata"] .deck .hero .hero-text h2 {
+  font-weight: 400;
+  letter-spacing: -0.035em;
+}
+html[data-design="strata"] .deck .hero .pills .pill {
+  background: var(--glass-strong);
+}
+html[data-design="strata"] .deck .hero .pills .pill.record {
+  background: var(--fill);
+}
+html[data-design="strata"] .deck .hero.pc .art {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+html[data-design="strata"] .deck .deck-name {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* The cards of a deck: where a card is, in its colour alone; the name keeps the room. */
+html[data-design="strata"] .status:not(.big) {
+  border: none;
+  background: none;
+  width: auto;
+  min-width: 0;
+  padding: 0 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+html[data-design="strata"] .status.here {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* Lists: each panel a sheet. */
+html[data-design="strata"] .lpanel {
+  background: var(--glass);
+  border: none;
+  border-radius: var(--lap);
+  padding: 16px 18px;
+}
+
+/* Play a game: each player's sheet rises and sinks with their life. */
+html[data-design="strata"] .table .panel {
+  border: none;
+  background: hsl(var(--tint), 44%, 15%);
+  isolation: isolate;
+}
+html[data-design="strata"] .table .panel::before {
+  content: "";
+  position: absolute !important;
+  z-index: -1;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--life, 1) * 100%);
+  border-radius: var(--lap) var(--lap) 0 0;
+  background: hsl(var(--tint), 46%, 27%);
+  transition: height 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html[data-design="strata"] .table .panel > .shade {
+  display: none;
+}
+html[data-design="strata"] .table .panel:not(.team) > .art {
+  position: absolute !important;
+  inset: 0 0 auto;
+  height: 34%;
+  -webkit-mask-image: linear-gradient(180deg, #000 60%, transparent);
+  mask-image: linear-gradient(180deg, #000 60%, transparent);
+}
+html[data-design="strata"] .table .panel.team > .art {
+  opacity: 0.35;
+}
+html[data-design="strata"] .table .panel.active {
+  box-shadow: inset 0 0 0 3px #fff;
+}
+html[data-design="strata"] .table .panel.active .turn-pill {
+  background: #fff;
+}
+html[data-design="strata"] .table .life {
+  font-weight: 300;
+  letter-spacing: -0.06em;
+  font-size: clamp(56px, 21vw, 128px);
+}
+html[data-design="strata"] .table .half {
+  color: #fff;
+}
+
+/* Decks on the tablet: the art, and the name on the deck's sheet. */
+html[data-design="strata"] div.decks.tiles .main-col .row.glass::after {
+  display: none;
+}
+html[data-design="strata"] div.decks.tiles .main-col .row.glass .text {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 12px 14px 14px;
+  border-radius: var(--lap) var(--lap) 0 0;
+  background: var(--glass);
+  box-shadow: var(--sheet-edge);
+}

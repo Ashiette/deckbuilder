@@ -88,6 +88,7 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src/lib/i18n/`, `cardnames.svelte.ts` | Every text of the app, one file per language found by itself (`en.ts` is the source, also for the game rules and, in `engine`, the Rust messages; missing texts show in English; adding one: `docs/TRANSLATING.md`); card names shown in French (`cn()`) |
 | `src/lib/theme.svelte.ts` | Dark / Light / Auto and the CSS variables from the commander art; `src/app.css` = shared look |
 | `src/lib/palette.ts` | A palette as CSS variables: the accent readable (4.5:1) with every commander, the light theme's status colours; tested by `npm test` on hues all around the wheel |
+| `src/lib/designs.ts`, `src/lib/designs/<id>.css` | The app's designs (Settings › Look and feel › Design): `khonsu` = the default, never changed by the others; a design = its CSS variables (tested on every hue) and a stylesheet under `html[data-design="<id>"]` |
 | `src/lib/transition.ts` | Tab slide and deck-art transitions (View Transitions API) |
 | `src/lib/grouping.ts` | Collection groups (colour, type, set, box), dividers, order; the collection bar's colours |
 | `src/lib/table.ts` | Play a game rules (modes: Free-for-all, Two-Headed Giant, Teams, Emperor, Star, Archenemy; life, commander damage, counters, turns, undo, losses, planar die), tested by `npm test` |
@@ -210,6 +211,8 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
       opening hand screen, card actions sheet, library search chips, instants and sorceries cast to the graveyard,
       three columns on tablet and PC (drag and drop, keys); the deck's Play tab opens it: done.
     - Card scanner (2026-12-24): `scan-core/`, Collection › Add and Home › Scan cards; waits for a test with the phone's camera.
+    - Designs (round 43, mock-ups `shots/mockups/round43`): the default look stays; Strata (solid sheets, each deck its
+      colour) done 2026-12-25; Phases, Current, Confluence to come.
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
     both syncing like the phone.
 

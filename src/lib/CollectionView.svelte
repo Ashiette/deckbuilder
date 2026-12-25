@@ -14,6 +14,8 @@
   import { sharpen } from "$lib/images";
   import { pinch } from "$lib/pinch";
   import { screen } from "$lib/size.svelte";
+  import { manaStyle } from "$lib/designs";
+  import { theme } from "$lib/theme.svelte";
   import { prefs } from "$lib/prefs.svelte";
   import { scrollBox, tabActive } from "$lib/tabs";
   import Sheet from "$lib/Sheet.svelte";
@@ -526,7 +528,7 @@
       >
         {#each groups as g (g.key)}
           {@const shut = collapsed[ck(g.key)]}
-          <section class="group" data-group={g.key}>
+          <section class="group" data-group={g.key} style={manaStyle(theme.design, g.key, theme.dark)}>
             <button class="ghead glass" onclick={() => toggle(g.key)} aria-expanded={!shut}>
               <span class="gsym">
                 {#each g.symbols as s (s)}

@@ -2,7 +2,7 @@
 // The palette (a tint hue and an accent hue) is computed in Rust from the art crop (palette.rs);
 // here it becomes CSS variables on <html> (palette.ts). Bracket, win/loss and mana colours never follow it.
 import { artPalette, deckTiles, keep, mostPlayedDecks, remember, type Palette } from "$lib/api";
-import { themeVars } from "$lib/palette";
+import { designStyle, designVars, isDesign, type Design } from "$lib/designs";
 
 export type Mode = "dark" | "light" | "auto";
 /** What tabs without a deck (Collection, Lists, Build…) take their colours from. */
@@ -11,7 +11,14 @@ export type NoDeck = "last" | "most" | "chosen";
 /** The design's own colours: used with dynamic colours off, or when there is no art. */
 export const DEFAULT_PALETTE: Palette = { tint: 225, accent: 280, light: false };
 
+const savedDesign = (): Design => {
+  const d = remember<unknown>("theme.design", "khonsu");
+  return isDesign(d) ? d : "khonsu";
+};
+
 class Theme {
+  /** The app's design (Settings › Look and feel): today's look unless another is chosen. */
+  design = $state<Design>(savedDesign());
   mode = $state<Mode>(remember("theme.mode", "dark"));
   dynamic = $state<boolean>(remember("theme.dynamic", true));
   noDeck = $state<NoDeck>(remember("theme.noDeck", "last"));
@@ -59,12 +66,34 @@ export async function refreshMostPlayed() {
 
 const cache = new Map<string, Palette>();
 
+/** Palettes of the decks in lists, filled in as they come (`deckStyle`). */
+const known = $state<Record<string, Palette>>({});
+const asked = new Set<string>();
+/** The colours of a deck's own sheet in a list, for the designs that give each deck its colour
+ *  (undefined in the others, and until the art's colours are known). */
+export function deckStyle(art: string | null | undefined, accent: number | null = null): string | undefined {
+  if (theme.design !== "strata" || !art) return undefined;
+  if (!asked.has(art)) {
+    asked.add(art);
+    artPalette(art)
+      .then((p) => {
+        cache.set(art, p);
+        known[art] = p;
+      })
+      .catch(() => asked.delete(art));
+  }
+  const p = known[art];
+  // A colour chosen by hand for the deck is the colour of its sheet.
+  return p && designStyle(theme.design, accent === null ? p : { tint: accent, accent, light: false }, theme.dark);
+}
+
 /** Starts the theme: call once from the app's root component (it sets up effects). */
 export function startTheme() {
   const media = window.matchMedia("(prefers-color-scheme: dark)");
   theme.systemDark = media.matches;
   media.addEventListener("change", (e) => (theme.systemDark = e.matches));
 
+  $effect(() => keep("theme.design", theme.design));
   $effect(() => keep("theme.mode", theme.mode));
   $effect(() => keep("theme.dynamic", theme.dynamic));
   $effect(() => keep("theme.noDeck", theme.noDeck));
@@ -102,7 +131,8 @@ export function startTheme() {
 
   $effect(() => {
     const root = document.documentElement;
-    for (const [k, v] of Object.entries(themeVars(theme.palette, theme.dark))) root.style.setProperty(k, v);
+    for (const [k, v] of Object.entries(designVars(theme.design, theme.palette, theme.dark))) root.style.setProperty(k, v);
+    root.dataset.design = theme.design;
     root.dataset.theme = theme.dark ? "dark" : "light";
     root.style.colorScheme = theme.dark ? "dark" : "light";
   });
