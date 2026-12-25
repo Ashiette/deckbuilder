@@ -1,0 +1,171 @@
+/* Glide: a lit frame from ice to ember, very thin large letters, dials (after the Quantum Glide concept). */
+html[data-design="glide"] {
+  --frame: linear-gradient(155deg, #bfe9ec, #5f8f96 34%, #6b2a12 62%, #ff6a2b);
+  /* A frame of light: the sheet inside, the gradient on the border. */
+  --lit: linear-gradient(var(--glass), var(--glass)) padding-box, var(--frame) border-box;
+}
+html[data-design="glide"][data-theme="dark"] body {
+  background: radial-gradient(80% 44% at 0 100%, rgba(255, 92, 26, 0.3), transparent 72%), radial-gradient(70% 34% at 100% 0, rgba(132, 208, 214, 0.16), transparent 70%), var(--bg);
+}
+html[data-design="glide"][data-theme="dark"] .app:not(.wide) .page > .top {
+  background: linear-gradient(var(--bg) 60%, transparent);
+}
+html[data-design="glide"] :is(h1, h2, h3) {
+  font-weight: 350;
+  letter-spacing: -0.01em;
+}
+html[data-design="glide"] .app:not(.wide) .top .name strong {
+  font-size: 38px;
+  font-weight: 200;
+  letter-spacing: -0.045em;
+}
+html[data-design="glide"] :is(.round, .lrb, .pill:not(.on, .set, .record, .rate, .soft), .dchip:not(.on), .seg, .stepper) {
+  background: none;
+  border: 1px solid var(--line-strong);
+}
+html[data-design="glide"] .app:not(.wide, .short) > .bar {
+  left: 14px;
+  right: 14px;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  height: 68px;
+  border: 1.5px solid transparent;
+  border-radius: 26px;
+  background: var(--lit);
+}
+html[data-design="glide"] .app:not(.wide, .short) > .bar .tab .ic {
+  height: 30px;
+  border-radius: 15px;
+}
+html[data-design="glide"] div.home .panel {
+  border: 1.5px solid transparent;
+  border-radius: 28px;
+  background: var(--lit);
+}
+html[data-design="glide"] div.home:not(.wide, .short, .middle) .panel {
+  width: calc(100vw - 28px);
+}
+html[data-design="glide"] div.home .panel img {
+  border-radius: 27px 27px 0 0;
+  -webkit-mask-image: linear-gradient(#000 74%, transparent);
+  mask-image: linear-gradient(#000 74%, transparent);
+}
+html[data-design="glide"] div.home .panel-name {
+  position: relative;
+  padding: 2px 18px 18px;
+}
+html[data-design="glide"] div.home .panel-name strong {
+  font-weight: 250;
+}
+html[data-design="glide"] div.home:not(.wide, .short, .middle) .panel-name strong {
+  font-size: clamp(42px, 14.6vw, 64px);
+  font-weight: 180;
+  letter-spacing: -0.06em;
+}
+/* A dial: how ready the deck is, sixty small marks around. */
+html[data-design="glide"] div.home:not(.wide, .short, .middle) .panel-name::after {
+  content: "";
+  position: absolute;
+  right: 18px;
+  bottom: 16px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: conic-gradient(#ff7a3d calc(var(--ready, 0) * 360deg), var(--line-strong) 0);
+  -webkit-mask: repeating-conic-gradient(#000 0 4deg, #0000 4deg 12deg), radial-gradient(closest-side, #0000 66%, #000 67%);
+  -webkit-mask-composite: source-in;
+  mask: repeating-conic-gradient(#000 0 4deg, #0000 4deg 12deg), radial-gradient(closest-side, #0000 66%, #000 67%);
+  mask-composite: intersect;
+}
+html[data-design="glide"] div.home .play {
+  min-height: 58px;
+  border-radius: 29px;
+}
+html[data-design="glide"] div.home .action strong {
+  font-weight: 400;
+}
+html[data-design="glide"] :is(div.home .rows .row, div.decks .rows .row) {
+  border-color: var(--edge);
+  border-radius: 22px;
+}
+html[data-design="glide"] div.decks:not(.tiles) .rows .row {
+  position: relative;
+  min-height: 104px;
+}
+html[data-design="glide"] div.decks .row .name strong {
+  font-size: 23px;
+  font-weight: 300;
+  letter-spacing: -0.03em;
+}
+/* A line of light along the foot of each deck, as long as it is ready. */
+html[data-design="glide"] div.decks:not(.tiles) .rows .row::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  bottom: 0;
+  width: calc(var(--ready, 0) * 100%);
+  height: 2px;
+  background: linear-gradient(90deg, #bfe9ec, #ff6a2b);
+}
+html[data-design="glide"] .deck .hero:not(.pc, .in-pane) .art {
+  border-radius: 28px;
+  -webkit-mask-image: linear-gradient(#000 76%, transparent);
+  mask-image: linear-gradient(#000 76%, transparent);
+}
+html[data-design="glide"] .deck .hero:not(.pc, .in-pane) .hero-text {
+  margin-top: -26px;
+}
+html[data-design="glide"] .deck .hero h2 {
+  position: relative;
+  font-size: 38px;
+  font-weight: 200;
+  letter-spacing: -0.05em;
+  line-height: 1.02;
+}
+html[data-design="glide"] .deck .hero:is(.pc, .in-pane) h2 {
+  font-size: 30px;
+}
+html[data-design="glide"] :is(.lpanel, .deck .list, .games.glass) {
+  border: 1px solid transparent;
+  border-radius: 24px;
+  background: var(--lit);
+}
+html[data-design="glide"] :is(.ctile, .srow) {
+  border-color: var(--edge);
+  border-radius: 22px;
+}
+/* The table: each life inside its dial. */
+html[data-design="glide"] .table .panel {
+  border-radius: 28px;
+}
+html[data-design="glide"] .table .panel.active {
+  border: 3px solid transparent;
+  background: var(--lit);
+}
+html[data-design="glide"] .table .life {
+  isolation: isolate;
+  padding: 0.62em 0.1em;
+  font-size: clamp(44px, 14vw, 88px);
+  font-weight: 200;
+  letter-spacing: -0.07em;
+}
+html[data-design="glide"] .table .life::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 50%;
+  width: 2.15em;
+  height: 2.15em;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: conic-gradient(#ff7a3d calc(var(--life, 1) * 360deg), rgba(255, 255, 255, 0.24) 0);
+  -webkit-mask: repeating-conic-gradient(#000 0 2deg, #0000 2deg 6deg), radial-gradient(closest-side, #0000 86%, #000 87%);
+  -webkit-mask-composite: source-in;
+  mask: repeating-conic-gradient(#000 0 2deg, #0000 2deg 6deg), radial-gradient(closest-side, #0000 86%, #000 87%);
+  mask-composite: intersect;
+}
+/* The table is always dark: these follow its own colours, not the page's. */
+html[data-design="glide"] .table {
+  --lit: linear-gradient(var(--glass), var(--glass)) padding-box, var(--frame) border-box;
+}
