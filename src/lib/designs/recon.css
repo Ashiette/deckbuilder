@@ -1,0 +1,154 @@
+/* Recon: a pilot's screen (after the Quantum drone app). Black, thin red lines, one-width letters, corner marks
+   around what matters, and a radar that closes as life is lost. */
+html[data-design="recon"] {
+  --red: var(--a1);
+  --thin: color-mix(in srgb, var(--a1) 46%, transparent);
+  /* Corner marks, drawn in the background. */
+  --marks: linear-gradient(var(--red), var(--red)) 0 0 / 14px 1px, linear-gradient(var(--red), var(--red)) 0 0 / 1px 14px, linear-gradient(var(--red), var(--red)) 100% 0 / 14px 1px, linear-gradient(var(--red), var(--red)) 100% 0 / 1px 14px,
+    linear-gradient(var(--red), var(--red)) 0 100% / 14px 1px, linear-gradient(var(--red), var(--red)) 0 100% / 1px 14px, linear-gradient(var(--red), var(--red)) 100% 100% / 14px 1px, linear-gradient(var(--red), var(--red)) 100% 100% / 1px 14px;
+}
+html[data-design="recon"] body {
+  font-size: 14.5px;
+  letter-spacing: -0.02em;
+}
+html[data-design="recon"] :is(h1, h2, h3) {
+  font-weight: 500;
+  letter-spacing: -0.04em;
+}
+html[data-design="recon"] .page {
+  background: linear-gradient(var(--edge) 1px, transparent 1px) 0 0 / 100% 88px, linear-gradient(90deg, var(--edge) 1px, transparent 1px) 50% 0 / 25% 100%;
+}
+html[data-design="recon"] .app:not(.wide) .top .name strong {
+  color: var(--red);
+  font-size: 26px;
+  font-weight: 400;
+  letter-spacing: -0.05em;
+}
+html[data-design="recon"] :is(.round, .lrb, .pill, .dchip, .seg, .stepper, .lists .sub) {
+  border-color: var(--line-strong);
+  background: var(--bg);
+}
+html[data-design="recon"] :is(.pill.on, .pill.set, .pill.record, .pill.rate, .dchip.on, .top .round.on) {
+  background: var(--fill);
+}
+html[data-design="recon"] .app:not(.wide, .short) > .bar {
+  background: var(--bg);
+  border-color: var(--thin);
+}
+html[data-design="recon"] .app:not(.wide, .short) > .bar .tab {
+  position: relative;
+  align-self: stretch;
+  justify-content: center;
+  font-size: 10.5px;
+}
+html[data-design="recon"] .app:not(.wide, .short) > .bar .tab.on {
+  color: var(--red);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--red) 26%, transparent), transparent);
+  box-shadow: inset 0 2px 0 var(--red);
+}
+html[data-design="recon"] .app:not(.wide, .short) > .bar .tab .ic {
+  height: 26px;
+  background: none;
+  color: inherit;
+}
+html[data-design="recon"] div.home .panel,
+html[data-design="recon"] div.decks.tiles .main-col .row.glass,
+html[data-design="recon"] .ctile {
+  padding: 7px;
+  border: none;
+  border-radius: 0;
+  background: var(--marks), var(--bg);
+  background-repeat: no-repeat;
+}
+html[data-design="recon"] div.home .panel-name {
+  padding: 12px 8px 8px;
+}
+html[data-design="recon"] div.home .panel-name strong {
+  font-weight: 400;
+  letter-spacing: -0.06em;
+}
+html[data-design="recon"] div.home .panel-top {
+  left: 16px;
+  top: 16px;
+}
+html[data-design="recon"] div.home .action {
+  border-color: var(--edge);
+}
+html[data-design="recon"] div.home .action .ic {
+  color: var(--red);
+}
+html[data-design="recon"] :is(div.home .rows .row, div.decks:not(.tiles) .rows .row) {
+  border: 1px solid var(--edge);
+  border-left: 2px solid var(--red);
+  border-radius: 0;
+  background: var(--glass);
+}
+html[data-design="recon"] div.decks:not(.tiles) .rows .row .art {
+  width: 82px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+/* A gauge of twenty ticks: how ready the deck is. */
+html[data-design="recon"] div.decks .rows .row .text::after {
+  content: "";
+  display: block;
+  height: 6px;
+  margin-top: 8px;
+  background: linear-gradient(90deg, var(--red) calc(var(--ready, 0) * 100%), var(--line-strong) 0);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 3px, #0000 3px 5%);
+  mask: repeating-linear-gradient(90deg, #000 0 3px, #0000 3px 5%);
+}
+html[data-design="recon"] div.decks .row .name strong {
+  font-size: 16.5px;
+  font-weight: 500;
+}
+html[data-design="recon"] .deck .hero:not(.in-pane, .pc) .art {
+  border: 1px solid var(--thin);
+}
+html[data-design="recon"] .deck .hero h2 {
+  font-size: 22px;
+  font-weight: 400;
+  letter-spacing: -0.06em;
+}
+html[data-design="recon"] :is(.lpanel, .deck .list, .games.glass, .srow, .coll .ghead) {
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  background: var(--marks), var(--glass);
+  background-repeat: no-repeat;
+}
+/* The radar: rings, and a sweep as wide as the life that is left. */
+html[data-design="recon"] .table .panel {
+  border-radius: 0;
+  background: var(--marks), var(--bg);
+  background-repeat: no-repeat;
+}
+html[data-design="recon"] .table .panel > .shade {
+  opacity: 0.8;
+}
+html[data-design="recon"] .table .life {
+  isolation: isolate;
+  font-size: clamp(38px, 12vw, 76px);
+  font-weight: 300;
+  letter-spacing: -0.08em;
+  padding: 0.75em 0.1em;
+}
+html[data-design="recon"] .table .life::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 50%;
+  width: 2.25em;
+  height: 2.25em;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(closest-side, transparent 33%, var(--thin) 34% 35%, transparent 36% 66%, var(--thin) 67% 68%, transparent 69%), conic-gradient(color-mix(in srgb, var(--fill) 30%, transparent) calc(var(--life, 1) * 360deg), transparent 0), var(--bg);
+  border: 1px solid var(--red);
+}
+/* The table is always dark: these follow its own colours, not the page's. */
+html[data-design="recon"] .table {
+  --red: var(--a1);
+  --thin: color-mix(in srgb, var(--a1) 46%, transparent);
+  --marks: linear-gradient(var(--red), var(--red)) 0 0 / 14px 1px, linear-gradient(var(--red), var(--red)) 0 0 / 1px 14px, linear-gradient(var(--red), var(--red)) 100% 0 / 14px 1px, linear-gradient(var(--red), var(--red)) 100% 0 / 1px 14px,
+    linear-gradient(var(--red), var(--red)) 0 100% / 14px 1px, linear-gradient(var(--red), var(--red)) 0 100% / 1px 14px, linear-gradient(var(--red), var(--red)) 100% 100% / 14px 1px, linear-gradient(var(--red), var(--red)) 100% 100% / 1px 14px;
+}
