@@ -1,6 +1,7 @@
 <script lang="ts">
   // The whole cycle, from new to full: the readier a deck, the fuller its moon. The finger turns it; the deck
-  // at the top is read in the middle.
+  // at the top is read in the middle. With many decks ten are up at a time, the others rise as it turns; the small
+  // outer moons are all of them.
   import { onMount } from "svelte";
   import Hex from "$lib/Hex.svelte";
   import Pips from "$lib/Pips.svelte";
@@ -13,7 +14,7 @@
   import DeckRows from "../DeckRows.svelte";
   import Stage from "../Stage.svelte";
   import { screen } from "$lib/size.svelte";
-  import { animate, artOf, finger, need, out, recordText, TAU, tween, wrap, type Spot } from "../tools";
+  import { animate, artOf, clamp, finger, need, out, recordText, TAU, tween, wrap, type Spot } from "../tools";
   import Moon from "./Moon.svelte";
 
   let { decks, open, hold, named }: DecksProps = $props();
@@ -22,7 +23,10 @@
   let lit = $state<number | null>(null);
   const CX = 206, CY = 212, R = 156;
   const list = $derived([...decks].sort((a, b) => readiness(a) - readiness(b)));
-  const size = $derived(Math.max(34, Math.min(90, (TAU * R * 0.88) / Math.max(1, list.length))));
+  const LIT = 10;
+  const M = $derived(Math.max(1, list.length)), many = $derived(M > LIT);
+  const ST = $derived(TAU / Math.min(M, LIT));
+  const size = $derived(Math.min(90, (TAU * R * 0.88) / Math.min(M, LIT)));
   let sel = $state<number>(remember("own.deck", 0));
   const at = $derived(Math.max(0, list.findIndex((d) => d.id === sel)));
   const deck = $derived(list[at] ?? null);
@@ -32,7 +36,13 @@
     showCommander(artOf(deck), deck.accent);
     return () => showCommander(null);
   });
-  const angle = (i: number) => -Math.PI / 2 + (i / Math.max(1, list.length)) * TAU + turn;
+  /** How far from the top, in decks. */
+  const off = (i: number) => {
+    const k = i + turn / ST;
+    return ((((k + M / 2) % M) + M) % M) - M / 2;
+  };
+  const angle = (i: number) => -Math.PI / 2 + off(i) * ST;
+  const up = (i: number) => (many ? clamp((LIT / 2 - Math.abs(off(i))) / 0.8, 0, 1) : 1);
   let turn = $state(0);
   let midEl: HTMLElement | undefined = $state();
   let going: { stop: () => void } | null = null;
@@ -41,24 +51,24 @@
     if (list[i].id !== sel) animate(midEl, [{ opacity: 0, transform: "scale(.86)" }, {}], { duration: 360 });
     sel = list[i].id;
     keep("own.deck", sel);
-    const from = turn, by = wrap(-Math.PI / 2 - angle(i));
+    const from = turn, by = -off(i) * ST;
     going?.stop();
     going = tween(760, (k) => (turn = from + by * k), out);
   }
   onMount(() => {
-    turn = -(at / Math.max(1, list.length)) * TAU;
+    turn = -at * ST;
     const to = turn;
     going = tween(1000, (k) => (turn = to - 1.2 * (1 - k)), out);
   });
   let last = 0;
   const of = (p: Spot) => Math.atan2(p.y - CY, p.x - CX);
-  const near = (p: Spot) => list.findIndex((_, i) => Math.hypot(p.x - CX - Math.cos(angle(i)) * R, p.y - CY - Math.sin(angle(i)) * R) < Math.max(24, size * 0.6));
+  const near = (p: Spot) => list.findIndex((_, i) => up(i) > 0.4 && Math.hypot(p.x - CX - Math.cos(angle(i)) * R, p.y - CY - Math.sin(angle(i)) * R) < Math.max(24, size * 0.6));
   const touch = {
     start: (p: Spot) => (going?.stop(), (last = of(p))),
     move: (p: Spot) => ((turn += wrap(of(p) - last)), (last = of(p))),
     end: () => {
       let best = 0;
-      list.forEach((_, i) => Math.abs(wrap(angle(i) + Math.PI / 2)) < Math.abs(wrap(angle(best) + Math.PI / 2)) && (best = i));
+      list.forEach((_, i) => Math.abs(off(i)) < Math.abs(off(best)) && (best = i));
       pick(best);
     },
     tap: (p: Spot) => {
@@ -76,10 +86,11 @@
 
 <div class="own duo">
   <div class="draw"><Stage fit height={476}>
-    <svg width="412" height="476" fill="none" aria-hidden="true"><circle cx={CX} cy={CY} r={R} stroke="var(--line-strong)" stroke-width="1.5" /><circle cx={CX} cy={CY} r="96" stroke="var(--line)" /></svg>
+    <svg width="412" height="476" fill="none" aria-hidden="true"><circle cx={CX} cy={CY} r={R} stroke="var(--line-strong)" stroke-width="1.5" /><circle cx={CX} cy={CY} r="96" stroke="var(--line)" />{#if many}{#each list as d, i (d.id)}{@const a = -Math.PI / 2 + (off(i) / M) * TAU}{@const lit = Math.abs(off(i)) < LIT / 2}<circle cx={CX + Math.cos(a) * 203} cy={CY + Math.sin(a) * 203} r={i === at ? 4 : lit ? 2.6 : 1.6} fill={lit ? "var(--fill)" : "var(--muted)"} />{/each}{/if}</svg>
     <div class="wheel" use:finger={touch} data-noswipe>
       {#each list as d, i (d.id)}
-        <button
+        {@const u = up(i)}
+        {#if u > 0.02}<button
           class="moon"
           class:on={i === at}
           class:lit={lit === d.id}
@@ -87,9 +98,10 @@
           style:left="{CX + Math.cos(angle(i)) * R - size / 2}px"
           style:top="{CY + Math.sin(angle(i)) * R - size / 2}px"
           style:width="{size}px"
+          style:scale={u < 1 ? u : undefined}
           aria-label={t.home.show(d.name)}
           onkeydown={(e) => (e.key === "Enter" ? (i === at ? open(d.id) : pick(i)) : e.key.startsWith("Arrow") && (e.preventDefault(), pick((at + (e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1) + list.length) % list.length)))}><Moon {size} share={readiness(d)} art={artOf(d)} dots={4} /></button
-        >
+        >{/if}
       {/each}
       {#if deck && said}
         <div class="mid" bind:this={midEl}>

@@ -213,7 +213,7 @@
   let asList = $state<boolean>(remember("own.cardList", false));
   $effect(() => keep("own.cardList", asList));
   const ownable = $derived(short ? null : own.set);
-  const mine = $derived(asList || picker.on || onlyNotHere ? null : ownable);
+  const mine = $derived(asList || (ownable?.ring && (picker.on || onlyNotHere)) ? null : ownable);
   // Beside a design's own list the pane shows the card tapped, and the arrows follow the rows as they are drawn.
   $effect(() => {
     if (mine && panes && active()) own.slot = shownId;
@@ -224,16 +224,22 @@
     return [...s.filter((x) => x.board === "commander"), ...byKind(s.filter((x) => x.board !== "commander")).flatMap((k) => k.slots)];
   });
   $effect(() => {
-    if (mine && panes) focusOrder = usual;
+    if (mine?.ring && panes) focusOrder = usual;
   });
   function openOwn(s: SlotView) {
     const all = deck!.slots;
     const drawn = [...(deckEl?.querySelectorAll<HTMLElement>(".own [data-slot]") ?? [])].flatMap((e) => all.find((x) => x.slot_id === Number(e.dataset.slot)) ?? []);
     focusOrder = drawn.some((x) => x.slot_id === s.slot_id) ? drawn : usual;
     if (panes) focusId = s.slot_id;
-    else fullDetail = s.oracle_id;
+    else ((own.slot = null), (fullDetail = s.oracle_id));
   }
-  const toggleList = () => (mine ? (asList = true) : ((asList = onlyNotHere = false), picker.stop()));
+  const toggleList = () => {
+    if (mine) return void (asList = true);
+    asList = false;
+    if (ownable?.ring) ((onlyNotHere = false), picker.stop());
+  };
+  // Swiped to another card in the details: the design's drawing goes to it too.
+  const shownInDetails = (o: string) => mine && !panes && (own.slot = focusOrder.find((x) => x.oracle_id === o)?.slot_id ?? null);
   const results = $derived([...deckGames].sort((a, b) => b.played_at - a.played_at).map((g) => g.result));
   const counts = $derived.by(() => {
     const c = { cards: 0, here: 0, proxy: 0, in_box: 0, other_deck: 0, missing: 0 };
@@ -433,6 +439,22 @@
   </div>
 {/snippet}
 
+{#snippet cardList(only: ((s: SlotView) => boolean) | null)}
+  {#if deck}
+    <DeckCards
+      {deck}
+      {picker}
+      {onlyNotHere}
+      {only}
+      onchange={load}
+      notify={(m) => (message = m)}
+      focused={panes ? shownId : null}
+      onfocus={panes ? (sl, order) => ((focusId = sl.slot_id), (focusOrder = order)) : undefined}
+      onorder={(o) => (focusOrder = o)}
+    />
+  {/if}
+{/snippet}
+
 {#if history}
   {#await import("$lib/GameHistory.svelte") then { default: GameHistory }}<GameHistory {wide} deck={deckId} onback={() => ((history = false), load())} />{/await}
 {:else}
@@ -574,19 +596,13 @@
                   gather={() => (gathering = true)}
                   history={() => (history = true)}
                   tools={pc ? none : chips}
+                  cards={cardList}
+                  onlyAway={onlyNotHere}
+                  setAway={(on) => (onlyNotHere = on)}
                 />
               {:else}
                 {#if !pc}{@render chips()}{/if}
-                <DeckCards
-                  {deck}
-                  {picker}
-                  {onlyNotHere}
-                  onchange={load}
-                  notify={(m) => (message = m)}
-                  focused={panes ? shownId : null}
-                  onfocus={panes ? (sl, order) => ((focusId = sl.slot_id), (focusOrder = order)) : undefined}
-                  onorder={(o) => (focusOrder = o)}
-                />
+                {@render cardList(null)}
               {/if}
             {/if}
           </div>
@@ -647,7 +663,7 @@
 {/if}
 
 {#if fullDetail}
-  <CardDetailView page="decks" oracleId={fullDetail} list={focusOrder.map((x) => x.oracle_id)} onclose={() => (fullDetail = null)} onchange={load} />
+  <CardDetailView page="decks" oracleId={fullDetail} list={focusOrder.map((x) => x.oracle_id)} onclose={() => (fullDetail = null)} onshow={shownInDetails} onchange={load} />
 {/if}
 
 <!-- Screens used now and then load the first time they open (a lighter start). -->

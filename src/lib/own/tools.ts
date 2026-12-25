@@ -4,6 +4,7 @@ import type { Game, GameResult, HomeDeck, SlotView } from "$lib/api";
 import { t } from "$lib/i18n";
 import { stillMotion } from "$lib/prefs.svelte";
 import { kind } from "$lib/swaps";
+import { scrollBox } from "$lib/tabs";
 
 export const TAU = 2 * Math.PI;
 export const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
@@ -55,6 +56,14 @@ export function entrance(node: HTMLElement, play: () => void) {
   const again = () => performance.now() - last > 400 && ((last = performance.now()), play());
   page?.addEventListener("pageenter", again);
   return { destroy: () => page?.removeEventListener("pageenter", again) };
+}
+
+/** From a deck's drawing to a type in the app's list under it (DeckCards.svelte). */
+export function toSection(from: Element | null | undefined, key: string) {
+  const deck = from?.closest(".deck"), h = deck?.querySelector<HTMLElement>(`[data-sec="${key}"]`), sc = scrollBox(from);
+  if (!h) return;
+  const bar = [".head", ".subs"].reduce((n, q) => { const e = deck!.querySelector<HTMLElement>(q); return n + (e && getComputedStyle(e).position === "sticky" ? e.offsetHeight : 0); }, 0);
+  sc.scrollTo({ top: sc.scrollTop + h.getBoundingClientRect().top - (sc === document.documentElement ? 0 : sc.getBoundingClientRect().top) - bar - 10, behavior: stillMotion() ? "auto" : "smooth" });
 }
 
 /** A place on a drawing 412 wide (Stage.svelte), whatever the screen's width. */

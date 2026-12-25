@@ -1,5 +1,6 @@
 <script lang="ts">
-  // One moon in the middle, the other decks in orbit round it. A tap brings one in on a spiral, and the one
+  // One moon in the middle, the other decks in orbit round it. With many decks ten are lit at a time: turned, the
+  // others rise at the bottom as these set there, and the small outer moons show where one is among them all. A tap brings one in on a spiral, and the one
   // that was there goes out to its place. Round "Play a game", one bead per game.
   import { onMount, untrack } from "svelte";
   import Play from "@lucide/svelte/icons/play";
@@ -12,16 +13,19 @@
   import { tabActive } from "$lib/tabs";
   import type { HomeProps } from "../own.svelte";
   import Stage from "../Stage.svelte";
-  import { animate, artOf, finger, inOut, loop, need, out, recordText, streakText, TAU, tween, wrap, type Spot } from "../tools";
+  import { animate, artOf, clamp, finger, inOut, loop, need, out, recordText, streakText, TAU, tween, wrap, type Spot } from "../tools";
   import Moon from "./Moon.svelte";
 
   let { decks, sel, select, open, hold, play, live, scan, log, history, results }: HomeProps = $props();
   const active = tabActive();
   const CX = 206, CY = 196, RO = 170, BIG = 196;
-  const shown = $derived(decks.slice(0, 15));
-  const small = $derived(Math.min(60, (TAU * RO * 0.78) / Math.max(1, shown.length - 1)));
+  const shown = $derived(decks);
   /** The decks in orbit, each in its place; the one in the middle left one free. */
   let orbit = $state<number[]>([]);
+  const LIT = 10;
+  const M = $derived(Math.max(1, orbit.length)), many = $derived(M > LIT);
+  const ST = $derived(TAU / Math.min(M, LIT));
+  const small = $derived(Math.min(60, (TAU * RO * 0.78) / Math.min(M, LIT)));
   let mid = $state(0);
   $effect(() => {
     const ids = shown.map((d) => d.id);
@@ -37,8 +41,11 @@
   /** While two change places: where each of them is. */
   let flight = $state.raw<Record<number, { x: number; y: number; s: number; z: number }>>({});
   const place = (j: number) => {
-    const a = -Math.PI / 2 + ((j + 0.5) / orbit.length) * TAU + turn;
-    return { a, x: CX + Math.cos(a) * RO, y: CY + Math.sin(a) * RO };
+    let k = j + 0.5 + turn / ST;
+    // More than a full circle: only the ones round the top are up, and those at the bottom rise or set.
+    if (many) k = ((((k + M / 2) % M) + M) % M) - M / 2;
+    const a = -Math.PI / 2 + k * ST, up = many ? clamp((LIT / 2 - Math.abs(k)) / 0.8, 0, 1) : 1;
+    return { a, k, up, x: CX + Math.cos(a) * RO, y: CY + Math.sin(a) * RO };
   };
   const deck = $derived(decks.find((d) => d.id === mid) ?? null);
   const said = $derived(deck ? need(deck) : null);
@@ -47,7 +54,7 @@
   let whatEl: HTMLElement | undefined = $state();
   let beadsEl: SVGElement | undefined = $state();
   let resting = true;
-  onMount(() => loop((dt) => resting && !busy && (turn += dt * 0.035), active));
+  onMount(() => loop((dt) => resting && !busy && (turn += dt * (many ? 0.02 : 0.035)), active));
 
   async function swap(j: number) {
     if (busy) return;
@@ -73,13 +80,13 @@
     if (flight[id]) return flight[id];
     if (id === mid) return { x: CX, y: CY, s: BIG, z: 1 };
     const j = orbit.indexOf(id);
-    return j < 0 ? { x: CX, y: CY, s: 0, z: 0 } : { ...place(j), s: small, z: 2 };
+    return j < 0 ? { x: CX, y: CY, s: 0, z: 0 } : ((p) => ({ ...p, s: small * p.up, z: 2 }))(place(j));
   };
 
   // The finger turns the orbit, which goes on for a while.
   let last = 0, speed = 0, going: { stop: () => void } | null = null;
   const angle = (p: Spot) => Math.atan2(p.y - CY, p.x - CX);
-  const near = (p: Spot) => orbit.findIndex((_, j) => Math.hypot(p.x - place(j).x, p.y - place(j).y) < Math.max(26, small * 0.62));
+  const near = (p: Spot) => orbit.findIndex((_, j) => place(j).up > 0.4 && Math.hypot(p.x - place(j).x, p.y - place(j).y) < Math.max(26, small * 0.62));
   const inMiddle = (p: Spot) => Math.hypot(p.x - CX, p.y - CY) < BIG / 2;
   const touch = {
     start: (p: Spot) => (going?.stop(), (resting = false), (last = angle(p)), (speed = 0)),
@@ -111,19 +118,20 @@
   <Stage height={676} cut={398} beside={400}>
     <svg class="lines" width="412" height="400" fill="none">
       <circle cx={CX} cy={CY} r={RO} stroke="var(--line-strong)" stroke-width="1.5" />
+      {#if many}{#each orbit as id, j (id)}{@const a = -Math.PI / 2 + ((j + 0.5 + turn / ST) / M) * TAU}{@const lit = Math.abs(place(j).k) < LIT / 2}<circle cx={CX + Math.cos(a) * 203} cy={CY + Math.sin(a) * 203 + 2} r={lit ? 2.6 : 1.5} fill={lit ? "var(--fill)" : "var(--muted)"} />{/each}{/if}
       <path id="ph-name" d="M{CX - 133} {CY}A133 133 0 0 0 {CX + 133} {CY}" />
       <text bind:this={nameEl} font-weight="600" font-size={(deck?.name.length ?? 0) > 22 ? 19 : 27} letter-spacing="-.4" text-anchor="middle" fill="var(--text)"><textPath href="#ph-name" startOffset="50%">{deck?.name ?? ""}</textPath></text>
     </svg>
     <div class="wheel" use:finger={touch} data-noswipe>
       {#each shown as d (d.id)}
         {@const p = at(d.id)}
-        <button
+        {#if p.s > 1}<button
           class="moon"
           style:transform="translate({p.x - BIG / 2}px, {p.y - BIG / 2}px) scale({p.s / BIG})"
           style:z-index={p.z}
           aria-label={d.id === mid ? d.name : t.home.show(d.name)}
           onkeydown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), d.id === mid ? open(d.id) : swap(orbit.indexOf(d.id)))}
-        ><Moon size={BIG} share={readiness(d)} art={artOf(d)} dots={5} /></button>
+        ><Moon size={BIG} share={readiness(d)} art={artOf(d)} dots={5} /></button>{/if}
       {/each}
     </div>
     {#snippet below()}

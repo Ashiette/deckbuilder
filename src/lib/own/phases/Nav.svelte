@@ -15,7 +15,7 @@
   $effect(() => void lamp.set(at, { duration: dragging || stillMotion() ? 0 : 620 }));
 </script>
 
-<Stage height={118}>
+<div class="safe"><Stage height={118}>
   <svg width="412" height="118" fill="none" aria-hidden="true"><circle cx="206" cy={CY} r="478" fill="var(--glass)" /><circle cx="206" cy={CY} r={R} stroke="var(--line-strong)" stroke-width="1.5" /></svg>
   {#each tabs as t, i (t.id)}
     {@const full = clamp(1 - Math.abs(i - lamp.current), 0, 1)}
@@ -25,10 +25,15 @@
       <b>{t.label}</b>
     </button>
   {/each}
-</Stage>
+</Stage></div>
 
 <style>
+  /* Above the phone's own strip at the bottom; the drawing goes on under it. */
+  .safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
   svg {
+    overflow: visible;
     position: absolute;
     inset: 0;
     pointer-events: none;

@@ -137,9 +137,9 @@ export function figures(points: Point[], identity: string, knowsPlayed = true): 
 /** How many Game Changers a bracket allows, and the lowest bracket for a number of them (stats.rs). */
 export const gcAllowed = (bracket: number) => (bracket <= 2 ? 0 : bracket === 3 ? 3 : bracket === 4 ? 6 : Infinity);
 export const gcBracket = (n: number) => (n > 6 ? 5 : n > 3 ? 4 : n ? 3 : 1);
-/** The bracket shown: the one aimed for, or a higher one when the cards need it. `floor`: what the deck's
+/** The bracket shown: the one set by hand, else the lowest the cards fit. `floor`: what the deck's
  *  other cards ask for (combos, extra turns…), as the engine found it for the deck as it is. */
-export const bracketOf = (gc: number, floor: number, target: number | null) => Math.max(target ?? 1, floor, gcBracket(gc));
+export const bracketOf = (gc: number, floor: number, target: number | null) => target ?? Math.max(1, floor, gcBracket(gc));
 
 export type Odds = {
   /** % of opening hands with 0, 1, 2… 7 lands. */

@@ -15,10 +15,15 @@ export function pullRefresh(node: HTMLElement, opts: { onpull: (d: number) => vo
   let d = 0;
   let busy = false;
 
+  // Something inside that scrolls up and down by itself (Signal's posters): the finger moves that.
+  const scrollsItself = (t: EventTarget | null) => {
+    for (let e = t instanceof Element ? t : null; e && e !== node; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return true;
+    return false;
+  };
   function onStart(e: TouchEvent) {
     mode = "none";
     if (busy || e.touches.length !== 1 || ignored(e.target, node)) return;
-    if (scrollBox(node).scrollTop > 0) return;
+    if (scrollBox(node).scrollTop > 0 || scrollsItself(e.target)) return;
     start = { x: e.touches[0].clientX, y: e.touches[0].clientY };
     mode = "undecided";
   }

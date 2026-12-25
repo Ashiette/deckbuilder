@@ -180,10 +180,15 @@
   <section class="card glass">
     <h3>{ti.estimate}</h3>
     <div class="hero">
-      <Hex n={b.minimum} size={58} />
+      <Hex n={b.target ?? b.minimum} size={58} />
       <span>
-        <strong>{NAMES[b.minimum]}{b.minimum < 5 ? ti.orHigher : ""}</strong>
-        <small class="muted">{ti.lowest}</small>
+        {#if b.target !== null}
+          <strong>{NAMES[b.target]}</strong>
+          <small class="muted">{ti.byHand(b.minimum)}</small>
+        {:else}
+          <strong>{NAMES[b.minimum]}{b.minimum < 5 ? ti.orHigher : ""}</strong>
+          <small class="muted">{ti.lowest}</small>
+        {/if}
       </span>
     </div>
     <ul class="reasons">
@@ -205,7 +210,7 @@
       {/each}
     </div>
     {#if b.target !== null && b.target < b.minimum}
-      <p class="verdict bad">{ti.above(b.minimum, b.target)}</p>
+      <p class="verdict">{ti.above(b.minimum, b.target)}</p>
     {:else if b.target !== null}
       <p class="verdict good">{ti.fits(b.target, NAMES[b.target])}</p>
     {:else}

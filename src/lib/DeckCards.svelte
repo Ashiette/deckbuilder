@@ -87,6 +87,7 @@
   let {
     deck,
     onlyNotHere = false,
+    only = null,
     onchange,
     notify,
     focused = null,
@@ -96,6 +97,8 @@
   }: {
     deck: DeckView;
     onlyNotHere?: boolean;
+    /** Only the cards that fit it (a column of the curve). */
+    only?: ((s: SlotView) => boolean) | null;
     onchange: () => Promise<void>;
     notify: (message: string) => void;
     /** Two panes: the card shown in the left pane (its row is highlighted). */
@@ -136,6 +139,7 @@
     const map = new Map<string, SlotView[]>();
     for (const s of deck.slots) {
       if (onlyNotHere && (s.status === "here" || s.board === "maybe")) continue;
+      if (only && !only(s)) continue;
       const k = sectionOf(s);
       map.set(k, [...(map.get(k) ?? []), s]);
     }
@@ -365,7 +369,7 @@
   {/if}
   {#each sections as sec (sec.key)}
     {@const ids = sec.cards.map((x) => x.slot_id)}
-    <h3>
+    <h3 data-sec={sec.key}>
       {sectionLabel(sec.key)}
       <span class="hright">
         <span class="muted">{sec.count}</span>

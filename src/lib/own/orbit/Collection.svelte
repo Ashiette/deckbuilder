@@ -3,7 +3,7 @@
   import { untrack } from "svelte";
   import { locale } from "$lib/i18n";
   import type { CollectionProps } from "../own.svelte";
-  import CardGrid from "../CardGrid.svelte";
+  import Sections from "../Sections.svelte";
   import Stage from "../Stage.svelte";
   import { entrance, finger, TAU, tween, wrap } from "../tools";
   import { arc, click, tick, turner } from "./turner";
@@ -66,7 +66,7 @@
     </div>
     <div class="mid"><strong>{pile.n.toLocaleString(locale)}</strong><span>{pile.name}</span></div>
   </Stage></div>
-  <div class="grid"><CardGrid cards={pile.cards} {open} {hold} enter={{ opacity: 0, transformOrigin: "50% -300px", transform: "rotate(16deg)" }} step={36} /></div>
+  <div class="grid"><Sections parts={pile.parts} {piles} on={[pile.key]} pick={(k) => to(piles.findIndex((p) => p.key === k))} {open} {hold} enter={{ opacity: 0, transformOrigin: "50% -300px", transform: "rotate(16deg)" }} step={36} /></div>
 </div>
 
 <style>
@@ -108,6 +108,6 @@
     pointer-events: none;
   }
   .grid {
-    padding: 0 20px;
+    min-width: 0;
   }
 </style>

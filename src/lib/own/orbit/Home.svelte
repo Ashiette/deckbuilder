@@ -10,7 +10,9 @@
   import Pips from "$lib/Pips.svelte";
   import { t } from "$lib/i18n";
   import { readiness } from "$lib/moon";
+  import Sheet from "$lib/Sheet.svelte";
   import type { HomeProps } from "../own.svelte";
+  import DeckRows from "../DeckRows.svelte";
   import Stage from "../Stage.svelte";
   import { animate, artOf, entrance, finger, need, recordText, streakOf, streakText, TAU, tween, wrap, type Spot } from "../tools";
   import { arc, click, tick, turner } from "./turner";
@@ -66,7 +68,11 @@
   const touch = turner(CX, CY, {
     start: () => ((touching = true), going?.stop(), (from = pos)),
     turn: (s) => ((pos = from - s / PER), show(mod(Math.round(pos)))),
-    end: (s, more) => settle(Math.round(from - (s + more) / PER)),
+    // A flick goes one deck further at most: what was seen beside is what comes.
+    end: (s, more) => {
+      const to = from - s / PER;
+      settle(Math.round(to - Math.max(-0.6, Math.min(0.6, more / PER))));
+    },
     tap: (p) => {
       touching = false;
       if (inside(p)) return open(deck.id);
@@ -75,11 +81,13 @@
     },
     hold: () => ((touching = false), hold(deck)),
   });
+  const by = (d: number) => decks[mod(Math.round(pos) + d)];
+  let all = $state(false);
   const beads = $derived(Array.from({ length: Math.min(6, N) }, (_, k) => k));
 </script>
 
 <div class="own" use:entrance={() => void tween(900, (k) => (born = k))}>
-  <Stage height={646} cut={414} beside={414}>
+  <Stage height={712} cut={414} beside={440}>
     <div class="ring" use:finger={touch} data-noswipe>
       <svg width="412" height="412" fill="none" aria-hidden="true">
         <g style:transform="rotate({-pos * PER}rad)" style:transform-origin="{CX}px {CY}px">
@@ -97,6 +105,13 @@
       <button class="pic" aria-label={deck.name} onkeydown={(e) => (e.key === "Enter" ? open(deck.id) : e.key === "ArrowRight" ? settle(Math.round(pos) + 1) : e.key === "ArrowLeft" && settle(Math.round(pos) - 1))}>{#if artOf(deck)}<img bind:this={picEl} src={cardImage(artOf(deck)!, "art_crop")} alt="" draggable="false" />{/if}</button>
     </div>
     {#snippet below()}
+    <div class="ways">
+      {#if N > 1}
+        <button class="way" onclick={() => settle(Math.round(pos) - 1)} aria-label="{t.own.previous}: {by(-1).name}">{#if artOf(by(-1))}<img src={cardImage(artOf(by(-1))!, "art_crop")} alt="" />{/if}<span>{by(-1).name}</span></button>
+        <button class="all" onclick={() => (all = true)} aria-label={t.own.allDecks}><b>{at + 1}</b>/{N}</button>
+        <button class="way r" onclick={() => settle(Math.round(pos) + 1)} aria-label="{t.own.next}: {by(1).name}"><span>{by(1).name}</span>{#if artOf(by(1))}<img src={cardImage(artOf(by(1))!, "art_crop")} alt="" />{/if}</button>
+      {/if}
+    </div>
     <div class="what">
       <h2 style:font-size="{deck.name.length > 22 ? 25 : deck.name.length > 12 ? 32 : 42}px">{deck.name}</h2>
       <div class="row"><Pips identity={deck.color_identity} /><span>{recordText(deck.record)}</span><Hex n={deck.bracket} size={27} /></div>
@@ -107,6 +122,11 @@
     {/snippet}
   </Stage>
 </div>
+{#if all}
+  <Sheet label={t.own.allDecks} onclose={() => (all = false)}>
+    <div class="own"><DeckRows {decks} on={deck.id} open={(id) => ((all = false), select(id))} {hold} /></div>
+  </Sheet>
+{/if}
 
 <style>
   .ring {
@@ -133,6 +153,54 @@
     border-radius: 50% !important;
     overflow: hidden;
   }
+  .ways {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    top: 412px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 64px minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+  }
+  .way {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 56px !important;
+    font-weight: 600 !important;
+    color: var(--muted) !important;
+  }
+  .way.r {
+    justify-content: flex-end;
+    text-align: right;
+  }
+  .way img {
+    width: 48px;
+    height: 48px;
+    flex: none;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+  .way span {
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    font-size: 14px;
+    line-height: 1.2;
+  }
+  .all {
+    height: 44px !important;
+    border-radius: 22px !important;
+    border: 1px solid var(--line-strong) !important;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted) !important;
+  }
+  .all b {
+    color: var(--text);
+  }
   .pic img {
     width: 100%;
     height: 100%;
@@ -142,7 +210,7 @@
     position: absolute;
     left: 20px;
     right: 20px;
-    top: 414px;
+    top: 480px;
     text-align: center;
   }
   h2 {
@@ -167,7 +235,7 @@
     position: absolute;
     left: 20px;
     right: 20px;
-    top: 538px;
+    top: 604px;
   }
   .main {
     height: 52px;
@@ -192,7 +260,7 @@
     position: absolute;
     left: 20px;
     right: 20px;
-    top: 598px;
+    top: 664px;
     text-align: center;
   }
   .streak small {

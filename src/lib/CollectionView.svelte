@@ -47,7 +47,7 @@
   import Minus from "@lucide/svelte/icons/minus";
   import Plus from "@lucide/svelte/icons/plus";
   import ScanLine from "@lucide/svelte/icons/scan-line";
-  import { BAR, barKey, buildGroups, capitalise, rarityGroup, type GroupBy } from "$lib/grouping";
+  import { BAR, barKey, buildGroups, capitalise, inPile, rarityGroup, type GroupBy } from "$lib/grouping";
 
   const active = tabActive();
   const pc = $derived(screen.size === "pc");
@@ -246,11 +246,11 @@
   let openList = $state<string[] | null>(null);
   const piles = $derived.by((): ColourPile[] => {
     if (!mine) return [];
-    const by = new Map<string, CollectionEntry[]>();
-    for (const e of visible) by.set(barKey(e.colors), [...(by.get(barKey(e.colors)) ?? []), e]);
+    // The same groups as the list: guilds and shards apart, by type, then rarity.
+    const all = buildGroups(visible, "colour", split);
     return ["W", "U", "B", "R", "G", "M", "C"].flatMap((key) => {
-      const cards = by.get(key)?.sort((a, b) => cn(a.name, a.oracle_id).localeCompare(cn(b.name, b.oracle_id)));
-      return cards ? [{ key, name: t.colours[key], colour: BAR[key], on: key === "B" ? "#ffffff" : "#000000", n: cards.reduce((n, e) => n + e.qty, 0), cards }] : [];
+      const parts = all.filter((g) => inPile(key, g.key));
+      return parts.length ? [{ key, name: t.colours[key], colour: BAR[key], on: key === "B" ? "#ffffff" : "#000000", n: parts.reduce((n, p) => n + p.count, 0), parts, cards: parts.flatMap((p) => p.dividers.flatMap((d) => d.cards)) }] : [];
     });
   });
   const euros0 = (n: number) => Math.round(n).toLocaleString(locale) + " €";
@@ -290,7 +290,7 @@
     else open = flat[i].oracle_id;
   }
   function openOwn(o: string, list: string[]) {
-    if (!panes) return void ((openList = list), (open = o));
+    if (!panes) return void ((openList = list), (own.card = null), (open = o));
     drawn = list;
     focusTo(Math.max(0, flat.findIndex((e) => e.oracle_id === o)));
   }
@@ -673,7 +673,7 @@
 </div>
 
 {#if open}
-  <CardDetailView page="collection" oracleId={open} list={openList ?? flat.map((e) => e.oracle_id)} onclose={() => ((open = null), (openList = null))} />
+  <CardDetailView page="collection" oracleId={open} list={openList ?? flat.map((e) => e.oracle_id)} onshow={(o) => mine && !panes && (own.card = o)} onclose={() => ((open = null), (openList = null))} />
 {/if}
 
 {#if showFilters && !pc}

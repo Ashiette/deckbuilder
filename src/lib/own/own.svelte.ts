@@ -5,6 +5,7 @@
 import type { Component, Snippet } from "svelte";
 import type { CollectionEntry, DeckView, GameResult, HomeDeck, SlotView } from "$lib/api";
 import type { OwnDesign } from "$lib/designs";
+import type { Divider } from "$lib/grouping";
 import type { Spot } from "./tools";
 
 export type NavProps = {
@@ -47,8 +48,17 @@ export type DeckProps = {
   history: () => void;
   /** The deck's actions (add, select, Recon…), to be put where they fit. */
   tools: Snippet;
+  /** The app's own list of the cards (types, status, a card's menu, Select…), under the drawing and outside `.own`;
+   * with a rule, only the cards that fit it. */
+  cards: Snippet<[((s: SlotView) => boolean) | null]>;
+  /** The list shows only what is not here. */
+  onlyAway: boolean;
+  setAway: (on: boolean) => void;
 };
-export type ColourPile = { key: string; name: string; colour: string; on: string; n: number; cards: CollectionEntry[] };
+/** A part of a pile: a guild, a shard… or the pile's one colour; by type, then rarity. */
+export type Part = { key: string; label: string; symbols: string[]; dividers: Divider<CollectionEntry>[]; count: number };
+/** `cards`: every card, in the order of the parts. */
+export type ColourPile = { key: string; name: string; colour: string; on: string; n: number; parts: Part[]; cards: CollectionEntry[] };
 export type CollectionProps = { piles: ColourPile[]; open: (oracle: string, list: string[]) => void; hold: (e: CollectionEntry) => void };
 export type LifeProps = {
   life: number;
@@ -75,6 +85,8 @@ export type OwnSet = {
   turn?: (a: Spot, b: Spot) => number;
   /** From one page to another when a tab is tapped; the pages slide without it. */
   change?: (from: HTMLElement, to: HTMLElement, i: number, j: number) => Promise<unknown>;
+  /** Its deck screen shows the cards its own way, without the app's list (Orbit). */
+  ring?: boolean;
   /** Its Home shows every deck already: no names under it on a tablet or PC. */
   pool?: boolean;
   /** The number itself, where it moves in its own way. */
@@ -94,6 +106,7 @@ const LOAD: Record<OwnDesign, () => Promise<{ default: OwnSet }>> = {
 class Own {
   /** Tablet, PC: the card shown beside the drawing (a deck's slot; a card of the collection), marked in its rows. */
   slot = $state<number | null>(null);
+  // On the phone: the card the details were swiped to.
   card = $state<string | null>(null);
   id = $state<OwnDesign | null>(null);
   set = $state.raw<OwnSet | null>(null);

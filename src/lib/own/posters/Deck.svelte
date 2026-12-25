@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One question open at a time.
+  // The name and its picture, two questions about the deck, then its cards.
   import Chevron from "@lucide/svelte/icons/chevron-down";
   import { cardImage } from "$lib/api";
   import Hex from "$lib/Hex.svelte";
@@ -8,27 +8,18 @@
   import { screen } from "$lib/size.svelte";
   import type { DeckProps } from "../own.svelte";
   import Fit from "../Fit.svelte";
-  import Rows from "../Rows.svelte";
-  import { away, byKind, curveOf, isHere, recordText } from "../tools";
+  import { curveOf, recordText } from "../tools";
 
-  let { deck, counts, record, results, pullable, open, gather, history, tools }: DeckProps = $props();
-  type Q = "away" | "inside" | "curve" | "games";
-  const bring = $derived(away(deck.slots));
-  const offN = $derived(counts.missing + counts.in_box + counts.other_deck);
-  const kinds = $derived(byKind(deck.slots));
+  let { deck, record, results, history, tools, cards }: DeckProps = $props();
+  type Q = "curve" | "games";
   const curve = $derived(curveOf(deck.slots));
   const most = $derived(Math.max(1, ...curve.bars));
-  // svelte-ignore state_referenced_locally
-  let now = $state<Q | null>(bring.length ? "away" : "inside");
-  let kind = $state<string | null>(null);
+  let now = $state<Q | null>(null);
   const rate = $derived(record.games ? Math.round((100 * record.wins) / record.games) : 0);
   const QS = $derived<[Q, string][]>([
-    ["away", offN ? t.common.cards(offN) : t.own.nothing],
-    ["inside", t.common.cards(counts.cards)],
     ["curve", curve.average ? t.own.mostly(String(curve.bars.indexOf(most) + 1).replace("7", "7+")) : ""],
     ["games", record.games ? t.own.percentWon(rate) : t.decks.noGame],
   ]);
-  const slide = { opacity: 0, transform: "translateX(-34px)" };
 </script>
 
 <div class="own">
@@ -43,14 +34,7 @@
       <button class="ask" aria-expanded={now === q} onclick={() => (now = now === q ? null : q)}><h2>{t.own.ask[q]}</h2><small>{said}</small><i><Chevron size={20} /></i></button>
       <div class="in" inert={now !== q}><div>
         {#if now === q}<div class="pad">
-          {#if q === "away"}
-            {#if bring.length}<Rows slots={bring} {open} enter={slide} />{#if pullable}<button class="btn" onclick={gather}>{t.deck.gather(pullable)}</button>{/if}{:else}<p>{t.own.everyHere}</p>{/if}
-          {:else if q === "inside"}
-            {#each kinds as k (k.key)}
-              <button class="kind" aria-expanded={kind === k.key} onclick={() => (kind = kind === k.key ? null : k.key)}><b>{k.n}</b><span>{k.name}</span>{#each k.slots.slice(0, 3) as s (s.slot_id)}<img src={cardImage(s.scryfall_id, "art_crop")} alt="" loading="lazy" />{/each}</button>
-              {#if kind === k.key}<Rows slots={[...k.slots].sort((a, b) => Number(isHere(a)) - Number(isHere(b)))} {open} enter={slide} />{/if}
-            {/each}
-          {:else if q === "curve"}
+          {#if q === "curve"}
             <div class="curve">{#each curve.bars as n, i (i)}<span>{n}<i style:height="{(n / most) * 104}px"></i>{i === 6 ? "7+" : i + 1}</span>{/each}</div>
           {:else if results.length}
             <div class="last">{#each results.slice(0, 14) as r, i (i)}<i class={r}></i>{/each}</div><p>{t.own.filledWon}</p><button class="btn" onclick={history}>{t.deck.games}</button>
@@ -60,6 +44,7 @@
     </section>
   {/each}
 </div>
+{@render cards(null)}
 
 <style>
   .own {
@@ -165,28 +150,6 @@
     background: var(--on-accent) !important;
     color: var(--fill) !important;
     font-weight: 700 !important;
-  }
-  .kind {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    height: 50px;
-    text-align: left;
-    font-weight: 600 !important;
-  }
-  .kind b {
-    width: 50px;
-    font: 400 36px/1 "Bebas Neue", sans-serif;
-  }
-  .kind span {
-    flex: 1;
-  }
-  .kind img {
-    width: 44px;
-    height: 34px;
-    border-radius: 6px;
-    object-fit: cover;
   }
   .curve,
   .last {

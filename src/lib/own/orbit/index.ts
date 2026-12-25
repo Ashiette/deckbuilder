@@ -14,4 +14,4 @@ const change: OwnSet["change"] = (from, to, i, j) => {
   play(from, [{ transformOrigin: at, transform: "none", opacity: 1 }, { transformOrigin: at, transform: `rotate(${-30 * d}deg)`, opacity: 0.4 }], 560);
   return play(to, [{ transformOrigin: at, transform: `rotate(${36 * d}deg)` }, { transformOrigin: at, transform: "none" }], 560);
 };
-export default { Nav, navHeight: 112, Home, Decks, Deck, Collection, Life, change, turn: (a, b) => (turned(a, b) / TAU) * 40 } satisfies OwnSet;
+export default { Nav, navHeight: 112, ring: true, Home, Decks, Deck, Collection, Life, change, turn: (a, b) => (turned(a, b) / TAU) * 40 } satisfies OwnSet;

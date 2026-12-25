@@ -1,10 +1,12 @@
 <script lang="ts">
   // One line of text as wide as the room it has, up to a size; too long a name ends in "…" at the smallest.
-  // `share` below 1: the letters are drawn in outline and filled only that far (Construct).
-  import { onMount } from "svelte";
+  // `share`: the letters are drawn in outline and filled only that far (Construct), and arrive cut into strips that
+  // slide into line from both sides.
+  import { onMount, untrack } from "svelte";
+  import { stillMotion } from "$lib/prefs.svelte";
   import { animate } from "./tools";
 
-  let { text, font, max, min = 22, lift = 0, share, once = "" }: { text: string; font: string; max: number; min?: number; /** Room above and below the letters, in em. */ lift?: number; share?: number; /** Changes when the letters should arrive again. */ once?: string } = $props();
+  let { text, font, max, min = 22, lift = 0, share, once = "", dir = 1 }: { text: string; font: string; max: number; min?: number; /** Room above and below the letters, in em. */ lift?: number; share?: number; /** Changes when the letters should arrive again. */ once?: string; /** The side the strips come from first. */ dir?: number } = $props();
   let room = $state(0);
   let natural = $state(0);
   let ready = $state(0);
@@ -12,14 +14,44 @@
   const size = $derived(natural ? Math.max(min, Math.min(max, (room / natural) * 100 * 0.985)) : max);
   let line: HTMLElement | undefined = $state();
   $effect(() => {
-    if (!once || !line) return;
+    if (!once || !line || !ready) return;
     // Letters cut into strips that slide into line, or standing up from under it.
     if (share === undefined) animate(line, [{ transform: "translateY(105%)" }, {}], { duration: 520, easing: "cubic-bezier(.1,.8,.1,1)" });
-    else animate(line, [{ clipPath: "inset(-10% 100% -10% 0)", transform: "translateX(-26px) skewX(-18deg)" }, { clipPath: "inset(-10% 0 -10% 0)" }], { duration: 560, easing: "cubic-bezier(.75,0,.1,1)" });
+    else untrack(() => strips(0));
   });
+  let fitEl: HTMLElement | undefined = $state();
+  // The sheet draws itself again (construct/draw.ts).
+  $effect(() => {
+    const e = fitEl, on = (x: Event) => strips((x as CustomEvent<number>).detail);
+    e?.addEventListener("strips", on);
+    return () => e?.removeEventListener("strips", on);
+  });
+  let cutting: HTMLElement[] = [];
+  function strips(delay: number) {
+    if (!line || stillMotion() || !line.offsetWidth) return;
+    const real = line, n = 5;
+    cutting.forEach((e) => e.remove());
+    const mine = (cutting = Array.from({ length: n }, (_, i) => {
+      const s = real.cloneNode(true) as HTMLElement;
+      s.setAttribute("aria-hidden", "true");
+      s.style.cssText += `;visibility:visible;position:absolute;left:0;top:${real.offsetTop}px;width:${real.offsetWidth}px;clip-path:inset(${i * (100 / n) - 0.4}% -10% ${100 - (i + 1) * (100 / n) - 0.4}% -10%)`;
+      return s;
+    }));
+    real.style.visibility = "hidden";
+    real.after(...mine);
+    const run = mine.map((s, i) => {
+      const side = i % 2 ? 1 : -1;
+      return s.animate([{ transform: `translateX(${side * dir * (130 + i * 24)}%) skewX(${-side * dir * 24}deg)` }, { offset: 0.8, transform: `skewX(${-side * dir * 14}deg)` }, { transform: "none" }], { duration: 480 + i * 30, delay: delay + i * 24, easing: "cubic-bezier(.75,0,.1,1)", fill: "backwards" }).finished;
+    });
+    const end = () => {
+      mine.forEach((e) => e.remove());
+      if (cutting === mine) ((cutting = []), (real.style.visibility = ""));
+    };
+    Promise.all(run).then(end, end);
+  }
 </script>
 
-<span class="fit" bind:clientWidth={room} style:font-family={font} style:height="{size * (1 - lift)}px">
+<span class="fit" data-fit={share === undefined ? undefined : ""} bind:this={fitEl} bind:clientWidth={room} style:font-family={font} style:height="{size * (1 - lift)}px">
   {#key ready}<span class="ruler" bind:clientWidth={natural} aria-hidden="true">{text}</span>{/key}
   <span class="line" class:hollow={share !== undefined} bind:this={line} style:font-size="{size}px">
     {text}{#if share !== undefined}<span class="ink" aria-hidden="true" style:clip-path="inset(-10% {100 - 100 * Math.max(0, Math.min(1, share))}% -10% -2%)">{text}</span>{/if}

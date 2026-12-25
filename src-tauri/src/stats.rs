@@ -1016,14 +1016,16 @@ pub fn card_facts(conn: &Connection, deck: i64, oracles: &[String]) -> Result<Ve
     Ok(out)
 }
 
-/// The bracket shown on a deck's hexagon: the one Warren aims for, or the lowest its cards fit when
-/// that is higher (a card added can raise it; the bracket aimed for itself is not changed).
+/// The bracket shown on a deck's hexagon: the one set by hand, whatever its cards say (a bracket is there
+/// to talk about a deck before a game), or the lowest its cards fit when none is set.
 pub fn shown_bracket(conn: &Connection, deck: i64, tags: &Tags) -> Result<i64> {
     let target: Option<i64> =
         conn.query_row("SELECT target_bracket FROM deck WHERE location_id = ?1", [deck], |r| r.get(0)).optional()?.flatten();
+    if let Some(set) = target {
+        return Ok(set);
+    }
     let cards = load_cards(conn, deck)?;
-    let minimum = bracket(&cards, tags, None, crate::advice::two_card_combos(conn, deck)?).minimum;
-    Ok(minimum.max(target.unwrap_or(1)))
+    Ok(bracket(&cards, tags, None, crate::advice::two_card_combos(conn, deck)?).minimum)
 }
 
 /// The rules a deck fails, for its tile (rules not checked yet are left out).
@@ -1295,9 +1297,11 @@ mod tests {
         set_target_bracket(&conn, deck, Some(3)).unwrap();
         assert!(set_target_bracket(&conn, deck, Some(9)).is_err());
         let tags = Tags::load(&conn).unwrap();
-        assert_eq!(shown_bracket(&conn, deck, &tags).unwrap(), 5, "its cards need more than the 3 aimed for");
+        assert_eq!(shown_bracket(&conn, deck, &tags).unwrap(), 3, "set by hand: shown, even when its cards need more");
+        set_target_bracket(&conn, deck, None).unwrap();
+        assert_eq!(shown_bracket(&conn, deck, &tags).unwrap(), 5, "none set: what its cards need");
+        set_target_bracket(&conn, deck, Some(3)).unwrap();
         conn.execute("UPDATE deck_slot SET board = 'maybe' WHERE deck_id = ?1 AND board = 'main'", [deck]).unwrap();
-        assert_eq!(shown_bracket(&conn, deck, &tags).unwrap(), 3, "nothing asks for more: the one aimed for");
         conn.execute("UPDATE deck_slot SET board = 'main' WHERE deck_id = ?1 AND board = 'maybe'", [deck]).unwrap();
         assert!(set_deck_theme(&conn, deck, Some("../x")).is_err());
         set_deck_theme(&conn, deck, Some("reanimator")).unwrap();

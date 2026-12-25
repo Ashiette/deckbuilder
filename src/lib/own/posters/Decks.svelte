@@ -15,6 +15,8 @@
   let { decks, open, hold, named }: DecksProps = $props();
   const active = tabActive();
   let at = $state(0);
+  /** Many decks: smaller names, more of them at once. */
+  const many = $derived(decks.length > 12);
   const deck = $derived(decks[Math.min(at, decks.length - 1)]);
   let list: HTMLElement | undefined = $state();
   let img: HTMLElement | undefined = $state();
@@ -51,11 +53,11 @@
 <div class="own" use:entrance={arrive}>
   <div class="behind" aria-hidden="true"><div>{#if deck && artOf(deck)}<img bind:this={img} src={cardImage(artOf(deck)!, "art_crop")} alt="" />{/if}</div></div>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="names" bind:this={list} onpointerdown={slide} onpointermove={slide}>
+  <div class="names" class:many bind:this={list} onpointerdown={slide} onpointermove={slide}>
     {#each decks as d, i (d.id)}
       {@const n = need(d)}
       <button class:on={i === at} use:press={() => hold(d)} onclick={() => open(d.id)}>
-        <span class="nm" style:view-transition-name={named === d.id ? "deck-name" : undefined}><Fit text={d.name} font={"'Bebas Neue'"} max={screen.wide ? 116 : 78} min={34} lift={0.14} /></span>
+        <span class="nm" style:view-transition-name={named === d.id ? "deck-name" : undefined}><Fit text={d.name} font={"'Bebas Neue'"} max={screen.wide ? (many ? 84 : 116) : many ? 54 : 78} min={many ? 28 : 34} lift={0.14} /></span>
         <small>{recordText(d.record)} <b class={n.kind}>{n.text}</b></small>
         <span class="hex"><Hex n={d.bracket} size={32} /></span>
       </button>
@@ -118,6 +120,15 @@
     height: 98px;
     padding: 0 66px 0 20px !important;
     text-align: left;
+  }
+  .names.many button {
+    height: 76px;
+  }
+  :global(.wide) .names.many button {
+    height: 104px;
+  }
+  .many .hex {
+    top: 14px;
   }
   .nm {
     display: block;

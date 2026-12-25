@@ -6,24 +6,23 @@
   import { screen } from "$lib/size.svelte";
   import type { DeckProps } from "../own.svelte";
   import Fit from "../Fit.svelte";
-  import Rows from "../Rows.svelte";
   import Stage from "../Stage.svelte";
-  import { away, byKind, curveOf, isHere } from "../tools";
+  import { curveOf, entrance } from "../tools";
   import Bar from "./Bar.svelte";
+  import { draw } from "./draw";
   import Spec from "./Spec.svelte";
 
-  let { deck, counts, record, pullable, open, gather, history, tools }: DeckProps = $props();
+  let { deck, counts, record, history, tools, cards }: DeckProps = $props();
   const nHere = $derived(counts.cards - counts.missing - counts.in_box - counts.other_deck);
   const share = $derived(nHere / 100);
   const curve = $derived(curveOf(deck.slots));
   const most = $derived(Math.max(1, ...curve.bars));
+  let box: HTMLElement | undefined = $state();
   let pick = $state<number | null>(null);
-  const bring = $derived(away(deck.slots));
-  const kinds = $derived(byKind(deck.slots.filter(isHere)));
-  const line = { clipPath: "inset(0 100% 0 0)" };
+  const column = $derived(pick === null ? null : new Set(curve.list.filter((s) => curve.at(s) === pick).map((s) => s.slot_id)));
 </script>
 
-<div class="own">
+<div class="own" bind:this={box} use:entrance={() => draw(box)}>
   <!-- With the commander beside it (tablet, PC), only the lower part: the name, what is here, the curve. -->
   <Stage height={screen.panes ? 236 : 440}><div class="page" class:low={screen.panes}>
     {#if deck.commanders[0] && !screen.panes}<div class="pic"><img src={cardImage(deck.commanders[0].scryfall_id, "art_crop")} alt="" style:view-transition-name="deck-art" /></div>{/if}
@@ -40,14 +39,8 @@
     </div>
   </div></Stage>
   <div class="tools">{@render tools()}</div>
-  <div class="list">
-    {#if pick !== null}<Rows slots={curve.list.filter((s) => curve.at(s) === pick)} {open} enter={line} />
-    {:else}
-      {#if bring.length}<header><h2>{t.own.toBring(counts.missing + counts.in_box + counts.other_deck)}</h2>{#if pullable}<button onclick={gather}>{t.deck.gather(pullable)}</button>{/if}</header><Rows slots={bring} {open} enter={line} />{/if}
-      {#each kinds as k (k.key)}<header><h2>{k.name}</h2><small>{k.n}</small></header><Rows slots={k.slots} {open} />{/each}
-    {/if}
-  </div>
 </div>
+{@render cards(column && ((s) => column.has(s.slot_id)))}
 
 <style>
   .page {
@@ -57,13 +50,6 @@
   .low {
     top: -204px;
     height: 440px;
-  }
-  .own {
-    --thumb-w: 62px;
-    --thumb-h: 40px;
-    --thumb-r: 0;
-    --thumb-cut: polygon(0 0, 100% 0, 100% 70%, 85% 100%, 0 100%);
-    --row-line: 1px solid var(--line);
   }
   .pic {
     position: absolute;
@@ -180,28 +166,5 @@
   }
   .tools {
     padding: 8px 16px 0;
-  }
-  .list {
-    padding: 0 24px;
-  }
-  header {
-    display: flex;
-    align-items: center;
-    min-height: 46px;
-    border-top: 1px solid var(--line-strong);
-  }
-  h2 {
-    flex: 1;
-    font-size: 16px;
-    font-weight: 600;
-  }
-  header small {
-    color: var(--muted);
-  }
-  header button {
-    min-height: 44px;
-    font-weight: 600 !important;
-    text-decoration: underline;
-    text-underline-offset: 5px;
   }
 </style>

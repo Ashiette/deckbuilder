@@ -34,6 +34,7 @@
   let {
     oracleId,
     onclose,
+    onshow,
     onchange,
     scryfallId = null,
     list = [],
@@ -56,6 +57,8 @@
     /** The picture shown first. */
     start?: number;
     onclose: () => void;
+    /** A swipe went to another card of the list. */
+    onshow?: (oracleId: string) => void;
     onchange?: () => void;
     /** A printing to show when no copy is owned (e.g. an EDHREC suggestion). */
     scryfallId?: string | null;
@@ -84,6 +87,7 @@
       const nextPrinting = printingFor?.(next) ?? null;
       const nd = await detailOf(next, nextPrinting);
       current = next;
+      onshow?.(next);
       fallback = nextPrinting;
       d = nd;
       shown = nd.copies.find((c) => !c.is_proxy)?.scryfall_id ?? nd.copies[0]?.scryfall_id ?? fallback ?? nd.prices[0]?.scryfall_id ?? "";

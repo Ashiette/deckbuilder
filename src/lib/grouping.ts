@@ -132,6 +132,19 @@ export function setShownName(f: (e: { name: string; oracle_id?: string }) => str
 }
 const byRarityName = <E extends Groupable>(a: E, b: E) => rank(a.rarity) - rank(b.rarity) || shownName(a).localeCompare(shownName(b));
 
+/** Cards by type, mythic → common then by name inside: the dividers of a colour group. */
+export function byType<E extends Groupable>(entries: E[]): Divider<E>[] {
+  const subs = new Map<string, E[]>();
+  for (const e of entries) subs.set(typeKey(e.type_line), [...(subs.get(typeKey(e.type_line)) ?? []), e]);
+  return TYPE_KEYS.flatMap((k) => {
+    const cards = subs.get(k)?.sort(byRarityName);
+    return cards ? [{ key: k, label: plural(k), cards, count: cards.reduce((n, c) => n + c.qty, 0) }] : [];
+  });
+}
+/** The colour groups of a pile of the collection bar: "M" holds the guilds, shards, wedges…, "C" the lands too. */
+export const inPile = (pile: string, group: string) =>
+  pile === "M" ? /^[WUBRG]{2,}$/.test(group) : pile === "C" ? group === "colorless" || group === "lands" : group === pile;
+
 /** The Collection's groups and dividers. A card can be in several groups (split multicolour, several
  *  sets or places); `count` adds the copies, `value` their price. */
 export function buildGroups<E extends Groupable>(entries: E[], by: GroupBy, split: boolean): Group<E>[] {

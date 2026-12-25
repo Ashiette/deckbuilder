@@ -14,7 +14,7 @@
   $effect(() => void pos.set(at, { duration: dragging || stillMotion() ? 0 : 520 }));
 </script>
 
-<Stage height={112}>
+<div class="safe"><Stage height={112}>
   <svg width="412" height="112" fill="none" aria-hidden="true">
     <circle cx="206" cy={CY} r={R + 24} fill="var(--glass)" stroke="var(--line-strong)" />
     <g style:transform="rotate({-pos.current * STEP}rad)" style:transform-origin="206px {CY}px">
@@ -32,10 +32,15 @@
     {@const far = tabs[Math.round(at) + 3 * d]}
     {#if far}<button class="far" style:left="{x}px" onclick={() => go(far.id)} aria-label={far.label}><i class:l={d < 0}></i></button>{/if}
   {/each}
-</Stage>
+</Stage></div>
 
 <style>
+  /* Above the phone's own strip at the bottom; the drawing goes on under it. */
+  .safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
   svg {
+    overflow: visible;
     position: absolute;
     inset: 0;
     pointer-events: none;

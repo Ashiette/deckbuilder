@@ -4,9 +4,10 @@
   import { designStyle } from "$lib/designs";
   import { theme } from "$lib/theme.svelte";
   import type { CollectionProps } from "../own.svelte";
-  import CardGrid from "../CardGrid.svelte";
+  import Sections from "../Sections.svelte";
   import Fit from "../Fit.svelte";
   import { animate, entrance } from "../tools";
+  import { draw } from "./draw";
 
   let { piles, open, hold }: CollectionProps = $props();
   let key = $state("");
@@ -14,7 +15,10 @@
   const most = $derived(Math.max(1, ...piles.map((p) => p.n)));
   const paper = $derived(designStyle("construct", theme.palette, false));
   let cols: HTMLElement | undefined = $state();
-  const arrive = () => cols?.querySelectorAll(".rise").forEach((e, i) => animate(e, [{ transform: "translateY(130px)" }, {}], { duration: 620, delay: 80 + i * 45, easing: "cubic-bezier(.75,0,.1,1)" }));
+  const arrive = () => {
+    draw(cols);
+    cols?.querySelectorAll(".rise").forEach((e, i) => animate(e, [{ transform: "translateY(130px)" }, {}], { duration: 620, delay: 80 + i * 45, easing: "cubic-bezier(.75,0,.1,1)" }));
+  };
 </script>
 
 <div class="own sheet" style={paper} use:entrance={arrive}>
@@ -32,13 +36,16 @@
     <i class="nd" style="left:0;top:0"></i><i class="nd" style="left:100%;top:0"></i><i class="nd" style="left:0;top:100%"></i><i class="nd" style="left:100%;top:100%"></i>
   </div>
   <header><span><Fit text={pile.name} font={"'Gasoek One'"} max={36} min={20} share={1} once={pile.key} /></span><sup>{pile.n.toLocaleString(locale)}</sup></header>
-  <CardGrid cards={pile.cards} cols={4} gap={8} {open} {hold} enter={{ clipPath: "inset(0 0 100% 0)" }} />
+  <Sections parts={pile.parts} {piles} on={[pile.key]} pick={(k) => (key = k)} cols={4} gap={8} {open} {hold} enter={{ clipPath: "inset(0 0 100% 0)" }} />
 </div>
 
 <style>
   .sheet {
     margin-top: 4px;
-    padding: 12px 24px 24px;
+    padding: 12px 0 24px;
+    --sec-x: 24px;
+    --own-r: 0px;
+    --own-dot: 0;
     background: var(--bg);
     color: var(--text);
     min-height: 70vh;
@@ -47,6 +54,7 @@
     position: relative;
     display: flex;
     height: 156px;
+    margin: 0 24px;
     border: 1px solid var(--line-strong);
   }
   button {
@@ -102,7 +110,7 @@
   }
   header {
     display: flex;
-    margin: 14px 0 10px;
+    margin: 14px 24px 4px;
   }
   header span {
     max-width: 280px;

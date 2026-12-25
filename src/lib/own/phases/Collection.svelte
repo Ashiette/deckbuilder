@@ -1,5 +1,6 @@
 <script lang="ts">
-  // The colours turn round the total; under them the cards turn like a wheel.
+  // The colours turn round the total; under them the cards turn like a wheel, type by type, from mythic to common
+  // (several colours: guild by guild, shard by shard). The words between the two go straight to a type or a guild.
   import { cardImage } from "$lib/api";
   import { cn } from "$lib/cardnames.svelte";
   import { locale, t } from "$lib/i18n";
@@ -8,10 +9,12 @@
   import { own, type CollectionProps } from "../own.svelte";
   import Stage from "../Stage.svelte";
   import { animate, clamp, finger, out, TAU, tween, wrap, type Spot } from "../tools";
+  import { capitalise, rarityGroup } from "$lib/grouping";
+  import Chips from "../Chips.svelte";
   import Moon from "./Moon.svelte";
 
   let { piles, open, hold }: CollectionProps = $props();
-  const CX = 206, CY = 156, R = 118, FY = 1112, FR = 622, STEP = 0.262;
+  const CX = 206, CY = 124, R = 92, FY = 786, FR = 622, STEP = 0.262;
   let key = $state("");
   const at = $derived(Math.max(0, piles.findIndex((p) => p.key === key)));
   const pile = $derived(piles[at] ?? null);
@@ -48,12 +51,20 @@
   // The arrows chose another card: the wheel turns to it.
   $effect(() => {
     const o = own.card;
-    if (!o || !screen.panes) return;
+    if (!o) return;
     untrack(() => {
       const j = pile?.cards.findIndex((c) => c.oracle_id === o) ?? -1;
       if (j >= 0 && j !== Math.round(pos)) goTo(j);
     });
   });
+  // Where each guild and each type starts on the wheel.
+  const marks = $derived.by(() => {
+    let i = 0;
+    return (pile?.parts ?? []).flatMap((p) => p.dividers.map((d) => ({ part: p, d, at: (i += d.cards.length) - d.cards.length })));
+  });
+  const here = $derived([...marks].reverse().find((m) => m.at <= Math.round(pos)) ?? marks[0] ?? null);
+  const now = $derived(pile?.cards[clamp(Math.round(pos), 0, pile.cards.length - 1)] ?? null);
+  const jump = (m: { at: number } | undefined) => m && (goTo(m.at), show2(m.at));
   const cardAt = (p: Spot) => clamp(Math.round(pos + angle(p) / STEP), 0, (pile?.cards.length ?? 1) - 1);
   const touch = {
     start: (p: Spot) => (fan?.stop(), (from = pos), (a0 = angle(p))),
@@ -70,20 +81,24 @@
 </script>
 
 <div class="own fanned">
-  <Stage height={700} fit>
-    <svg width="412" height="320" fill="none" aria-hidden="true"><circle cx={CX} cy={CY} r={R} stroke="var(--line-strong)" stroke-width="1.5" /></svg>
+  <Stage height={250} max={1}>
+    <svg width="412" height="250" fill="none" aria-hidden="true"><circle cx={CX} cy={CY} r={R} stroke="var(--line-strong)" stroke-width="1.5" /></svg>
     {#each piles as p, i (p.key)}
       {@const a = -Math.PI / 2 + (i / piles.length) * TAU + turn}
       <button class="col" class:on={i === at} aria-pressed={i === at} aria-label="{p.name}: {p.n}" style:left="{CX + Math.cos(a) * R}px" style:top="{CY + Math.sin(a) * R}px" onclick={() => show(i)}><span><Moon size={Math.round(30 + 26 * (p.n / most))} share={1} fill={p.colour} shade={0.3} /></span></button>
     {/each}
     {#if pile}<div class="mid" bind:this={midEl}><strong>{pile.n.toLocaleString(locale)}</strong><span>{pile.name}</span></div>{/if}
+  </Stage>
+  {#if pile && pile.parts.length > 1}<Chips items={pile.parts.map((p) => ({ key: p.key, label: p.label, n: p.count, symbols: p.symbols }))} on={here?.part.key ?? ""} go={(k) => jump(marks.find((m) => m.part.key === k))} />{/if}
+  {#if here}<Chips items={here.part.dividers.map((d) => ({ key: d.key, label: d.label, n: d.count }))} on={here.d.key} go={(k) => jump(marks.find((m) => m.part === here.part && m.d.key === k))} />{/if}
+  <Stage height={384} max={1}>
     <div class="fan" use:finger={touch} data-noswipe>
       {#each near as { c, j } (c.oracle_id)}
         {@const a = (j - pos) * STEP}
         {@const k = Math.abs(j - pos)}
         <button
           class="card"
-          style:transform="translate({206 + Math.sin(a) * FR - 108}px, {FY - 306 - Math.cos(a) * FR - 151}px) rotate({a}rad) scale({1 - Math.min(0.14, k * 0.08)})"
+          style:transform="translate({206 + Math.sin(a) * FR - 108}px, {FY - Math.cos(a) * FR - 151}px) rotate({a}rad) scale({1 - Math.min(0.14, k * 0.08)})"
           style:z-index={20 - Math.round(k * 2)}
           style:visibility={k > (screen.panes ? 3.4 : 2.7) ? "hidden" : undefined}
           aria-label={cn(c.name, c.oracle_id)}
@@ -91,7 +106,7 @@
         >
       {/each}
     </div>
-    {#if pile}<p>{t.own.cardOf(Math.round(clamp(pos, 0, pile.cards.length - 1)) + 1, pile.cards.length)}</p>{/if}
+    {#if pile}<p>{#if now}<i class="gem {rarityGroup(now.rarity)}"></i>{capitalise(t.own.rarity[rarityGroup(now.rarity)])} · {/if}{t.own.cardOf(Math.round(clamp(pos, 0, pile.cards.length - 1)) + 1, pile.cards.length)}</p>{/if}
   </Stage>
 </div>
 
@@ -123,14 +138,14 @@
   .mid {
     position: absolute;
     left: 126px;
-    top: 116px;
+    top: 88px;
     width: 160px;
     text-align: center;
     pointer-events: none;
   }
   .mid strong {
     display: block;
-    font-size: 42px;
+    font-size: 36px;
     font-weight: 600;
     letter-spacing: -0.04em;
     line-height: 1;
@@ -144,8 +159,8 @@
     position: absolute;
     left: 0;
     right: 0;
-    top: 306px;
-    height: 360px;
+    top: 0;
+    height: 346px;
     overflow: hidden;
     touch-action: pan-y;
   }
@@ -177,11 +192,28 @@
     background: var(--fill);
     color: var(--on-accent);
   }
+  .gem {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: #6d6d6d;
+  }
+  .gem.mythic {
+    background: #f06a2c;
+  }
+  .gem.rare {
+    background: #e0b64a;
+  }
+  .gem.uncommon {
+    background: #b9c6d4;
+  }
   p {
     position: absolute;
     left: 0;
     right: 0;
-    top: 674px;
+    top: 352px;
     margin: 0;
     text-align: center;
     color: var(--muted);

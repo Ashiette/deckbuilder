@@ -9,6 +9,7 @@
   import Fit from "../Fit.svelte";
   import { animate, entrance, recordText } from "../tools";
   import Bar from "./Bar.svelte";
+  import { draw } from "./draw";
   import Spec from "./Spec.svelte";
 
   let { decks, open, hold }: DecksProps = $props();
@@ -19,7 +20,10 @@
     going = id;
     setTimeout(() => (open(id), setTimeout(() => (going = null), 700)), stillMotion() ? 0 : 240);
   }
-  const arrive = () => [...(box?.children ?? [])].slice(0, 8).forEach((e, i) => animate(e, [{ transform: "translateX(-24px) skewX(-12deg)", opacity: 0 }, {}], { duration: 420, delay: 40 + i * 50, easing: "cubic-bezier(.75,0,.1,1)" }));
+  const arrive = () => {
+    draw(box);
+    [...(box?.children ?? [])].slice(0, 8).forEach((e, i) => animate(e, [{ transform: "translateX(-24px) skewX(-12deg)", opacity: 0 }, {}], { duration: 420, delay: 40 + i * 50, easing: "cubic-bezier(.75,0,.1,1)" }));
+  };
 </script>
 
 <div class="own" bind:this={box} use:entrance={arrive}>

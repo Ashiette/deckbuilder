@@ -75,7 +75,8 @@ test("basic lands are traded as the symbols ask", () => {
 });
 
 test("the bracket follows the Game Changers, the rest of the deck and the aim", () => {
-  assert.equal(bracketOf(5, 1, 3), 4);
+  assert.equal(bracketOf(5, 1, 3), 3); // set by hand: it stays
+  assert.equal(bracketOf(5, 1, null), 4);
   assert.equal(bracketOf(3, 1, 3), 3);
   assert.equal(bracketOf(0, 1, 2), 2);
   assert.equal(bracketOf(0, 4, null), 4);

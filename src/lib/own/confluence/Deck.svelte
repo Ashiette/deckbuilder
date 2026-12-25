@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The cards to bring lie in a drop of their own, over the deck's; gathered, they run into it.
+  // The commander in a drop, what is to bring in a smaller one: a tap keeps only those cards. Gathered, they run into the deck.
   import { cardImage } from "$lib/api";
   import { t } from "$lib/i18n";
   import { cn } from "$lib/cardnames.svelte";
@@ -7,15 +7,13 @@
   import Pips from "$lib/Pips.svelte";
   import { screen } from "$lib/size.svelte";
   import type { DeckProps } from "../own.svelte";
-  import Rows from "../Rows.svelte";
   import Stage from "../Stage.svelte";
-  import { animate, away, byKind, isHere, recordText } from "../tools";
+  import { animate, recordText } from "../tools";
   import Goo from "./Goo.svelte";
 
-  let { deck, counts, record, pullable, open, gather, history, tools }: DeckProps = $props();
-  const bring = $derived(away(deck.slots));
-  const kinds = $derived(byKind(deck.slots.filter(isHere)));
-  const nHere = $derived(counts.cards - counts.missing - counts.in_box - counts.other_deck);
+  let { deck, counts, record, pullable, gather, history, tools, cards, onlyAway, setAway }: DeckProps = $props();
+  const nAway = $derived(counts.missing + counts.in_box + counts.other_deck);
+  const nHere = $derived(counts.cards - nAway);
   let inEl: HTMLElement | undefined = $state();
   let was = -1;
   $effect(() => {
@@ -35,22 +33,15 @@
     </div>
   </Stage>{/if}
   <div class="tools">{@render tools()}</div>
-  {#if bring.length}
-    <section class="bring">
-      <header><h3>{t.own.toBring(counts.missing + counts.in_box + counts.other_deck)}</h3>{#if pullable}<button class="gather" onclick={gather}>{t.deck.gather(pullable)}</button>{/if}</header>
-      <Rows slots={bring} {open} />
-    </section>
-  {/if}
-  <section class="inside" bind:this={inEl}>
-    <header><h3>{t.own.inTheDeck}</h3><b class="num">{nHere}</b></header>
-    {#each kinds as k (k.key)}<h4>{k.name} <small>{k.n}</small></h4><Rows slots={k.slots} {open} />{/each}
-  </section>
+  <div class="two" bind:this={inEl}>
+    <button class="drop" class:on={!onlyAway} aria-pressed={!onlyAway} onclick={() => setAway(false)}><b class="num">{nHere}</b>{t.own.inTheDeck}</button>
+    <button class="drop" class:on={onlyAway} disabled={!nAway} aria-pressed={onlyAway} onclick={() => setAway(!onlyAway)}><b class="num">{nAway}</b>{t.own.notHere}</button>
+    {#if pullable}<button class="gather" onclick={gather}>{t.deck.gather(pullable)}</button>{/if}
+  </div>
 </div>
+{@render cards(null)}
 
 <style>
-  .own {
-    --thumb-r: 50% 50% 50% 14px;
-  }
   .blob {
     position: absolute;
     left: 12px;
@@ -95,33 +86,41 @@
   .tools {
     padding: 0 14px;
   }
-  section {
-    margin: 10px 14px 0;
-    padding: 14px 18px 10px;
-    background: var(--glass);
+  .two {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px 12px;
   }
-  .bring {
-    border-radius: 32px 32px 32px 10px;
-  }
-  .inside {
-    border-radius: 10px 32px 32px 32px;
-  }
-  header {
+  .drop {
+    flex: 1;
+    min-height: 56px !important;
+    padding: 0 16px !important;
     display: flex;
     align-items: center;
-    min-height: 44px;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 28px 28px 28px 10px !important;
+    background: var(--glass) !important;
   }
-  h3 {
-    flex: 1;
-    font-size: 19px;
+  .drop + .drop {
+    border-radius: 10px 28px 28px 28px !important;
   }
-  h4 {
-    margin: 12px 0 2px;
-    font-size: 14px;
-    color: var(--muted);
+  .drop.on {
+    background: var(--a1) !important;
+    color: var(--on-accent) !important;
+    font-weight: 700 !important;
+  }
+  .drop:disabled {
+    opacity: 0.5;
+  }
+  .drop b {
+    font-size: 21px;
   }
   .gather {
-    height: 44px;
+    flex: 1 0 100%;
+    height: 48px;
     padding: 0 18px !important;
     border-radius: 22px !important;
     background: var(--fill) !important;

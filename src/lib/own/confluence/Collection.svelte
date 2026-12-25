@@ -1,8 +1,9 @@
 <script lang="ts">
   // Two colours tapped flow together: both, starting with the cards that are both.
   import { locale, t } from "$lib/i18n";
-  import type { CollectionProps } from "../own.svelte";
-  import CardGrid from "../CardGrid.svelte";
+  import type { CollectionProps, Part } from "../own.svelte";
+  import { byType } from "$lib/grouping";
+  import Sections from "../Sections.svelte";
   import Stage from "../Stage.svelte";
   import { tween } from "../tools";
   import Goo from "./Goo.svelte";
@@ -36,14 +37,20 @@
   });
   const chosen = $derived(on.map((k) => piles.find((p) => p.key === k)!));
   const WUBRG = "WUBRG";
-  const cards = $derived.by(() => {
-    if (chosen.length < 2) return chosen[0]?.cards ?? [];
+  const parts = $derived.by((): Part[] => {
+    if (chosen.length < 2) return chosen[0]?.parts ?? [];
     const [a, b] = chosen;
     const both = WUBRG.includes(a.key) && WUBRG.includes(b.key) ? (piles.find((p) => p.key === "M")?.cards ?? []).filter((c) => c.colors.includes(a.key) && c.colors.includes(b.key)) : [];
-    const turns = Array.from({ length: Math.max(a.cards.length, b.cards.length) }, (_, i) => [a.cards[i], b.cards[i]]).flat().filter(Boolean);
-    return [...both, ...turns];
+    // A card can be in both (Split multicolour): it is shown once.
+    const seen = new Set(both.map((c) => c.oracle_id));
+    const rest = [a, b].map((p) => ({ p, cards: p.cards.filter((c) => !seen.has(c.oracle_id) && seen.add(c.oracle_id)) }));
+    const count = (l: typeof both) => l.reduce((x, c) => x + c.qty, 0);
+    return [
+      { key: "both", label: t.own.both(a.name, b.name), symbols: [a, b].map((p) => p.key.toLowerCase()), dividers: byType(both), count: count(both) },
+      ...rest.map(({ p, cards }) => ({ key: p.key, label: p.name, symbols: p.key === "M" ? [] : [p.key.toLowerCase()], dividers: byType(cards), count: count(cards) })),
+    ].filter((p) => p.count);
   });
-  const n = $derived(cards.reduce((x, c) => x + c.qty, 0));
+  const n = $derived(parts.reduce((x, p) => x + p.count, 0));
 </script>
 
 <div class="own">
@@ -56,7 +63,7 @@
   </Stage>
   <header><h2>{chosen.length > 1 ? t.own.both(chosen[0].name, chosen[1].name) : (chosen[0]?.name ?? "")}</h2><small>{t.common.cards(n)}</small></header>
   {#if chosen.length < 2 && piles.length > 1}<p>{t.own.mix}</p>{/if}
-  <div class="grid"><CardGrid {cards} {open} {hold} enter={{ opacity: 0, transform: "scale(.6)", borderRadius: "50%" }} /></div>
+  <div class="grid"><Sections {parts} {piles} {on} pick={(k) => (sel = [k])} {open} {hold} enter={{ opacity: 0, transform: "scale(.6)", borderRadius: "50%" }} /></div>
 </div>
 
 <style>
@@ -91,6 +98,6 @@
     font-size: 14px;
   }
   .grid {
-    padding: 12px 20px 0;
+    padding: 4px 0 0;
   }
 </style>

@@ -10,8 +10,9 @@
   import type { HomeProps } from "../own.svelte";
   import Fit from "../Fit.svelte";
   import Stage from "../Stage.svelte";
-  import { animate, artOf, finger, need, streakText } from "../tools";
+  import { animate, artOf, entrance, finger, need, streakText } from "../tools";
   import Bar from "./Bar.svelte";
+  import { draw } from "./draw";
 
   let { decks, sel, select, open, hold, play, live, scan, log, history, results }: HomeProps = $props();
   const at = $derived(Math.max(0, decks.findIndex((d) => d.id === sel)));
@@ -20,8 +21,11 @@
   const games = $derived(results(deck.id).slice(0, 14).reverse());
   const share = $derived(Math.max(0, readiness(deck)));
   let img: HTMLElement | undefined = $state();
+  let box: HTMLElement | undefined = $state();
+  let dir = $state(1);
   function step(d: number) {
     if (decks.length < 2) return;
+    dir = d;
     select(decks[(at + d + decks.length) % decks.length].id);
     animate(img, [{ clipPath: d > 0 ? "polygon(100% 0,140% 0,100% 100%,60% 100%)" : "polygon(-40% 0,0 0,-10% 100%,-50% 100%)" }, { clipPath: d > 0 ? "polygon(-40% 0,140% 0,140% 100%,-80% 100%)" : "polygon(-40% 0,180% 0,140% 100%,-50% 100%)" }], { duration: 640, easing: "cubic-bezier(.75,0,.1,1)" });
   }
@@ -29,7 +33,7 @@
   const NODES = [[24, 4], [388, 4], [24, 300], [388, 300], [24, 344], [388, 344]];
 </script>
 
-<div class="own">
+<div class="own" bind:this={box} use:entrance={() => draw(box)}>
   <Stage height={712} cut={344} beside={376}>
     {#each [4, 300, 344] as y (y)}<i class="hl" style:top="{y}px"></i>{/each}
     <i class="vl" style:left="24px"></i><i class="vl" style:left="388px"></i>
@@ -40,7 +44,7 @@
     {#each [472, 514, 580] as y (y)}<i class="hl" style:top="{y}px"></i>{/each}
     <i class="vl low" style:left="24px"></i><i class="vl low" style:left="388px"></i>
     {#each [[24, 472], [356, 472], [24, 580], [388, 580]] as [x, y] (x + "," + y)}<i class="nd" style:left="{x}px" style:top="{y}px"></i>{/each}
-    <button class="name" onclick={() => open(deck.id)} aria-label={deck.name}><Fit text={deck.name} font={"'Gasoek One'"} max={104} min={30} {share} once={String(deck.id)} /></button>
+    <button class="name" onclick={() => open(deck.id)} aria-label={deck.name}><Fit text={deck.name} font={"'Gasoek One'"} max={104} min={30} {share} once={String(deck.id)} {dir} /></button>
     <div class="scale" aria-hidden="true">{#each { length: 11 } as _, i (i)}<i style="top:{i * 11.6}px;width:{i % 5 ? 8 : 16}px"></i>{/each}<b style:transform="scaleY({share})"></b></div>
     <div class="measure"><Bar {share} tag={t.own.ofHere(Math.round(share * 100))} /></div>
     <div class="cells">

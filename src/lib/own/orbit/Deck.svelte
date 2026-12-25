@@ -70,7 +70,7 @@
   // The arrows (or a tap on the pane's own) chose another card: the ring turns to it.
   $effect(() => {
     const id = own.slot;
-    if (id === null || !screen.panes) return;
+    if (id === null) return;
     untrack(() => {
       const i = cards.findIndex((c) => c.s.slot_id === id);
       if (i >= 0 && !holding && now?.s.slot_id !== id) turnTo(i, 360);

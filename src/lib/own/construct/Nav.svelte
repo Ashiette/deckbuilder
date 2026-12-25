@@ -21,6 +21,7 @@
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
     height: 80px;
+    margin-bottom: env(safe-area-inset-bottom);
     overflow: hidden;
     background: var(--bg);
     border-top: 1px solid var(--line-strong);

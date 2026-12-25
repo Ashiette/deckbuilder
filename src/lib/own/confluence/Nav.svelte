@@ -19,9 +19,12 @@
   $effect(() => {
     if (open) return backable(() => set(false), BACK.tab + 1);
   });
+  let wide = $state(412);
+  // The five drops stay inside the screen, their names too.
+  const far = $derived(Math.min(150, wide / 2 - 52));
   const place = (i: number) => {
     const a = Math.PI * (0.02 + 0.24 * i), q = clamp(spread.current * 1.35 - Math.abs(i - 2) * 0.09, 0, 1.08);
-    return { x: -Math.cos(a) * 150 * q, y: (-Math.sin(a) * 150 - 40) * q };
+    return { x: -Math.cos(a) * far * q, y: (-Math.sin(a) * 150 - 40) * q };
   };
   const now = $derived(tabs[Math.round(at)] ?? null);
   // The drop leans the way the pages go.
@@ -43,6 +46,7 @@
   };
 </script>
 
+<svelte:window bind:innerWidth={wide} />
 {#if open || spread.current > 0.01}<button class="veil" style:opacity={spread.current} onclick={() => set(false)} aria-label={t.own.closePages} tabindex={open ? 0 : -1}></button>{/if}
 <div class="base">
   <div class="mid">
@@ -64,7 +68,7 @@
 
 <style>
   .base {
-    height: 92px;
+    height: calc(92px + env(safe-area-inset-bottom));
     background: linear-gradient(transparent, var(--bg) 55%);
   }
   .mid {

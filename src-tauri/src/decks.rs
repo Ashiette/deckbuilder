@@ -139,7 +139,7 @@ pub struct DeckTile {
     pub failed_rules: Vec<String>,
     /// Accent hue chosen by hand (0-359); None = from the commander's art.
     pub accent: Option<i64>,
-    /// The hexagon's number: the bracket aimed for, or a higher one when its cards need it.
+    /// The hexagon's number: the bracket set by hand, or the lowest its cards fit.
     pub bracket: i64,
     /// Planned deck: a list only, no physical card in it yet.
     pub planned: bool,
@@ -307,7 +307,7 @@ pub struct DeckView {
     pub slots: Vec<SlotView>,
     /// Accent hue chosen by hand; None = from the commander's art.
     pub accent: Option<i64>,
-    /// The hexagon's number: the bracket aimed for, or a higher one when its cards need it.
+    /// The hexagon's number: the bracket set by hand, or the lowest its cards fit.
     pub bracket: i64,
     /// The bracket aimed for (Info), if one is.
     pub target: Option<i64>,
