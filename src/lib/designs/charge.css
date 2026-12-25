@@ -1,0 +1,255 @@
+/* Charge: a wall of rounded tiles, one warm, one black (after the Smart EV charging app). A deck is a battery:
+   it fills with apricot as its cards arrive; so does a player's life. */
+html[data-design="charge"] {
+  --warm: linear-gradient(160deg, #ffd2a4, #f9a261 55%, #f58a4c);
+  --juice: #f9a566;
+}
+html[data-design="charge"] :is(h1, h2, h3) {
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+html[data-design="charge"] :is(.glass, .round, .lrb, .seg, .stepper, .pill, .dchip, .lpanel, .srow) {
+  border-color: transparent;
+}
+html[data-design="charge"] :is(.round, .lrb, .pill:not(.on, .set, .record, .rate, .soft), .dchip:not(.on)) {
+  background: var(--glass);
+}
+html[data-design="charge"] :is(.glass, .lpanel) :is(.round, .lrb, .pill:not(.on, .set, .record, .rate, .soft)) {
+  background: var(--glass-strong);
+}
+html[data-design="charge"] .app:not(.wide) .top .name strong {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.05em;
+}
+html[data-design="charge"] .app:not(.wide, .short) > .bar {
+  left: 14px;
+  right: 14px;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  height: 72px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 36px;
+  box-shadow: 0 8px 28px rgba(40, 24, 10, 0.16);
+}
+html[data-design="charge"] .app:not(.wide, .short) > .bar .tab {
+  gap: 2px;
+  font-weight: 600;
+}
+html[data-design="charge"] .app:not(.wide, .short) > .bar .tab .ic {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--glass-strong);
+}
+html[data-design="charge"] .app:not(.wide, .short) > .bar .tab.on .ic {
+  background: var(--warm);
+  color: #2a1505;
+}
+
+/* Home: tiles. The deck, Play in black, a warm Scan, the rest two by two. */
+html[data-design="charge"] div.home .panel {
+  border: none;
+  border-radius: 30px;
+}
+html[data-design="charge"] div.home:not(.wide, .short, .middle) .panel {
+  width: calc(100vw - 28px);
+}
+html[data-design="charge"] div.home:not(.wide, .short, .middle) .panel img {
+  aspect-ratio: 1.42;
+}
+html[data-design="charge"] div.home .panel img {
+  border-radius: 30px 30px 24px 24px;
+}
+html[data-design="charge"] div.home .panel-name {
+  position: relative;
+  padding: 14px 20px 30px;
+}
+/* The battery along the tile's foot. */
+html[data-design="charge"] div.home .panel-name::after {
+  content: "";
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 13px;
+  height: 9px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--juice) calc(var(--ready, 0) * 100%), var(--glass-strong) 0);
+}
+html[data-design="charge"] div.home .panel-name strong {
+  font-weight: 700;
+  letter-spacing: -0.045em;
+}
+html[data-design="charge"] div.home .play {
+  min-height: 62px;
+  border-radius: 31px;
+  font-weight: 700;
+}
+html[data-design="charge"] div.home:not(.short, .middle) .actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 2px;
+}
+html[data-design="charge"] div.home:not(.short, .middle) .action {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 2px;
+  min-height: 128px;
+  padding: 16px;
+  border: none;
+  border-radius: 28px;
+  background: var(--glass);
+}
+html[data-design="charge"] div.home:not(.short, .middle) .action :is(.ic, .fan) {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--glass-strong);
+}
+html[data-design="charge"] div.home:not(.short, .middle) .action:first-child {
+  grid-column: 1 / -1;
+  min-height: 118px;
+  background: var(--warm);
+  color: #2a1505;
+}
+html[data-design="charge"] div.home .action:first-child small {
+  color: #3d2008;
+}
+html[data-design="charge"] div.home:not(.short, .middle) .action:first-child .ic {
+  background: rgba(255, 255, 255, 0.55);
+  color: #2a1505;
+}
+html[data-design="charge"] div.home:not(.short, .middle) .action strong {
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+html[data-design="charge"] :is(div.home .rows .row, div.decks .rows .row) {
+  border: none;
+  border-radius: 28px;
+}
+html[data-design="charge"] div.home .rows .row img {
+  width: 56px;
+  height: 56px;
+  margin-left: 7px;
+  border-radius: 22px;
+}
+/* Decks: tiles two by two, each with its battery. */
+html[data-design="charge"] div.decks:not(.wide, .short, .tiles) .main-col .rows {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+html[data-design="charge"] div.decks:not(.wide, .short, .tiles) .main-col .rows > .row:not(.plan, .planned) {
+  position: relative;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  min-height: 0;
+  padding: 0 0 14px;
+}
+html[data-design="charge"] div.decks:not(.wide, .short, .tiles) .main-col .rows > .row .art {
+  width: 100%;
+  height: 112px;
+  align-self: stretch;
+  border-radius: 28px 28px 20px 20px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+html[data-design="charge"] div.decks:not(.wide, .short, .tiles) .main-col .rows > .row .text {
+  padding: 10px 14px 0;
+}
+html[data-design="charge"] div.decks:not(.wide, .short, .tiles) .main-col .rows > .row .hex {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  zoom: 0.72;
+}
+html[data-design="charge"] div.decks .rows .row .text::after {
+  content: "";
+  display: block;
+  height: 8px;
+  margin-top: 9px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--juice) calc(var(--ready, 0) * 100%), var(--glass-strong) 0);
+}
+html[data-design="charge"] div.decks .row .name strong {
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+html[data-design="charge"] .deck .hero .art {
+  border-radius: 30px;
+}
+html[data-design="charge"] .deck .hero.pc .art {
+  margin: 14px 4px 0 14px;
+}
+html[data-design="charge"] .deck .hero h2 {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.045em;
+}
+html[data-design="charge"] :is(.lpanel, .deck .list, .srow, .games.glass) {
+  border: none;
+  border-radius: 28px;
+}
+html[data-design="charge"] .ctile {
+  border: none;
+  border-radius: 28px;
+}
+html[data-design="charge"] .ctile img {
+  border-radius: 28px 28px 20px 20px;
+}
+html[data-design="charge"] .sicon {
+  border-radius: 50%;
+}
+html[data-design="charge"] .srow:nth-child(3n + 1) .sicon {
+  background: var(--warm);
+  color: #2a1505;
+}
+/* The table: four batteries. */
+html[data-design="charge"] .table .panel {
+  border: none;
+  border-radius: 34px;
+  isolation: isolate;
+}
+html[data-design="charge"] .table .panel.active {
+  border: 4px solid #fff;
+}
+html[data-design="charge"] .table .panel::before {
+  content: "";
+  position: absolute !important;
+  z-index: -1;
+  inset: auto 0 0;
+  height: calc(var(--life, 1) * 86%);
+  background: linear-gradient(#b75a1d, #6d3210);
+  transition: height 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html[data-design="charge"] .table .panel > .shade {
+  display: none;
+}
+html[data-design="charge"] .table .panel:not(.team) > .art {
+  position: absolute !important;
+  inset: 0 0 auto;
+  height: 32%;
+}
+html[data-design="charge"] .table .panel.team > .art {
+  opacity: 0.3;
+}
+html[data-design="charge"] .table .life {
+  font-weight: 700;
+  letter-spacing: -0.07em;
+}
+html[data-design="charge"] div.home.short .panel-name {
+  padding: 8px 12px 26px;
+}
+html[data-design="charge"] div.home.short .panel-name::after {
+  left: 12px;
+  right: 12px;
+  bottom: 11px;
+}
