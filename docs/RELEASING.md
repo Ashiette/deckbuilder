@@ -19,11 +19,16 @@ and puts them all in a **draft** release. Check it under **Releases**, edit the 
 2. Choose the options:
    - **Include Ratadrabik's Zombie copies**: only for the owner's builds; untick it for a build to share.
    - **Sign with my own key**: needs the signing secrets below; otherwise a throwaway key is used.
-   - **Also build the Linux AppImage** / **Also build the Windows installer** / **Also build the sync servers**
-     (Android is always built). Windows minutes count double on GitHub's free plan.
+   - **Build the Android APK**: untick it to build only the others.
+   - **Also build the Linux AppImage** / **Also build the Windows installer** / **Also build the sync servers**.
+     Windows minutes count double on GitHub's free plan.
 3. After 20–30 minutes, download the files under **Artifacts** at the bottom of the run page
    (kept 5 days): `khonsu-android-…` (APK), `khonsu-linux-…` (AppImage), `khonsu-windows-…` (installer),
    `khonsu-sync-servers-…`.
+
+The Windows installer is also tried on GitHub's machine (`scripts/windows-check.mjs`): installed, started, asked
+a few things, removed. `khonsu-windows-check` holds two pictures of it running. If only that step fails, the
+installer can still be downloaded.
 
 ## Signing the Android app
 

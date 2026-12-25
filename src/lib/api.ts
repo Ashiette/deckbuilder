@@ -508,8 +508,9 @@ export function keep(key: string, value: unknown) {
 import { save } from "@tauri-apps/plugin-dialog";
 
 /** Asks where to save (system dialog: any folder, Downloads included on Android). Null = cancelled. */
-export const chooseSavePath = (defaultPath: string, name: string, extension: string) =>
-  save({ defaultPath, filters: [{ name, extensions: [extension] }] });
+export const chooseSavePath = (fileName: string, name: string, extension: string) =>
+  // A deck's name can hold characters no file name can have (on Windows, the dialog would not even open).
+  save({ defaultPath: fileName.replace(/[\\/:*?"<>|\x00-\x1f]+/g, "-"), filters: [{ name, extensions: [extension] }] });
 export const saveText = (path: string, text: string) => invoke<void>("save_text", { path, text });
 export const backupJson = () => invoke<string>("backup_json");
 export const importBackup = (text: string) => invoke<{ records: number; skipped: string[] }>("import_backup", { text });

@@ -146,6 +146,13 @@ export function startTheme() {
     return () => (current = false);
   });
 
+  // Windows: the window's title bar follows the app, not the system (null: the system's, as "Auto" asks).
+  if (/Windows NT/.test(navigator.userAgent) && "__TAURI_INTERNALS__" in window)
+    $effect(() => {
+      const bar = theme.mode === "auto" && hasLight(theme.design) ? null : theme.dark ? "dark" : "light";
+      import("@tauri-apps/api/window").then((w) => w.getCurrentWindow().setTheme(bar)).catch(() => {});
+    });
+
   $effect(() => {
     const root = document.documentElement;
     for (const [k, v] of Object.entries(designVars(theme.look, theme.palette, theme.dark))) root.style.setProperty(k, v);

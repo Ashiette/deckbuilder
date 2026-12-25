@@ -1,4 +1,4 @@
-# Builds the Android APK, and when asked the Linux AppImage, the Windows installer and the sync servers.
+# Builds what is ticked: the Android APK, the Linux AppImage, the Windows installer, the sync servers.
 # Runs only when started by hand (Actions tab > Build > Run workflow) or when a tag like v0.2.0 is pushed,
 # so the free monthly minutes are not spent on every commit.
 # A tag is a public release: all three apps are built without the owner's extras (Ratadrabik's copies),
@@ -17,6 +17,10 @@ on:
         default: true
       own_key:
         description: "Sign with my own key (untick for a throwaway test key)"
+        type: boolean
+        default: true
+      android:
+        description: "Build the Android APK"
         type: boolean
         default: true
       linux:
@@ -100,6 +104,7 @@ jobs:
       - name: Check out
         run: |
           git init -q --object-format=sha256 .
+          git config core.autocrlf false # the files as they are in the repository
           git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
           git fetch -q --depth 1 origin "${{ github.ref }}"
           git checkout -q FETCH_HEAD
@@ -131,7 +136,22 @@ jobs:
           path: src-tauri/target/release/bundle/nsis/*.exe
           retention-days: 5
 
+      # Installed, started, questioned and removed, as on someone's PC (after the upload: the installer can be
+      # downloaded even when this fails). Its pictures: khonsu-windows-check.
+      - name: Try the installer
+        run: node scripts/windows-check.mjs src-tauri/target/release/bundle/nsis/*.exe windows-check
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: khonsu-windows-check
+          path: windows-check
+          if-no-files-found: ignore
+          retention-days: 5
+
   android:
+    # Unticked: only the others are built. Always for tags.
+    if: ${{ inputs.android || github.event_name == 'push' }}
     runs-on: ubuntu-24.04
     steps:
       # This repository uses SHA-256 commit IDs, which actions/checkout does not support yet,
@@ -292,6 +312,8 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+
+      - run: rm -f dist/home.png dist/screen.png # the pictures of the Windows check
 
       - name: Draft release
         env:

@@ -5,6 +5,11 @@ name: Checks
 
 on:
   workflow_dispatch:
+    inputs:
+      windows:
+        description: "Also run the offline tests on Windows (minutes count double)"
+        type: boolean
+        default: false
 
 jobs:
   test:
@@ -44,3 +49,37 @@ jobs:
 
       - name: Sync, app and server together (sync build)
         run: scripts/test-sync.sh
+
+  windows:
+    if: ${{ inputs.windows }}
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        run: |
+          git init -q --object-format=sha256 .
+          git config core.autocrlf false # the files as they are in the repository
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          git fetch -q --depth 1 origin "${{ github.ref }}"
+          git checkout -q FETCH_HEAD
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - run: npm ci
+      - run: npm test
+      - run: mkdir -p build
+
+      - name: Tests (offline)
+        working-directory: src-tauri
+        run: cargo test --lib

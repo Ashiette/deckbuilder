@@ -107,8 +107,9 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src/lib/picker.svelte.ts`, `SelectBar.svelte` | Choosing several items for one action (a deck's cards, decks, wishlist): Select all / Unselect all, the actions bar |
 | `src/lib/undo.svelte.ts` | Undo toast; `UNDOABLE` lists the commands recorded as an undoable step |
 | `src/lib/lands.ts`, `swaps.ts` | Land count from the curve (Karsten), swaps to consider in a deck; tested by `npm test` |
-| `.github/workflows/build.yml` | Android APK (Linux AppImage only when asked) |
-| `.github/workflows/checks.yml` | Rust tests, including live Scryfall tests |
+| `.github/workflows/build.yml` | Builds what is ticked: Android APK, Linux AppImage, Windows installer, sync servers |
+| `src-tauri/tauri.windows.conf.json`, `scripts/windows-check.mjs` | Windows only: the window's settings (they replace the whole window entry of `tauri.conf.json`: change both) and the installer; the check installs, starts, questions and removes it on GitHub's machine |
+| `.github/workflows/checks.yml` | Rust tests, including live Scryfall tests; offline tests on Windows when ticked |
 
 ## Data model in one paragraph
 
@@ -234,8 +235,9 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
       Every design but the default moves in its own way when a tab is tapped, a deck opens, a turn or a life total
       changes (`motion.css`).
 14. PC apps, both syncing like the phone: Linux AppImage built 2026-12-25 (`scripts/linux-appimage.sh`, waits for its
-    first start on Warren's PC: no window can open in the sandbox); Windows installer (GitHub Actions on a Windows
-    runner): next.
+    first start on Warren's PC: no window can open in the sandbox); Windows installer (`src-tauri/tauri.windows.conf.json`,
+    built by `build.yml` and tried there by `scripts/windows-check.mjs`; nothing of Windows can be compiled here):
+    ready 2026-12-25, waits for Warren's push and the first run on GitHub.
 
 ## Agent skills
 

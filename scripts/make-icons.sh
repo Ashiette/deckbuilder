@@ -26,4 +26,5 @@ rm -rf "$TMP"
 RES=src-tauri/gen/android/app/src/main/res
 if [ -d "$RES" ]; then mkdir -p src-tauri/icons/android && cp -r "$RES"/mipmap-* src-tauri/icons/android/; fi
 rm -rf src-tauri/icons/ios
+python3 scripts/installer-images.py # the Windows installer's pictures (needs Pillow)
 echo "Icons made."
