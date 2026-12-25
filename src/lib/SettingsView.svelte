@@ -27,6 +27,8 @@
   import { theme, type Mode, type NoDeck } from "$lib/theme.svelte";
   import {
     appInfo,
+    menuEntry,
+    setMenuEntry,
     cardImage,
     clearCache,
     deckTiles,
@@ -146,8 +148,18 @@
       meMsg = String(e);
     }
   }
+  /** The AppImage in the applications menu; null elsewhere: no switch. */
+  let inMenu = $state<boolean | null>(null);
+  let menuMsg = $state("");
+  async function toggleMenu() {
+    const on = !inMenu;
+    menuMsg = "";
+    await setMenuEntry(on).catch((e) => (menuMsg = String(e)));
+    inMenu = await menuEntry().catch(() => null);
+  }
   onMount(async () => {
     info = await appInfo().catch(() => null);
+    inMenu = await menuEntry().catch(() => null);
     const me = (await profiles().catch(() => [])).find((p) => p.is_me);
     if (me) [meId, meName] = [me.id, me.name];
     const tiles = await deckTiles().catch(() => []);
@@ -384,6 +396,12 @@
       <span><strong>{ts.openOn}</strong><small>{ts.openOnSub}</small></span>
       {@render seg(prefs.openOn, [["home", ts.home], ["last", ts.lastTab]], (v) => (prefs.openOn = v as "home" | "last"), ts.openOn)}
     </div>
+    {#if inMenu !== null}
+      <label class="setting">
+        <span><strong>{ts.menuTitle}</strong><small>{menuMsg || ts.menuSub}</small></span>
+        <input class="toggle" type="checkbox" role="switch" checked={inMenu} onchange={toggleMenu} />
+      </label>
+    {/if}
     {#if screen.touch}
       <label class="setting">
         <span><strong>{ts.vibrationTitle}</strong><small>{ts.vibrationSub}</small></span>

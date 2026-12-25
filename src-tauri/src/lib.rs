@@ -20,6 +20,7 @@ pub mod import;
 pub mod library;
 pub mod links;
 pub mod palette;
+pub mod pc;
 pub mod pdf;
 pub mod proxies;
 pub mod resolve;
@@ -62,6 +63,9 @@ macro_rules! all_handlers {
     ($($extra:path),*) => {
         tauri::generate_handler![
             commands::app_info,
+            pc::open_link,
+            pc::menu_entry,
+            pc::set_menu_entry,
             commands::lookup_cards,
             commands::library_stats,
             commands::storage_info,
@@ -211,6 +215,8 @@ macro_rules! all_handlers {
 mod linux_gpu {
     const MESA_EGL: &str = "/usr/share/glvnd/egl_vendor.d/50_mesa.json";
     const NVIDIA: &str = "0x10de";
+    /// Set when the choice below was made here, so that programs started from the app do not inherit it.
+    pub const CHOSEN: &str = "KHONSU_GPU";
 
     #[derive(Debug, PartialEq)]
     pub enum Choice {
@@ -248,6 +254,9 @@ mod linux_gpu {
         let choice = decide(screen_vendor().as_deref(), std::path::Path::new(MESA_EGL).exists());
         // SAFETY: at start-up, before any other thread exists.
         unsafe {
+            if choice != Choice::Leave {
+                std::env::set_var(CHOSEN, "1");
+            }
             match choice {
                 Choice::UseMesa => std::env::set_var("__EGL_VENDOR_LIBRARY_FILENAMES", MESA_EGL),
                 Choice::NoDmabuf => std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1"),
@@ -273,8 +282,24 @@ mod linux_gpu {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "linux")]
-    linux_gpu::choose();
-    tauri::Builder::default()
+    {
+        linux_gpu::choose();
+        // SAFETY: no other thread yet.
+        unsafe { pc::linux::find_media_scanner() };
+    }
+    let builder = tauri::Builder::default();
+    // First of all: a second start brings the open window forward (two apps on one database would not
+    // see each other's changes).
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_window_state::Builder::default().build());
+    builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -293,6 +318,13 @@ pub fn run() {
                 scan: scan::Scan::new(data_dir.join("cards.scan")),
             };
             app.manage(Arc::new(state));
+            #[cfg(target_os = "linux")]
+            {
+                pc::linux::refresh_menu_entry();
+                if let Some(w) = app.get_webview_window("main") {
+                    pc::linux::allow_camera(&w);
+                }
+            }
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("img", |ctx, request, responder| {

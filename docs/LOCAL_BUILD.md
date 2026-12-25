@@ -119,8 +119,18 @@ cargo test -- --include-ignored # also the tests that call Scryfall
 
 ```sh
 npm run tauri dev -- --features ratadrabik      # run it
-npm run tauri build -- --bundles appimage --features ratadrabik
+scripts/linux-appimage.sh                       # one file: dist/Khonsu_<version>_x86_64.AppImage
 ```
+
+The first time, the script downloads Tauri's packing tools from GitHub into `src-tauri/target/tools`. An AppImage
+runs on systems as recent as the one it was built on: one built on Arch is for Arch and other up-to-date
+distributions; to share one, take the one GitHub Actions builds on Ubuntu 24.04.
+
+What the PC app does on its own: one window at a time (starting it again brings the open one forward, also between
+`tauri dev` and the AppImage), its size and place remembered, F11 for full screen.
+
+If the window stays empty or does not open, start it from a terminal and read what it says. The graphics choices
+can be set by hand: `GDK_BACKEND=x11`, `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
 
 ## 7. Claude Code, sandboxed to this project
 

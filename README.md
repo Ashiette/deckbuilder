@@ -30,7 +30,7 @@ the planeswalkers, travel between planes.*
 | | What it is | Download |
 | --- | --- | --- |
 | **Android** | The app on a phone or tablet (Android 7 or later) | `Khonsu_<version>_android-arm64.apk` |
-| **Linux** | The same app on a PC, phone and PC layouts alike | `Khonsu_<version>_amd64.AppImage` |
+| **Linux** | The same app on a PC, phone and PC layouts alike | `Khonsu_<version>_x86_64.AppImage` |
 | **Windows** | The same app on a PC (Windows 10 or 11) | `Khonsu_<version>_x64-setup.exe` |
 | **Sync server** *(optional)* | Keeps your devices in step: a small program for a Linux machine, or a few PHP files for a web host | `khonsu-sync-server_<version>_…` |
 
@@ -75,7 +75,9 @@ than one device.
 
 - **Android**: copy the APK to the phone and open it; Android asks once to allow installing apps from that
   source. Updates install over the previous version and keep your data.
-- **Linux**: `chmod +x Khonsu_*.AppImage && ./Khonsu_*.AppImage`
+- **Linux**: `chmod +x Khonsu_*.AppImage && ./Khonsu_*.AppImage`. It is one file, nothing to install; keep it
+  where you like. To have Khonsu among your other apps, turn on **Settings › Look and feel › In the applications
+  menu**. To update, replace the file with the new one and start it once.
 - **Windows**: run `Khonsu_…_x64-setup.exe`. It installs for your account only, without administrator
   rights. The installer is not code-signed, so SmartScreen warns the first time: **More info → Run anyway**.
 
@@ -114,7 +116,7 @@ on Windows); for Android, the Android SDK and NDK. The full set-up is in
 ```sh
 npm install
 npm run tauri dev                                   # run the desktop app, reloading as the code changes
-npm run tauri build -- --bundles appimage           # Linux AppImage
+FEATURES= scripts/linux-appimage.sh                 # Linux AppImage, in dist/
 npm run tauri android init                          # once, for Android
 scripts/android-dev.sh                              # live on a connected phone, signed with your key
 scripts/android-release.sh                          # signed release APK, installed with adb

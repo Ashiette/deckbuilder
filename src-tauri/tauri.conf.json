@@ -36,8 +36,13 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "category": "Utility",
+    "category": "Game",
     "shortDescription": "Magic: The Gathering collection and Commander deck manager",
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      }
+    },
     "android": {
       "minSdkVersion": 24
     }

@@ -72,6 +72,7 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src-tauri/src/search.rs` | Search everywhere: cards, decks, boxes, opponents |
 | `src-tauri/src/i18n.rs` | `tr("English")` / `trf("{n} cards", &[("n", &n)])` for messages: whole sentences, English in the code, listed in `en.ts` `engine` (`npm test` checks it) |
 | `src-tauri/src/french.rs` | French card names, type lines and text from Scryfall's French printings (`card_fr`, display only, never synced) |
+| `src-tauri/src/pc.rs` | PC apps only: links opened in the system's browser without the AppImage's settings, the scanner's webcam, the AppImage's entry in the applications menu |
 | `src-tauri/src/palette.rs` | Theme colours (tint, accent) computed from a commander's art crop |
 | `src-tauri/src/sync_db.rs` | Records as sync/backup data (permanent `uid`s), applying received ones, JSON backup, TXT decklists |
 | `src-tauri/src/sync_client.rs` | Talking to the sync server (a new address = a first sync again) |
@@ -127,6 +128,7 @@ cd src-tauri && cargo test                 # offline tests
 cd src-tauri && cargo test -- --include-ignored   # + live Scryfall tests
 scripts/android-dev.sh                     # live on the phone, signed with Warren's key (keeps data)
 scripts/android-release.sh                 # signed APK, installed with adb
+scripts/linux-appimage.sh                  # Linux AppImage in dist/ (packing tools from GitHub the first time)
 scripts/test-sync.sh                       # app sync code against a local server
 scripts/build-server.sh [target]           # Linux sync server, static, packed in dist/ (default aarch64)
 scripts/package-server-php.sh              # PHP sync server zipped in dist/
@@ -231,8 +233,9 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
       A swipe on the bottom bar changes the tab in every design.
       Every design but the default moves in its own way when a tab is tapped, a deck opens, a turn or a life total
       changes (`motion.css`).
-14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
-    both syncing like the phone.
+14. PC apps, both syncing like the phone: Linux AppImage built 2026-12-25 (`scripts/linux-appimage.sh`, waits for its
+    first start on Warren's PC: no window can open in the sandbox); Windows installer (GitHub Actions on a Windows
+    runner): next.
 
 ## Agent skills
 

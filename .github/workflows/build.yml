@@ -57,7 +57,8 @@ jobs:
       - name: Install system libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good xdg-utils
 
       - uses: actions/setup-node@v4
         with:
@@ -78,12 +79,12 @@ jobs:
         run: node -e "const fs=require('fs'),f='src-tauri/tauri.conf.json',j=JSON.parse(fs.readFileSync(f));j.version=process.env.GITHUB_REF_NAME.replace(/^v/,'');fs.writeFileSync(f,JSON.stringify(j,null,2))"
 
       - name: Build AppImage
-        run: npx tauri build --bundles appimage $FEATURES
+        run: FEATURES="${{ (github.event_name != 'push' && inputs.ratadrabik) && 'ratadrabik' || '' }}" scripts/linux-appimage.sh
 
       - uses: actions/upload-artifact@v4
         with:
           name: khonsu-linux-${{ env.SUFFIX }}
-          path: src-tauri/target/release/bundle/appimage/*.AppImage
+          path: dist/*.AppImage
           retention-days: 5
 
   windows:

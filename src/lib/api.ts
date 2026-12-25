@@ -30,6 +30,9 @@ export type LookupResult = { found: PrintingSummary[]; not_found: string[]; miss
 export type LibraryStats = { cards: number; printings: number; image_files: number; image_megabytes: number };
 export type RefreshResult = { checked: number; updated: number; not_found: number };
 
+/** The AppImage in the applications menu (Linux); null when the app does not run from one. */
+export const menuEntry = () => invoke<boolean | null>("menu_entry");
+export const setMenuEntry = (on: boolean) => invoke<void>("set_menu_entry", { on });
 export const appInfo = () => invoke<AppInfo>("app_info");
 export const lookupCards = (lines: string[]) => invoke<LookupResult>("lookup_cards", { lines });
 export const libraryStats = () => invoke<LibraryStats>("library_stats");
@@ -689,6 +692,7 @@ export const setDeckNotes = (deckId: number, notes: string) => invoke<void>("set
 
 /** Opens a web page in the system browser (Cardmarket, EDHREC...). */
 export async function openUrl(url: string) {
+  if (await invoke<boolean>("open_link", { url }).catch(() => false)) return;
   const { openUrl: open } = await import("@tauri-apps/plugin-opener");
   await open(url);
 }

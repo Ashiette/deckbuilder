@@ -504,10 +504,19 @@
 </div>
 
 <svelte:window
+  oncontextmenu={(e) => {
+    // The web view's own menu (Back, Reload) has no place in an app; it stays for text.
+    const text = (e.target as Element | null)?.closest?.("input, textarea, [contenteditable]") || String(getSelection() ?? "");
+    if (import.meta.env.PROD && !text) e.preventDefault();
+  }}
   onkeydown={(e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
       searching = true;
+    }
+    if (e.key === "F11" && !screen.touch) {
+      e.preventDefault();
+      import("@tauri-apps/api/window").then(async ({ getCurrentWindow: w }) => w().setFullscreen(!(await w().isFullscreen()))).catch(() => {});
     }
   }}
 />
