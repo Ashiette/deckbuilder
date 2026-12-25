@@ -212,7 +212,8 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
       three columns on tablet and PC (drag and drop, keys); the deck's Play tab opens it: done.
     - Card scanner (2026-12-24): `scan-core/`, Collection › Add and Home › Scan cards; waits for a test with the phone's camera.
     - Designs (round 43, mock-ups `shots/mockups/round43`): the default look stays; Strata (solid sheets, each deck its
-      colour) and Phases (each deck a moon, full when it is ready: `src/lib/moon.ts`) done 2026-12-25; Current, Confluence to come.
+      colour), Phases (each deck a moon, full when it is ready: `src/lib/moon.ts`) and Current (black and white, names
+      stretched to their line by `fit.svelte.ts`, lines bent by the data: `flow.ts`) done 2026-12-25; Confluence to come.
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
     both syncing like the phone.
 

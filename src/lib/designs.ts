@@ -6,11 +6,12 @@
 import type { Palette } from "$lib/api";
 import { accents, contrast, fit, GOAL, hsl, themeVars, type Rgb } from "./palette.ts";
 
-export type Design = "khonsu" | "strata" | "phases";
+export type Design = "khonsu" | "strata" | "phases" | "current";
 export const DESIGNS: { id: Design; name: string }[] = [
   { id: "khonsu", name: "Khonsu" },
   { id: "strata", name: "Strata" },
   { id: "phases", name: "Phases" },
+  { id: "current", name: "Current" },
 ];
 export const isDesign = (d: unknown): d is Design => DESIGNS.some((x) => x.id === d);
 
@@ -143,10 +144,31 @@ function phases(p: Palette, dark: boolean) {
   });
 }
 
+/** Current: ink on paper (or the other way round), whatever the deck: only the art and the statuses have colour. */
+function current(p: Palette, dark: boolean) {
+  const ink: C = dark ? [220, 14, 96] : [220, 20, 6];
+  const paper: C = dark ? [220, 14, 6] : [220, 16, 94];
+  return solid(p, dark, {
+    muted: dark ? [220, 9, 72] : [220, 10, 33],
+    ground: paper,
+    low: dark ? [220, 12, 10] : [220, 24, 98],
+    high: dark ? [220, 10, 16] : [220, 16, 89],
+    text: ink,
+    soft: dark ? [220, 10, 86] : [220, 14, 16],
+    faint: dark ? [220, 6, 48] : [220, 6, 55],
+    fill: ink,
+    on: paper,
+    line: veil(dark, 0.18),
+    strong: css(ink),
+    more: { "--a1": css(ink), "--a2": css(ink), "--rs": "0.3", "--rp": "0.2", "--r-pill": "4px", "--font": '"Hanken Grotesk Variable", "Hanken Grotesk", system-ui, sans-serif' },
+  });
+}
+
 /** Every CSS variable of a design with this palette. */
 export function designVars(design: Design, p: Palette, dark: boolean): Record<string, string> {
   if (design === "strata") return strata(p, dark);
   if (design === "phases") return phases(p, dark);
+  if (design === "current") return current(p, dark);
   return { ...themeVars(p, dark), ...SHAPE };
 }
 /** The same, as a style attribute: for a part of a screen that wears another deck's colours. */

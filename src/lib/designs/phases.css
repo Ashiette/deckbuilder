@@ -150,6 +150,7 @@ html[data-design="phases"] div.decks:not(.tiles) .rows {
   gap: 0;
 }
 html[data-design="phases"] div.decks .rows .row {
+  min-width: 0;
   border: none;
   border-radius: calc(16px * var(--rp));
   background: none;
@@ -552,6 +553,9 @@ html[data-design="phases"] .lhead .lic {
 
 /* Build: the commanders as moons, new ones for those not owned. */
 html[data-design="phases"] .ctile {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
   aspect-ratio: auto;
   overflow: visible;
   border: none;

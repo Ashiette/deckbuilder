@@ -21,9 +21,13 @@
   import "mana-font/css/mana.min.css";
   import "@fontsource-variable/geologica";
   import "@fontsource-variable/kumbh-sans";
+  import "@fontsource-variable/anybody/wdth.css";
+  import "@fontsource-variable/hanken-grotesk";
   import "../app.css";
   import "$lib/designs/strata.css";
   import "$lib/designs/phases.css";
+  import "$lib/designs/current.css";
+  import { fit } from "$lib/fit.svelte";
   import { clearLiveGame, keep, liveGame, remember, saveLiveGame, syncSettings } from "$lib/api";
   import { sync } from "$lib/sync.svelte";
   import { startTheme, theme } from "$lib/theme.svelte";
@@ -276,7 +280,7 @@
       <img class="logo" src="/logo.png" alt="" />
       <span class="name">
         <!-- Today's look shows the app's name; the other designs the page's, so every page has its title. -->
-        <strong>{theme.design === "khonsu" || wide ? "Khonsu" : title}</strong>
+        <strong use:fit={{ text: title, min: 18, grow: 1 }}>{theme.design === "khonsu" || wide ? "Khonsu" : title}</strong>
         {#if sync.enabled && sync.label}
           <small class:bad={!!sync.error}>{sync.label}{#if sync.conflicts} · {t.sync.toCheck(sync.conflicts)}{/if}</small>
         {/if}

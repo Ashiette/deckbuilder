@@ -15,6 +15,7 @@
   import { pinch } from "$lib/pinch";
   import { screen } from "$lib/size.svelte";
   import { manaStyle } from "$lib/designs";
+  import { peaks } from "$lib/flow";
   import { theme } from "$lib/theme.svelte";
   import { prefs } from "$lib/prefs.svelte";
   import { scrollBox, tabActive } from "$lib/tabs";
@@ -407,9 +408,9 @@
 {/snippet}
 
 {#snippet colourBar(small = false)}
-  <span class="cbar" class:small role="group" aria-label={t.home.byColour}>
+  <span class="cbar" class:small style:--flow={theme.design === "current" && !small ? peaks(bar.map(([, n]) => n)) : undefined} role="group" aria-label={t.home.byColour}>
     {#each bar as [k, n] (k)}
-      <button style:flex-grow={n} style:background={BAR[k]} title="{t.colours[k]}: {n}" aria-label="{t.colours[k]}: {n}" onclick={() => (groupBy === "colour" ? jump(barGroup(k)) : null)}></button>
+      <button data-n={n} style:flex-grow={n} style:background={BAR[k]} title="{t.colours[k]}: {n}" aria-label="{t.colours[k]}: {n}" onclick={() => (groupBy === "colour" ? jump(barGroup(k)) : null)}></button>
     {/each}
   </span>
 {/snippet}
