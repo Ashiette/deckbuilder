@@ -54,12 +54,12 @@ html[data-design="apogee"] div.home .panel {
 html[data-design="apogee"] div.home:not(.wide, .short, .middle) .panel {
   width: calc(100vw - 28px);
 }
-html[data-design="apogee"] div.home .panel img {
+html[data-design="apogee"] div.home .panel :is(img, art-pair) {
   width: calc(100% - 12px);
   margin: 6px 6px 0;
   border-radius: 17px;
 }
-html[data-design="apogee"] div.home:not(.wide, .short, .middle) .panel img {
+html[data-design="apogee"] div.home:not(.wide, .short, .middle) .panel :is(img, art-pair) {
   aspect-ratio: 1.16;
 }
 html[data-design="apogee"] div.home .panel-name {

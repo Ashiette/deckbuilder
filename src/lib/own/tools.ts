@@ -48,14 +48,17 @@ export function loop(f: (dt: number) => void, on: () => boolean = () => true) {
   return () => cancelAnimationFrame(id);
 }
 
-/** Plays an entrance when the part appears, and again when its tab is opened by a tap. */
+/** Plays an entrance when the part appears, and again when its tab (or a deck's sub-tab) is opened by a tap. Never
+ * while another sub-tab is shown: a deck's Cards are always there, hidden. */
 export function entrance(node: HTMLElement, play: () => void) {
-  const page = node.closest(".page");
-  let last = performance.now();
-  play();
+  const page = node.closest(".page"), sub = node.closest(".subpage");
+  let last = -1000;
   const again = () => performance.now() - last > 400 && ((last = performance.now()), play());
-  page?.addEventListener("pageenter", again);
-  return { destroy: () => page?.removeEventListener("pageenter", again) };
+  const shown = () => (!sub || sub.classList.contains("on")) && again();
+  shown();
+  page?.addEventListener("pageenter", shown);
+  sub?.addEventListener("pageenter", again);
+  return { destroy: () => (page?.removeEventListener("pageenter", shown), sub?.removeEventListener("pageenter", again)) };
 }
 
 /** From a deck's drawing to a type in the app's list under it (DeckCards.svelte). */

@@ -100,7 +100,7 @@
           style:width="{size}px"
           style:scale={u < 1 ? u : undefined}
           aria-label={t.home.show(d.name)}
-          onkeydown={(e) => (e.key === "Enter" ? (i === at ? open(d.id) : pick(i)) : e.key.startsWith("Arrow") && (e.preventDefault(), pick((at + (e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1) + list.length) % list.length)))}><Moon {size} share={readiness(d)} art={artOf(d)} dots={4} /></button
+          onkeydown={(e) => (e.key === "Enter" ? (i === at ? open(d.id) : pick(i)) : e.key.startsWith("Arrow") && (e.preventDefault(), pick((at + (e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1) + list.length) % list.length)))}><Moon {size} share={readiness(d)} art={d.commanders.map((c) => c.scryfall_id)} dots={4} /></button
         >{/if}
       {/each}
       {#if deck && said}

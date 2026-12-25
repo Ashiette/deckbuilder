@@ -9,6 +9,7 @@
   import { scrollBox, tabActive } from "$lib/tabs";
   import { showCommander } from "$lib/theme.svelte";
   import type { DecksProps } from "../own.svelte";
+  import Art from "../Art.svelte";
   import Fit from "../Fit.svelte";
   import { animate, artOf, entrance, need, recordText } from "../tools";
 
@@ -51,7 +52,7 @@
 </script>
 
 <div class="own" use:entrance={arrive}>
-  <div class="behind" aria-hidden="true"><div>{#if deck && artOf(deck)}<img bind:this={img} src={cardImage(artOf(deck)!, "art_crop")} alt="" />{/if}</div></div>
+  <div class="behind" aria-hidden="true"><div>{#if deck}<Art of={deck.commanders} bind:el={img} />{/if}</div></div>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="names" class:many bind:this={list} onpointerdown={slide} onpointermove={slide}>
     {#each decks as d, i (d.id)}
@@ -89,7 +90,7 @@
     inset: 0;
     background: linear-gradient(90deg, var(--bg) 14%, color-mix(in srgb, var(--bg) 82%, transparent) 62%, color-mix(in srgb, var(--bg) 40%, transparent));
   }
-  img {
+  .behind :global(:is(img, art-pair)) {
     width: 100%;
     height: 100%;
     object-fit: cover;

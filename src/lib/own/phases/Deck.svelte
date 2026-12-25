@@ -48,7 +48,7 @@
 <div class="own">
   <Stage height={386} max={1}>
     <svg width="412" height="386" fill="none" aria-hidden="true"><circle cx={CX} cy={CY} r={RO} stroke="var(--line-strong)" stroke-width="1.5" /></svg>
-    <button class="big" bind:this={moonEl} style:view-transition-name={screen.panes ? undefined : "deck-art"} onclick={() => side(!dark)} aria-label={t.own.turnMoon} aria-pressed={dark}><Moon size={196} share={dark ? 1 - lit : lit} art={deck.commanders[0]?.scryfall_id ?? null} back={dark} dots={4.6} /></button>
+    <button class="big" bind:this={moonEl} style:view-transition-name={screen.panes ? undefined : "deck-art"} onclick={() => side(!dark)} aria-label={t.own.turnMoon} aria-pressed={dark}><Moon size={196} share={dark ? 1 - lit : lit} art={deck.commanders.map((c) => c.scryfall_id)} back={dark} dots={4.6} /></button>
     {#each sats as s, i (s.key)}
       {@const a = ((-14 + (i * 208) / Math.max(1, sats.length - 1)) * Math.PI) / 180 + spin}
       {@const on = dark ? s.key === "off" : s.key === kind}

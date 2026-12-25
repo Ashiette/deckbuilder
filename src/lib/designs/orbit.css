@@ -48,7 +48,7 @@ html[data-design="orbit"] div.home .panel {
 html[data-design="orbit"] div.home:not(.wide, .short, .middle) .panel {
   width: calc(100vw - 28px);
 }
-html[data-design="orbit"] div.home .panel img {
+html[data-design="orbit"] div.home .panel :is(img, art-pair) {
   width: calc(100% - 44px);
   max-width: 300px;
   aspect-ratio: 1;
@@ -127,7 +127,7 @@ html[data-design="orbit"] :is(div.home .rows .row, div.decks:not(.tiles) .rows .
   border: none;
   background: none;
 }
-html[data-design="orbit"] div.home .rows .row img {
+html[data-design="orbit"] div.home .rows .row :is(img, art-pair) {
   width: 58px;
   height: 58px;
   border-radius: 50%;

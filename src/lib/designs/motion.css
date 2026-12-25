@@ -18,7 +18,7 @@
   html:not([data-design="khonsu"], [data-design="construct"], .still) .deck .hero h2 {
     animation: var(--m-title);
   }
-  html:not([data-design="khonsu"], [data-design="construct"], .still) .page.enter div.home .panel img {
+  html:not([data-design="khonsu"], [data-design="construct"], .still) .page.enter div.home .panel :is(img, art-pair) {
     animation: var(--m-art);
   }
   html:not([data-design="khonsu"], [data-design="construct"], .still) .page.enter div.home .panel-name {

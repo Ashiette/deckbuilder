@@ -5,6 +5,7 @@
   import { locale, t } from "$lib/i18n";
   import { screen } from "$lib/size.svelte";
   import type { DeckProps } from "../own.svelte";
+  import Art from "../Art.svelte";
   import Fit from "../Fit.svelte";
   import Stage from "../Stage.svelte";
   import { curveOf, entrance } from "../tools";
@@ -25,7 +26,7 @@
 <div class="own" bind:this={box} use:entrance={() => draw(box)}>
   <!-- With the commander beside it (tablet, PC), only the lower part: the name, what is here, the curve. -->
   <Stage height={screen.panes ? 236 : 440}><div class="page" class:low={screen.panes}>
-    {#if deck.commanders[0] && !screen.panes}<div class="pic"><img src={cardImage(deck.commanders[0].scryfall_id, "art_crop")} alt="" style:view-transition-name="deck-art" /></div>{/if}
+    {#if deck.commanders[0] && !screen.panes}<div class="pic"><Art of={deck.commanders} name="deck-art" /></div>{/if}
     {#if !screen.panes}<svg width="412" height="216" fill="none" aria-hidden="true"><path d="M248 0L170 216" stroke="var(--muted)" stroke-dasharray="2 4" /></svg>{/if}
     <i class="hl" style="top:206px"></i><i class="hl" style="top:296px"></i><i class="nd" style="left:24px;top:206px"></i><i class="nd" style="left:388px;top:206px"></i>
     {#if !screen.panes}<button class="spec" onclick={history}><Pips identity={deck.color_identity} /><Spec lines={[[t.own.won, record.wins], [t.own.lost, record.losses], [t.own.bracket, deck.bracket], [t.own.missing, counts.missing, counts.missing ? "miss" : ""], [t.own.inDecks, counts.other_deck, counts.other_deck ? "other" : ""], [t.own.inBoxes, counts.in_box, counts.in_box ? "box" : ""]]} /></button>{/if}
@@ -59,7 +60,7 @@
     height: 206px;
     clip-path: polygon(58px 0, 100% 0, 100% 100%, 0 100%);
   }
-  .pic img {
+  .pic :global(:is(img, art-pair)) {
     width: 100%;
     height: 100%;
     object-fit: cover;

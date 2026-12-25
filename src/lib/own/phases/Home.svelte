@@ -131,7 +131,7 @@
           style:z-index={p.z}
           aria-label={d.id === mid ? d.name : t.home.show(d.name)}
           onkeydown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), d.id === mid ? open(d.id) : swap(orbit.indexOf(d.id)))}
-        ><Moon size={BIG} share={readiness(d)} art={artOf(d)} dots={5} /></button>{/if}
+        ><Moon size={BIG} share={readiness(d)} art={d.commanders.map((c) => c.scryfall_id)} dots={5} /></button>{/if}
       {/each}
     </div>
     {#snippet below()}

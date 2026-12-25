@@ -151,7 +151,7 @@ html[data-kit] div.home .panel {
 html[data-kit] div.home .panel::after {
   display: none;
 }
-html[data-kit] div.home .panel img {
+html[data-kit] div.home .panel :is(img, art-pair) {
   position: relative;
   inset: auto;
   width: 100%;
@@ -189,7 +189,7 @@ html[data-kit] div.home .pill.rate {
 html[data-kit] div.home .ic {
   color: var(--text);
 }
-html[data-kit] div.home .rows .row img {
+html[data-kit] div.home .rows .row :is(img, art-pair) {
   -webkit-mask-image: none;
   mask-image: none;
 }

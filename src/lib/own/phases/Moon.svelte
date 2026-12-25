@@ -4,15 +4,19 @@
   import { theme } from "$lib/theme.svelte";
   import { clamp, TAU } from "../tools";
 
-  let { size, share, art = null, fill = null, back = false, dots, shade = 0.42 }: { size: number; share: number; art?: string | null; /** A colour, or "moon": the design's light. */ fill?: string | null; /** Seen from behind: the picture turned over. */ back?: boolean; dots?: number; shade?: number } = $props();
+  let { size, share, art = null, fill = null, back = false, dots, shade = 0.42 }: { size: number; share: number; /** Two for partners: a half each. */ art?: string | string[] | null; /** A colour, or "moon": the design's light. */ fill?: string | null; /** Seen from behind: the picture turned over. */ back?: boolean; dots?: number; shade?: number } = $props();
   let canvas: HTMLCanvasElement | undefined = $state();
-  let img = $state.raw<HTMLImageElement | null>(null);
+  let imgs = $state.raw<HTMLImageElement[]>([]);
+  const ids = $derived([art ?? []].flat().slice(0, 2).join("|"));
   $effect(() => {
-    if (!art) return void (img = null);
-    const i = new Image();
+    if (!ids) return void (imgs = []);
     let on = true;
-    i.onload = () => on && (img = i);
-    i.src = cardImage(art, "art_crop");
+    const all = ids.split("|").map((id) => {
+      const i = new Image();
+      i.onload = () => on && all.every((x) => x.complete && x.naturalWidth) && (imgs = all);
+      i.src = cardImage(id, "art_crop");
+      return i;
+    });
     return () => (on = false);
   });
   $effect(() => {
@@ -28,7 +32,7 @@
     x.arc(R, R, R - 0.5, 0, TAU);
     x.fillStyle = theme.dark ? `hsla(${theme.palette.tint}, 44%, 10%, 0.62)` : `hsla(${theme.palette.tint}, 40%, 55%, 0.26)`;
     x.fill();
-    if (f <= 0.004 || (!fill && !img)) return;
+    if (f <= 0.004 || (!fill && !imgs.length)) return;
     x.save();
     x.beginPath();
     const edge = 2 * f - 1;
@@ -47,10 +51,13 @@
     }
     x.clip();
     if (fill) ((x.fillStyle = fill === "moon" ? getComputedStyle(canvas).getPropertyValue("--fill") : fill), x.fillRect(0, 0, s, s));
-    else if (img) {
-      const k = Math.max(s / img.width, s / img.height), w = img.width * k, h = img.height * k;
+    else {
       if (back) (x.translate(s, 0), x.scale(-1, 1));
-      x.drawImage(img, (s - w) / 2, (s - h) / 2, w, h);
+      const room = s / imgs.length;
+      imgs.forEach((img, i) => {
+        const k = Math.max(room / img.width, s / img.height), w = room / k, h = s / k;
+        x.drawImage(img, (img.width - w) / 2, (img.height - h) / 2, w, h, i * room, 0, room, s);
+      });
     }
     x.restore();
     const l = x.createRadialGradient(R * 0.7, R * 0.6, R * 0.2, R, R, R);

@@ -2,22 +2,24 @@
   // One line of text as wide as the room it has, up to a size; too long a name ends in "…" at the smallest.
   // `share`: the letters are drawn in outline and filled only that far (Construct), and arrive cut into strips that
   // slide into line from both sides.
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { stillMotion } from "$lib/prefs.svelte";
   import { animate } from "./tools";
 
   let { text, font, max, min = 22, lift = 0, share, once = "", dir = 1 }: { text: string; font: string; max: number; min?: number; /** Room above and below the letters, in em. */ lift?: number; share?: number; /** Changes when the letters should arrive again. */ once?: string; /** The side the strips come from first. */ dir?: number } = $props();
   let room = $state(0);
   let natural = $state(0);
+  let ruler: HTMLElement | undefined = $state();
   let ready = $state(0);
   onMount(() => void document.fonts.load(`100px ${font}`).then(() => ready++));
   const size = $derived(natural ? Math.max(min, Math.min(max, (room / natural) * 100 * 0.985)) : max);
   let line: HTMLElement | undefined = $state();
   $effect(() => {
-    if (!once || !line || !ready) return;
+    if (!once || !line || !ready || getComputedStyle(line).visibility === "hidden") return;
     // Letters cut into strips that slide into line, or standing up from under it.
     if (share === undefined) animate(line, [{ transform: "translateY(105%)" }, {}], { duration: 520, easing: "cubic-bezier(.1,.8,.1,1)" });
-    else untrack(() => strips(0));
+    else untrack(() => strips(waiting ?? 0));
+    waiting = null;
   });
   let fitEl: HTMLElement | undefined = $state();
   // The sheet draws itself again (construct/draw.ts).
@@ -27,14 +29,22 @@
     return () => e?.removeEventListener("strips", on);
   });
   let cutting: HTMLElement[] = [];
-  function strips(delay: number) {
-    if (!line || stillMotion() || !line.offsetWidth) return;
+  /** Asked for before the font was there: the strips come with it. */
+  let waiting: number | null = null;
+  async function strips(delay: number) {
+    if (!ready) return void (waiting = delay);
+    if (!line || !ruler || !fitEl || stillMotion() || !line.offsetWidth) return;
+    // Cut at the size of this name: the one kept is still the last name's until the page is laid out again.
+    natural = ruler.offsetWidth;
+    room = fitEl.clientWidth;
+    await tick();
+    if (!line) return;
     const real = line, n = 5;
     cutting.forEach((e) => e.remove());
     const mine = (cutting = Array.from({ length: n }, (_, i) => {
       const s = real.cloneNode(true) as HTMLElement;
       s.setAttribute("aria-hidden", "true");
-      s.style.cssText += `;visibility:visible;position:absolute;left:0;top:${real.offsetTop}px;width:${real.offsetWidth}px;clip-path:inset(${i * (100 / n) - 0.4}% -10% ${100 - (i + 1) * (100 / n) - 0.4}% -10%)`;
+      s.style.cssText += `;visibility:inherit;position:absolute;left:0;top:${real.offsetTop}px;clip-path:inset(${i * (100 / n) - 0.4}% -10% ${100 - (i + 1) * (100 / n) - 0.4}% -10%)`;
       return s;
     }));
     real.style.visibility = "hidden";
@@ -52,7 +62,7 @@
 </script>
 
 <span class="fit" data-fit={share === undefined ? undefined : ""} bind:this={fitEl} bind:clientWidth={room} style:font-family={font} style:height="{size * (1 - lift)}px">
-  {#key ready}<span class="ruler" bind:clientWidth={natural} aria-hidden="true">{text}</span>{/key}
+  {#key ready}<span class="ruler" bind:this={ruler} bind:clientWidth={natural} aria-hidden="true">{text}</span>{/key}
   <span class="line" class:hollow={share !== undefined} bind:this={line} style:font-size="{size}px">
     {text}{#if share !== undefined}<span class="ink" aria-hidden="true" style:clip-path="inset(-10% {100 - 100 * Math.max(0, Math.min(1, share))}% -10% -2%)">{text}</span>{/if}
   </span>

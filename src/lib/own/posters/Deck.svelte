@@ -1,16 +1,22 @@
 <script lang="ts">
   // The name and its picture, two questions about the deck, then its cards.
   import Chevron from "@lucide/svelte/icons/chevron-down";
+  import Equal from "@lucide/svelte/icons/equal";
+  import Trophy from "@lucide/svelte/icons/trophy";
+  import X from "@lucide/svelte/icons/x";
   import { cardImage } from "$lib/api";
   import Hex from "$lib/Hex.svelte";
   import Pips from "$lib/Pips.svelte";
   import { t } from "$lib/i18n";
   import { screen } from "$lib/size.svelte";
   import type { DeckProps } from "../own.svelte";
+  import Art from "../Art.svelte";
   import Fit from "../Fit.svelte";
   import { curveOf, recordText } from "../tools";
 
   let { deck, record, results, history, tools, cards }: DeckProps = $props();
+  const TALLY = [["win", Trophy], ["loss", X], ["draw", Equal]] as const;
+  const ICON = { win: Trophy, loss: X, draw: Equal };
   type Q = "curve" | "games";
   const curve = $derived(curveOf(deck.slots));
   const most = $derived(Math.max(1, ...curve.bars));
@@ -24,7 +30,7 @@
 
 <div class="own">
   {#if !screen.panes}<div class="top">
-    {#if deck.commanders[0]}<img src={cardImage(deck.commanders[0].scryfall_id, "art_crop")} alt="" style:view-transition-name="deck-art" />{/if}
+    <Art of={deck.commanders} name="deck-art" />
     <div class="nm"><Fit text={deck.name} font={"'Bebas Neue'"} max={124} min={42} lift={0.13} once={String(deck.id)} /></div>
   </div>
   <div class="row"><Pips identity={deck.color_identity} /><button onclick={history}>{recordText(record)} ›</button><Hex n={deck.bracket} size={32} /></div>{/if}
@@ -37,7 +43,8 @@
           {#if q === "curve"}
             <div class="curve">{#each curve.bars as n, i (i)}<span>{n}<i style:height="{(n / most) * 104}px"></i>{i === 6 ? "7+" : i + 1}</span>{/each}</div>
           {:else if results.length}
-            <div class="last">{#each results.slice(0, 14) as r, i (i)}<i class={r}></i>{/each}</div><p>{t.own.filledWon}</p><button class="btn" onclick={history}>{t.deck.games}</button>
+            <div class="tally">{#each TALLY as [r, Icon] (r)}{@const n = r === "win" ? record.wins : r === "loss" ? record.losses : record.games - record.wins - record.losses}{#if n || r !== "draw"}<span><i class={r}><Icon size={17} strokeWidth={2.6} /></i><b>{n}</b>{t.own.tally(r, n)}</span>{/if}{/each}</div>
+            {#if results.length > 1}<p>{t.own.latestFirst(Math.min(10, results.length))}</p><div class="last" role="img" aria-label={results.slice(0, 10).map((r) => t.own.tally(r, 1)).join(", ")}>{#each results.slice(0, 10) as r, i (i)}{@const Icon = ICON[r]}<i class={r}><Icon size={17} strokeWidth={2.6} /></i>{/each}</div>{/if}<button class="btn" onclick={history}>{t.deck.games}</button>
           {:else}<p>{t.decks.noGame}</p>{/if}
         </div>{/if}
       </div></div>
@@ -56,7 +63,7 @@
     height: 250px;
     margin: 0 -12px;
   }
-  .top img {
+  .top :global(:is(img, art-pair)) {
     width: 100%;
     height: 100%;
     object-fit: cover;
@@ -169,18 +176,40 @@
     background: var(--on-accent);
   }
   .last {
+    margin: 6px 0 4px;
+  }
+  .tally {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 22px;
     margin-bottom: 12px;
   }
-  .last i {
-    flex: 1;
-    height: 44px;
-    border-radius: 5px;
+  .tally span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+  }
+  .tally b {
+    font: 400 34px/1 "Bebas Neue", sans-serif;
+  }
+  :is(.last, .tally) i {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
     border: 2px solid var(--on-accent);
   }
-  .last .win {
-    background: var(--on-accent);
+  .last i {
+    flex: 0 1 30px;
+    min-width: 0;
   }
-  .last .draw {
+  :is(.last, .tally) .win {
+    background: var(--on-accent);
+    color: var(--fill);
+  }
+  :is(.last, .tally) .draw {
     border-style: dashed;
   }
 </style>

@@ -12,8 +12,9 @@
   import { press } from "$lib/press";
   import { stillMotion } from "$lib/prefs.svelte";
   import type { HomeProps } from "../own.svelte";
+  import Art from "../Art.svelte";
   import Fit from "../Fit.svelte";
-  import { artOf, need, recordText } from "../tools";
+  import { need, recordText } from "../tools";
 
   let { decks, sel, select, open, hold, play, live, scan, log, history }: HomeProps = $props();
   const at = $derived(Math.max(0, decks.findIndex((d) => d.id === sel)));
@@ -46,7 +47,7 @@
     {#each decks as d, i (d.id)}
       <button class="poster" use:press={() => hold(d)} onclick={() => open(d.id)}>
         <span class="name"><Fit text={d.name} font={"'Bebas Neue'"} max={210} min={46} lift={0.12} once={i === at ? String(d.id) : ""} /></span>
-        {#if artOf(d) && Math.abs(i - at) < 3}<img src={cardImage(artOf(d)!, "art_crop")} alt="" />{/if}
+        {#if Math.abs(i - at) < 3}<Art of={d.commanders} />{/if}
       </button>
     {/each}
   </div>
@@ -110,7 +111,7 @@
     top: 2px;
     color: var(--a1);
   }
-  .poster img {
+  .poster > :global(:is(img, art-pair)) {
     position: absolute;
     left: 0;
     top: 21%;

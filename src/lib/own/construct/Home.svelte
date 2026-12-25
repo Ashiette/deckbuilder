@@ -8,9 +8,10 @@
   import { t } from "$lib/i18n";
   import { readiness } from "$lib/moon";
   import type { HomeProps } from "../own.svelte";
+  import Art from "../Art.svelte";
   import Fit from "../Fit.svelte";
   import Stage from "../Stage.svelte";
-  import { animate, artOf, entrance, finger, need, streakText } from "../tools";
+  import { animate, entrance, finger, need, streakText } from "../tools";
   import Bar from "./Bar.svelte";
   import { draw } from "./draw";
 
@@ -37,14 +38,14 @@
   <Stage height={712} cut={344} beside={376}>
     {#each [4, 300, 344] as y (y)}<i class="hl" style:top="{y}px"></i>{/each}
     <i class="vl" style:left="24px"></i><i class="vl" style:left="388px"></i>
-    <button class="pic" use:finger={touch} data-noswipe aria-label={t.own.openDeck} onkeydown={(e) => e.key === "Enter" && open(deck.id)}>{#if artOf(deck)}<img bind:this={img} src={cardImage(artOf(deck)!, "art_crop")} alt="" draggable="false" />{/if}</button>
+    <button class="pic" use:finger={touch} data-noswipe aria-label={t.own.openDeck} onkeydown={(e) => e.key === "Enter" && open(deck.id)}><Art of={deck.commanders} bind:el={img} /></button>
     {#each NODES as [x, y] (x + "," + y)}<i class="nd" style:left="{x}px" style:top="{y}px"></i>{/each}
     <div class="step"><button onclick={() => step(-1)} aria-label={t.own.previous}><i class="arrow l"></i></button><span>{t.own.deckOf(at + 1, decks.length)}</span><button onclick={() => step(1)} aria-label={t.own.next}><i class="arrow r"></i></button></div>
     {#snippet below()}
     {#each [472, 514, 580] as y (y)}<i class="hl" style:top="{y}px"></i>{/each}
     <i class="vl low" style:left="24px"></i><i class="vl low" style:left="388px"></i>
     {#each [[24, 472], [356, 472], [24, 580], [388, 580]] as [x, y] (x + "," + y)}<i class="nd" style:left="{x}px" style:top="{y}px"></i>{/each}
-    <button class="name" onclick={() => open(deck.id)} aria-label={deck.name}><Fit text={deck.name} font={"'Gasoek One'"} max={104} min={30} {share} once={String(deck.id)} {dir} /></button>
+    <button class="name" onclick={() => open(deck.id)} aria-label={deck.name}><Fit text={deck.name} font={"'Gasoek One'"} max={104} min={20} {share} once={String(deck.id)} {dir} /></button>
     <div class="scale" aria-hidden="true">{#each { length: 11 } as _, i (i)}<i style="top:{i * 11.6}px;width:{i % 5 ? 8 : 16}px"></i>{/each}<b style:transform="scaleY({share})"></b></div>
     <div class="measure"><Bar {share} tag={t.own.ofHere(Math.round(share * 100))} /></div>
     <div class="cells">
@@ -95,7 +96,7 @@
     touch-action: pan-y;
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - 44px), calc(100% - 44px) 100%, 0 100%);
   }
-  .pic img {
+  .pic :global(:is(img, art-pair)) {
     width: 100%;
     height: 100%;
     object-fit: cover;

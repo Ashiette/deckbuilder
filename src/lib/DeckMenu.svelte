@@ -9,6 +9,7 @@
   import Gamepad from "@lucide/svelte/icons/gamepad-2";
   import Hammer from "@lucide/svelte/icons/hammer";
   import Radar from "@lucide/svelte/icons/radar";
+  import Art from "$lib/own/Art.svelte";
   import { openRecon } from "$lib/recon.svelte";
   import Trophy from "@lucide/svelte/icons/trophy";
   import Info from "@lucide/svelte/icons/info";
@@ -51,7 +52,7 @@
 {:else}
   <Sheet label={deck.name} {onclose}>
     <div class="held">
-      {#if deck.commanders[0]}<img src={cardImage(deck.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
+      <Art of={deck.commanders} />
       <span><strong>{deck.name}</strong><small class="muted">{deck.planned ? td.plannedDeck : recordLine(deck)}</small></span>
     </div>
     <div class="menu">
@@ -78,7 +79,7 @@
     align-items: center;
     margin: 4px 0 10px;
   }
-  .held img {
+  .held :global(:is(img, art-pair)) {
     width: 72px;
     height: 52px;
     object-fit: cover;

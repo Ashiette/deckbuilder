@@ -169,7 +169,7 @@ html[data-design="confluence"] .app.short > .bar .tab.on {
 }
 
 /* The pictures' soft shapes. */
-html[data-design="confluence"] :is(div.home .panel img, div.decks .row .art, .deck .hero .art:not(.none), .ctile img) {
+html[data-design="confluence"] :is(div.home .panel :is(img, art-pair), div.decks .row .art, .deck .hero .art:not(.none), .ctile img) {
   -webkit-mask: var(--drop, var(--drop1)) center / 100% 100% no-repeat;
   mask: var(--drop, var(--drop1)) center / 100% 100% no-repeat;
 }
@@ -269,7 +269,7 @@ html[data-design="confluence"] div.home .panel {
 html[data-design="confluence"] div.home .panel::after {
   display: none;
 }
-html[data-design="confluence"] div.home .panel img {
+html[data-design="confluence"] div.home .panel :is(img, art-pair) {
   inset: 0 0 auto;
   height: calc(100% - 58px);
 }
@@ -346,7 +346,7 @@ html[data-design="confluence"] div.home:not(.wide, .short, .middle) .panel::afte
   height: 38vw;
   background: var(--lime);
 }
-html[data-design="confluence"] div.home:not(.wide, .short, .middle) .panel img {
+html[data-design="confluence"] div.home:not(.wide, .short, .middle) .panel :is(img, art-pair) {
   position: static;
   display: block;
   width: calc(100% - 28px);
@@ -421,7 +421,7 @@ html[data-design="confluence"] div.home .rows .row {
 html[data-design="confluence"] div.home .rows .row:nth-child(even) {
   border-radius: 34px 34px 12px 34px;
 }
-html[data-design="confluence"] div.home .rows .row img {
+html[data-design="confluence"] div.home .rows .row :is(img, art-pair) {
   width: 54px;
   height: 54px;
   margin-left: 7px;

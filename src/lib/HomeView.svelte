@@ -34,6 +34,7 @@
   import DeckMenu from "$lib/DeckMenu.svelte";
   import { screen } from "$lib/size.svelte";
   import { own } from "$lib/own/own.svelte";
+  import Art from "$lib/own/Art.svelte";
   import DeckRows from "$lib/own/DeckRows.svelte";
   import { resultsByDeck } from "$lib/own/tools";
 
@@ -234,7 +235,7 @@
 {:else}
 {#if frontDeck?.commanders[0] && !mine}
   <div class="backdrop" aria-hidden="true">
-    <img src={cardImage(frontDeck.commanders[0].scryfall_id, "art_crop")} alt="" />
+    <Art of={frontDeck.commanders} />
   </div>
 {/if}
 
@@ -299,7 +300,7 @@
           <div class="panels" bind:this={strip} onscroll={onScroll}>
             {#each panels as d, i (d.id)}
               <button class="panel glass" style={deckStyle(d.commanders[0]?.scryfall_id, d.accent, readiness(d))} class:front={i === front} use:press={() => (held = d)} onclick={() => openDeck(d.id)}>
-                {#if d.commanders[0]}<img src={cardImage(d.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
+                <Art of={d.commanders} />
                 <span class="panel-top">
                   {#if winRate(d) !== null}<span class="pill rate">{t.home.winsPct(winRate(d) ?? 0)}</span>{/if}
                   <Hex n={d.bracket} size={30} />
@@ -333,7 +334,7 @@
           <div class="rows">
             {#each recent as d (d.id)}
               <button class="row glass" style={deckStyle(d.commanders[0]?.scryfall_id, d.accent, readiness(d))} use:press={() => (held = d)} onclick={() => ((latestOf = d.id), (history = true))}>
-                {#if d.commanders[0]}<img src={cardImage(d.commanders[0].scryfall_id, "art_crop")} alt="" loading="lazy" />{/if}
+                <Art of={d.commanders} lazy />
                 <span class="row-text">
                   <strong>{d.name}</strong>
                   <small class="muted">
@@ -584,7 +585,7 @@
     z-index: -1;
     overflow: hidden;
   }
-  .backdrop img {
+  .backdrop :global(:is(img, art-pair)) {
     width: 100%;
     height: 70vh;
     object-fit: cover;
@@ -592,7 +593,7 @@
     opacity: 0.55;
   }
   /* The PC app on Linux: no live blur (redone on every change there). */
-  :global(html.webkitgtk) .backdrop img {
+  :global(html.webkitgtk) .backdrop :global(:is(img, art-pair)) {
     filter: none;
   }
   .backdrop::after {
@@ -800,7 +801,7 @@
     max-width: none;
     aspect-ratio: 0.95;
   }
-  .panel img {
+  .panel :global(:is(img, art-pair)) {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -934,7 +935,7 @@
   .wide .row {
     height: 84px;
   }
-  .row img {
+  .row :global(:is(img, art-pair)) {
     width: 84px;
     height: 100%;
     object-fit: cover;

@@ -12,9 +12,10 @@
   import { readiness } from "$lib/moon";
   import Sheet from "$lib/Sheet.svelte";
   import type { HomeProps } from "../own.svelte";
+  import Art from "../Art.svelte";
   import DeckRows from "../DeckRows.svelte";
   import Stage from "../Stage.svelte";
-  import { animate, artOf, entrance, finger, need, recordText, streakOf, streakText, TAU, tween, wrap, type Spot } from "../tools";
+  import { animate, entrance, finger, need, recordText, streakOf, streakText, TAU, tween, wrap, type Spot } from "../tools";
   import { arc, click, tick, turner } from "./turner";
 
   let { decks, sel, select, open, hold, play, live, scan, log, history, results }: HomeProps = $props();
@@ -102,14 +103,14 @@
         {/each}
         <path d="M{CX} 19L{CX - 8} 4H{CX + 8}Z" fill="var(--fill)" />
       </svg>
-      <button class="pic" aria-label={deck.name} onkeydown={(e) => (e.key === "Enter" ? open(deck.id) : e.key === "ArrowRight" ? settle(Math.round(pos) + 1) : e.key === "ArrowLeft" && settle(Math.round(pos) - 1))}>{#if artOf(deck)}<img bind:this={picEl} src={cardImage(artOf(deck)!, "art_crop")} alt="" draggable="false" />{/if}</button>
+      <button class="pic" aria-label={deck.name} onkeydown={(e) => (e.key === "Enter" ? open(deck.id) : e.key === "ArrowRight" ? settle(Math.round(pos) + 1) : e.key === "ArrowLeft" && settle(Math.round(pos) - 1))}><Art of={deck.commanders} bind:el={picEl} /></button>
     </div>
     {#snippet below()}
     <div class="ways">
       {#if N > 1}
-        <button class="way" onclick={() => settle(Math.round(pos) - 1)} aria-label="{t.own.previous}: {by(-1).name}">{#if artOf(by(-1))}<img src={cardImage(artOf(by(-1))!, "art_crop")} alt="" />{/if}<span>{by(-1).name}</span></button>
+        <button class="way" onclick={() => settle(Math.round(pos) - 1)} aria-label="{t.own.previous}: {by(-1).name}"><Art of={by(-1).commanders} /><span>{by(-1).name}</span></button>
         <button class="all" onclick={() => (all = true)} aria-label={t.own.allDecks}><b>{at + 1}</b>/{N}</button>
-        <button class="way r" onclick={() => settle(Math.round(pos) + 1)} aria-label="{t.own.next}: {by(1).name}"><span>{by(1).name}</span>{#if artOf(by(1))}<img src={cardImage(artOf(by(1))!, "art_crop")} alt="" />{/if}</button>
+        <button class="way r" onclick={() => settle(Math.round(pos) + 1)} aria-label="{t.own.next}: {by(1).name}"><span>{by(1).name}</span><Art of={by(1).commanders} /></button>
       {/if}
     </div>
     <div class="what">
@@ -175,7 +176,7 @@
     justify-content: flex-end;
     text-align: right;
   }
-  .way img {
+  .way :global(:is(img, art-pair)) {
     width: 48px;
     height: 48px;
     flex: none;
@@ -201,7 +202,7 @@
   .all b {
     color: var(--text);
   }
-  .pic img {
+  .pic :global(:is(img, art-pair)) {
     width: 100%;
     height: 100%;
     object-fit: cover;

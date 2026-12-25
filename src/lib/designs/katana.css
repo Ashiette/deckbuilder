@@ -71,11 +71,11 @@ html[data-design="katana"] div.home:not(.wide, .short, .middle) .panel {
   width: 100vw;
   max-width: none;
 }
-html[data-design="katana"] div.home .panel img {
+html[data-design="katana"] div.home .panel :is(img, art-pair) {
   -webkit-mask-image: linear-gradient(#000 58%, transparent 98%);
   mask-image: linear-gradient(#000 58%, transparent 98%);
 }
-html[data-design="katana"] div.home:not(.wide, .short, .middle) .panel img {
+html[data-design="katana"] div.home:not(.wide, .short, .middle) .panel :is(img, art-pair) {
   aspect-ratio: 1.18;
 }
 html[data-design="katana"] div.home .panel-name {
@@ -125,13 +125,13 @@ html[data-design="katana"] div.decks:not(.tiles) .rows .row {
   border-left: 3px solid var(--fill);
 }
 /* The picture cut on a slant, as by a blade. */
-html[data-design="katana"] :is(div.decks:not(.tiles) .rows .row .art, div.home .rows .row img) {
+html[data-design="katana"] :is(div.decks:not(.tiles) .rows .row .art, div.home .rows .row :is(img, art-pair)) {
   width: 116px;
   -webkit-mask-image: none;
   mask-image: none;
   clip-path: polygon(0 0, 100% 0, calc(100% - 26px) 100%, 0 100%);
 }
-html[data-design="katana"] div.home .rows .row img {
+html[data-design="katana"] div.home .rows .row :is(img, art-pair) {
   width: 92px;
 }
 html[data-design="katana"] :is(div.decks .row .name, div.home .rows .row) strong {
@@ -179,7 +179,7 @@ html[data-design="katana"] .table .panel::before {
   background: linear-gradient(90deg, #8d1424, #ff4a5c);
   clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 100%, 0 100%);
 }
-html[data-design="katana"] div.home.wide .rows .row img {
+html[data-design="katana"] div.home.wide .rows .row :is(img, art-pair) {
   width: 72px;
 }
 html[data-design="katana"] div.home.short .panel-name {

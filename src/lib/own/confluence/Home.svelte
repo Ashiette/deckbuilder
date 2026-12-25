@@ -5,14 +5,15 @@
   import Play from "@lucide/svelte/icons/play";
   import ScanLine from "@lucide/svelte/icons/scan-line";
   import Swords from "@lucide/svelte/icons/swords";
-  import { cardImage, type HomeDeck } from "$lib/api";
+  import type { HomeDeck } from "$lib/api";
   import Hex from "$lib/Hex.svelte";
   import Pips from "$lib/Pips.svelte";
   import { t } from "$lib/i18n";
   import { press } from "$lib/press";
   import type { HomeProps } from "../own.svelte";
+  import Art from "../Art.svelte";
   import Stage from "../Stage.svelte";
-  import { animate, artOf, clamp, inOut, need, recordText, tween } from "../tools";
+  import { animate, clamp, inOut, need, recordText, tween } from "../tools";
   import Goo from "./Goo.svelte";
 
   let { decks, sel, select, open, hold, play, live, scan, log }: HomeProps = $props();
@@ -31,7 +32,6 @@
   const of = (id: number) => decks.find((d) => d.id === id);
   const deck = $derived(of(mid) ?? null);
   const said = $derived(deck ? need(deck) : null);
-  const src = (d: HomeDeck | null | undefined) => (d && artOf(d) ? cardImage(artOf(d)!, "art_crop") : "");
   type Box = { x: number; y: number; w: number; h: number };
   const BIG: Box = { x: 26, y: 4, w: 360, h: 350 };
   let flying = $state.raw<{ up: HomeDeck; down: HomeDeck; a: Box; b: Box } | null>(null);
@@ -66,7 +66,7 @@
 <div class="own">
   <Stage height={716} cut={370} beside={390}>
     <Goo><i style="width:330px;height:330px;left:-90px;top:-130px;background:var(--glass-strong)"></i><i style="width:170px;height:170px;left:276px;top:222px;background:var(--a1)"></i><i style="width:90px;height:90px;left:352px;top:356px;background:var(--a1)"></i></Goo>
-    <button class="blob" bind:this={bigEl} style:visibility={flying ? "hidden" : undefined} use:press={() => deck && hold(deck)} onclick={() => open(mid)} aria-label={deck?.name}><img src={src(deck)} alt="" /></button>
+    <button class="blob" bind:this={bigEl} style:visibility={flying ? "hidden" : undefined} use:press={() => deck && hold(deck)} onclick={() => open(mid)} aria-label={deck?.name}><Art of={deck?.commanders ?? []} /></button>
     {#snippet below()}
     {#if deck && said}
       <div class="what" bind:this={whatEl}>
@@ -85,14 +85,14 @@
         <div bind:this={poolEl}>
           {#each order as id, j (j)}
             {@const d = of(id)}
-            {#if d}<button class="small" style="left:{27 + j * 74}px;top:{j % 2 ? 66 : 36}px" style:visibility={flying?.down.id === id ? "hidden" : undefined} use:press={() => hold(d)} onclick={(e) => swap(j, e)} aria-label={t.home.show(d.name)} title={d.name}><img src={src(d)} alt="" /></button>{/if}
+            {#if d}<button class="small" style="left:{27 + j * 74}px;top:{j % 2 ? 66 : 36}px" style:visibility={flying?.down.id === id ? "hidden" : undefined} use:press={() => hold(d)} onclick={(e) => swap(j, e)} aria-label={t.home.show(d.name)} title={d.name}><Art of={d.commanders} /></button>{/if}
           {/each}
         </div>
       </div>
     </div>
     {/snippet}
     {#if flying}
-      {#each [["b", flying.down, flying.b], ["a", flying.up, flying.a]] as const as [k, d, b] (k)}<span class="fly" style="left:{b.x}px;top:{b.y}px;width:{b.w}px;height:{b.h}px"><img src={src(d)} alt="" /></span>{/each}
+      {#each [["b", flying.down, flying.b], ["a", flying.up, flying.a]] as const as [k, d, b] (k)}<span class="fly" style="left:{b.x}px;top:{b.y}px;width:{b.w}px;height:{b.h}px"><Art of={d.commanders} /></span>{/each}
     {/if}
   </Stage>
 </div>
@@ -127,11 +127,15 @@
       animation: none;
     }
   }
-  img {
+  :is(.blob, .small, .fly) > :global(img) {
     width: 100%;
     height: 100%;
     object-fit: cover;
     display: block;
+  }
+  :is(.blob, .small, .fly) > :global(art-pair) {
+    width: 100%;
+    height: 100%;
   }
   .what {
     position: absolute;

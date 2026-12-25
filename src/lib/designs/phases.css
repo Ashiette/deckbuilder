@@ -139,7 +139,7 @@ html[data-design="phases"] .app.short > .bar {
 }
 
 /* The moon itself. */
-html[data-design="phases"] :is(div.home :is(.panel, .rows .row) img, div.decks .row .art, .deck .hero .art:not(.none), .ctile img, .table .panel > .art) {
+html[data-design="phases"] :is(div.home :is(.panel, .rows .row) :is(img, art-pair), div.decks .row .art, .deck .hero .art:not(.none), .ctile img, .table .panel > .art) {
   border-radius: 50%;
   -webkit-mask: var(--moon) center / 100% 100% no-repeat;
   mask: var(--moon) center / 100% 100% no-repeat;
@@ -235,7 +235,7 @@ html[data-design="phases"] div.home .panel {
 html[data-design="phases"] div.home .panel::after {
   display: none;
 }
-html[data-design="phases"] div.home .panel img {
+html[data-design="phases"] div.home .panel :is(img, art-pair) {
   inset: 0 auto auto 0;
   width: 100%;
   height: auto;
@@ -294,7 +294,7 @@ html[data-design="phases"] div.home:not(.wide, .short, .middle) .panel {
   height: calc(min(92vw, 420px) + 84px);
   aspect-ratio: auto;
 }
-html[data-design="phases"] div.home:not(.wide, .short, .middle) .panel img {
+html[data-design="phases"] div.home:not(.wide, .short, .middle) .panel :is(img, art-pair) {
   left: 21%;
   width: min(98vw, 450px);
 }
@@ -369,7 +369,7 @@ html[data-design="phases"] div.home .rows .row {
 html[data-design="phases"] div.home:not(.wide, .middle) .rows .row:first-child {
   border-top-color: transparent;
 }
-html[data-design="phases"] div.home .rows .row img {
+html[data-design="phases"] div.home .rows .row :is(img, art-pair) {
   width: 58px;
   height: 58px;
 }

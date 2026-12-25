@@ -7,6 +7,7 @@
   import { showCommander } from "$lib/theme.svelte";
   import { tabActive } from "$lib/tabs";
   import type { DecksProps } from "../own.svelte";
+  import Art from "../Art.svelte";
   import DeckRows from "../DeckRows.svelte";
   import Stage from "../Stage.svelte";
   import { screen } from "$lib/size.svelte";
@@ -83,7 +84,7 @@
         {#if Math.abs(k) < 2.7}
           {@const n = need(d)}
           <button style:left="{CX + Math.cos(k * ST) * R}px" style:top="{CY + Math.sin(k * ST) * R}px" style:opacity={1 - Math.max(0, Math.abs(k) - 1.6)} style:z-index={10 - Math.round(Math.abs(k) * 2)} style:transform="scale({1.24 - Math.min(0.5, Math.abs(k) * 0.3)})" onkeydown={(e) => (e.key === "Enter" ? (i === at ? open(d.id) : settle(Math.round(pos + k))) : e.key.startsWith("Arrow") && (e.preventDefault(), settle(Math.round(pos) + (e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1))))}>
-            {#if artOf(d)}<img class:on={Math.abs(k) < 0.5} class:lit={lit === d.id} src={cardImage(artOf(d)!, "art_crop")} alt="" draggable="false" style:view-transition-name={named === d.id ? "deck-art" : undefined} />{/if}
+            <Art of={d.commanders} class={Math.abs(k) < 0.5 ? "on" : lit === d.id ? "lit" : ""} name={named === d.id ? "deck-art" : undefined} />
             <span><strong>{d.name}</strong><span class="row"><Pips identity={d.color_identity} /><Hex n={d.bracket} size={24} /></span><small class={n.kind}>{n.text}</small></span>
           </button>
         {/if}
@@ -109,16 +110,16 @@
     height: 96px;
     margin: -48px;
   }
-  img {
+  button > :global(:is(img, art-pair)) {
     width: 96px;
     height: 96px;
     border-radius: 50%;
     object-fit: cover;
   }
-  .lit {
+  button > :global(.lit) {
     box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--text);
   }
-  .on {
+  button > :global(.on) {
     box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--fill);
   }
   button > span {

@@ -76,7 +76,7 @@ html[data-design="meridian"] div.home .panel {
 html[data-design="meridian"] div.home:not(.wide, .short, .middle) .panel {
   width: calc(100vw - 28px);
 }
-html[data-design="meridian"] div.home .panel img {
+html[data-design="meridian"] div.home .panel :is(img, art-pair) {
   width: calc(100% - 60px);
   max-width: 296px;
   margin: 28px 0 0;
@@ -130,7 +130,7 @@ html[data-design="meridian"] div.home .action .ic {
 html[data-design="meridian"] :is(div.home .rows .row, div.decks .rows .row) {
   border-color: var(--edge);
 }
-html[data-design="meridian"] div.home .rows .row img {
+html[data-design="meridian"] div.home .rows .row :is(img, art-pair) {
   width: 52px;
   height: 52px;
   margin-left: 8px;

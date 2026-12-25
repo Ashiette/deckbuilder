@@ -569,3 +569,31 @@ html.webkitgtk * {
 html.webkitgtk .glass {
   background: var(--glass-strong);
 }
+
+/* Partners (own/Art.svelte): the pair takes the place of the picture; whatever a design does to it is done once, to
+   the pair, and each half only fills its side. */
+art-pair {
+  display: flex;
+  overflow: hidden;
+}
+art-pair > img {
+  position: static !important;
+  flex: 1 1 0 !important;
+  width: 0 !important;
+  max-width: none !important;
+  min-width: 0;
+  height: 100% !important;
+  max-height: none !important;
+  margin: 0 !important;
+  aspect-ratio: auto !important;
+  object-fit: cover;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  -webkit-mask: none !important;
+  mask: none !important;
+  clip-path: none !important;
+  filter: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+  animation: none !important;
+}

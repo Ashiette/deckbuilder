@@ -4,8 +4,9 @@
   import { cardImage } from "$lib/api";
   import { stillMotion } from "$lib/prefs.svelte";
   import type { DecksProps } from "../own.svelte";
+  import Art from "../Art.svelte";
   import Stage from "../Stage.svelte";
-  import { artOf, clamp, finger, loop, need, type Spot } from "../tools";
+  import { clamp, finger, loop, need, type Spot } from "../tools";
   import Goo from "./Goo.svelte";
 
   let { decks, open, hold, named }: DecksProps = $props();
@@ -104,7 +105,7 @@
       {#if d}
         {@const n = need(d)}
         <button class="drop" use:finger={touch(o)} onkeydown={(e) => e.key === "Enter" && open(d.id)} style:width="{2 * o.r}px" style:height="{2 * o.r}px" style:transform="translate({spot(o).x}px, {spot(o).y}px)">
-          <span class="pic">{#if artOf(d)}<img src={cardImage(artOf(d)!, "art_crop")} alt="" draggable="false" style:view-transition-name={named === d.id ? "deck-art" : undefined} />{/if}</span>
+          <span class="pic"><Art of={d.commanders} name={named === d.id ? "deck-art" : undefined} /></span>
           <span class="tag" style:max-width="{Math.max(110, 2 * o.r + 26)}px">{d.name}{#if n.kind !== "here"}<b class={n.kind}>{n.text}</b>{/if}</span>
         </button>
       {/if}
@@ -125,7 +126,7 @@
     border-radius: 50%;
     overflow: hidden;
   }
-  img {
+  .pic :global(:is(img, art-pair)) {
     width: 100%;
     height: 100%;
     object-fit: cover;

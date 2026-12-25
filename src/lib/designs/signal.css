@@ -57,11 +57,11 @@ html[data-design="signal"] div.home:not(.wide, .short, .middle) .panel-name stro
   font-size: clamp(56px, 24.5vw, 112px);
   line-height: 0.88;
 }
-html[data-design="signal"] div.home .panel img {
+html[data-design="signal"] div.home .panel :is(img, art-pair) {
   margin-top: -2px;
   border-radius: 16px;
 }
-html[data-design="signal"] div.home:not(.wide, .short, .middle) .panel img {
+html[data-design="signal"] div.home:not(.wide, .short, .middle) .panel :is(img, art-pair) {
   margin-top: -9px;
   aspect-ratio: 1.24;
 }
