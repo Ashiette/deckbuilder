@@ -99,25 +99,26 @@ Results on 2026-12-25. The simulated tables and the first two sets of photos wer
 
 | One card in the picture | Card right | Edition right | Foil sign read / wrong |
 | --- | --- | --- | --- |
-| Made from scans: easy to hard, sleeved, skewed, dim (1,602) | 99.8 %, 1 wrong | 98.5 % | 95 % / 0.9 % |
-| Made from scans, in scenes: many surfaces, a hand, all kinds of light (1,600) | 99.2 %, 2 wrong | 97.0 % | 95 % / 1.5 % |
-| Real photos from other projects (303 of 101 cards) | 99.0 %, none wrong | 218 of the 219 whose set is known | not known |
+| Made from scans: easy to hard, sleeved, skewed, dim (1,602) | 99.8 %, none wrong | 98.9 % | 96 % / 1.5 % |
+| Made from scans, in scenes: many surfaces, a hand, all kinds of light (1,600) | 99.3 %, 1 wrong | 97.3 % | 94 % / 1.8 % |
+| Real photos from other projects (303 of 101 cards) | 99.0 %, none wrong | the 219 whose set is known | not known |
 
 | Several cards: 600 simulated tables | Outlined | Named right | Named wrong |
 | --- | --- | --- | --- |
-| Whole cards (827) | 99.4 % | 98.2 % | 0.1 % |
-| More than 60 % shows (417) | 98.3 % | 90.2 % | 0.5 % |
-| 35 to 60 % shows (272) | 91.9 % | 58.5 % | 0 % |
-| 20 to 35 % shows (355) | 83.1 % | 52.1 % | 0.3 % |
-| 10 to 20 % shows (268) | 62.3 % | 32.1 % | 2.6 % |
+| Whole cards (827) | 99.8 % | 98.9 % | 0 % |
+| More than 60 % shows (417) | 98.6 % | 91.4 % | 0.2 % |
+| 35 to 60 % shows (272) | 93.0 % | 59.2 % | 0 % |
+| 20 to 35 % shows (355) | 86.5 % | 53.2 % | 0 % |
+| 10 to 20 % shows (268) | 63.8 % | 35.1 % | 2.2 % |
 
 - What is not named keeps a dashed outline and is not counted. Cards cut by the picture's edge do as well as covered ones.
-- Of 55 tables without a card, none got an outline. On all 600 tables, 127 outlines were not where a card is (mostly
-  guesses among cards piled up), and 1.6 % of those got a name.
+- Of 55 tables without a card, none got an outline. On all 600 tables, 121 outlines were not where a card is (mostly
+  guesses among cards piled up), and 1.7 % of those got a name.
 - Of 286 cards taken out of the index first, 8 got the name of another card (2.8 %).
 - One picture is one look: the screen counts a card only when two pictures agree.
 
-Speed on a recent laptop PC (2 threads): one card takes 34 ms, 95 % under 68 ms, the worst of 40 about 105 ms; a table of five to ten
+Speed on a recent laptop PC (2 threads): one card takes 34 ms, 95 % under 66 ms, the worst of 40 about 70 ms
+(up to 118 ms when everything is read); a table of five to ten
 cards 80 to 100 ms, the worst 129 ms. **The phone's own camera and its speed have not been measured.**
 
 ## What it cannot do
