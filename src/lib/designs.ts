@@ -6,13 +6,14 @@
 import type { Palette } from "$lib/api";
 import { accents, contrast, fit, GOAL, hsl, themeVars, type Rgb } from "./palette.ts";
 
-export type Design = "khonsu" | "strata" | "phases" | "current" | "confluence";
+export type Design = "khonsu" | "strata" | "phases" | "current" | "confluence" | "material";
 export const DESIGNS: { id: Design; name: string }[] = [
   { id: "khonsu", name: "Khonsu" },
   { id: "strata", name: "Strata" },
   { id: "phases", name: "Phases" },
   { id: "current", name: "Current" },
   { id: "confluence", name: "Confluence" },
+  { id: "material", name: "Material" },
 ];
 export const isDesign = (d: unknown): d is Design => DESIGNS.some((x) => x.id === d);
 
@@ -185,12 +186,32 @@ function confluence(p: Palette, dark: boolean) {
   });
 }
 
+/** Material 3: tonal colours made from the commander's art, surfaces by level, the primary only for main actions. */
+function material(p: Palette, dark: boolean) {
+  const a = p.accent, t = p.tint;
+  return solid(p, dark, {
+    muted: dark ? [t, 14, 79] : [t, 16, 27],
+    ground: dark ? [t, 18, 8] : [t, 60, 98],
+    low: dark ? [t, 16, 13] : [t, 42, 94.5],
+    high: dark ? [t, 14, 20] : [t, 34, 90],
+    text: dark ? [t, 22, 92] : [t, 20, 11],
+    soft: dark ? [t, 18, 86] : [t, 18, 18],
+    faint: dark ? [t, 10, 58] : [t, 10, 50],
+    fill: dark ? [a, 72, Math.max(80, accents(p, dark).text)] : [a, 48, 30],
+    on: dark ? [a, 70, 14] : [a, 60, 98],
+    line: dark ? "rgba(255, 255, 255, 0.14)" : "rgba(0, 0, 0, 0.14)",
+    strong: dark ? "rgba(255, 255, 255, 0.4)" : "rgba(0, 0, 0, 0.42)",
+    more: { "--rs": "1", "--rp": "1", "--font": '"Roboto Flex Variable", "Roboto Flex", Roboto, system-ui, sans-serif' },
+  });
+}
+
 /** Every CSS variable of a design with this palette. */
 export function designVars(design: Design, p: Palette, dark: boolean): Record<string, string> {
   if (design === "strata") return strata(p, dark);
   if (design === "phases") return phases(p, dark);
   if (design === "current") return current(p, dark);
   if (design === "confluence") return confluence(p, dark);
+  if (design === "material") return material(p, dark);
   return { ...themeVars(p, dark), ...SHAPE };
 }
 /** The same, as a style attribute: for a part of a screen that wears another deck's colours. */

@@ -1,0 +1,568 @@
+/* Material 3. Colours are tones of the commander's art (designs.ts); depth is a surface's tone, not a border or
+   a glow. One floating button carries the page's main action (fab.svelte.ts); on tablet and PC the tabs are a
+   rail on the left. Choices take the secondary container; only main actions take the primary. */
+html[data-design="material"] {
+  --second: color-mix(in srgb, var(--fill) 26%, var(--glass));
+  --emph: cubic-bezier(0.2, 0, 0, 1);
+}
+html[data-design="material"][data-theme="light"] {
+  --second: color-mix(in srgb, var(--fill) 17%, var(--bg));
+}
+html[data-design="material"] * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-design="material"] body {
+  background: var(--bg);
+}
+html[data-design="material"] .backdrop {
+  display: none;
+}
+html[data-design="material"] :is(h1, h2, h3, h4) {
+  font-weight: 500;
+  letter-spacing: 0;
+}
+html[data-design="material"] :is(.glass, .round, .lpanel, .lrb, .search) {
+  border-color: transparent;
+}
+/* State layer: a pressed or hovered button is veiled by its own text colour. */
+html[data-design="material"] button {
+  transition:
+    box-shadow 200ms var(--emph),
+    border-radius 200ms var(--emph),
+    background-color 200ms var(--emph);
+}
+html[data-design="material"] button:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 999px color-mix(in srgb, currentColor 7%, transparent);
+}
+html[data-design="material"] button:active:not(:disabled) {
+  box-shadow: inset 0 0 0 999px color-mix(in srgb, currentColor 12%, transparent);
+}
+html[data-design="material"] button:focus-visible {
+  outline: 3px solid var(--a1);
+  outline-offset: 2px;
+}
+
+/* Icon buttons: no container until they are on. */
+html[data-design="material"] .top > .round {
+  width: 48px;
+  height: 48px;
+  background: none;
+}
+html[data-design="material"] :is(.top, .bar) .round.on {
+  background: var(--second);
+  color: var(--text);
+}
+
+/* Chips: 8-pixel corners, outlined, filled with the secondary container when chosen. */
+html[data-design="material"] :is(.pill, .dchip) {
+  border-radius: 8px;
+  background: none;
+  border: 1px solid var(--line-strong);
+  font-weight: 500;
+}
+html[data-design="material"] :is(.pill.on, .pill.set, .pill.soft, .dchip.on, .cmd.on) {
+  background: var(--second);
+  border-color: transparent;
+  color: var(--text);
+}
+/* Segmented buttons: one outline, a tick on the choice. */
+html[data-design="material"] :is(.seg, .lists .sub, .deck .subs) {
+  border-radius: 999px;
+}
+html[data-design="material"] .seg {
+  padding: 0;
+  overflow: hidden;
+  background: none;
+  border: 1px solid var(--line-strong);
+}
+html[data-design="material"] .seg button {
+  border-radius: 0;
+}
+html[data-design="material"] .seg button:is(.on, .soft) {
+  background: var(--second);
+  color: var(--text);
+}
+html[data-design="material"] :is(button.primary, .primary) {
+  border-radius: 999px;
+  font-weight: 500;
+}
+
+/* Top app bar: the page's title; the bar's surface is the page's. */
+html[data-design="material"] .app .top {
+  background: var(--bg);
+}
+html[data-design="material"] .app:not(.wide) .top .logo {
+  display: none;
+}
+html[data-design="material"] .app:not(.wide) .top {
+  gap: 0;
+  padding-right: 6px;
+}
+html[data-design="material"] .app:not(.wide) .top .brand {
+  flex: 1;
+}
+html[data-design="material"] .app:not(.wide) .top .name strong {
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 36px;
+}
+html[data-design="material"] .coll > .main > .title h1 {
+  font-size: 0;
+}
+html[data-design="material"] .coll > .main > .title:has(+ .summary) {
+  height: 44px;
+  margin: 4px 0 -44px;
+}
+html[data-design="material"] .coll > .main > .title + .summary {
+  height: 44px;
+  margin: 0 164px 10px 0;
+  justify-content: space-between;
+}
+html[data-design="material"] .coll > .main > .title + .summary .cbar {
+  display: none;
+}
+
+/* Navigation bar. */
+html[data-design="material"] .app:not(.wide, .short) > .bar {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(76px + env(safe-area-inset-bottom));
+  padding: 0 4px env(safe-area-inset-bottom);
+  border-radius: 0;
+  background: var(--glass);
+  opacity: 1;
+  box-shadow: none;
+}
+html[data-design="material"] .app:not(.wide, .short) > .bar .tab {
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+html[data-design="material"] .app:not(.wide, .short) > .bar .tab .ic {
+  width: 60px;
+  border-radius: 999px;
+}
+html[data-design="material"] .tab.on .ic {
+  background: var(--second);
+  color: var(--text);
+  box-shadow: none;
+}
+html[data-design="material"] .app .tab:hover,
+html[data-design="material"] .app .tab:active {
+  box-shadow: none !important;
+}
+html[data-design="material"] .app.short > .bar {
+  background: var(--glass);
+  opacity: 1;
+  box-shadow: none;
+}
+html[data-design="material"] .app.short .tab.on {
+  background: var(--second);
+  color: var(--text);
+  box-shadow: none;
+}
+
+/* Navigation rail, on tablet and PC. */
+html[data-design="material"] .app.wide {
+  --rail: 88px;
+  --top-h: 0px !important;
+}
+html[data-design="material"] .app.wide > .pc-top {
+  right: auto;
+  bottom: 0;
+  width: var(--rail);
+}
+html[data-design="material"] .app.wide > .pages {
+  top: 0 !important;
+  left: var(--rail);
+}
+html[data-design="material"] .app.wide .top {
+  position: static;
+  height: 100%;
+  margin: 0;
+  padding: calc(16px + env(safe-area-inset-top)) 0 calc(12px + env(safe-area-inset-bottom));
+  flex-direction: column;
+  gap: 4px;
+  border: none;
+  border-radius: 0;
+  background: var(--glass);
+  box-shadow: none;
+}
+html[data-design="material"] .app.wide .top .brand {
+  width: auto;
+}
+html[data-design="material"] .app.wide .top .logo {
+  box-shadow: none;
+}
+html[data-design="material"] .app.wide .top .name {
+  display: none;
+}
+html[data-design="material"] .app.wide .tabs {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 14px;
+  margin-top: 104px;
+}
+html[data-design="material"] .app.wide .tab {
+  flex-direction: column;
+  gap: 4px;
+  width: var(--rail);
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: none;
+}
+html[data-design="material"] .app.wide .tab .ic {
+  width: 56px;
+  height: 32px;
+  border-radius: 999px;
+}
+html[data-design="material"] .app.wide .tab.on {
+  color: var(--text);
+}
+html[data-design="material"] .app.wide .tab.on .ic {
+  background: var(--second) !important;
+}
+html[data-design="material"] .app.wide .top > .round {
+  margin-left: 0;
+}
+
+/* The floating button and its menu. */
+html[data-design="material"] .fab {
+  position: fixed;
+  z-index: 21;
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(92px + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 20px 0 16px;
+  border: none;
+  border-radius: 16px;
+  background: var(--fill);
+  color: var(--on-accent);
+  font-size: 16px;
+  font-weight: 500;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35));
+}
+html[data-design="material"] .fab.open {
+  border-radius: 28px;
+}
+html[data-design="material"] .fab.open svg {
+  transform: rotate(45deg);
+}
+html[data-design="material"] .fab svg {
+  transition: transform 250ms var(--emph);
+}
+html[data-design="material"] .app.short .fab {
+  bottom: calc(70px + env(safe-area-inset-bottom));
+}
+html[data-design="material"] .app.wide .fab {
+  right: auto;
+  bottom: auto;
+  left: 16px;
+  top: calc(76px + env(safe-area-inset-top));
+  width: 56px;
+  padding: 0 16px;
+  filter: none;
+}
+html[data-design="material"] .app:is(.wide, .short) .fab span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+html[data-design="material"] .app.short .fab {
+  padding: 0 16px;
+}
+html[data-design="material"] body:is(.picking, .in-deck) .fab {
+  display: none;
+}
+html[data-design="material"] .fab-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 21;
+  border: none;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  box-shadow: none !important;
+}
+html[data-design="material"] .fab-menu {
+  position: fixed;
+  z-index: 22;
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(156px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+html[data-design="material"] .app.short .fab-menu {
+  bottom: calc(134px + env(safe-area-inset-bottom));
+}
+html[data-design="material"] .app.wide .fab-menu {
+  right: auto;
+  bottom: auto;
+  left: 88px;
+  top: calc(76px + env(safe-area-inset-top));
+  align-items: flex-start;
+}
+html[data-design="material"] .fab-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 24px 0 20px;
+  border: none;
+  border-radius: 999px;
+  background: var(--second);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 500;
+  animation: m3-in 260ms var(--emph) backwards;
+}
+html[data-design="material"] .fab-menu button:first-child {
+  animation-delay: 40ms;
+}
+@keyframes m3-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.9);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-design="material"] .fab-menu button {
+    animation: none;
+  }
+}
+/* The button it replaces; room for it under the last row. */
+html[data-design="material"] :is(div.home .play, div.decks .toolbar .new, .coll > .main > .title button:has(.lucide-plus)) {
+  display: none;
+}
+html[data-design="material"] .app:not(.wide, .short) :is(.page.home, .page.decks, .page.collection) .content {
+  padding-bottom: calc(164px + env(safe-area-inset-bottom));
+}
+
+/* Home: a carousel of the decks, then lists. */
+html[data-design="material"] div.home .panel {
+  border: none;
+  border-radius: 28px;
+}
+html[data-design="material"] div.home .panel-name {
+  padding-inline: 18px;
+  text-align: left;
+}
+html[data-design="material"] div.home .pill.rate {
+  border: none;
+  background: var(--second);
+  color: var(--text);
+}
+html[data-design="material"] div.home .panel-name strong {
+  font-weight: 500;
+}
+html[data-design="material"] div.home:not(.short, .middle) .actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--glass);
+}
+html[data-design="material"] div.home:not(.short, .middle) .action {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  padding: 8px 16px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+}
+html[data-design="material"] div.home:not(.short, .middle) .action :is(.ic, .fan) {
+  flex: none;
+  width: 44px;
+  height: 40px;
+  min-height: 0;
+}
+html[data-design="material"] div.home:not(.short, .middle) .action .ic svg {
+  width: 24px;
+  height: 24px;
+}
+html[data-design="material"] div.home:not(.short, .middle) .action .fan img {
+  bottom: 4px;
+  width: 24px;
+  border-radius: 2px;
+  box-shadow: none;
+  transform: translateX(calc(-50% + var(--i) * 9px)) rotate(calc(var(--i) * 9deg));
+}
+html[data-design="material"] div.home:not(.short, .middle) .action strong {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 400;
+}
+html[data-design="material"] div.home .ic {
+  color: var(--muted);
+}
+
+/* Cards and lists: filled, 12-pixel corners. */
+html[data-design="material"] :is(div.home .rows .row, div.home .games, div.decks .rows .row, .lpanel, .srow, .ctile, .deck .list, .coll .ghead) {
+  border: none;
+  border-radius: 12px;
+  box-shadow: none;
+}
+html[data-design="material"] div.decks .warn {
+  border: none;
+  padding: 0;
+  font-weight: 500;
+}
+html[data-design="material"] div.decks .pills {
+  gap: 0 12px;
+}
+html[data-design="material"] div.decks .row .name strong {
+  font-weight: 500;
+}
+html[data-design="material"] .lpanel {
+  background: var(--glass);
+}
+html[data-design="material"] .srow.on {
+  background: var(--second);
+}
+html[data-design="material"] .srow {
+  background: none;
+}
+html[data-design="material"] .srow:is(:first-child) {
+  border-radius: 12px;
+}
+html[data-design="material"] .sicon {
+  background: none;
+  color: var(--muted);
+}
+html[data-design="material"] .coll .ghead {
+  background: var(--glass);
+}
+
+/* Tabs inside a page: Material's primary tabs, a line under the chosen one. */
+html[data-design="material"] :is(.lists .sub, .deck .subs) {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+html[data-design="material"] :is(.lists .sub, .deck .subs) button {
+  position: relative;
+  min-height: 46px;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 500;
+}
+html[data-design="material"] :is(.lists .sub, .deck .subs) button.on {
+  background: none;
+  color: var(--a1);
+  box-shadow: none;
+}
+html[data-design="material"] :is(.lists .sub, .deck .subs) button.on::after {
+  content: "";
+  position: absolute;
+  left: 22%;
+  right: 22%;
+  bottom: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--a1);
+}
+html[data-design="material"] .deck .subs .glider {
+  display: none;
+}
+html[data-design="material"] .deck .subs-bottom button.on .ic {
+  background: var(--second);
+  color: var(--text);
+}
+html[data-design="material"] .deck .head {
+  background: var(--bg);
+}
+html[data-design="material"] .deck .deck-name {
+  text-transform: none;
+  letter-spacing: 0;
+}
+html[data-design="material"] .deck .hero {
+  border: none;
+  background: none;
+}
+html[data-design="material"] .deck .hero:not(.in-pane, .pc) .hero-text {
+  position: static;
+  padding: 14px 4px 4px;
+}
+html[data-design="material"] .deck .hero:not(.in-pane, .pc)::after {
+  display: none;
+}
+html[data-design="material"] .deck .hero:not(.in-pane, .pc) .art {
+  border-radius: 28px;
+}
+html[data-design="material"] .deck .hero.in-pane .hero-text {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 16px 18px;
+  border-radius: 28px 28px 0 0;
+  background: var(--glass);
+}
+html[data-design="material"] .deck .hero h2 {
+  font-weight: 400;
+}
+html[data-design="material"] .deck .hero:not(.in-pane, .pc) {
+  border-radius: 28px;
+}
+html[data-design="material"] .deck .hero .pills .pill:not(.record) {
+  background: var(--glass-strong);
+  border-color: transparent;
+}
+html[data-design="material"] .status:not(.big) {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: right;
+}
+html[data-design="material"] .status.here {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* Play a game: a tonal card per player, the primary's outline on whoever plays. */
+html[data-design="material"] .table .panel {
+  border: none;
+  border-radius: 28px;
+}
+html[data-design="material"] .table .panel.active {
+  border: 4px solid var(--fill);
+  box-shadow: none;
+}
+html[data-design="material"] .table .panel.active .turn-pill {
+  background: var(--fill);
+  color: var(--on-accent);
+}
+html[data-design="material"] .table .life {
+  font-weight: 400;
+}
+
+html[data-design="material"] div.home.short .panel-name {
+  padding-inline: 12px;
+}
+html[data-design="material"] div.home.short .panel-name strong {
+  font-size: 17px;
+}
+html[data-design="material"] .ltotal b {
+  font-size: 23px;
+  white-space: nowrap;
+}

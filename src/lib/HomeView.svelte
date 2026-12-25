@@ -20,6 +20,7 @@
   import { euros as euros2 } from "$lib/euros";
   import { BAR } from "$lib/grouping";
   import { locale, t } from "$lib/i18n";
+  import { fabs } from "$lib/fab.svelte";
   import { showCommander, refreshMostPlayed } from "$lib/theme.svelte";
   import { sync } from "$lib/sync.svelte";
   import Hex from "$lib/Hex.svelte";
@@ -209,6 +210,12 @@
   }
   // Undo changed the data: show it again.
   onMount(() => onDataChanged(load));
+
+  // Material's floating button.
+  $effect(() => {
+    fabs.home = data && !history && !logging && !scanning ? { label: live ? t.home.continueGame : t.home.playGame, icon: Play, items: [{ label: "", icon: Play, run: onplay }] } : null;
+    return () => (fabs.home = null);
+  });
 </script>
 
 {#if history}

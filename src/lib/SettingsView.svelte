@@ -22,7 +22,7 @@
   import Archive from "@lucide/svelte/icons/archive";
   import { screen } from "$lib/size.svelte";
   import ImportView from "$lib/ImportView.svelte";
-  import { DESIGNS, type Design } from "$lib/designs";
+  import { designStyle, DESIGNS } from "$lib/designs";
   import { theme, type Mode, type NoDeck } from "$lib/theme.svelte";
   import {
     appInfo,
@@ -354,9 +354,17 @@
         {@render seg(langChoice, LANGS, (v) => v !== langChoice && setLang(v), ts.language)}
       {/if}
     </div>
-    <div class="setting">
+    <div class="setting tall">
       <span><strong>{ts.design}</strong><small>{ts.designSub}</small></span>
-      {@render seg(theme.design, DESIGNS.map((d) => [d.id, d.name]), (v) => (theme.design = v as Design), ts.design)}
+      <!-- Each design shown in its own colours and font. -->
+      <div class="designs" role="group" aria-label={ts.design}>
+        {#each DESIGNS as d (d.id)}
+          <button class:on={theme.design === d.id} aria-pressed={theme.design === d.id} style={designStyle(d.id, theme.palette, theme.dark)} onclick={() => (theme.design = d.id)}>
+            <span class="sample"><i></i><i></i><i></i></span>
+            <b>{d.name}</b>
+          </button>
+        {/each}
+      </div>
     </div>
     <div class="setting">
       <span><strong>{ts.theme}</strong><small>{ts.themeSub}</small></span>
@@ -716,6 +724,55 @@
     flex: 1;
     padding-inline: 8px;
     white-space: nowrap;
+  }
+  .setting.tall {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .designs {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));
+    gap: 10px;
+  }
+  .designs button {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    text-align: left;
+  }
+  .designs button.on {
+    outline: 3px solid var(--a1);
+    outline-offset: 2px;
+  }
+  .designs b {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .sample {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+  .sample i {
+    height: 14px;
+    border-radius: min(var(--r-pill), 7px);
+    background: var(--glass-strong);
+  }
+  .sample i:first-child {
+    grid-column: 1 / -1;
+    height: 24px;
+    border-radius: calc(7px * var(--rs));
+    background: var(--glass);
+  }
+  .sample i:last-child {
+    background: var(--fill);
   }
   .segs {
     display: flex;

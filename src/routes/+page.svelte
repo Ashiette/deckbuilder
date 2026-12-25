@@ -25,11 +25,14 @@
   import "@fontsource-variable/hanken-grotesk";
   import "@fontsource-variable/figtree";
   import "@fontsource-variable/unbounded";
+  import "@fontsource-variable/roboto-flex";
   import "../app.css";
   import "$lib/designs/strata.css";
   import "$lib/designs/phases.css";
   import "$lib/designs/current.css";
   import "$lib/designs/confluence.css";
+  import "$lib/designs/material.css";
+  import { fabs } from "$lib/fab.svelte";
   import { fit } from "$lib/fit.svelte";
   import { clearLiveGame, keep, liveGame, remember, saveLiveGame, syncSettings } from "$lib/api";
   import { sync } from "$lib/sync.svelte";
@@ -266,6 +269,17 @@
   $effect(() => {
     if (sync.needsChoice !== null) go("settings");
   });
+
+  // Material: the page's main action, floating over it.
+  let fabOpen = $state(false);
+  const fab = $derived(theme.design === "material" ? fabs[tab] : null);
+  $effect(() => {
+    void tab;
+    fabOpen = false;
+  });
+  $effect(() => {
+    if (fabOpen) return backable(() => void (fabOpen = false));
+  });
 </script>
 
 {#snippet tabs()}
@@ -370,6 +384,20 @@
       {/each}
     {/key}
   </div>
+
+  {#if fab}
+    {#if fabOpen}
+      <button class="fab-shade" onclick={() => (fabOpen = false)} aria-label={t.common.close}></button>
+      <div class="fab-menu">
+        {#each fab.items as item (item.label)}
+          <button onclick={() => ((fabOpen = false), item.run())}><item.icon size={22} /> {item.label}</button>
+        {/each}
+      </div>
+    {/if}
+    <button class="fab" class:open={fabOpen} aria-expanded={fab.items.length > 1 ? fabOpen : undefined} onclick={() => (fab.items.length > 1 ? (fabOpen = !fabOpen) : fab.items[0].run())}>
+      <fab.icon size={24} /> <span>{fab.label}</span>
+    </button>
+  {/if}
 
   {#if short}
     <!-- Phone sideways: the bottom bar in one row, search and settings at its ends (no app bar). -->

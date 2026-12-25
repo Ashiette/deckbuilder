@@ -5,10 +5,13 @@
   // PC: the same rows, several across, planned decks in a side column.
   import { onDataChanged } from "$lib/undo.svelte";
   import { t } from "$lib/i18n";
+  import { fabs } from "$lib/fab.svelte";
   const td = t.decks;
   import { onMount, tick } from "svelte";
   import DeckImportView from "$lib/DeckImportView.svelte";
   import Plus from "@lucide/svelte/icons/plus";
+  import Hammer from "@lucide/svelte/icons/hammer";
+  import Download from "@lucide/svelte/icons/download";
   import ArrowUpDown from "@lucide/svelte/icons/arrow-up-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import X from "@lucide/svelte/icons/x";
@@ -48,7 +51,7 @@
   // Phone sideways: the rows two across.
   const middle = $derived(screen.size === "middle");
   // Tablet tiles: the text lies on darkened art, in the light theme too, so it takes the dark theme's colours.
-  const onArt = $derived(middle && !theme.dark && theme.design === "khonsu" ? designStyle("khonsu", theme.palette, true) + ";color:var(--text)" : undefined);
+  const onArt = $derived(middle && !theme.dark && (theme.design === "khonsu" || theme.design === "material") ? designStyle(theme.design, theme.palette, true) + ";color:var(--text)" : undefined);
   const short = $derived(screen.size === "short");
 
   type Sort = "played" | "name" | "games" | "bracket";
@@ -186,6 +189,15 @@
       deleteBusy = false;
     }
   }
+
+  // Material's floating button.
+  $effect(() => {
+    fabs.decks =
+      open === null && !importing && !picking
+        ? { label: td.newDeck, icon: Plus, items: [{ label: td.buildFromOwned, icon: Hammer, run: () => go("build") }, { label: td.importList, icon: Download, run: () => (importing = true) }] }
+        : null;
+    return () => (fabs.decks = null);
+  });
 </script>
 
 {#snippet art(d: HomeDeck)}

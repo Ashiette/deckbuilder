@@ -214,7 +214,8 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
     - Designs (round 43, mock-ups `shots/mockups/round43`): the default look stays; Strata (solid sheets, each deck its
       colour), Phases (each deck a moon, full when it is ready: `src/lib/moon.ts`), Current (black and white, names
       stretched to their line by `fit.svelte.ts`, lines bent by the data: `flow.ts`) and Confluence (rose, indigo, lime; pictures and life
-      totals in drops, drawn in its stylesheet) done 2026-12-25; to try on the phone.
+      totals in drops, drawn in its stylesheet) done 2026-12-25; Material (Material 3: tones of the art, a floating main
+      button per page `fab.svelte.ts`, a rail of tabs on tablet and PC) done 2026-12-25; to try on the phone.
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
     both syncing like the phone.
 

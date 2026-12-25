@@ -22,6 +22,7 @@
   import Sheet from "$lib/Sheet.svelte";
   import CollectionAddSheet from "$lib/CollectionAddSheet.svelte";
   import { locale, t } from "$lib/i18n";
+  import { fabs } from "$lib/fab.svelte";
   const tc = t.collection;
   import CardDetailView from "$lib/CardDetailView.svelte";
   import CollectionCardPane from "$lib/CollectionCardPane.svelte";
@@ -43,6 +44,7 @@
   import Sparkles from "@lucide/svelte/icons/sparkles";
   import Minus from "@lucide/svelte/icons/minus";
   import Plus from "@lucide/svelte/icons/plus";
+  import ScanLine from "@lucide/svelte/icons/scan-line";
   import { BAR, barKey, buildGroups, capitalise, rarityGroup, type GroupBy } from "$lib/grouping";
 
   const active = tabActive();
@@ -396,6 +398,15 @@
   onMount(() => onDataChanged(load));
   const GROUPS: [GroupBy, string, string][] = (["colour", "type", "set", "box"] as GroupBy[]).map((k) => [k, ...tc.groups[k]]);
   const GROUP_LABEL = (k: GroupBy) => tc.groups[k][0];
+
+  // Material's floating button.
+  $effect(() => {
+    fabs.collection =
+      !open && !adding && !scanning && !(showFilters && !pc) && !showGroup && !showMore && !peek
+        ? { label: tc.addCards, icon: Plus, items: [{ label: t.scan.title, icon: ScanLine, run: () => (scanning = true) }, { label: tc.addCards, icon: Plus, run: () => (adding = true) }] }
+        : null;
+    return () => (fabs.collection = null);
+  });
 </script>
 
 <svelte:window onkeydown={keys} />
