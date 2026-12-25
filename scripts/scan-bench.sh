@@ -12,9 +12,14 @@ WORK=src-tauri/target/scan
 [ -f "$WORK/photos/photos.json" ] || python3 scan-core/train/photos.py "$WORK/png" "$WORK/small" "$WORK/photos"
 [ -f "$WORK/photos-fr/photos.json" ] || python3 scan-core/train/photos.py "$WORK/french" "$WORK/small" "$WORK/photos-fr"
 [ -f "$WORK/photos-none/photos.json" ] || python3 scan-core/train/photos.py --none "$WORK/small" "$WORK/photos-none"
-(cd scan-core && cargo build --release --bin scan-bench)
+(cd scan-core && cargo build --release --bin scan-bench --bin scan-tables)
 BENCH=scan-core/target/release/scan-bench
 echo "== Cards"; "$BENCH" scan-core/data/cards.scan "$WORK/photos" "$@"
 echo "== French cards"; "$BENCH" scan-core/data/cards.scan "$WORK/photos-fr" "$@"
 echo "== No card in the frame"; "$BENCH" scan-core/data/cards.scan "$WORK/photos-none" --unknown | tail -4
 echo "== Cards it does not know"; "$BENCH" scan-core/data/cards.scan "$WORK/photos" --unknown | tail -3
+# Tables with several cards (docs/SCANNING.md says how to make them).
+if [ -f "$WORK/tab-b/photos.json" ]; then
+  echo "== Several cards on a table: how many, outlined, corners exact, named, named wrongly"
+  scan-core/target/release/scan-tables scan-core/data/cards.scan "$WORK/tab-b" | grep "^[0-9]"
+fi

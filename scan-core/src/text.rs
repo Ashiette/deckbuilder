@@ -11,7 +11,7 @@ pub const CORNER: [f32; 4] = [0.055, 0.915, 0.24, 0.985];
 /// The copyright line before 2015, with the number at its end since 1998.
 pub const COPYRIGHT: [f32; 4] = [0.06, 0.915, 0.83, 0.968];
 
-const LANGS: [(&str, &str); 11] = [
+pub const LANGS: [(&str, &str); 11] = [
     ("EN", "en"), ("FR", "fr"), ("DE", "de"), ("IT", "it"), ("ES", "es"), ("SP", "es"), ("PT", "pt"),
     ("JP", "ja"), ("RU", "ru"), ("KR", "ko"), ("CS", "zhs"),
 ];
@@ -191,7 +191,7 @@ pub fn printed_set(ix: &Index, i: u32) -> String {
 pub struct Titles {
     grams: HashMap<[u8; 3], Vec<u32>>,
     /// Position in the index's names, the title's letters, and the card's name.
-    titles: Vec<(String, u32)>,
+    titles: Vec<(String, u32, usize)>,
 }
 
 fn letters(s: &str) -> String {
@@ -256,9 +256,22 @@ impl Titles {
             for g in grams(&title) {
                 t.grams.entry(g).or_default().push(t.titles.len() as u32);
             }
-            t.titles.push((title, s.name));
+            t.titles.push((title, s.name, ix.names[s.name as usize].len()));
         }
         t
+    }
+
+    /// The cards whose title starts with this text; its last letter may be cut in two.
+    pub fn starting(&self, text: &str) -> Vec<u32> {
+        let mut text = letters(text);
+        text.pop();
+        if text.len() < 4 {
+            return Vec::new();
+        }
+        let mut all: Vec<u32> = self.titles.iter().filter(|t| t.0.starts_with(&text)).map(|t| t.1).collect();
+        all.sort();
+        all.dedup();
+        all
     }
 
     /// The card whose title is the closest to this text, and how alike they are.
@@ -282,7 +295,8 @@ impl Titles {
             let start = if text.len() <= title.len() + 4 { &text[..text.len().min(title.len())] } else { &text };
             alike(&text, title).max(alike(start, title) - 0.04)
         };
-        let best = top.iter().map(|&(t, _)| (t, score(t))).max_by(|a, b| a.1.total_cmp(&b.1))?;
+        // "Swamp" is the land, not the token "Swamp // Swamp": among equals, the shortest name.
+        let best = top.iter().map(|&(t, _)| (t, score(t))).max_by(|a, b| a.1.total_cmp(&b.1).then(self.titles[b.0 as usize].2.cmp(&self.titles[a.0 as usize].2)))?;
         (best.1 >= 0.7).then(|| (self.titles[best.0 as usize].1, best.1))
     }
 }

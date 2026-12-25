@@ -120,7 +120,7 @@ macro_rules! all_handlers {
             commands::find_cards,
             commands::add_to_box,
             commands::scan_ready,
-            commands::scan_card,
+            commands::scan_cards,
             commands::scan_photo,
             commands::scan_update,
             commands::scan_close,

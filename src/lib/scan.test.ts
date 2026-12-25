@@ -5,71 +5,81 @@ import { addLine, already, cut, settle, Watcher } from "./scan.ts";
 
 const card = (name, id = name, more = {}) => ({
   printings: [{ scryfall_id: id, name, has_normal: true, has_foil: true }, { scryfall_id: id + "-other", name, has_normal: true, has_foil: true }],
-  exact: true, lang: null, foil: null, difference: 50, ...more,
+  exact: true, lang: null, foil: null, difference: 50, read: [], ...more,
 });
+
+const at = (x, y, found, more = {}) => ({ corners: [[x, y], [x + 0.2, y], [x + 0.2, y + 0.3], [x, y + 0.3]], sure: 0.9, shows: 1, found, ...more });
+const names = (marks) => marks.map((m) => m.found.printings[0].name);
 
 test("a card counts once, after two pictures that agree", () => {
   const w = new Watcher();
-  assert.equal(w.see(card("Sol Ring")), null);
-  assert.equal(w.see(card("Sol Ring")).printings[0].name, "Sol Ring");
-  for (let i = 0; i < 10; i++) assert.equal(w.see(card("Sol Ring")), null, "still under the camera");
-  assert.equal(w.state, "counted");
+  const sol = () => [at(0.1, 0.1, card("Sol Ring"))];
+  assert.deepEqual(w.see(sol()), []);
+  assert.equal(w.marks[0].state, "reading");
+  assert.deepEqual(names(w.see(sol())), ["Sol Ring"]);
+  for (let i = 0; i < 10; i++) assert.deepEqual(w.see(sol()), [], "still under the camera");
+  assert.equal(w.marks[0].state, "counted");
+  assert.deepEqual(w.known, ["Sol Ring"]);
 });
 
-const none = (w) => (w.see(null), w.see(null)); // a quick look, then a thorough one
-
-test("the next copy of the same card counts once the first is gone", () => {
+test("several cards at once are followed apart, also while the camera moves", () => {
   const w = new Watcher();
-  w.see(card("Sol Ring"));
-  assert.ok(w.see(card("Sol Ring")));
-  assert.equal(w.known, "Sol Ring");
-  none(w), none(w);
-  assert.equal(w.see(card("Sol Ring")), null, "glare for a moment is not a card taken away");
-  none(w), none(w), none(w);
-  assert.equal(w.known, null);
-  w.see(card("Sol Ring"));
-  assert.ok(w.see(card("Sol Ring")));
+  w.see([at(0.1, 0.1, card("Fog")), at(0.4, 0.1, card("Opt"))]);
+  assert.deepEqual(names(w.see([at(0.6, 0.3, card("Opt")), at(0.3, 0.3, card("Fog"))])).sort(), ["Fog", "Opt"]);
+  assert.deepEqual(names(w.see([at(0.6, 0.3, card("Opt")), at(0.3, 0.3, card("Fog")), at(0.1, 0.6, card("Duress"))])), []);
+  assert.deepEqual(names(w.see([at(0.1, 0.6, card("Duress")), at(0.3, 0.3, card("Fog"))])), ["Duress"]);
 });
 
-test("a quick look that finds nothing is followed by a thorough one, and does not count", () => {
+test("a card seen but not recognised is outlined and never counts", () => {
   const w = new Watcher();
-  assert.equal(w.deep, false);
-  w.see(null);
-  assert.equal(w.deep, true);
-  w.see(card("Fog"));
-  assert.equal(w.deep, false);
-  w.see(null); // a tilted card: only the thorough looks see it
-  assert.ok(w.see(card("Fog")));
+  for (let i = 0; i < 6; i++) assert.deepEqual(w.see([at(0.1, 0.1, null)]), []);
+  assert.deepEqual(w.marks.map((m) => m.state), ["seen"]);
+  assert.deepEqual(w.see([]), []);
+  assert.deepEqual(w.marks, []);
 });
 
-test("the first picture is a glance, the next one reads the printing", () => {
+test("glare for a moment is not another card, a card taken away may come back", () => {
   const w = new Watcher();
-  assert.equal(w.glance, true);
-  w.see(card("Fog", "a", { exact: false }));
-  assert.equal(w.glance, false);
-  assert.equal(w.see(card("Fog", "b")).printings[0].scryfall_id, "b", "what was read wins over the glance");
-  assert.equal(w.glance, true);
+  const opt = () => [at(0.1, 0.1, card("Opt"))];
+  w.see(opt()), w.see(opt());
+  w.see([at(0.1, 0.1, null)]);
+  assert.equal(w.marks[0].state, "counted", "same place: the same card");
+  for (let i = 0; i < 4; i++) w.see([]);
+  assert.deepEqual(w.known, ["Opt"]);
+  w.see([]);
+  assert.deepEqual(w.known, []);
+  w.see(opt());
+  assert.deepEqual(names(w.see(opt())), ["Opt"], "the list then says it is there already");
+});
+
+test("two copies side by side are two marks; the list decides", () => {
+  const w = new Watcher();
+  const both = () => [at(0.1, 0.1, card("Opt", "a")), at(0.6, 0.1, card("Opt", "b"))];
+  w.see(both());
+  const counted = w.see(both());
+  assert.deepEqual(counted.map((m) => m.found.printings[0].scryfall_id), ["a", "b"], "two printings stay apart");
+  assert.equal(new Set(counted.map((m) => m.key)).size, 2);
 });
 
 test("one wrong picture between two cards does not count", () => {
   const w = new Watcher();
-  w.see(card("Sol Ring"));
-  assert.ok(w.see(card("Sol Ring")));
-  assert.equal(w.see(card("Fog")), null);
-  assert.equal(w.see(card("Forest")), null);
-  assert.equal(w.see(card("Arcane Signet")), null);
-  assert.equal(w.see(card("Arcane Signet")).printings[0].name, "Arcane Signet");
+  w.see([at(0.1, 0.1, card("Fog"))]), w.see([at(0.1, 0.1, card("Fog"))]);
+  assert.deepEqual(w.see([at(0.1, 0.1, card("Wrong"))]), []);
+  assert.deepEqual(w.see([at(0.1, 0.1, card("Opt"))]), []);
+  assert.deepEqual(w.see([at(0.1, 0.1, card("Opt"))]).length, 1);
 });
 
-test("an uncertain printing is given more pictures, then counts as uncertain", () => {
+test("an uncertain printing is given more pictures, and waits while another card is read", () => {
   const w = new Watcher();
-  const vague = card("Hill Giant", "a", { exact: false });
-  for (let i = 0; i < 3; i++) assert.equal(w.see(vague), null);
-  assert.equal(w.see(vague).exact, false);
+  const doubt = { exact: false, read: ["blur"] };
+  for (let i = 0; i < 3; i++) assert.deepEqual(w.see([at(0.1, 0.1, card("Forest", "a", doubt))]), []);
+  assert.equal(w.see([at(0.1, 0.1, card("Forest", "a", doubt))])[0].found.exact, false);
+
   const v = new Watcher();
-  v.see(vague);
-  v.see(vague);
-  assert.equal(v.see(card("Hill Giant", "b")).printings[0].scryfall_id, "b", "the exact one wins as soon as it is read");
+  const turn = (own, other) => v.see([at(0.1, 0.1, card("Forest", "a", { exact: false, read: own })), at(0.6, 0.1, card("Swamp", "b", { exact: false, read: other }))]);
+  for (let i = 0; i < 3; i++) assert.deepEqual(turn([], ["blur"]), []);
+  assert.deepEqual(names(turn([], ["blur"])), ["Swamp"], "the other one was not read yet: it waits");
+  assert.equal(v.marks.find((m) => m.found.printings[0].name === "Forest").state, "reading");
 });
 
 test("readings that disagree are not certain; language and foil are kept from any of them", () => {
@@ -100,15 +110,8 @@ test("a card already in the list is not counted again by itself", () => {
   assert.equal(already(lines, card("Fog", "c")), undefined);
 });
 
-test("the cut shows the frame with its margin, whatever the screen's shape", () => {
-  const near = (a, b) => assert.ok(Math.abs(a - b) < 0.002, `${a} ${b}`);
-  // An upright phone: the camera's picture is wider than the screen, its sides are hidden.
-  const c = cut({ w: 1080, h: 1920 }, { w: 400, h: 850 }, { x: 60, y: 200, w: 280, h: 391 });
-  [0.1, 0.08, 0.9, 0.92].forEach((v, i) => near(c.guide[i], v));
-  near((c.w / c.h) * (391 / 280) * (1.19 / 1.25), 1);
-  assert.ok(c.x >= 0 && c.x + c.w <= 1080);
-  // A frame at the picture's edge: the margin stops there, and the guide still points at the frame.
-  const e = cut({ w: 1000, h: 1000 }, { w: 500, h: 500 }, { x: 0, y: 0, w: 250, h: 349 });
-  near(e.guide[0], 0);
-  near(e.guide[2] * e.w, 500);
+test("the cut is what the screen shows of the camera's picture", () => {
+  assert.deepEqual(cut({ w: 1080, h: 1920 }, { w: 360, h: 640 }), { x: 0, y: 0, w: 1080, h: 1920 });
+  assert.deepEqual(cut({ w: 1080, h: 1920 }, { w: 360, h: 400 }), { x: 0, y: 360, w: 1080, h: 1200 });
+  assert.deepEqual(cut({ w: 1920, h: 1080 }, { w: 400, h: 400 }), { x: 420, y: 0, w: 1080, h: 1080 });
 });

@@ -1,9 +1,10 @@
 <script lang="ts">
-  // Scan cards: put a card in the frame and it is recognised (scan-core, on this device, no network),
+  // Scan cards: every card under the camera is outlined, named (scan-core, on this device, no network) and
   // listed below with its copies, printing, foil and language, then everything goes into a box.
   // Where there is no camera (the Linux app, a refused permission), photos are read instead.
   // Always dark, like the Playmat: the camera's picture fills it.
   import { onMount, untrack } from "svelte";
+  import Check from "@lucide/svelte/icons/check";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import Flashlight from "@lucide/svelte/icons/flashlight";
@@ -18,7 +19,7 @@
   import Sheet from "$lib/Sheet.svelte";
   import { locale, t } from "$lib/i18n";
   import {
-    addScanned, cardImage, keep, places, remember, scanCard, scanClose, scanPhoto, scanReady, scanUpdate,
+    addScanned, cardImage, keep, places, remember, scanCards, scanClose, scanPhoto, scanReady, scanUpdate,
     type Place, type Scanned, type ScanPrinting,
   } from "$lib/api";
   import { cn } from "$lib/cardnames.svelte";
@@ -26,7 +27,7 @@
   import { accentVars, themeVars } from "$lib/palette";
   import { portal } from "$lib/portal";
   import { buzz } from "$lib/prefs.svelte";
-  import { addLine, already, cut, Watcher, type ScanLine } from "$lib/scan";
+  import { addLine, already, cut, Watcher, type Mark, type ScanLine } from "$lib/scan";
   import { theme } from "$lib/theme.svelte";
   import { keepScreenOn } from "$lib/wakelock";
 
@@ -48,10 +49,11 @@
   const unsure = $derived(lines.filter((l) => !l.certain).length);
 
   let video: HTMLVideoElement | undefined = $state();
-  let frame: HTMLElement | undefined = $state();
   let camera = $state<"starting" | "on" | "none" | "refused">("starting");
   let paused = $state(false);
-  let mood = $state<Watcher["state"]>("empty");
+  let marks = $state<Mark[]>([]);
+  /** Marks (by key) whose card was already in the list: only a tap adds a copy. */
+  let listed = $state<number[]>([]);
   let note = $state("");
   let error = $state("");
   let busy = $state("");
@@ -59,11 +61,6 @@
   let light = $state<boolean | null>(null);
   let choosing = $state<ScanLine | null>(null);
   let emptying = $state(false);
-  let flash = $state(0);
-  /** The card under the camera, once counted or found in the list: a tap adds another copy of it. */
-  let last = $state<Scanned | null>(null);
-  let again = $state(false);
-
   let boxes = $state<Place[]>([]);
   let box = $state<number | "new" | null>(remember("addToBox", null));
   let newBox = $state("");
@@ -154,20 +151,18 @@
   /** One picture after the other, as fast as they are read, while this camera stream lives. */
   async function look(mine: MediaStream) {
     while (!gone && stream === mine) {
-      if (paused || choosing || emptying || busy || !video?.videoWidth || !frame) {
+      if (paused || choosing || emptying || busy || !video?.videoWidth) {
         await wait(150);
         continue;
       }
       const began = performance.now();
       try {
-        const [v, f] = [video.getBoundingClientRect(), frame.getBoundingClientRect()];
-        const c = cut({ w: video.videoWidth, h: video.videoHeight }, { w: v.width, h: v.height }, { x: f.x - v.x, y: f.y - v.y, w: f.width, h: f.height });
-        const found = await scanCard(await jpeg(video, c.x, c.y, c.w, c.h, 1440, 0.86), c.guide, watcher.deep, watcher.glance, watcher.known);
+        const v = video.getBoundingClientRect();
+        const c = cut({ w: video.videoWidth, h: video.videoHeight }, { w: v.width, h: v.height });
+        const cards = await scanCards(await jpeg(video, c.x, c.y, c.w, c.h, 1440, 0.86), watcher.known);
         if (gone || paused) continue;
-        const counted = watcher.see(found);
-        mood = watcher.state;
-        if (mood !== "counted") last = null;
-        if (counted) count(counted);
+        for (const m of watcher.see(cards)) if (!count(m.found!)) listed.push(m.key);
+        marks = watcher.marks;
         error = "";
       } catch (e) {
         error = String(e);
@@ -178,14 +173,16 @@
     }
   }
 
-  /** A tap on the camera's picture: another copy of the card that is there. */
-  function another() {
-    if (!last) return;
-    addLine(lines, last);
-    again = false;
-    flash++;
+  /** A tap on a card in the camera's picture: another copy of it. */
+  function another(m: Mark) {
+    if (m.state !== "counted" || !m.found || m.found.printings[0].token) return;
+    addLine(lines, $state.snapshot(m.found) as Scanned);
+    listed = listed.filter((k) => k !== m.key);
     buzz(15);
   }
+
+  /** Copies of a mark's card in the list. */
+  const copies = (m: Mark) => (m.found && lines.length ? (already(lines, m.found)?.qty ?? 0) : 0);
 
   /** Lists a card, once: identical cards are only added by a tap. False: it was already there. */
   function count(found: Scanned): boolean {
@@ -195,17 +192,13 @@
       buzz(30);
       return true;
     }
-    note = "";
-    last = $state.snapshot(found) as Scanned;
-    again = !!already(lines, found);
-    if (again) return false;
+    if (already(lines, found)) return false;
     addLine(lines, found);
-    flash++;
     buzz(found.exact ? 15 : 40);
     return true;
   }
 
-  /** Photos of cards, one card each. */
+  /** Photos, with one or several cards each. */
   async function photos(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
     const files = [...(input.files ?? [])];
@@ -217,16 +210,15 @@
       busy = ts.readingPhoto(i + 1, files.length);
       try {
         const img = await createImageBitmap(file);
-        const found = await scanPhoto(await jpeg(img, 0, 0, img.width, img.height, 1900, 0.9));
+        const cards = (await scanPhoto(await jpeg(img, 0, 0, img.width, img.height, 1900, 0.9))).filter((c) => c.found);
         img.close();
-        if (!found) missed++;
-        else if (!count(found)) twice++;
+        if (!cards.length) missed++;
+        for (const c of cards) if (!count(c.found!)) twice++;
       } catch {
         missed++;
       }
     }
     busy = "";
-    last = null;
     note = [missed && ts.notFound(missed), twice && ts.photosAgain(twice)].filter(Boolean).join(" ") || note;
   }
 
@@ -272,9 +264,17 @@
     }
   }
 
+  const unknown = $derived(marks.filter((m) => m.state !== "counted").length);
   const says = $derived(
-    camera === "starting" ? ts.starting : paused ? ts.pause : mood === "reading" ? ts.holdOn : last ? (again ? ts.again : ts.nextCard) : ts.aim,
+    camera === "starting" ? ts.starting : paused ? ts.pause : !marks.length ? ts.aim : unknown ? ts.reading(unknown) : ts.allRead,
   );
+  /** Where a mark's name goes: on its title, which shows even when other cards lie on it. */
+  const place = (m: Mark) => {
+    const [a, b, , d] = m.corners;
+    const at = (i: 0 | 1) => (a[i] + b[i]) / 2 + (d[i] - a[i]) * 0.07;
+    const wide = Math.abs(b[0] - a[0]) * 100;
+    return `left:${Math.min(82, Math.max(18, at(0) * 100))}%;top:clamp(84px + env(safe-area-inset-top), ${at(1) * 100}%, 100% - 62px);max-width:${Math.min(70, Math.max(36, wide))}%`;
+  };
   const day = (d: string) => new Date(d).toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" });
 </script>
 
@@ -290,12 +290,22 @@
     {#if camera === "on" || camera === "starting"}
       <!-- svelte-ignore a11y_media_has_caption -->
       <video bind:this={video} playsinline muted autoplay></video>
-      <div class="hole">
-        <div class="frame {mood}" class:again class:paused bind:this={frame}>
-          {#key flash}{#if flash}<i class="flash"></i>{/if}{/key}
-        </div>
+      <!-- An outline on every card seen; its name is a button: a tap adds another copy. -->
+      <div class="marks" class:paused>
+        <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+          {#each marks as m (m.key)}
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <polygon class={m.state} class:listed={listed.includes(m.key)} points={m.corners.map((c) => c.join(",")).join(" ")} onclick={() => another(m)} />
+          {/each}
+        </svg>
+        {#each marks.filter((m) => m.found) as m (m.key)}
+          {@const n = copies(m)}
+          <button class="name {m.state}" class:listed={listed.includes(m.key)} style={place(m)} disabled={m.state !== "counted"} onclick={() => another(m)} aria-label={m.state === "counted" ? ts.addCopy(cn(m.found!.printings[0].name)) : null}>
+            {#if m.state === "counted"}{#if listed.includes(m.key)}<Plus size={14} />{:else}<Check size={14} />{/if}{/if}
+            <span>{cn(m.found!.printings[0].name)}</span>{#if n > 1}<b>×{n}</b>{/if}
+          </button>
+        {/each}
       </div>
-      {#if last && !paused}<button class="tap" onclick={another} aria-label={ts.addCopy(cn(last.printings[0].name))}></button>{/if}
       <p class="says" role="status">{busy || says}</p>
     {:else}
       <div class="nocam">
@@ -391,7 +401,7 @@
   <Sheet label={ts.clear} onclose={() => (emptying = false)}>
     <h3 class="sheet-title">{ts.clearSure}</h3>
     <div class="acts">
-      <button class="danger" onclick={() => ((lines = []), (last = null), watcher.forget(), (emptying = false))}>{ts.clear}</button>
+      <button class="danger" onclick={() => ((lines = []), (marks = []), (listed = []), watcher.forget(), (emptying = false))}>{ts.clear}</button>
       <button onclick={() => (emptying = false)}>{t.common.cancel}</button>
     </div>
   </Sheet>
@@ -460,63 +470,75 @@
   .off {
     opacity: 0.5;
   }
-  /* The frame: a card's shape, as big as fits; the rest of the picture is darkened. */
-  .hole {
-    position: absolute;
-    inset: calc(68px + env(safe-area-inset-top)) 14px 50px;
-    display: grid;
-    place-items: center;
-    container-type: size;
-  }
-  .frame {
-    position: relative;
-    width: min(100cqw, 100cqh * 63 / 88);
-    aspect-ratio: 63 / 88;
-    border-radius: 4.75% / 3.4%;
-    border: 2px solid rgba(255, 255, 255, 0.85);
-    box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.45);
-    transition: border-color 150ms;
-  }
-  .frame.reading {
-    border-color: var(--a1);
-  }
-  .frame.counted {
-    border-color: var(--win);
-  }
-  .frame.counted.again {
-    border-color: var(--warn);
-  }
-  /* The whole picture can be tapped; the header stays above it. */
-  .tap {
+  .marks,
+  .marks svg {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
-    border: 0;
-    border-radius: 0;
-    background: none;
+  }
+  .marks.paused {
+    opacity: 0.5;
+  }
+  /* State by line style and width too, not by colour alone. */
+  polygon {
+    fill: transparent;
+    stroke: rgba(255, 255, 255, 0.85);
+    stroke-width: 2px;
+    stroke-dasharray: 5 5;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  polygon.reading {
+    stroke: var(--a1);
+    stroke-dasharray: none;
+  }
+  polygon.counted {
+    stroke: var(--win);
+    stroke-width: 3.5px;
+    stroke-dasharray: none;
+    fill: color-mix(in srgb, var(--win) 14%, transparent);
     cursor: pointer;
   }
-  .tap:focus-visible {
-    outline: 3px solid var(--a1);
-    outline-offset: -6px;
+  polygon.counted.listed {
+    stroke: var(--warn);
+    fill: color-mix(in srgb, var(--warn) 14%, transparent);
   }
-  .frame.paused {
-    border-style: dashed;
-  }
-  .flash {
+  .name {
     position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: var(--win);
-    opacity: 0;
-    animation: flash 350ms ease-out;
-    pointer-events: none;
+    transform: translate(-50%, -50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 24px;
+    padding: 1px 8px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.78);
+    color: #fff;
+    font-size: 12.5px;
+    opacity: 1;
   }
-  @keyframes flash {
-    from {
-      opacity: 0.55;
-    }
+  .name :global(svg) {
+    flex: none;
+  }
+  .name span {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .name.counted {
+    border-color: var(--win);
+  }
+  .name.counted.listed {
+    border-color: var(--warn);
+  }
+  /* A finger is wider than the name is high. */
+  .name::after {
+    content: "";
+    position: absolute;
+    inset: -10px 0;
   }
   .says {
     position: absolute;

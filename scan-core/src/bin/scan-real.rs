@@ -8,10 +8,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let list: Vec<serde_json::Value> = serde_json::from_slice(&std::fs::read(format!("{}/list.json", a[2]))?)?;
     let one = |p: &serde_json::Value| {
         let jpeg = std::fs::read(format!("{}/{}", a[2], p["file"].as_str().unwrap())).unwrap();
-        match serde_json::from_value::<[f32; 4]>(p["guide"].clone()) {
-            Ok(g) => scanner.recognise_jpeg(&jpeg, g).unwrap(),
-            Err(_) => scanner.recognise_photo(&jpeg).unwrap(),
-        }
+        scanner.recognise_jpeg(&jpeg, serde_json::from_value(p["guide"].clone()).unwrap_or([0.1, 0.1, 0.9, 0.9])).unwrap()
     };
     let began = std::time::Instant::now();
     let found: Vec<_> = std::thread::scope(|sc| {

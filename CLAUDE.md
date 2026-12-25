@@ -76,8 +76,8 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src-tauri/src/sync_db.rs` | Records as sync/backup data (permanent `uid`s), applying received ones, JSON backup, TXT decklists |
 | `src-tauri/src/sync_client.rs` | Talking to the sync server (a new address = a first sync again) |
 | `src-tauri/src/scan.rs` | The card scanner's app side: loading it, learning new sets (`<app data>/cards.scan`) |
-| `scan-core/` | The card scanner itself, offline: outline, fingerprint (own small network), small print, printing; `train/` = how its networks are made. Read `docs/SCANNING.md` first |
-| `src/lib/ScanView.svelte`, `scan.ts` | Scan screen (camera or photos) and when a card counts: an identical card is only added again by a tap; tested by `npm test` |
+| `scan-core/` | The card scanner itself, offline: every card of the picture (also covered or cut off), fingerprint, small print, printing (own small networks); `train/` = how its networks are made. Read `docs/SCANNING.md` first |
+| `src/lib/ScanView.svelte`, `scan.ts` | Scan screen (camera or photos, several cards at once) and when a card counts: an identical card is only added again by a tap; tested by `npm test` |
 | `sync-core/` | Sync wire format and conflict rules, shared by the app and the server |
 | `server/` | `deckbuilder-server` for Linux (axum, systemd unit, `install.sh`) |
 | `server-php/` | The same server in PHP + SQLite for web hosts (`index.php`, `config.example.php`, `.htaccess`) |

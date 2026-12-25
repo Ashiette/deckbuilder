@@ -48,10 +48,18 @@ impl Sides {
 
     /// Better corners than these, which are off by a few hundredths of the card at most.
     pub fn better(&self, img: &Gray, card: &Quad) -> Quad {
+        self.better_where(img, card, [true; 4])
+    }
+
+    /// Only the sides that can be seen (left, right, top, bottom); the others stay.
+    pub fn better_where(&self, img: &Gray, card: &Quad, seen: [bool; 4]) -> Quad {
         const S: usize = 2;
         let m = Homography::unit_to(card);
         // Each side as a line through two points of the card.
         let ends: [[Point; 2]; 4] = std::array::from_fn(|side| {
+            if !seen[side] {
+                return [place(side, 0.0, 0.0), place(side, 0.0, 1.0)];
+            }
             let mut x = Vec::with_capacity(ACROSS * ALONG);
             for t in 0..ALONG {
                 for a in 0..ACROSS {

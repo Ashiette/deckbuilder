@@ -176,13 +176,12 @@ impl Index {
 
     /// The closest sides, best first: (position, how different).
     /// A quick count of the differing bits picks a few thousand, which are then compared with care.
-    pub fn closest(&self, m: &Matcher, n: usize) -> Vec<(u32, u16)> {
-        const CARE: usize = 2500;
+    pub fn closest(&self, m: &Matcher, n: usize, care: usize) -> Vec<(u32, u16)> {
         let count = self.counts(m.bits());
         let mut hist = [0usize; BYTES * 8 + 1];
         count.iter().for_each(|&c| hist[c as usize] += 1);
         let mut kept = 0;
-        let limit_count = hist.iter().position(|&h| { kept += h; kept >= CARE }).unwrap_or(hist.len()) as u16;
+        let limit_count = hist.iter().position(|&h| { kept += h; kept >= care }).unwrap_or(hist.len()) as u16;
         let mut best: Vec<(u32, u16)> = Vec::with_capacity(n + 1);
         let mut limit = u16::MAX;
         for (i, _) in count.iter().enumerate().filter(|(_, c)| **c <= limit_count) {

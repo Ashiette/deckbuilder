@@ -37,8 +37,9 @@ def lit(r, x):
     x = np.clip(x, 0, 255); grey = x.mean(2, keepdims=True)
     return np.clip(grey + (x - grey) * r.uniform(0.7, 1.4), 0, 255).astype(np.float32)
 
+FAR = float(os.environ.get("FAR", 1))                      # corners more than usually off: for covered cards
 def spoil(r, img):
-    s = r.choice([0.003, 0.012, 0.026], p=[0.5, 0.35, 0.15])
+    s = r.choice([0.003, 0.012, 0.026], p=[0.5, 0.35, 0.15]) * FAR
     q = FLAT + r.normal(0, s, (1, 2)) + r.normal(0, s, (4, 2)) * 0.7 + (FLAT - 0.5) * r.normal(0, s)
     back = tuple(float(v) for v in r.uniform(0, 255, 3))
     x = draw(img, q, back).astype(np.float32)

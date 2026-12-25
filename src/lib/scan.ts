@@ -1,6 +1,6 @@
 // The scanner's rules, apart from the camera: when a card seen in the camera's pictures is counted, and
 // the list of scanned cards. Pure: tested by `npm test`.
-import type { Scanned, ScanPrinting } from "$lib/api";
+import type { Scanned, ScanPrinting, SeenCard } from "$lib/api";
 
 /** A line of the list: copies of one printing, foil or not, in one language. */
 export type ScanLine = {
@@ -14,86 +14,99 @@ export type ScanLine = {
   qty: number;
 };
 
-/** Pictures in a row that must show the same card before it counts. */
+/** Pictures that must show the same card before it counts. */
 const AGREE = 2;
 /** More pictures given to read the exact printing, when the card itself is known. */
 const PATIENCE = 4;
-/** Thorough looks without the card before the same card is read again (`already` then decides). */
-const GONE = 3;
+/** Pictures without a card before it is taken for gone (`already` then decides if it comes back). */
+const GONE = 5;
+/** How far a card can move between two pictures and be the same one, as a part of the picture. */
+const NEAR = 0.08;
 
-/** Watches the camera's pictures one after the other: feed it each answer, it says when a card counts. */
+/** A card on the camera's picture: its outline, and how far it is. */
+export type Mark = {
+  key: number;
+  corners: [number, number][];
+  /** A card not recognised yet, one being read, or one that counted. */
+  state: "seen" | "reading" | "counted";
+  /** What it is, once known; for a card that counted, the answer that counted. */
+  found: Scanned | null;
+};
+
+type Track = Mark & { name: string; seen: Scanned[]; tries: number; away: number };
+
+const middle = (c: [number, number][]) => [c.reduce((n, p) => n + p[0], 0) / 4, c.reduce((n, p) => n + p[1], 0) / 4];
+const apart = (a: Mark, c: SeenCard) => {
+  const [m, n] = [middle(a.corners), middle(c.corners)];
+  return Math.hypot(m[0] - n[0], m[1] - n[1]);
+};
+
+/** Follows every card under the camera from one picture to the next: feed it each answer, it says which cards
+ *  count. A card counts once for as long as it stays in view. */
 export class Watcher {
-  #name = "";
-  #seen: Scanned[] = [];
-  /** The card just counted, still under the camera. */
-  #done = "";
-  #away = 0;
+  #tracks: Track[] = [];
+  #next = 1;
+  /** What the screen draws. */
+  marks: Mark[] = [];
 
-  /** The next picture deserves a thorough look: the quick one found nothing. */
-  deep = false;
-  /** What the screen says: nothing seen, a card being read, or waiting for the next one. */
-  state: "empty" | "reading" | "counted" = "empty";
-
-  /** The first picture of a card only has to say which one it is: the next ones read its small print. */
-  get glance(): boolean {
-    return !this.#seen.length;
+  /** The cards already counted: the scanner only has to say where they are. */
+  get known(): string[] {
+    const open = new Set(this.#tracks.filter((k) => k.state !== "counted").map((k) => k.name));
+    return [...new Set(this.#tracks.filter((k) => k.state === "counted" && !open.has(k.name)).map((k) => k.name))];
   }
 
-  /** The card already counted: the scanner only has to say if it is still there. */
-  get known(): string | null {
-    return this.#done || null;
-  }
-
-  /** One picture's answer (`deep` still says how it was looked at). Returns the card when it counts. */
-  see(found: Scanned | null): Scanned | null {
-    const thorough = this.deep;
-    this.deep = !found && !thorough;
-    // A quick look that finds nothing means nothing: the thorough one follows.
-    if (!found && !thorough) return null;
-    const name = found?.printings[0]?.name ?? "";
-    if (this.#done) {
-      if (name === this.#done) {
-        this.#away = 0;
-        return null;
+  /** One picture's cards. Returns the marks of those that count now. */
+  see(cards: SeenCard[]): Mark[] {
+    const free = new Set(this.#tracks);
+    const nearest = (c: SeenCard, from: Track[], most: number) => {
+      const best = from.filter((k) => free.has(k)).sort((a, b) => apart(a, c) - apart(b, c))[0];
+      return best && apart(best, c) <= most ? best : undefined;
+    };
+    const now: Mark[] = [];
+    const counted: Mark[] = [];
+    // The recognised cards first: a card with glare on it must not take the place of another.
+    for (const c of [...cards].sort((a, b) => Number(!!b.found) - Number(!!a.found))) {
+      const name = c.found?.printings[0]?.name;
+      // Alone with its name, it is the same card wherever the camera moved.
+      const same = this.#tracks.filter((k) => k.name === name);
+      let k = name ? nearest(c, same, same.length > 1 ? NEAR * 2 : 9) : nearest(c, this.#tracks, NEAR);
+      if (!k) {
+        if (!c.found || !name) {
+          now.push({ key: -1 - now.length, corners: c.corners, state: "seen", found: null });
+          continue;
+        }
+        k = { key: this.#next++, name, corners: c.corners, state: "reading", found: null, seen: [], tries: 0, away: 0 };
+        this.#tracks.push(k);
       }
-      if (++this.#away < (found ? 2 : GONE)) return null;
-      this.#done = "";
-      this.#start();
+      free.delete(k);
+      k.corners = c.corners;
+      k.away = 0;
+      if (c.found && k.state !== "counted") {
+        k.seen.push(c.found);
+        k.found = c.found;
+        // While another card is being read, this one waits for its turn.
+        if (c.found.read.length || c.found.exact || !cards.some((o) => o.found?.read.length)) k.tries++;
+        const best = settle(k.seen);
+        if (k.seen.length >= AGREE && (best.exact || k.tries >= PATIENCE)) {
+          k.found = best;
+          k.state = "counted";
+          k.seen = [];
+          counted.push(k);
+        }
+      }
+      now.push(k);
     }
-    if (!found) {
-      // One blurred picture does not lose the card being read.
-      if (this.#seen.length && ++this.#away < 2) return null;
-      this.#start();
-      this.state = "empty";
-      return null;
-    }
-    this.#away = 0;
-    if (name !== this.#name) {
-      this.#start();
-      this.#name = name;
-    }
-    this.#seen.push(found);
-    this.state = "reading";
-    if (this.#seen.length < AGREE) return null;
-    const best = settle(this.#seen);
-    if (!best.exact && this.#seen.length < PATIENCE) return null;
-    this.#start();
-    this.#done = name;
-    this.state = "counted";
-    return best;
+    for (const k of free) k.away++;
+    // A card named by one picture alone was a mistake: it goes at once.
+    this.#tracks = this.#tracks.filter((k) => k.away < (k.state === "counted" ? GONE : 2));
+    this.marks = now.map(({ key, corners, state, found }) => ({ key, corners, state, found }));
+    return counted;
   }
 
-  /** The list changed by hand: the card under the camera may count again. */
+  /** The list changed by hand: the cards under the camera may count again. */
   forget() {
-    this.#done = "";
-    this.#start();
-    this.state = "empty";
-  }
-
-  #start() {
-    this.#name = "";
-    this.#seen = [];
-    this.#away = 0;
+    this.#tracks = [];
+    this.marks = [];
   }
 }
 
@@ -140,28 +153,10 @@ export function addLine(lines: ScanLine[], found: Scanned): ScanLine {
   return lines[0];
 }
 
-/** Where to cut the camera's picture so it shows the frame on the screen with a margin around it.
- *  `video`: the camera's picture; `box`: the video element, which it covers (object-fit: cover);
- *  `frame`: the frame on the screen, relative to the video element. All in pixels. */
-export function cut(
-  video: { w: number; h: number },
-  box: { w: number; h: number },
-  frame: { x: number; y: number; w: number; h: number },
-): { x: number; y: number; w: number; h: number; guide: [number, number, number, number] } {
+/** The part of the camera's picture that can be seen on the screen. `video`: the camera's picture; `box`: the video
+ *  element, which it covers (object-fit: cover). All in pixels. */
+export function cut(video: { w: number; h: number }, box: { w: number; h: number }): { x: number; y: number; w: number; h: number } {
   const scale = Math.max(box.w / video.w, box.h / video.h);
-  const [dx, dy] = [(video.w * scale - box.w) / 2, (video.h * scale - box.h) / 2];
-  const [mx, my] = [frame.w * 0.125, frame.h * 0.095];
-  const x0 = Math.max(0, (frame.x - mx + dx) / scale);
-  const y0 = Math.max(0, (frame.y - my + dy) / scale);
-  const x1 = Math.min(video.w, (frame.x + frame.w + mx + dx) / scale);
-  const y1 = Math.min(video.h, (frame.y + frame.h + my + dy) / scale);
-  const [w, h] = [x1 - x0, y1 - y0];
-  const at = (v: number, d: number, from: number, size: number) => ((v + d) / scale - from) / size;
-  return {
-    x: x0,
-    y: y0,
-    w,
-    h,
-    guide: [at(frame.x, dx, x0, w), at(frame.y, dy, y0, h), at(frame.x + frame.w, dx, x0, w), at(frame.y + frame.h, dy, y0, h)],
-  };
+  const [w, h] = [Math.min(video.w, box.w / scale), Math.min(video.h, box.h / scale)];
+  return { x: (video.w - w) / 2, y: (video.h - h) / 2, w, h };
 }

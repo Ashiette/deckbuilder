@@ -19,12 +19,15 @@ fn dice(seed: u32) -> impl FnMut() -> f32 {
     }
 }
 
-/// A made-up card: black border, coloured frame, blobs for the art, a pale text box.
+/// A made-up card: black border, coloured frame, blobs for the art, a pale text box, lines of something like writing.
 fn card(seed: u32) -> Rgb {
     let (w, h) = (300usize, 419usize);
     let mut r = dice(seed);
     let frame = [r() * 200.0 + 40.0, r() * 200.0 + 40.0, r() * 200.0 + 40.0];
     let blobs: Vec<[f32; 6]> = (0..9).map(|_| [r() * 300.0, 45.0 + r() * 185.0, 15.0 + r() * 55.0, r() * 255.0, r() * 255.0, r() * 255.0]).collect();
+    let words: Vec<bool> = (0..4000).map(|_| r() < 0.55).collect();
+    // Writing: rows of small strokes, a gap between the lines.
+    let ink = |x: usize, y: usize, top: usize, line: usize| (y - top) % line < line * 6 / 10 && words[((y - top) / line * 137 + x / 2 + top * 7) % 4000] && (x / 2 + (y - top) / line * 5) % 11 > 1;
     let px = (0..h)
         .flat_map(|y| (0..w).map(move |x| (x, y)))
         .map(|(x, y)| {
@@ -32,8 +35,12 @@ fn card(seed: u32) -> Rgb {
             let c = if inside(24, 46, 276, 230) {
                 let near = blobs.iter().rev().find(|b| (x as f32 - b[0]).hypot(y as f32 - b[1]) < b[2]);
                 near.map_or([90.0, 110.0, 130.0], |b| [b[3], b[4], b[5]])
+            } else if inside(24, 22, 276, 42) || inside(24, 236, 276, 256) {
+                let top = if y < 100 { 26 } else { 240 };
+                let long = 90 + (seed as usize * 37) % 80;
+                if y >= top && y < top + 14 && x > 30 && x < 30 + long && ink(x, y, top, 20) { [25.0, 22.0, 20.0] } else { frame.map(|v| v * 0.5 + 120.0) }
             } else if inside(24, 262, 276, 385) {
-                [225.0, 218.0, 205.0]
+                if y > 270 && y < 270 + 13 * (3 + seed as usize % 6) && x > 32 && x < 262 && ink(x, y, 270, 13) { [40.0, 36.0, 34.0] } else { [225.0, 218.0, 205.0] }
             } else if inside(13, 13, 287, 395) {
                 frame
             } else {
@@ -45,24 +52,35 @@ fn card(seed: u32) -> Rgb {
     Rgb { w, h, px }
 }
 
-/// The card on a grey table, `turn` in radians, in a picture of the camera's shape.
-fn photo(card: &Rgb, turn: f32) -> Rgb {
+/// Cards on a grey table, the last on top: (card, middle, height, turn in radians), in a picture 720 x 960.
+fn table(cards: &[(&Rgb, [f32; 2], f32, f32)]) -> Rgb {
     let (w, h) = (720usize, 960usize);
-    let tall = 0.84 * h as f32 * 0.97;
-    let (sin, cos) = turn.sin_cos();
     let px = (0..h)
         .flat_map(|y| (0..w).map(move |x| (x, y)))
         .map(|(x, y)| {
-            let (dx, dy) = (x as f32 - w as f32 / 2.0, y as f32 - h as f32 / 2.0);
-            let (u, v) = ((dx * cos + dy * sin) / tall * 88.0 / 63.0 + 0.5, (dy * cos - dx * sin) / tall + 0.5);
-            if (0.0..1.0).contains(&u) && (0.0..1.0).contains(&v) {
-                card.at(u * card.w as f32 - 0.5, v * card.h as f32 - 0.5).map(|c| (c * 0.8 + 12.0) as u8)
-            } else {
-                [150, 146, 140]
+            for (card, mid, tall, turn) in cards.iter().rev() {
+                let (sin, cos) = turn.sin_cos();
+                let (dx, dy) = (x as f32 - mid[0], y as f32 - mid[1]);
+                let (u, v) = ((dx * cos + dy * sin) / tall * 88.0 / 63.0 + 0.5, (dy * cos - dx * sin) / tall + 0.5);
+                if (0.0..1.0).contains(&u) && (0.0..1.0).contains(&v) {
+                    return card.at(u * card.w as f32 - 0.5, v * card.h as f32 - 0.5).map(|c| (c * 0.8 + 12.0) as u8);
+                }
             }
+            [150, 146, 140]
         })
         .collect();
     Rgb { w, h, px }
+}
+
+/// One card in the middle.
+fn photo(card: &Rgb, turn: f32) -> Rgb {
+    table(&[(card, [360.0, 480.0], 780.0, turn)])
+}
+
+fn names(cards: &[khonsu_scan::Card]) -> Vec<String> {
+    let mut n: Vec<String> = cards.iter().filter_map(|c| c.found.as_ref()).map(|f| f.printings[0].name.clone()).collect();
+    n.sort();
+    n
 }
 
 /// An index of drawn cards 0 to n.
@@ -106,22 +124,55 @@ fn cards_are_found_straight_tilted_and_upside_down() {
 #[test]
 fn an_empty_table_or_an_unknown_card_is_nothing() {
     let s = Scanner::new(index(60), READER).unwrap();
-    assert!(s.recognise(&Rgb { w: 720, h: 960, px: vec![[128; 3]; 720 * 960] }, GUIDE).is_none());
+    let flat = |w: usize, h: usize, c: [u8; 3]| Rgb { w, h, px: vec![c; w * h] };
+    assert!(s.scan(&flat(720, 960, [128; 3]), Effort::FULL).is_empty());
+    assert!(s.scan(&flat(720, 960, [3; 3]), Effort::FULL).is_empty());
+    assert!(s.scan(&flat(10, 10, [0; 3]), Effort::FULL).is_empty());
+    // A sheet of paper and a black box, of a card's shape.
+    let (paper, dark) = (flat(300, 419, [240; 3]), flat(300, 419, [20; 3]));
+    let things = s.scan(&table(&[(&paper, [200.0, 300.0], 420.0, 0.1), (&dark, [500.0, 640.0], 420.0, -0.1)]), Effort::FULL);
+    assert_eq!(names(&things), Vec::<String>::new());
     assert!(s.recognise(&photo(&card(999), 0.0), GUIDE).is_none());
-    assert!(s.recognise(&Rgb { w: 10, h: 10, px: vec![[0; 3]; 100] }, GUIDE).is_none());
+}
+
+/// Over many drawn cards, as the networks learned on real ones and a drawing now and then does not look like a card.
+#[test]
+fn cards_side_by_side_on_each_other_and_spilling_out() {
+    let s = Scanner::new(index(60), READER).unwrap();
+    let name = |i: u32| format!("Drawn Card {i}");
+    let (mut apart, mut top, mut under, mut cut) = (0, 0, 0, 0);
+    for k in 0..15 {
+        let n: [u32; 4] = std::array::from_fn(|i| k * 4 + i as u32);
+        let c = n.map(card);
+        let side = names(&s.scan(&table(&[(&c[0], [180.0, 250.0], 400.0, 0.05), (&c[1], [530.0, 250.0], 400.0, -0.05), (&c[2], [180.0, 710.0], 400.0, 0.0), (&c[3], [530.0, 710.0], 400.0, 0.1)]), Effort::FULL));
+        assert!(side.iter().all(|f| n.iter().any(|i| name(*i) == *f)), "a card that is not there: {side:?}");
+        apart += side.len();
+        // The first half under the second; the third is cut by the picture's edge.
+        let piled = s.scan(&table(&[(&c[0], [300.0, 330.0], 520.0, 0.0), (&c[1], [420.0, 600.0], 520.0, 0.12), (&c[2], [640.0, 170.0], 440.0, 0.0)]), Effort::FULL);
+        let there = names(&piled);
+        assert!(there.iter().all(|f| n[..3].iter().any(|i| name(*i) == *f)), "a card that is not there: {there:?}");
+        under += there.contains(&name(n[0])) as usize;
+        top += there.contains(&name(n[1])) as usize;
+        if let Some(out) = piled.iter().find(|c| c.found.as_ref().is_some_and(|f| f.printings[0].name == name(n[2]))) {
+            cut += 1;
+            assert!(out.corners[1][0] > 1.0 && out.shows < 0.9, "its right side is outside the picture");
+        }
+    }
+    assert!(apart >= 57 && top >= 14 && under >= 13 && cut >= 5, "apart {apart}/60, top {top}/15, under {under}/15, cut {cut}/15");
 }
 
 #[test]
 fn the_card_already_counted_is_only_checked() {
     let s = Scanner::new(index(20), READER).unwrap();
     let p = photo(&card(7), 0.0);
-    let f = s.recognise_for(&p, GUIDE, Effort { known: Some("Drawn Card 7"), ..Default::default() }).unwrap();
+    let known = ["Drawn Card 7".to_string()];
+    let all = s.scan(&p, Effort { known: &known, ..Default::default() });
+    let f = all[0].found.as_ref().unwrap();
     assert!(f.read.is_empty() && f.printings.len() == 1);
     assert_eq!(uuid(&s.index.sides[7].id), f.printings[0].scryfall_id);
-    // Quick looks do not search for a card that is not in the frame's place.
-    assert!(s.recognise_for(&photo(&card(7), 0.35), GUIDE, Effort::default()).is_none());
-    // A glance names the card and reads nothing.
-    let g = s.recognise_for(&p, GUIDE, Effort { glance: true, ..Default::default() }).unwrap();
+    // Nothing may be read: the card is still named by its picture.
+    let g = s.scan(&p, Effort { read: 0, ..Default::default() });
+    let g = g[0].found.as_ref().unwrap();
     assert!(g.printings[0].name == "Drawn Card 7" && g.read.is_empty() && g.lang.is_none());
 }
 

@@ -14,7 +14,7 @@ use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-pub use khonsu_scan::Found;
+pub use khonsu_scan::Card;
 
 /// Every paper printing when the app was built (scripts/build-scan-index.sh).
 static CARDS: &[u8] = include_bytes!("../../scan-core/data/cards.scan");
@@ -69,16 +69,13 @@ impl Scan {
         Ok(Ready { date: s.index.date.clone(), printings: s.index.sides.len() })
     }
 
-    /// `deep`, `glance` and `known`: see `khonsu_scan::Effort`. Without a guide, a photo taken before.
-    pub async fn recognise(&self, jpeg: String, guide: Option<[f32; 4]>, deep: bool, glance: bool, known: Option<String>) -> Result<Option<Found>> {
+    /// Every card in a picture (JPEG, base64). `known`: the cards already counted, from the camera; None: a photo.
+    pub async fn cards(&self, jpeg: String, known: Option<Vec<String>>) -> Result<Vec<Card>> {
         let s = self.scanner().await?;
         tauri::async_runtime::spawn_blocking(move || {
             let jpeg = base64::engine::general_purpose::STANDARD.decode(jpeg).map_err(other)?;
-            match guide {
-                Some(g) => s.recognise_frame(&jpeg, g, Effort { deep, glance, known: known.as_deref() }),
-                None => s.recognise_photo(&jpeg),
-            }
-            .map_err(other)
+            let effort = known.as_ref().map_or(Effort::FULL, |known| Effort { known, ..Default::default() });
+            s.scan_jpeg(&jpeg, effort).map_err(other)
         })
         .await
         .map_err(other)?

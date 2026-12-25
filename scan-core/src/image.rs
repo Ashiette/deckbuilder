@@ -75,6 +75,31 @@ impl Rgb {
         Rgb { w, h, px }
     }
 
+    /// Exactly `w` by `h` pixels, each the mean of the part of the picture it stands for.
+    pub fn resize(&self, w: usize, h: usize) -> Vec<[f32; 3]> {
+        if self.w < w || self.h < h {
+            let (kx, ky) = (self.w as f32 / w as f32, self.h as f32 / h as f32);
+            return (0..w * h).map(|i| self.at(((i % w) as f32 + 0.5) * kx - 0.5, ((i / w) as f32 + 0.5) * ky - 0.5)).collect();
+        }
+        let small = |x: usize, n: usize, of: usize| (x * of / n, ((x + 1) * of).div_ceil(n));
+        let columns: Vec<(usize, usize)> = (0..w).map(|x| small(x, w, self.w)).collect();
+        let mut out = Vec::with_capacity(w * h);
+        for y in 0..h {
+            let (y0, y1) = small(y, h, self.h);
+            for &(x0, x1) in &columns {
+                let mut s = [0u32; 3];
+                for r in y0..y1 {
+                    for p in &self.px[r * self.w + x0..r * self.w + x1] {
+                        (0..3).for_each(|k| s[k] += p[k] as u32);
+                    }
+                }
+                let n = ((y1 - y0) * (x1 - x0)) as f32;
+                out.push(s.map(|v| v as f32 / n));
+            }
+        }
+        out
+    }
+
     /// A part of the card (x0, y0, x1, y1 from 0 to 1) drawn flat, `w` by `h`.
     pub fn flatten(&self, card: &Quad, part: [f32; 4], w: usize, h: usize) -> Rgb {
         let m = Homography::unit_to(card);

@@ -12,7 +12,7 @@ const HEIGHT: usize = 48;
 /// Text drawn this narrow is read as well, in two thirds of the time (measured).
 const NARROW: f32 = 0.65;
 /// Reading must not take the whole phone.
-const THREADS: usize = 2;
+const THREADS: usize = 3;
 const CLASSES: usize = LETTERS.len() + 1;
 /// The most one place in the line can count against a word: a scratch does not rule it out.
 const FLOOR: f32 = -5.0;

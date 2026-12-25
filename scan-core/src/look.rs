@@ -22,6 +22,22 @@ struct Net {
     tables: [Vec<f32>; 4],
 }
 
+impl Net {
+    fn answers(&self, x: &[f32]) -> Fingerprint {
+        debug_assert_eq!(self.tables[1].len(), self.hidden);
+        let t = &self.tables;
+        let o = layer(&layer(x, &t[0], &t[1], true), &t[2], &t[3], false);
+        let mut f = Fingerprint { bits: [0; BYTES], weight: [0.0; BITS] };
+        for (i, v) in o.iter().enumerate() {
+            if *v > 0.0 {
+                f.bits[i / 8] |= 1 << (i % 8);
+            }
+            f.weight[i] = v.abs();
+        }
+        f
+    }
+}
+
 static NET: LazyLock<Net> = LazyLock::new(|| {
     let mut b = include_bytes!("../data/look.bin").strip_prefix(MAGIC).expect("the fingerprint's network");
     // The file is only its four tables: its length gives the size of the middle layer.
@@ -119,18 +135,70 @@ pub(crate) fn layer(x: &[f32], weights: &[f32], bias: &[f32], bend: bool) -> Vec
 
 /// The fingerprint of the card with these corners.
 pub fn fingerprint(img: &Rgb, card: &Quad) -> Fingerprint {
-    let net = &*NET;
-    debug_assert_eq!(net.tables[1].len(), net.hidden);
-    let t = &net.tables;
-    let o = layer(&layer(&features(img, card), &t[0], &t[1], true), &t[2], &t[3], false);
-    let mut f = Fingerprint { bits: [0; BYTES], weight: [0.0; BITS] };
-    for (i, v) in o.iter().enumerate() {
-        if *v > 0.0 {
-            f.bits[i / 8] |= 1 << (i % 8);
+    NET.answers(&features(img, card))
+}
+
+const COVER: &[u8; 8] = b"KHCOVER1";
+
+static COVERED: LazyLock<Net> = LazyLock::new(|| {
+    let mut b = include_bytes!("../data/cover.bin").strip_prefix(COVER).expect("the covered cards' network");
+    let hidden = (b.len() - 16 - BITS) / (INPUTS + W * H + 1 + BITS);
+    let tables = [(INPUTS + W * H) * hidden, hidden, hidden * BITS, BITS].map(|n| {
+        let (head, rest) = b.split_at(4 + n);
+        b = rest;
+        let scale = f32::from_le_bytes(head[..4].try_into().unwrap());
+        head[4..].iter().map(|v| *v as i8 as f32 * scale).collect()
+    });
+    Net { hidden, tables }
+});
+
+/// The same answers from what can be seen of a partly covered card: another network (train/cover.py), which also
+/// knows which points count. None when hardly anything shows.
+pub fn covered(img: &Rgb, card: &Quad, seen: impl Fn(crate::image::Point) -> bool) -> Option<Fingerprint> {
+    const N: usize = W * H;
+    let m = Homography::unit_to(card);
+    let place = |x: f32, y: f32| m.map([AREA[0] + (AREA[2] - AREA[0]) * x / W as f32, AREA[1] + (AREA[3] - AREA[1]) * y / H as f32]);
+    let mut c = vec![[0.0f32; 3]; N];
+    let mut on = vec![false; N];
+    for (i, (c, on)) in c.iter_mut().zip(&mut on).enumerate() {
+        let (x, y) = ((i % W) as f32, (i / W) as f32);
+        *on = seen(place(x + 0.5, y + 0.5));
+        if *on {
+            for (dx, dy) in [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)] {
+                let p = place(x + dx, y + dy);
+                let v = img.at(p[0] - 0.5, p[1] - 0.5);
+                (0..3).for_each(|k| c[k] += v[k] * 0.25);
+            }
         }
-        f.weight[i] = v.abs();
     }
-    f
+    let count = on.iter().filter(|v| **v).count();
+    if count < N / 12 {
+        return None;
+    }
+    for k in 0..3 {
+        let mut sorted: Vec<f32> = c.iter().zip(&on).filter(|p| *p.1).map(|p| p.0[k]).collect();
+        let low = *sorted.select_nth_unstable_by((count * 70 / N).min(count - 1), f32::total_cmp).1 * 0.85;
+        c.iter_mut().zip(&on).for_each(|(p, on)| p[k] = if *on { (p[k] - low).max(0.0) } else { 0.0 });
+        let mean = c.iter().map(|p| p[k]).sum::<f32>() / count as f32 + 3.0;
+        c.iter_mut().for_each(|p| p[k] /= mean);
+    }
+    let mut x = vec![0.0f32; INPUTS + N];
+    let mut sum = 0.0;
+    for i in (0..N).filter(|&i| on[i]) {
+        let y = 0.30 * c[i][0] + 0.59 * c[i][1] + 0.11 * c[i][2];
+        x[i] = (y + 0.12).ln();
+        sum += x[i];
+        let at = N + i / W / 2 * (W / 2) + i % W / 2;
+        x[at] += (c[i][0] - y) * 0.25;
+        x[at + N / 4] += (c[i][2] - y) * 0.25;
+    }
+    let mean = sum / count as f32;
+    (0..N).filter(|&i| on[i]).for_each(|i| x[i] -= mean);
+    let std = (x[..N].iter().map(|v| v * v).sum::<f32>() / count as f32).sqrt() + 0.05;
+    x[..N].iter_mut().for_each(|v| *v /= std);
+    x[N..INPUTS].iter_mut().for_each(|v| *v = v.clamp(-2.0, 2.0));
+    (0..N).for_each(|i| x[INPUTS + i] = if on[i] { 0.5 } else { -0.5 });
+    Some(COVERED.answers(&x))
 }
 
 /// Compares one photo with many stored fingerprints: 32 look-ups each.

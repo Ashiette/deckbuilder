@@ -655,12 +655,13 @@ export type Scanned = {
 };
 /** Loads the scanner; the day its card list is from, and how many printings it knows. */
 export const scanReady = () => invoke<{ date: string; printings: number }>("scan_ready");
-/** The card in a camera picture (JPEG, base64); `guide`: where it is expected (x0, y0, x1, y1, 0 to 1).
- *  `deep`: also a tilted card or through glare, slower. `glance`: only which card, the printing is left for
- *  the next picture. `known`: the card already counted, only checked. */
-export const scanCard = (jpeg: string, guide: [number, number, number, number], deep: boolean, glance: boolean, known: string | null) =>
-  invoke<Scanned | null>("scan_card", { jpeg, guide, deep, glance, known });
-export const scanPhoto = (jpeg: string) => invoke<Scanned | null>("scan_photo", { jpeg });
+/** A card seen in a picture, also partly under another or outside it: its corners (0 to 1, the card's own top left
+ *  first), how much of it shows, and which card it is when that is known. */
+export type SeenCard = { corners: [number, number][]; sure: number; shows: number; found: Scanned | null };
+/** Every card in a camera picture (JPEG, base64). `known`: the cards already counted, only located. */
+export const scanCards = (jpeg: string, known: string[]) => invoke<SeenCard[]>("scan_cards", { jpeg, known });
+/** The same for a photo: everything that can be read is read. */
+export const scanPhoto = (jpeg: string) => invoke<SeenCard[]>("scan_photo", { jpeg });
 export const scanUpdate = () => invoke<number>("scan_update");
 export const scanClose = () => invoke<void>("scan_close");
 /** Records scanned cards in a box, or in a new one. Returns [box id, copies added]. */
