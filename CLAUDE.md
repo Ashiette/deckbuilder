@@ -90,6 +90,8 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src/lib/palette.ts` | A palette as CSS variables: the accent readable (4.5:1) with every commander, the light theme's status colours; tested by `npm test` on hues all around the wheel |
 | `src/lib/designs.ts`, `src/lib/designs/<id>.css` | The app's designs (Settings › Look and feel › Design): `khonsu` = the default, never changed by the others; a design = its CSS variables (tested on every hue) and a stylesheet under `html[data-design="<id>"]` |
 | `src/lib/designs/kit.css` | What the designs made after Warren's reference pages share (`KITS` in `designs.ts`: page, sheet, text, main colour, mark, font, corners); `--ready` = how ready a deck is, `--life` = life left on the table |
+| `src/lib/own/` | The designs of their own (phases, confluence, construct, posters = "Signal", orbit): on the phone, their bar, Home, Decks, a deck, Collection and page change; on any size, the life totals of the table (`Life`, `Digits`, `Over`, `turn`). `own.svelte.ts` = what each must give, loaded when chosen; `tools.ts` = fingers, tweens, `onLife`; `Stage` = a drawing 412 wide scaled to the screen. Elsewhere they wear their stylesheet in `designs/` (`theme.look`; `posters` wears `signal`). "As a list" brings the plain lists back. `recon/Life` = Recon's table |
+| `src/lib/recon.ts`, `ReconView.svelte`, `ReconRadar.svelte`, `recon.svelte.ts` | Recon: a tool for building a deck, opened from it in any design (cards, what is not here, figures); the rules are tested by `npm test` |
 | `src/lib/designs/motion.css`, `src/lib/enter.ts` | How each design moves (`--m-…` per design, shared moments); `.enter` marks a page just opened by a tap, never after a finger swipe |
 | `src/lib/fab.svelte.ts` | Material's floating button: each tab registers its main action |
 | `src/lib/transition.ts` | Tab slide and deck-art transitions (View Transitions API) |
@@ -221,9 +223,11 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
       simple themes of Khonsu: Strata (solid sheets, each deck its colour), Material (Material 3: tones of the art, a
       floating main button `fab.svelte.ts`, a rail of tabs on tablet and PC), Porcelain, Signal (a working copy, until
       its own version exists), Charge, Katana, Apogee, Meridian, Survey;
-      to become designs of their own, with their own screens, logic and animations (round 44, mock-ups first): Phases
-      (each deck a moon, full when it is ready: `moon.ts`), Confluence (drops), Construct (REZE), Recon (Quantum drone),
-      Signal (AI Futuristic), Orbit (Futuristic UI kit). Until then their present versions stay.
+      designs of their own, with their own screens, logic and animations (mock-ups `shots/mockups/round45`, built in
+      `src/lib/own/`, phone test pending): Phases (circles, moons), Confluence (drops that merge and change places), Construct
+      (one large drawing, its sheet of pages), Signal (posters; the simple Signal stays too), Orbit (dials; the inner ring =
+      a deck's games). Recon is no design but a tool for building a deck, with its own table.
+      A swipe on the bottom bar changes the tab in every design.
       Every design but the default moves in its own way when a tab is tapped, a deck opens, a turn or a life total
       changes (`motion.css`).
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),

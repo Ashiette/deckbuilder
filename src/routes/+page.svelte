@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { prefs } from "$lib/prefs.svelte";
+  import { prefs, stillMotion } from "$lib/prefs.svelte";
   // App shell (phase 13): Home, Collection, Decks, Build, Lists, with Settings (and Import) behind the gear.
   // Icon bar at the bottom on the phone, at the top on the PC. Tab changes slide (lib/transition.ts).
   import Search, { type Hit } from "$lib/Search.svelte";
@@ -58,6 +58,9 @@
   import { clearLiveGame, keep, liveGame, remember, saveLiveGame, syncSettings } from "$lib/api";
   import { sync } from "$lib/sync.svelte";
   import { startTheme, theme } from "$lib/theme.svelte";
+  import { isOwn } from "$lib/designs";
+  import { own, type OwnSet } from "$lib/own/own.svelte";
+  import "$lib/own/own.css";
   import { enter } from "$lib/enter";
   import { pager, slide, swipeBack } from "$lib/pager";
   import TabScope from "$lib/TabScope.svelte";
@@ -76,6 +79,9 @@
   import { t } from "$lib/i18n";
 
   startTheme();
+  // A design of its own brings its screens (lib/own): loaded when it is chosen.
+  $effect(() => void own.use(isOwn(theme.design) ? theme.design : null));
+  const mine = $derived(screen.size === "phone" ? own.set : null);
 
   const TABS = [
     { id: "home", label: t.nav.home, icon: House },
@@ -130,8 +136,10 @@
       settingsPage = "import";
       next = "settings";
     } else if (next === "settings") settingsPage = "main";
+    whole = false;
     if (next === tab || sliding) return;
     const to = next;
+    at = order(to); // the bar moves at once
     if (!pagesEl || tab === "settings" || to === "settings") {
       commit(to);
       tick().then(() => enter(document.querySelector(".page.on")));
@@ -140,6 +148,8 @@
     const from = order(tab);
     mounted.add(to);
     sliding = true;
+    const move = mine?.change;
+    if (move && !stillMotion()) return void tick().then(() => turnPage(move, from, order(to), () => commit(to)));
     tick().then(() =>
       slide(pagesEl!, from, order(to), () => {
         sliding = false;
@@ -148,6 +158,37 @@
     );
   }
   let sliding = false;
+  /** Where the pages are, with a fraction while a finger moves them (for a bar that follows). */
+  let at = $state(untrack(() => order(tab)));
+  let moving = $state(false);
+  $effect(() => void (at = order(tab)));
+  /** A design's own way from a page to another: the new one over the old one, until the movement ends. */
+  async function turnPage(move: NonNullable<OwnSet["change"]>, from: number, to: number, done: () => void) {
+    const page = (i: number) => pagesEl!.querySelector<HTMLElement>(`:scope > [data-page="${i}"]`)!;
+    const a = page(from), b = page(to);
+    b.classList.add("peek");
+    b.style.zIndex = "2";
+    b.style.background = getComputedStyle(document.body).background;
+    enter(b);
+    try {
+      await move(a, b, from, to);
+    } finally {
+      for (const p of [a, b]) p.getAnimations().forEach((x) => x.cancel());
+      b.classList.remove("peek");
+      b.style.zIndex = b.style.background = "";
+      sliding = false;
+      done();
+    }
+  }
+  /** Construct: every page at once, on one sheet. */
+  let whole = $state(false);
+  $effect(() => {
+    if (whole) return backable(() => void (whole = false), BACK.tab + 1);
+  });
+  function showWhole() {
+    if (!whole) for (const p of PAGES) mounted.add(p);
+    whole = !whole;
+  }
   $effect(() => enter(document.querySelector(".page.on"))); // the app has just started
   // "Build a deck" on a card: over to the Build tab, which starts the deck (BuildView).
   $effect(() => {
@@ -360,9 +401,10 @@
   class:wide
   class:short
   class:middle={screen.size === "middle"}
+  class:mine={!!mine}
   style:--top-h={wide ? `${topHeight}px` : "0px"}
   style:--page-h={pagesHeight ? `${pagesHeight}px` : undefined}
-  style:--bottom-h={short ? "64px" : wide ? "0px" : "90px"}
+  style:--bottom-h={short ? "64px" : wide ? "0px" : mine ? `${mine.navHeight}px` : "90px"}
 >
   <!-- PC: one top bar that stays; phone: each page has its own app bar (a deck's header replaces it). -->
   {#if wide}<div class="pc-top" bind:clientHeight={topHeight}>{@render appbar()}</div>{/if}
@@ -372,15 +414,16 @@
 
   <div
     class="pages"
+    class:whole
     bind:this={pagesEl}
     bind:clientHeight={pagesHeight}
     style:top={wide ? `${topHeight}px` : undefined}
-    use:pager={{ index: order(tab), count: TABS.length, onchange: (i) => commit(TABS[i].id), enabled: screen.touch && tab !== "settings", handle: barEl }}
+    use:pager={{ index: order(tab), count: TABS.length, onchange: (i) => commit(TABS[i].id), enabled: screen.touch && tab !== "settings", handle: barEl, onmove: (p) => ((at = p), (moving = Math.abs(p - Math.round(p)) > 0.001)) }}
   >
     <!-- Received sync data or a restored backup: the screens start again from fresh data. -->
     {#key sync.dataVersion}
       {#each PAGES as id, i (id)}
-        <section class="page {id}" class:on={tab === id} data-page={i}>
+        <section class="page {id}" class:on={tab === id} data-page={i} style:--p={i} style:--row={i < 3 ? 0 : 1}>
           {#if mounted.has(id)}
             <TabScope active={tab === id}>
               {#if !wide && !short}{@render appbar(TABS.find((x) => x.id === id)?.label ?? t.nav.settings)}{/if}
@@ -426,6 +469,12 @@
     {/key}
   </div>
 
+  {#if whole}
+    <div class="sheet-map">
+      {#each PAGES as id, i (id)}<button style:left="{2 + (i % 3) * 33}vw" style:top="{9 + (i < 3 ? 0 : 38)}vh" onclick={() => (id === tab ? (whole = false) : go(id))}><span>{TABS.find((x) => x.id === id)?.label ?? t.nav.settings}</span></button>{/each}
+    </div>
+  {/if}
+
   {#if fab}
     {#if fabOpen}
       <button class="fab-shade" onclick={() => (fabOpen = false)} aria-label={t.common.close}></button>
@@ -447,6 +496,8 @@
       <span class="row-tabs">{@render tabs()}</span>
       <button class="round" class:on={tab === "settings"} onclick={() => go("settings")} aria-label={t.nav.settings}><Settings size={20} /></button>
     </nav>
+  {:else if mine}
+    <nav class="ownbar" bind:this={barEl}><mine.Nav tabs={TABS} {at} dragging={moving} go={(id) => go(id as Tab)} {whole} sheet={showWhole} /></nav>
   {:else if !wide}
     <nav class="bar glass" bind:this={barEl}>{@render tabs()}</nav>
   {/if}
@@ -484,6 +535,7 @@
   {#await import("$lib/PlayTable.svelte") then { default: PlayTable }}
     <PlayTable
       table={live.table}
+      skin={tableSkin}
       onleave={(t) => ((live = { table: t, savedAt: Date.now() / 1000 }), (play = null), (recon.play = null), homeVersion++)}
       onend={endGame}
     />
@@ -612,6 +664,36 @@
   }
   .content {
     padding: 6px 14px calc(100px + env(safe-area-inset-bottom));
+  }
+  .mine .content {
+    padding-bottom: calc(var(--bottom-h) + 18px + env(safe-area-inset-bottom));
+  }
+  /* The whole sheet: every page at a third of its size, three across. */
+  .whole .page {
+    visibility: visible;
+    overflow: hidden;
+    transform-origin: 0 0;
+    transform: translate(calc(2% + (var(--p) - 3 * var(--row)) * 33%), calc(9% + var(--row) * 38%)) scale(0.3);
+    outline: 3px solid var(--line-strong);
+    transition: transform 0.5s cubic-bezier(0.75, 0, 0.1, 1);
+  }
+  .whole .page.on {
+    outline-color: var(--text);
+  }
+  .sheet-map button {
+    position: fixed;
+    z-index: 3;
+    width: 30vw;
+    height: 34vh;
+    padding: 0;
+    background: none;
+    border: none;
+  }
+  .sheet-map span {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 31vh;
   }
   /* Choosing several items: room for the selection bar under the last row. */
   :global(body.picking) .content {

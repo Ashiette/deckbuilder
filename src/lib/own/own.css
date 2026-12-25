@@ -1,0 +1,82 @@
+/* What the designs of their own share (lib/own). */
+.ownbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.own {
+  /* Out to the screen's edges: the pages keep a margin. */
+  margin-inline: calc(-1 * var(--own-x, 14px));
+}
+.own :where(button:not(.pill)),
+.ownbar button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+  min-height: 0;
+  min-width: 0;
+}
+.own .miss {
+  color: var(--danger);
+}
+.own .box {
+  color: var(--st-box);
+}
+.own .other {
+  color: var(--st-other);
+}
+.own .here {
+  color: var(--st-here);
+}
+.own .num {
+  font-variant-numeric: tabular-nums;
+}
+.own .cut {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.own h2,
+.own h3,
+.own p {
+  margin: 0;
+}
+.coll .gone,
+.coll.drawn .rail {
+  display: none;
+}
+/* A deck's drawing reaches the screen's edges too: the pager that clips it gives its margin to its pages. */
+.deck .subpages:has(> .subpage > .own) {
+  margin-inline: -14px;
+}
+.deck .subpages:has(> .subpage > .own) > .subpage {
+  padding-inline: 14px;
+}
+/* The name and the badges stay clear of what is drawn round the life total (onLife). */
+.layer[data-own] .panel > .life-row {
+  margin-block: var(--clear, 0);
+}
+.layer[data-own] .panel > .lifeart {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* One more button in the plain list's row (back to the drawing). */
+html[data-own][data-design] .app:not(.wide) .coll > .main > .title + .summary {
+  margin-right: 216px;
+}
+html[data-own="confluence"][data-design] .app:not(.wide) .coll > .main > .title + .summary {
+  margin-right: 0;
+}
+html[data-own="confluence"][data-design] .app:not(.wide) .coll > .main > .title + .summary > .muted {
+  margin-right: 216px;
+}

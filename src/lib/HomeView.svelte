@@ -15,7 +15,7 @@
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import { stillMotion } from "$lib/prefs.svelte";
-  import { cardImage, home, keep, openUrl, refreshWishPrices, remember, type HomeData, type HomeDeck } from "$lib/api";
+  import { cardImage, games, home, keep, type Game, openUrl, refreshWishPrices, remember, type HomeData, type HomeDeck } from "$lib/api";
   import TrendingDown from "@lucide/svelte/icons/trending-down";
   import { euros as euros2 } from "$lib/euros";
   import { BAR } from "$lib/grouping";
@@ -33,6 +33,8 @@
   import { press } from "$lib/press";
   import DeckMenu from "$lib/DeckMenu.svelte";
   import { screen } from "$lib/size.svelte";
+  import { own } from "$lib/own/own.svelte";
+  import { resultsByDeck } from "$lib/own/tools";
 
   type Tab = "collection" | "decks" | "build" | "lists" | "import" | "settings";
   let {
@@ -65,6 +67,15 @@
   $effect(() => keep("homeHistory", history));
   // "Recently played": the deck whose latest game is shown (null: the whole history).
   let latestOf = $state<number | null>(null);
+
+  // A design of its own draws the decks and "Play a game" itself (lib/own); it also shows each deck's games.
+  const mine = $derived(screen.size === "phone" ? own.set : null);
+  let played = $state.raw<Game[]>([]);
+  $effect(() => {
+    void data;
+    if (mine) games().then((g) => (played = g)).catch(() => {});
+  });
+  const results = $derived(resultsByDeck(played));
 
   async function load() {
     try {
@@ -219,7 +230,7 @@
 {#if history}
   {#await import("$lib/GameHistory.svelte") then { default: GameHistory }}<GameHistory {wide} {latestOf} onback={() => ((history = false), (latestOf = null), load())} />{/await}
 {:else}
-{#if frontDeck?.commanders[0]}
+{#if frontDeck?.commanders[0] && !mine}
   <div class="backdrop" aria-hidden="true">
     <img src={cardImage(frontDeck.commanders[0].scryfall_id, "art_crop")} alt="" />
   </div>
@@ -232,7 +243,23 @@
 <div class="home" class:wide class:middle class:short class:pulling={pulled > 0} class:back={pulled === 0} style:--d="{pulled}px" use:pullRefresh={{ onpull: (d) => (pulled = d), onrefresh: refresh }}>
   {#if error}<p class="error">{error}</p>{/if}
   {#if data}
+    {#if mine && frontDeck}
+      <mine.Home
+        decks={panels}
+        sel={frontDeck.id}
+        select={(id) => (front = Math.max(0, panels.findIndex((d) => d.id === id)))}
+        open={openDeck}
+        hold={(d) => (held = d)}
+        play={onplay}
+        {live}
+        scan={() => (scanning = true)}
+        log={() => (logging = true)}
+        history={() => ((latestOf = frontDeck.id), (history = true))}
+        {results}
+      />
+    {/if}
     <div class="main-col">
+      {#if !mine}
       <section class="collection a-coll">
         <button class="title-row" onclick={() => go("collection")}>
           <h2>{t.home.collection}</h2>
@@ -244,8 +271,9 @@
           {/each}
         </div>
       </section>
+      {/if}
 
-      {#if panels.length}
+      {#if panels.length && mine}{:else if panels.length}
         <section class="a-most">
           <div class="most-head">
             <h3 class="label">{data.most_played.length ? t.home.decksMostPlayed : t.home.yourDecks}</h3>
@@ -339,7 +367,7 @@
 
       <section class="actions-sec a-actions">
         <h2 class="sec-title">{t.home.quickActions}</h2>
-        <button class="play primary" onclick={onplay}><Play size={20} /> {live ? t.home.continueGame : t.home.playGame}</button>
+        {#if !mine || !frontDeck}<button class="play primary" onclick={onplay}><Play size={20} /> {live ? t.home.continueGame : t.home.playGame}</button>{/if}
         <div class="actions">
           <button class="action glass across" onclick={() => (scanning = true)}>
             <span class="ic"><ScanLine size={40} /></span>

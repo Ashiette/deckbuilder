@@ -2,7 +2,7 @@
 // The palette (a tint hue and an accent hue) is computed in Rust from the art crop (palette.rs);
 // here it becomes CSS variables on <html> (palette.ts). Bracket, win/loss and mana colours never follow it.
 import { artPalette, deckTiles, keep, mostPlayedDecks, remember, type Palette } from "$lib/api";
-import { designStyle, designVars, isDesign, isKit, type Design } from "$lib/designs";
+import { designStyle, designVars, isDesign, isKit, isOwn, lookOf, type Design } from "$lib/designs";
 import { moon } from "$lib/moon";
 
 export type Mode = "dark" | "light" | "auto";
@@ -20,6 +20,12 @@ const savedDesign = (): Design => {
 class Theme {
   /** The app's design (Settings › Look and feel): today's look unless another is chosen. */
   design = $state<Design>(savedDesign());
+  /** The table opened from Recon: its look, whatever the design. */
+  skin = $state<"recon" | null>(null);
+  /** The look worn now: its stylesheet and its colours. */
+  get look(): Design {
+    return this.skin ?? lookOf(this.design);
+  }
   mode = $state<Mode>(remember("theme.mode", "dark"));
   dynamic = $state<boolean>(remember("theme.dynamic", true));
   noDeck = $state<NoDeck>(remember("theme.noDeck", "last"));
@@ -75,7 +81,7 @@ const asked = new Set<string>();
  *  nothing in the other designs. */
 export function deckStyle(art: string | null | undefined, accent: number | null = null, ready = 1): string | undefined {
   if (theme.design === "phases") return `--moon:${moon(ready)}`;
-  if (isKit(theme.design)) return `--ready:${ready}`;
+  if (isKit(theme.look)) return `--ready:${ready}`;
   if (theme.design !== "strata" || !art) return undefined;
   if (!asked.has(art)) {
     asked.add(art);
@@ -135,9 +141,11 @@ export function startTheme() {
 
   $effect(() => {
     const root = document.documentElement;
-    for (const [k, v] of Object.entries(designVars(theme.design, theme.palette, theme.dark))) root.style.setProperty(k, v);
-    root.dataset.design = theme.design;
-    root.toggleAttribute("data-kit", isKit(theme.design));
+    for (const [k, v] of Object.entries(designVars(theme.look, theme.palette, theme.dark))) root.style.setProperty(k, v);
+    root.dataset.design = theme.look;
+    if (!theme.skin && isOwn(theme.design)) root.dataset.own = theme.design;
+    else delete root.dataset.own;
+    root.toggleAttribute("data-kit", isKit(theme.look));
     root.dataset.theme = theme.dark ? "dark" : "light";
     root.style.colorScheme = theme.dark ? "dark" : "light";
   });

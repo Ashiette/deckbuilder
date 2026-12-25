@@ -48,6 +48,8 @@
   import { pager, slide } from "$lib/pager";
   import { SvelteSet } from "svelte/reactivity";
   import { scrollBox, tabActive } from "$lib/tabs";
+  import { own } from "$lib/own/own.svelte";
+  import Rows from "@lucide/svelte/icons/rows-3";
   import { showCommander, theme } from "$lib/theme.svelte";
   import { moon, readiness } from "$lib/moon";
   import { screen } from "$lib/size.svelte";
@@ -206,6 +208,13 @@
   $effect(() => keep("deckSub", sub));
 
   // Counts for the pills (maybeboard left out).
+  // A design of its own shows the deck its way (lib/own); the plain list is one tap away, and does the rest.
+  let asList = $state<boolean>(remember("own.cardList", false));
+  $effect(() => keep("own.cardList", asList));
+  const ownable = $derived(screen.size === "phone" ? own.set : null);
+  const mine = $derived(asList || picker.on || onlyNotHere ? null : ownable);
+  const toggleList = () => (mine ? (asList = true) : ((asList = onlyNotHere = false), picker.stop()));
+  const results = $derived([...deckGames].sort((a, b) => b.played_at - a.played_at).map((g) => g.result));
   const counts = $derived.by(() => {
     const c = { cards: 0, here: 0, proxy: 0, in_box: 0, other_deck: 0, missing: 0 };
     for (const s of deck?.slots ?? []) {
@@ -396,6 +405,7 @@
       ><ListChecks size={15} /> {tk.select}</button
     >
     <button class="pill" class:on={onlyNotHere} aria-pressed={onlyNotHere} onclick={() => (onlyNotHere = !onlyNotHere)}>{tk.onlyNotHere}</button>
+    {#if ownable}<button class="pill" class:on={!mine} aria-pressed={!mine} onclick={toggleList}><Rows size={15} /> {t.own.asList}</button>{/if}
     {#if pullable}<button class="pill" disabled={busy} onclick={() => (gathering = true)}><Package size={15} /> {tk.gather(pullable)}</button>{/if}
     {#if counts.missing}<button class="pill bad" disabled={busy} onclick={() => (missingSheet = true)}>{tk.missingMore(counts.missing)}</button>{/if}
   </div>
@@ -499,7 +509,7 @@
         {#each SUBS as ps, i (ps)}
           <div class="subpage" class:on={sub === ps} data-page={i}>
             {#if seenSubs.has(ps)}
-              {#if ps === "cards" && deck.commanders.length && !panes}
+              {#if ps === "cards" && deck.commanders.length && !panes && !mine}
                 {@render hero(deck)}
               {/if}
               {#if sub === ps}{#if message}<button class="message glass" onclick={() => (message = "")}>{message}</button>{/if}{/if}
@@ -531,6 +541,18 @@
                 </div>
               {:else if ps === "build"}
                 <DeckBuildView {deckId} name={deck.name} identity={deck.color_identity} onchange={load} slots={deck.slots} theme={deck.theme} aim={deck.target} bracket={deck.bracket} />
+              {:else if mine}
+                <mine.Deck
+                  {deck}
+                  {counts}
+                  {record}
+                  results={results}
+                  {pullable}
+                  open={(s) => ((focusOrder = deck!.slots), (fullDetail = s.oracle_id))}
+                  gather={() => (gathering = true)}
+                  history={() => (history = true)}
+                  tools={chips}
+                />
               {:else}
                 {#if !pc}{@render chips()}{/if}
                 <DeckCards

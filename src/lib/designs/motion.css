@@ -196,36 +196,6 @@ html[data-design="porcelain"] {
     scale: 1.035;
   }
 }
-/* Recon: a line scans down, text is typed, the gauge ticks up. */
-html[data-design="recon"] {
-  --m-title: m-wipe 380ms steps(10) backwards;
-  --m-art: m-scan 620ms linear backwards;
-  --m-name: m-wipe 380ms steps(14) 260ms backwards;
-  --m-item: m-wipe 340ms steps(16) backwards;
-  --m-step: 50ms;
-  --m-fill: 1000ms steps(20);
-  --m-tab: m-lock 260ms steps(3);
-}
-@keyframes m-scan {
-  0% {
-    clip-path: inset(0 0 100% 0);
-    filter: brightness(2.2) saturate(0.2);
-  }
-  70% {
-    clip-path: inset(0);
-    filter: brightness(1.4) saturate(0.4);
-  }
-  100% {
-    clip-path: inset(0);
-  }
-}
-@keyframes m-lock {
-  0%,
-  66% {
-    opacity: 0.2;
-    scale: 1.3;
-  }
-}
 /* Signal: the title comes up from behind the art; the rest arrives from the left, fast. */
 html[data-design="signal"] {
   --m-by: -36px;

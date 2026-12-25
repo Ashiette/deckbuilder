@@ -6,10 +6,17 @@
 import type { Palette } from "$lib/api";
 import { accents, contrast, fit, GOAL, hsl, themeVars, type Rgb } from "./palette.ts";
 
-/** Designs made after Warren's reference pages: colours in KITS below, shared rules in designs/kit.css. */
+/** Designs made after Warren's reference pages: colours in KITS below, shared rules in designs/kit.css. ("recon" is not a
+ *  design to choose: it is the table opened from Recon.) */
 export type Kit = "construct" | "porcelain" | "recon" | "signal" | "charge" | "katana" | "orbit" | "apogee" | "meridian" | "survey";
-export type Design = "khonsu" | "strata" | "phases" | "confluence" | "material" | Kit;
-/** Khonsu and its simple themes first; the last five are to become designs of their own (round 44). */
+/** Designs with their own screens and logic (lib/own), on the phone; "posters" is Signal's: it wears the simple Signal elsewhere. */
+export type OwnDesign = "phases" | "confluence" | "construct" | "posters" | "orbit";
+export type Design = "khonsu" | "strata" | "phases" | "confluence" | "material" | "posters" | Kit;
+const OWN: readonly Design[] = ["phases", "confluence", "construct", "posters", "orbit"];
+export const isOwn = (d: Design): d is OwnDesign => OWN.includes(d);
+/** The stylesheet and colours a design wears (designs/<look>.css). */
+export const lookOf = (d: Design): Design => (d === "posters" ? "signal" : d);
+/** Khonsu and its simple themes, then the designs of their own. */
 export const DESIGNS: { id: Design; name: string }[] = [
   { id: "khonsu", name: "Khonsu" },
   { id: "strata", name: "Strata" },
@@ -24,6 +31,7 @@ export const DESIGNS: { id: Design; name: string }[] = [
   { id: "phases", name: "Phases" },
   { id: "confluence", name: "Confluence" },
   { id: "construct", name: "Construct" },
+  { id: "posters", name: "Signal" },
   { id: "orbit", name: "Orbit" },
 ];
 export const isDesign = (d: unknown): d is Design => DESIGNS.some((x) => x.id === d);
@@ -274,7 +282,8 @@ function kit(id: Kit, p: Palette, dark: boolean) {
 }
 
 /** Every CSS variable of a design with this palette. */
-export function designVars(design: Design, p: Palette, dark: boolean): Record<string, string> {
+export function designVars(id: Design, p: Palette, dark: boolean): Record<string, string> {
+  const design = lookOf(id);
   if (design === "strata") return strata(p, dark);
   if (design === "phases") return phases(p, dark);
   if (design === "confluence") return confluence(p, dark);

@@ -22,7 +22,8 @@
   import Archive from "@lucide/svelte/icons/archive";
   import { screen } from "$lib/size.svelte";
   import ImportView from "$lib/ImportView.svelte";
-  import { designStyle, DESIGNS } from "$lib/designs";
+  import { designStyle, DESIGNS, isOwn } from "$lib/designs";
+  const firstOwn = DESIGNS.find((d) => isOwn(d.id))?.id;
   import { theme, type Mode, type NoDeck } from "$lib/theme.svelte";
   import {
     appInfo,
@@ -359,6 +360,7 @@
       <!-- Each design shown in its own colours and font. -->
       <div class="designs" role="group" aria-label={ts.design}>
         {#each DESIGNS as d (d.id)}
+          {#if d.id === "khonsu"}<h4>{t.own.themes}</h4>{:else if d.id === firstOwn}<h4>{t.own.designs} <small>{t.own.designsSub}</small></h4>{/if}
           <button class:on={theme.design === d.id} aria-pressed={theme.design === d.id} style={designStyle(d.id, theme.palette, theme.dark)} onclick={() => (theme.design = d.id)}>
             <span class="sample"><i></i><i></i><i></i></span>
             <b>{d.name}</b>
@@ -734,6 +736,14 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));
     gap: 10px;
+  }
+  .designs h4 {
+    grid-column: 1 / -1;
+    margin: 6px 0 0;
+    font-size: 14px;
+  }
+  .designs h4 small {
+    font-weight: 400;
   }
   .designs button {
     display: flex;

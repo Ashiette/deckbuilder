@@ -40,8 +40,10 @@
   import { locale, t as msg } from "$lib/i18n";
   const tp = msg.play;
   import type { Table, CounterKind } from "$lib/table";
+  import { own, type LifeProps, type OwnSet } from "$lib/own/own.svelte";
+  import type { Component } from "svelte";
 
-  let { table, onleave, onend }: { table: Table; onleave: (t: Table) => void; onend: (t: Table) => void } = $props();
+  let { table, skin = null, onleave, onend }: { table: Table; /** Recon's look, for a game started from it. */ skin?: "recon" | null; onleave: (t: Table) => void; onend: (t: Table) => void } = $props();
 
   // svelte-ignore state_referenced_locally
   let t = $state<Table>(table);
@@ -129,8 +131,10 @@
   // − / + halves: tap for 1; hold to keep counting (every 120 ms after 450 ms).
   let timer: ReturnType<typeof setTimeout> | null = null;
   function pressStart(seat: number, n: number) {
-    apply(T.addLife(t, seat, n));
+    if (mine?.turn) tapped = { seat, n };
+    else apply(T.addLife(t, seat, n));
     timer = setTimeout(function again() {
+      tapped = null;
       apply(T.addLife(t, seat, n));
       timer = setTimeout(again, 120);
     }, 450);
@@ -165,7 +169,47 @@
   });
   /** The life left, as a share of the start. */
   const share = (life: number) => Math.max(0, Math.min(1, life / t.startLife));
-  const vars = $derived(designStyle(theme.design, DEFAULT_PALETTE, true));
+  const vars = $derived(designStyle(theme.look, DEFAULT_PALETTE, true));
+  // ---------- A design of its own draws the life totals (lib/own), and Recon its table ----------
+  let reconLife = $state.raw<Component<LifeProps> | null>(null);
+  $effect(() => {
+    if (!skin) return;
+    theme.skin = skin;
+    import("$lib/own/recon/Life.svelte").then((m) => (reconLife = m.default));
+    return () => (theme.skin = null);
+  });
+  const mine = $derived<Partial<OwnSet> | null>(skin ? (reconLife ? { Life: reconLife } : null) : own.set);
+  const colourOf = (i: number) => `hsl(${hues[i]?.accent ?? SEAT_HUES[i]}, 75%, 60%)`;
+  // With `turn`, a finger moved on a player's part changes the life; a tap on − / + still counts one.
+  let drag: { seat: number; id: number; el: HTMLElement; up: boolean; last: { x: number; y: number }; from: { x: number; y: number }; sum: number; moved: boolean } | null = null;
+  function dragStart(e: PointerEvent, seat: number, up: boolean) {
+    if (!mine?.turn || drag || (e.target as Element).closest(".who, .chip, .chips, .actions, .members")) return;
+    const p = { x: e.clientX, y: e.clientY };
+    drag = { seat, id: e.pointerId, el: e.currentTarget as HTMLElement, up, last: p, from: p, sum: 0, moved: false };
+  }
+  function dragMove(e: PointerEvent) {
+    if (!drag || e.pointerId !== drag.id || !mine?.turn) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.from.x, e.clientY - drag.from.y) < 10) return;
+    if (!drag.moved) ((drag.moved = true), (tapped = null), pressEnd());
+    const b = drag.el.getBoundingClientRect(), k = drag.up ? -1 : 1;
+    const of = (p: { x: number; y: number }) => ({ x: (p.x - b.left - b.width / 2) * k, y: (p.y - b.top - b.height / 2) * k });
+    const p = { x: e.clientX, y: e.clientY };
+    drag.sum += mine.turn(of(drag.last), of(p));
+    drag.last = p;
+    const n = Math.trunc(drag.sum);
+    if (n) ((drag.sum -= n), buzz(4), apply(T.addLife(t, drag.seat, n)));
+  }
+  const dragEnd = (e: PointerEvent) => {
+    if (drag?.id === e.pointerId) drag = null;
+  };
+  let tapped: { seat: number; n: number } | null = null;
+  /** The finger lifts from − or + without having moved: one life. */
+  function pressUp() {
+    const x = tapped;
+    tapped = null;
+    pressEnd();
+    if (x) apply(T.addLife(t, x.seat, x.n));
+  }
   const DICE = [4, 6, 8, 10, 12, 20, 100];
   function roll(d: number) {
     apply(T.setRoll(t, `d${d} → ${1 + Math.floor(Math.random() * d)}`));
@@ -234,7 +278,9 @@
   {@const out = T.lostBecause(t, lead)}
   {@const myTurn = T.isActive(t, lead) && !out}
   {@const h = hues[lead] ?? { tint: SEAT_HUES[lead], accent: SEAT_HUES[lead] }}
-  <div class="panel team" class:top class:active={myTurn} class:out={!!out} style:--a="hsl({h.accent}, 75%, 60%)" style:--tint={h.tint} style:--life={share(p.life)} style:--moon={theme.design === "phases" ? moon(share(p.life)) : undefined}>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="panel team" class:top class:active={myTurn} class:out={!!out} style:--a="hsl({h.accent}, 75%, 60%)" style:--tint={h.tint} style:--life={share(p.life)} style:--moon={theme.look === "phases" ? moon(share(p.life)) : undefined} data-seat={lead} onpointerdown={(e) => dragStart(e, lead, top)}>
+    {#if mine?.Life}<mine.Life life={p.life} start={t.startLife} art={t.seats[lead].commanders[0]?.scryfall_id ?? null} colour="hsl({h.accent}, 75%, 60%)" active={myTurn} out={!!out} seat={lead} />{/if}
     {#each team as m, k (m)}
       {#if t.seats[m].commanders[0]?.scryfall_id}<img class="art half{k}" src={cardImage(t.seats[m].commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
     {/each}
@@ -242,9 +288,9 @@
     {#if myTurn}<span class="turn-pill">{tp.theirTurn}</span>{/if}
     <span class="pname">{T.roleOf(t, lead)} · {team.map((m) => t.seats[m].name).join(" & ")}</span>
     <div class="life-row">
-      <button class="half minus" aria-label={tp.teamMinus} onpointerdown={() => pressStart(lead, -1)} onpointerup={pressEnd} onpointerleave={pressEnd} onpointercancel={pressEnd}><Minus size={22} /></button>
-      <span class="life">{p.life}{@render delta(lead)}</span>
-      <button class="half plus" aria-label={tp.teamPlus} onpointerdown={() => pressStart(lead, 1)} onpointerup={pressEnd} onpointerleave={pressEnd} onpointercancel={pressEnd}><Plus size={22} /></button>
+      <button class="half minus" aria-label={tp.teamMinus} onpointerdown={() => pressStart(lead, -1)} onpointerup={pressUp} onpointerleave={pressEnd} onpointercancel={pressEnd}><Minus size={22} /></button>
+      <span class="life">{#if mine?.Digits}<mine.Digits value={p.life} />{:else}{p.life}{/if}{@render delta(lead)}</span>
+      <button class="half plus" aria-label={tp.teamPlus} onpointerdown={() => pressStart(lead, 1)} onpointerup={pressUp} onpointerleave={pressEnd} onpointercancel={pressEnd}><Plus size={22} /></button>
     </div>
     {#if out}<span class="lost">{tp.outWhy(out.replace(T.TABLE_TEXT.teamLoss(""), ""))}</span>{/if}
     {#if p.counters.poison}<button class="chip" class:danger={p.counters.poison >= T.lethalPoison(t) - 3} onclick={() => (sheet = { seat: lead, focus: "counters" })}><Biohazard size={13} /> {p.counters.poison} / {T.lethalPoison(t)}</button>{/if}
@@ -276,7 +322,9 @@
   {@const h = hues[i] ?? { tint: SEAT_HUES[i], accent: SEAT_HUES[i] }}
   {@const role = T.roleOf(t, i)}
   {@const myTurn = T.isActive(t, i) && !out}
-  <div class="panel" class:top class:active={myTurn} class:out={!!out} style:--a="hsl({h.accent}, 75%, 60%)" style:--tint={h.tint} style:--life={share(p.life)} style:--moon={theme.design === "phases" ? moon(share(p.life)) : undefined}>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="panel" class:top class:active={myTurn} class:out={!!out} style:--a="hsl({h.accent}, 75%, 60%)" style:--tint={h.tint} style:--life={share(p.life)} style:--moon={theme.look === "phases" ? moon(share(p.life)) : undefined} data-seat={i} onpointerdown={(e) => dragStart(e, i, top)}>
+    {#if mine?.Life}<mine.Life life={p.life} start={t.startLife} art={s.commanders[0]?.scryfall_id ?? null} colour="hsl({h.accent}, 75%, 60%)" active={myTurn} out={!!out} seat={i} />{/if}
     {#if s.commanders[0]?.scryfall_id}<img class="art" src={cardImage(s.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
     {#if s.commanders[1]?.scryfall_id}<img class="art second" src={cardImage(s.commanders[1].scryfall_id, "art_crop")} alt="" />{/if}
     <div class="shade"></div>
@@ -284,9 +332,9 @@
     {#if s.commanders.length}{@render who(i)}{:else}<span class="pname">{s.name}</span>{/if}
     {#if role || T.sharedLife(t)}<span class="role">{role}{T.sharedLife(t) ? tp.sharedLife : ""}</span>{/if}
     <div class="life-row">
-      <button class="half minus" aria-label={tp.minusLife(s.name)} onpointerdown={() => pressStart(i, -1)} onpointerup={pressEnd} onpointerleave={pressEnd} onpointercancel={pressEnd}><Minus size={22} /></button>
-      <span class="life">{p.life}{@render delta(i)}</span>
-      <button class="half plus" aria-label={tp.plusLife(s.name)} onpointerdown={() => pressStart(i, 1)} onpointerup={pressEnd} onpointerleave={pressEnd} onpointercancel={pressEnd}><Plus size={22} /></button>
+      <button class="half minus" aria-label={tp.minusLife(s.name)} onpointerdown={() => pressStart(i, -1)} onpointerup={pressUp} onpointerleave={pressEnd} onpointercancel={pressEnd}><Minus size={22} /></button>
+      <span class="life">{#if mine?.Digits}<mine.Digits value={p.life} />{:else}{p.life}{/if}{@render delta(i)}</span>
+      <button class="half plus" aria-label={tp.plusLife(s.name)} onpointerdown={() => pressStart(i, 1)} onpointerup={pressUp} onpointerleave={pressEnd} onpointercancel={pressEnd}><Plus size={22} /></button>
     </div>
     {#if out}
       <span class="lost">{tp.outWhy(out)}</span>
@@ -299,8 +347,11 @@
   </div>
 {/snippet}
 
-<div class="layer" use:portal style={vars} data-theme="dark">
+<svelte:window onpointermove={dragMove} onpointerup={dragEnd} onpointercancel={dragEnd} />
+
+<div class="layer" use:portal style={vars} data-theme="dark" data-own={mine ? (skin ?? own.id) : undefined}>
   <div class="table">
+    {#if mine?.Over}<mine.Over hit={(from, to, n) => apply(T.addLife(t, to, -n))} colour={colourOf} />{/if}
     {#if teamRows}
       <div class="trow top">{@render teamPanel(teamRows.top, true)}</div>
       <div class="trow">{@render teamPanel(teamRows.bottom, false)}</div>
@@ -544,6 +595,10 @@
   }
   .panel.top {
     transform: rotate(180deg);
+  }
+  /* A design of its own: the finger may move the life, so nothing else takes the movement. */
+  .layer[data-own] .panel {
+    touch-action: none;
   }
   .panel.active {
     box-shadow:

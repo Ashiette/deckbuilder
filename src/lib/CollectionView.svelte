@@ -13,6 +13,9 @@
   import { press } from "$lib/press";
   import { sharpen } from "$lib/images";
   import { pinch } from "$lib/pinch";
+  import { own, type ColourPile } from "$lib/own/own.svelte";
+  import Rows from "@lucide/svelte/icons/rows-3";
+  import Shapes from "@lucide/svelte/icons/shapes";
   import { screen } from "$lib/size.svelte";
   import { manaStyle } from "$lib/designs";
   import { theme } from "$lib/theme.svelte";
@@ -228,6 +231,21 @@
     for (const e of entries) per[barKey(e.colors)] = (per[barKey(e.colors)] ?? 0) + e.qty;
     return ["W", "U", "B", "R", "G", "M", "C"].filter((k) => per[k]).map((k) => [k, per[k]] as const);
   });
+  // A design of its own shows the collection by colour, its way (lib/own); the groups are one tap away.
+  let asList = $state<boolean>(remember("own.cards", false));
+  $effect(() => keep("own.cards", asList));
+  const ownable = $derived(screen.size === "phone" ? own.set : null);
+  const mine = $derived(asList ? null : ownable);
+  let openList = $state<string[] | null>(null);
+  const piles = $derived.by((): ColourPile[] => {
+    if (!mine) return [];
+    const by = new Map<string, CollectionEntry[]>();
+    for (const e of visible) by.set(barKey(e.colors), [...(by.get(barKey(e.colors)) ?? []), e]);
+    return ["W", "U", "B", "R", "G", "M", "C"].flatMap((key) => {
+      const cards = by.get(key)?.sort((a, b) => cn(a.name, a.oracle_id).localeCompare(cn(b.name, b.oracle_id)));
+      return cards ? [{ key, name: t.colours[key], colour: BAR[key], on: key === "B" ? "#ffffff" : "#000000", n: cards.reduce((n, e) => n + e.qty, 0), cards }] : [];
+    });
+  });
   const euros0 = (n: number) => Math.round(n).toLocaleString(locale) + " €";
 
   function toggle(key: string) {
@@ -425,19 +443,20 @@
   </span>
 {/snippet}
 
-<div class="coll {screen.size}" class:panes class:glow={prefs.rarityGlow}>
+<div class="coll {screen.size}" class:drawn={!!mine} class:panes class:glow={prefs.rarityGlow}>
   <div class="main">
     {#if !panes}
       <header class="title">
         <h1>{tc.title}</h1>
-        <button class="round" onclick={() => (view = view === "grid" ? "list" : "grid")} aria-label={view === "grid" ? tc.showList : tc.showGrid}>
+        {#if ownable}<button class="round" class:on={!asList} aria-pressed={!asList} onclick={() => (asList = !asList)} aria-label={asList ? t.own.asDrawn : t.own.asList}>{#if asList}<Shapes size={18} />{:else}<Rows size={18} />{/if}</button>{/if}
+        {#if !mine}<button class="round" onclick={() => (view = view === "grid" ? "list" : "grid")} aria-label={view === "grid" ? tc.showList : tc.showGrid}>
           {#if view === "grid"}<LayoutGrid size={18} />{:else}<ListIcon size={18} />{/if}
-        </button>
+        </button>{/if}
         <button class="round" onclick={() => (adding = true)} aria-label={tc.addCards}><Plus size={18} /></button>
         <button class="round" onclick={() => (showMore = true)} aria-label={tc.more}><Ellipsis size={18} /></button>
       </header>
     {/if}
-    {#if !pc && screen.size !== "short" && loaded && total}
+    {#if !pc && screen.size !== "short" && loaded && total && !mine}
       <div class="summary glass">
         <span><b>{total.toLocaleString(locale)}</b> {tc.cards}</span>
         {@render colourBar()}
@@ -526,7 +545,10 @@
       <p class="hint">{tc.noMatch} <button class="link" onclick={() => ((search = ""), (f = { ...NO_FILTERS }))}>{tc.clearSearchFilters}</button></p>
     {/if}
 
-    <div class="list-wrap">
+    {#if mine && piles.length}
+      <mine.Collection {piles} open={(o, l) => ((openList = l), (open = o))} hold={(e) => ((peek = e), (peekMsg = ""))} />
+    {/if}
+    <div class="list-wrap" class:gone={!!mine}>
       <div
         class="cards"
         bind:this={cardsEl}
@@ -537,7 +559,7 @@
         use:ctrlWheel
         use:pinch={{ onmove: pinchMove, onend: pinchEnd }}
       >
-        {#each groups as g (g.key)}
+        {#each mine ? [] : groups as g (g.key)}
           {@const shut = collapsed[ck(g.key)]}
           <section class="group" data-group={g.key} style={manaStyle(theme.design, g.key, theme.dark)}>
             <button class="ghead glass" onclick={() => toggle(g.key)} aria-expanded={!shut}>
@@ -633,7 +655,7 @@
 </div>
 
 {#if open}
-  <CardDetailView page="collection" oracleId={open} list={flat.map((e) => e.oracle_id)} onclose={() => (open = null)} />
+  <CardDetailView page="collection" oracleId={open} list={openList ?? flat.map((e) => e.oracle_id)} onclose={() => ((open = null), (openList = null))} />
 {/if}
 
 {#if showFilters && !pc}

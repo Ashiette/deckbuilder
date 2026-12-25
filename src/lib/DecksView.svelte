@@ -18,8 +18,9 @@
   import Check from "@lucide/svelte/icons/check";
   import Minus from "@lucide/svelte/icons/minus";
   import ListChecks from "@lucide/svelte/icons/list-checks";
+  import Rows from "@lucide/svelte/icons/rows-3";
   import Trash from "@lucide/svelte/icons/trash-2";
-  import { cardImage, deckList, deleteDecks, keep, places, refreshCardLists, remember, type HomeDeck, type Place } from "$lib/api";
+  import { cardImage, deckList, deleteDecks, games, keep, type Game, places, refreshCardLists, remember, type HomeDeck, type Place } from "$lib/api";
   import { Picker } from "$lib/picker.svelte";
   import SelectBar from "$lib/SelectBar.svelte";
   import Sheet from "$lib/Sheet.svelte";
@@ -35,6 +36,8 @@
   import { deckStyle, theme } from "$lib/theme.svelte";
   import { designStyle } from "$lib/designs";
   import { readiness } from "$lib/moon";
+  import { own } from "$lib/own/own.svelte";
+  import { resultsByDeck } from "$lib/own/tools";
 
   let { wide = false, go }: { wide?: boolean; go: (tab: "build" | "import") => void } = $props();
 
@@ -71,6 +74,16 @@
     held = null;
     openDeck(id);
   }
+
+  // A design of its own arranges the decks its way (lib/own); the plain list is one tap away.
+  let asList = $state<boolean>(remember("own.deckList", false));
+  $effect(() => keep("own.deckList", asList));
+  let played = $state.raw<Game[]>([]);
+  $effect(() => {
+    void decks;
+    if (own.set) games().then((g) => (played = g)).catch(() => {});
+  });
+  const results = $derived(resultsByDeck(played));
 
   async function openDeck(id: number) {
     named = id;
@@ -147,6 +160,8 @@
   // ---------- Several decks at once (Select, or a deck's menu) ----------
   const picker = new Picker<number>();
   const picking = $derived(picker.on);
+  const ownable = $derived(screen.size === "phone" ? own.set : null);
+  const mine = $derived(asList || picking ? null : ownable);
   const shownIds = $derived(sorted.map((d) => d.id));
   $effect(() => {
     if (open !== null) picker.stop();
@@ -280,6 +295,9 @@
           ><ListChecks size={15} /> {td.select}</button
         >
       {/if}
+      {#if ownable && decks.length}
+        <button class="pill aslist" class:on={asList} aria-pressed={asList} onclick={() => (asList = !asList)}><Rows size={15} /> {t.own.asList}</button>
+      {/if}
       <label class="pill sel">
         <ArrowUpDown size={15} />
         <select bind:value={sort} aria-label={td.sort}>
@@ -318,6 +336,8 @@
         {td.noDecks} <button class="link" onclick={() => (importing = true)}>{td.importList}</button> {td.or}
         <button class="link" onclick={() => go("build")}>{td.buildOne}</button> {td.fromOwned}
       </p>
+    {:else if mine && sorted.length}
+      <mine.Decks decks={sorted} open={openDeck} {hold} {named} {results} />
     {:else}
       <div class="body">
         <div class="main-col">
@@ -630,6 +650,13 @@
   }
   .text small {
     font-size: 13px;
+  }
+  .aslist {
+    flex: none;
+    white-space: nowrap;
+  }
+  .aslist :global(svg) {
+    flex: none;
   }
   .pills {
     display: flex;

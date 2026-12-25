@@ -9,5 +9,6 @@ export function enter(page: Element | null | undefined) {
   page.classList.remove("enter");
   void (page as HTMLElement).offsetWidth; // starts over when the page is opened twice in a row
   page.classList.add("enter");
+  page.dispatchEvent(new Event("pageenter")); // the designs of their own play theirs (own/tools.ts)
   timers.set(page, setTimeout(() => page.classList.remove("enter"), LASTS));
 }
