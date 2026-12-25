@@ -2,7 +2,7 @@
 // shows "<what happened> · Undo" for a few seconds. The database remembers how to put things back
 // (src-tauri/src/undo.rs); after an undo, every screen showing data reloads ("datachanged").
 import { t } from "$lib/i18n";
-import { invoke } from "@tauri-apps/api/core";
+import { call } from "$lib/call";
 
 /** `local`: an undo kept on this device only (not a database step), e.g. a shopping row left out. */
 export type UndoOffer = { id: number; label: string; local?: () => void };
@@ -20,7 +20,7 @@ export const UNDOABLE = new Set([
 
 /** Asks the database for the latest step and offers it for 8 seconds. */
 export async function offerUndo() {
-  const offer = await invoke<UndoOffer | null>("undo_offer").catch(() => null);
+  const offer = await call<UndoOffer | null>("undo_offer").catch(() => null);
   if (!offer) return;
   undoState.offer = offer;
   undoState.done = "";
@@ -55,7 +55,7 @@ export async function runUndo() {
     return;
   }
   try {
-    const label = await invoke<string>("undo", { id: offer.id });
+    const label = await call<string>("undo", { id: offer.id });
     undoState.done = t.tableRules.undone(label);
   } catch (e) {
     undoState.done = String(e);

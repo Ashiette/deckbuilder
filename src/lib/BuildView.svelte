@@ -762,7 +762,6 @@
       index: lists.indexOf(list),
       count: lists.length,
       onchange: (i) => (list = lists[i]),
-      enabled: screen.touch,
     }}
   >
     {#each lists as l, i (l)}
@@ -854,7 +853,7 @@
     index: 0,
     count: 1,
     onchange: () => {},
-    enabled: screen.touch && building,
+    enabled: building,
     back: { el: () => root ?? null, under: () => null, done: goBack },
   }}
 >

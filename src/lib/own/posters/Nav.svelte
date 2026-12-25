@@ -97,8 +97,10 @@
     visibility: visible;
   }
   .menu button {
+    position: relative;
     display: block;
     padding: 5px 24px !important;
+    white-space: nowrap;
     text-align: left;
     color: var(--on-accent) !important;
     font: 400 min(92px, 23vw) / 0.92 "Bebas Neue", sans-serif !important;
@@ -109,12 +111,15 @@
   .menu.open button {
     transform: none;
   }
+  /* The page one is on: a bar at the screen's edge, which takes no room from the word. */
   .menu .on::before {
     content: "";
-    display: inline-block;
-    width: 0.28em;
-    height: 0.64em;
-    margin-right: 0.16em;
+    position: absolute;
+    left: 0;
+    top: 50%;
+    translate: 0 -54%;
+    width: 12px;
+    height: 0.7em;
     background: var(--on-accent);
   }
   .menu .set {

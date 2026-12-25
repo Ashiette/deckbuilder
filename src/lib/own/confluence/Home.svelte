@@ -106,7 +106,8 @@
     height: 350px;
     overflow: hidden;
     border-radius: 63% 37% 54% 46% / 55% 48% 52% 45% !important;
-    animation: wobble 9s ease-in-out infinite alternate;
+    /* It moves for a while, then rests: redrawing the picture for ever is a lot of work. */
+    animation: wobble 9s ease-in-out 2 alternate;
   }
   @keyframes wobble {
     33% {
@@ -119,7 +120,7 @@
       border-radius: 45% 55% 30% 70% / 50% 62% 38% 52%;
     }
   }
-  :global(html.still) .blob {
+  :global(:is(html.still, html.webkitgtk)) .blob {
     animation: none;
   }
   @media (prefers-reduced-motion: reduce) {

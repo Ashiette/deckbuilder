@@ -39,7 +39,7 @@ export ANDROID_SDK_ROOT="$ANDROID_HOME"
 cp -r src-tauri/icons/android/. src-tauri/gen/android/app/src/main/res/
 scripts/android-camera.sh
 
-ARGS=(--apk --target aarch64)
+ARGS=(--apk --target aarch64 --config "{\"version\":\"$(scripts/version.sh)\"}")  # the latest tag's version, shown in Settings
 [ -n "$FEATURES" ] && ARGS+=(--features "$FEATURES")
 npm run tauri android build -- "${ARGS[@]}"
 

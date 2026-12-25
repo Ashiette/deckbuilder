@@ -37,9 +37,11 @@ own_patchelf() {
   ln -sf "$tools/linuxdeploy/usr/bin/patchelf" "$tools/bin/patchelf"
   PATH=$tools/bin:$PATH
 }
-bundle() { npx tauri bundle --bundles appimage ${features:+--features "$features"}; }
+version=$(scripts/version.sh) # the latest tag's, shown in Settings and in the file's name
+config=(--config "{\"version\":\"$version\"}")
+bundle() { npx tauri bundle "${config[@]}" --bundles appimage ${features:+--features "$features"}; }
 
-[ "${1:-}" = --pack ] || npx tauri build --no-bundle ${features:+--features "$features"}
+[ "${1:-}" = --pack ] || npx tauri build "${config[@]}" --no-bundle ${features:+--features "$features"}
 rm -f src-tauri/target/release/bundle/appimage/*.AppImage
 own_patchelf || true
 bundle || { own_patchelf && bundle; } || {
@@ -47,7 +49,6 @@ bundle || { own_patchelf && bundle; } || {
   exit 1
 }
 
-version=$(node -p "require('./src-tauri/tauri.conf.json').version")
 file=dist/Khonsu_${version}_x86_64.AppImage
 mv -f src-tauri/target/release/bundle/appimage/*.AppImage "$file"
 ls -lh "$file"

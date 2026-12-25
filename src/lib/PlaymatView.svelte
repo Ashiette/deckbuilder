@@ -473,6 +473,7 @@
     class="pc"
     class:tapped={c.tapped}
     class:dragged={drag?.id === c.id}
+    data-nodrag
     onpointerdown={(e) => down(e, c, zone)}
     onpointermove={(e) => moved(e, c, zone)}
     onpointerup={(e) => up(e, c, zone)}

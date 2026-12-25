@@ -597,3 +597,31 @@ art-pair > img {
   transform: none !important;
   animation: none !important;
 }
+
+/* The mouse (lib/mouse.ts): a drag is a swipe, so it does not select the labels it passes over. What one reads can
+   still be selected (the same list as READ there), and fields. */
+@media (hover: hover) and (pointer: fine) {
+  body {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  :is(.flavour, .oracle, .md, .ruling, .selectable, pre, code, input, textarea) {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  img {
+    -webkit-user-drag: none;
+  }
+}
+html.dragging,
+html.dragging * {
+  cursor: grabbing !important;
+}
+/* The PC app while another window is used: nothing moves by itself. */
+html.away * {
+  animation-play-state: paused !important;
+}
+/* Linux: a glow that breathes and a light that runs for ever keep the whole table being redrawn. */
+html.webkitgtk :is(.panel.active, .panel .scan) {
+  animation: none !important;
+}

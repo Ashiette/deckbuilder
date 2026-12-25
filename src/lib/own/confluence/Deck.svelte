@@ -25,8 +25,8 @@
 </script>
 
 <div class="own">
-  {#if !screen.panes}<Stage height={330}>
-    <Goo><i style="width:250px;height:250px;left:250px;top:-70px;background:var(--glass-strong)"></i><i style="width:104px;height:104px;left:-22px;top:122px;background:var(--a1)"></i></Goo>
+  {#if !screen.panes}<Stage height={444}>
+    <Goo><i style="width:330px;height:330px;left:-90px;top:-130px;background:var(--glass-strong)"></i><i style="width:170px;height:170px;left:276px;top:222px;background:var(--a1)"></i></Goo>
     {#if deck.commanders[0]}<div class="blob"><Art of={deck.commanders} name="deck-art" /></div>{/if}
     <div class="what">
       <h2>{deck.commanders.length ? deck.commanders.map((c) => cn(c.name, c.oracle_id)).join(" + ") : deck.name}</h2>
@@ -45,12 +45,12 @@
 <style>
   .blob {
     position: absolute;
-    left: 12px;
+    left: 26px;
     top: 4px;
-    width: 388px;
-    height: 236px;
+    width: 360px;
+    height: 350px;
     overflow: hidden;
-    border-radius: 54% 46% 42% 58% / 48% 40% 60% 52%;
+    border-radius: 63% 37% 54% 46% / 55% 48% 52% 45%; /* as on Home */
   }
   .blob :global(:is(img, art-pair)) {
     width: 100%;
@@ -61,7 +61,7 @@
     position: absolute;
     left: 24px;
     right: 24px;
-    top: 254px;
+    top: 368px;
   }
   h2 {
     font-family: "Unbounded Variable", Unbounded, var(--font);

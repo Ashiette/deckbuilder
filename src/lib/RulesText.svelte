@@ -22,7 +22,7 @@
 </script>
 
 {#each lines as line, li (li)}
-  <p>{#each pieces(line) as p, k (k)}{#if p.s}<i class="ms ms-{p.s} ms-cost"></i>{:else if p.i}<em>{p.t}</em>{:else}{p.t}{/if}{/each}</p>
+  <p class="oracle">{#each pieces(line) as p, k (k)}{#if p.s}<i class="ms ms-{p.s} ms-cost"></i>{:else if p.i}<em>{p.t}</em>{:else}{p.t}{/if}{/each}</p>
 {/each}
 
 <style>

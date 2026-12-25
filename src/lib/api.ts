@@ -1,11 +1,12 @@
 // Typed wrappers around the Rust commands, and the card image helper.
-import { invoke as tauriInvoke, convertFileSrc } from "@tauri-apps/api/core";
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { call } from "./call";
 import { UNDOABLE, noteCommand, offerUndo } from "./undo.svelte";
 import { t } from "./i18n";
 
-/** Calls a Rust command; after an undoable one, offers "Undo". */
+/** Calls a Rust command, in order (call.ts); after an undoable one, offers "Undo". */
 async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  const r = await tauriInvoke<T>(cmd, args);
+  const r = await call<T>(cmd, args);
   if (UNDOABLE.has(cmd)) void offerUndo();
   noteCommand(cmd);
   return r;

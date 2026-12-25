@@ -392,6 +392,7 @@
             aria-valuemin="1"
             aria-valuemax={R.TURNS}
             aria-valuenow={turn}
+            data-nodrag
             onpointerdown={(e) => (e.currentTarget.setPointerCapture(e.pointerId), setTurn(e))}
             onpointermove={setTurn}
             onkeydown={(e) => {

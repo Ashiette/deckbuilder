@@ -209,7 +209,8 @@ macro_rules! all_handlers {
 /// other chip, which fails (a blank window). Turning WebKitGTK's DMA-BUF renderer off avoided the blank
 /// window but copied every frame through the processor: the whole app lagged at 2560×1600.
 /// So: when the screen is on a Mesa chip (Intel, AMD), WebKitGTK is told to draw with Mesa too, and keeps
-/// its fast renderer; only when NVIDIA drives the screen is the DMA-BUF renderer turned off.
+/// its fast renderer; only when NVIDIA drives every screen is the DMA-BUF renderer turned off (one plugged into
+/// the NVIDIA side next to the laptop's own changes nothing: the compositor draws on the laptop's chip).
 /// Nothing is changed when the user set either variable themselves.
 #[cfg(target_os = "linux")]
 mod linux_gpu {
@@ -225,33 +226,45 @@ mod linux_gpu {
         Leave,
     }
 
-    pub fn decide(screen_vendor: Option<&str>, mesa_available: bool) -> Choice {
-        match screen_vendor {
-            Some(NVIDIA) => Choice::NoDmabuf,
-            Some(_) if mesa_available => Choice::UseMesa,
-            _ => Choice::Leave,
+    pub fn decide(screens: &[String], mesa_available: bool) -> Choice {
+        if screens.iter().any(|v| v != NVIDIA) {
+            if mesa_available { Choice::UseMesa } else { Choice::Leave }
+        } else if screens.is_empty() {
+            Choice::Leave
+        } else {
+            Choice::NoDmabuf
         }
     }
 
-    /// The PCI vendor of the chip a connected screen is plugged into ("0x8086" = Intel, "0x1002" = AMD).
-    fn screen_vendor() -> Option<String> {
-        for entry in std::fs::read_dir("/sys/class/drm").ok()?.flatten() {
+    /// The PCI vendors of the chips the connected screens are plugged into ("0x8086" = Intel, "0x1002" = AMD).
+    fn screen_vendors() -> Vec<String> {
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir("/sys/class/drm").into_iter().flatten().flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
             let Some((card, _connector)) = name.split_once('-') else { continue };
             let status = std::fs::read_to_string(entry.path().join("status")).unwrap_or_default();
             if status.trim() == "connected" {
-                let vendor = std::fs::read_to_string(format!("/sys/class/drm/{card}/device/vendor")).ok()?;
-                return Some(vendor.trim().to_string());
+                if let Ok(vendor) = std::fs::read_to_string(format!("/sys/class/drm/{card}/device/vendor")) {
+                    found.push(vendor.trim().to_string());
+                }
             }
         }
-        None
+        found
     }
 
+    /// 60 pictures a second are plenty here; a 120 or 240 Hz screen would have everything drawn two or four times
+    /// as often. (WebKitGTK ignores it when the screen's rate is not a multiple of it.)
+    const FPS: &str = "WEBKIT_DISPLAY_REFRESH_THROTTLE_FPS";
+
     pub fn choose() {
+        if std::env::var_os(FPS).is_none() {
+            // SAFETY: at start-up, before any other thread exists.
+            unsafe { std::env::set_var(FPS, "60") };
+        }
         if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_some() || std::env::var_os("__EGL_VENDOR_LIBRARY_FILENAMES").is_some() {
             return;
         }
-        let choice = decide(screen_vendor().as_deref(), std::path::Path::new(MESA_EGL).exists());
+        let choice = decide(&screen_vendors(), std::path::Path::new(MESA_EGL).exists());
         // SAFETY: at start-up, before any other thread exists.
         unsafe {
             if choice != Choice::Leave {
@@ -270,11 +283,13 @@ mod linux_gpu {
         use super::*;
         #[test]
         fn picks_the_screens_chip() {
-            assert_eq!(decide(Some("0x8086"), true), Choice::UseMesa); // Intel screen (Warren's laptop)
-            assert_eq!(decide(Some("0x1002"), true), Choice::UseMesa); // AMD screen
-            assert_eq!(decide(Some("0x10de"), true), Choice::NoDmabuf); // NVIDIA drives the screen
-            assert_eq!(decide(Some("0x8086"), false), Choice::Leave); // no Mesa vendor file found
-            assert_eq!(decide(None, true), Choice::Leave);
+            let on = |v: &[&str], mesa| decide(&v.iter().map(|x| x.to_string()).collect::<Vec<_>>(), mesa);
+            assert_eq!(on(&["0x8086"], true), Choice::UseMesa); // Intel screen (Warren's laptop)
+            assert_eq!(on(&["0x1002"], true), Choice::UseMesa); // AMD screen
+            assert_eq!(on(&["0x10de", "0x8086"], true), Choice::UseMesa); // and another one on the NVIDIA side
+            assert_eq!(on(&["0x10de"], true), Choice::NoDmabuf); // NVIDIA drives the screen
+            assert_eq!(on(&["0x8086"], false), Choice::Leave); // no Mesa vendor file found
+            assert_eq!(on(&[], true), Choice::Leave);
         }
     }
 }

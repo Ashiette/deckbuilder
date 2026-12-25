@@ -45,6 +45,7 @@ GRADLE=src-tauri/gen/android/app/build.gradle.kts
 LINE='apply(from = rootProject.file("../../../scripts/android-dev-signing.gradle"))'
 grep -qF "$LINE" "$GRADLE" || printf '\n// Debug builds signed with your own key (scripts/android-dev.sh)\n%s\n' "$LINE" >> "$GRADLE"
 
-ARGS=()
+# The latest tag's version, shown in Settings.
+ARGS=(--config "{\"version\":\"$(scripts/version.sh)\"}")
 [ -n "$FEATURES" ] && ARGS+=(--features "$FEATURES")
 npm run tauri android dev -- "${ARGS[@]}" "$@"

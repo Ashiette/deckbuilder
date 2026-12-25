@@ -12,6 +12,8 @@ number:
 
 and puts them all in a **draft** release. Check it under **Releases**, edit the notes if needed, then
 **Publish release**. Each new tag must be a higher version than the last, or phones won't take the update.
+The builds made by the scripts here wear the latest tag's version too (`scripts/version.sh`); the version written in
+`src-tauri/tauri.conf.json` is only the fallback, for a build without tags at hand.
 
 ## Building without a release (Actions)
 

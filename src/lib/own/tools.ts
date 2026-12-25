@@ -36,17 +36,29 @@ export function animate(el: Element | null | undefined, frames: Keyframe[], o: K
   if (!el || stillMotion()) return null;
   return el.animate(frames, { easing: EASE, fill: "backwards", ...o });
 }
-/** Calls `f` with the seconds gone by, every screen frame while `on()`; returns how to stop it. */
+/** Calls `f` with the seconds gone by, every screen frame while `on()`. Otherwise, and while the window is left for
+ * another one, nothing is asked of the screen: it only looks again now and then, or at once with `wake()`. */
 export function loop(f: (dt: number) => void, on: () => boolean = () => true) {
-  let id = 0, last = 0;
+  let id = 0, last = 0, rest: ReturnType<typeof setTimeout> | undefined;
   const step = (now: number) => {
+    if (!on() || document.documentElement.classList.contains("away")) {
+      last = 0;
+      rest = setTimeout(() => (id = requestAnimationFrame(step)), 300);
+      return;
+    }
     id = requestAnimationFrame(step);
-    if (last && on()) f(Math.min(0.05, (now - last) / 1000));
+    if (last) f(Math.min(0.05, (now - last) / 1000));
     last = now;
   };
-  if (!stillMotion()) id = requestAnimationFrame(step);
-  return () => cancelAnimationFrame(id);
+  const stop = () => (cancelAnimationFrame(id), clearTimeout(rest));
+  const wake = () => stillMotion() || (stop(), (id = requestAnimationFrame(step)));
+  wake();
+  return { stop, wake };
 }
+/** Something was pressed in the last seconds: what drifts by itself comes to rest when nobody does anything. */
+let pressed = 0;
+if (typeof window !== "undefined") for (const k of ["pointerdown", "keydown", "wheel"]) window.addEventListener(k, () => (pressed = performance.now()), { capture: true, passive: true });
+export const inUse = (seconds = 10) => performance.now() - pressed < seconds * 1000;
 
 /** Plays an entrance when the part appears, and again when its tab (or a deck's sub-tab) is opened by a tap. Never
  * while another sub-tab is shown: a deck's Cards are always there, hidden. */
@@ -130,6 +142,7 @@ export function finger(node: HTMLElement, options: FingerOptions) {
       o.end?.({ ...was.last, dx: was.last.x - was.x, dy: was.last.y - was.y, vx: was.vx, vy: was.vy });
     } else if (e.type === "pointerup") o.tap?.({ x: was.x, y: was.y }, e);
   };
+  node.dataset.finger = ""; // its drags are its own (mouse.ts)
   node.addEventListener("pointerdown", down);
   const noMenu = (e: Event) => o.hold && e.preventDefault();
   node.addEventListener("contextmenu", noMenu);

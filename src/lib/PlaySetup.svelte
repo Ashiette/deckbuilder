@@ -345,6 +345,7 @@
             role="button"
             tabindex="-1"
             aria-label={tp.drag}
+            data-nodrag
             onpointerdown={(e) => dragStart(e, i)}
             onpointermove={dragMove}
             onpointerup={dragEnd}

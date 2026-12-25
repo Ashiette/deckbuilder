@@ -72,15 +72,16 @@
     return moved;
   }
   // Still water costs nothing: the pool only moves while something in it does.
-  $effect(() =>
-    loop(() => {
-      if (awake <= 0) return;
+  let water: ReturnType<typeof loop> | undefined;
+  $effect(() => {
+    water = loop(() => {
       awake = step() > 0.03 || drops.some((d) => d.held) ? 60 : awake - 1;
       frame++;
-    }),
-  );
+    }, () => awake > 0);
+    return water.stop;
+  });
   const touch = (o: Drop) => ({
-    start: () => ((o.held = true), (awake = 60)),
+    start: () => ((o.held = true), (awake = 60), water?.wake()),
     move: (p: Spot) => ((o.x = clamp(p.x, 20, W - 20)), (o.y = clamp(p.y, 20, H - 20)), frame++),
     end: () => {
       ((o.held = false), (o.hx = o.x), (o.hy = o.y));

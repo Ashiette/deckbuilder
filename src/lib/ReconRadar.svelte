@@ -1,6 +1,7 @@
 <script lang="ts">
   // Recon's radar: one point per card of the deck. The lens says where each one lies (lib/recon.ts); when it
   // changes, or when a card is tried in or out, the same points fly to their new places. A finger turns it.
+  import { density } from "$lib/size.svelte";
   import { untrack } from "svelte";
   import { away, isLand, TILT, type Chart, type LensId, type Point } from "$lib/recon";
   import { stillMotion } from "$lib/prefs.svelte";
@@ -100,7 +101,7 @@
       if (t === 1 && d.gone) dots.delete(id);
     }
     if (!still) sweep = (time / 1000) * 1.1;
-    const px = Math.min(3, window.devicePixelRatio || 1);
+    const px = Math.min(3, density());
     if (canvas.width !== Math.round(w * px) || canvas.height !== Math.round(h * px)) ((canvas.width = Math.round(w * px)), (canvas.height = Math.round(h * px)));
     x.setTransform(px, 0, 0, px, 0, 0);
     x.clearRect(0, 0, w, h);
@@ -216,7 +217,7 @@
 
 <div class="radar" bind:clientWidth={w} bind:clientHeight={h}>
   <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
-  <canvas bind:this={canvas} style:width="{w}px" style:height="{h}px" role="img" aria-label={label} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}></canvas>
+  <canvas data-nodrag bind:this={canvas} style:width="{w}px" style:height="{h}px" role="img" aria-label={label} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}></canvas>
 </div>
 
 <style>

@@ -1,3 +1,5 @@
+import { density } from "$lib/size.svelte";
+
 // Card pictures fade in once loaded (app.css), but only the first time: a picture already loaded
 // once (on any screen, or fetched ahead with `preload`) is marked shown the moment it is put on the
 // page, before it is drawn, so it appears at once (no placeholder, no fade, no flash).
@@ -61,7 +63,7 @@ export function sharpen(img: HTMLImageElement, url: (size: "small" | "normal" | 
   let make = url;
   let best = 0; // index in SIZES of what the picture shows
   const check = () => {
-    const px = img.clientWidth * (window.devicePixelRatio || 1);
+    const px = img.clientWidth * density();
     if (!px) return;
     // The smallest size at least 90 % as wide as the picture is drawn (the largest one at most).
     let want = SIZES.findIndex(([, w]) => w >= px * 0.9);

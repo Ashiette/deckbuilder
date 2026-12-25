@@ -13,7 +13,7 @@
   import { tabActive } from "$lib/tabs";
   import type { HomeProps } from "../own.svelte";
   import Stage from "../Stage.svelte";
-  import { animate, artOf, clamp, finger, inOut, loop, need, out, recordText, streakText, TAU, tween, wrap, type Spot } from "../tools";
+  import { animate, artOf, clamp, finger, inOut, inUse, loop, need, out, recordText, streakText, TAU, tween, wrap, type Spot } from "../tools";
   import Moon from "./Moon.svelte";
 
   let { decks, sel, select, open, hold, play, live, scan, log, history, results }: HomeProps = $props();
@@ -54,7 +54,8 @@
   let whatEl: HTMLElement | undefined = $state();
   let beadsEl: SVGElement | undefined = $state();
   let resting = true;
-  onMount(() => loop((dt) => resting && !busy && (turn += dt * (many ? 0.02 : 0.035)), active));
+  // It drifts for a while after a tap, then rests: moving for ever would keep the processor busy for nothing.
+  onMount(() => loop((dt) => resting && !busy && (turn += dt * (many ? 0.02 : 0.035)), () => active() && inUse()).stop);
 
   async function swap(j: number) {
     if (busy) return;

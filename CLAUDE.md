@@ -86,6 +86,9 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src/lib/DeckBuildScreen.svelte` | A deck's build screen ("Show all" in its Build sub-tab): EDHREC, All I own, Added, search; `EdhrecFilters`, `TallyPanel`, `TypesBar` are shared with the Build tab |
 | `src/lib/DeckPickBar.svelte` | Actions on several chosen cards of a deck (its list, the build screen's Added list): Where… (`PlaceCards`, Rust `decks::set_place`), wishlist, proxies, Remove… (`RemoveCards`) |
 | `src/lib/api.ts` | Typed wrappers around the commands |
+| `src/lib/call.ts` | The commands' order: they run beside the window's own thread (`command(async)`), a change waits for the one before it, a read for the changes. A new command that writes goes in `CHANGES` (`npm test` checks) |
+| `src/lib/mouse.ts` | The mouse as a finger: a click-and-drag is told to the touch gestures, and moves rows that scroll sideways. What has its own pointer dragging wears `data-nodrag` (`finger()` does it by itself); text one may select: `READ` |
+| `src/lib/scale.ts`, `scaleWindow` in `size.svelte.ts` | PC: the interface grows with the window (the web view's zoom, so layouts see about 1500 × 900 whatever the screen), times Settings › Interface size; `density()` for canvases and picture sizes |
 | `src/lib/i18n/`, `cardnames.svelte.ts` | Every text of the app, one file per language found by itself (`en.ts` is the source, also for the game rules and, in `engine`, the Rust messages; missing texts show in English; adding one: `docs/TRANSLATING.md`); card names shown in French (`cn()`) |
 | `src/lib/theme.svelte.ts` | Dark / Light / Auto and the CSS variables from the commander art; `src/app.css` = shared look |
 | `src/lib/palette.ts` | A palette as CSS variables: the accent readable (4.5:1) with every commander, the light theme's status colours; tested by `npm test` on hues all around the wheel |
@@ -138,6 +141,7 @@ scripts/build-scan-index.sh                # the scanner's card list, before a r
 scripts/train-gpu.sh check                 # the scanner's training on the graphics card (docs/SCANNING.md)
 scripts/scan-bench.sh                      # how well cards are recognised (docs/SCANNING.md)
 cd scan-core && cargo test --release       # the scanner's offline tests
+scripts/version.sh                         # the version of local builds: the latest git tag
 scripts/make-icons.sh                      # every app icon from src-tauri/icons/source/*.svg (needs resvg)
 ```
 
@@ -238,6 +242,9 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
     first start on Warren's PC: no window can open in the sandbox); Windows installer (`src-tauri/tauri.windows.conf.json`,
     built by `build.yml` and tried there by `scripts/windows-check.mjs`; nothing of Windows can be compiled here):
     ready 2026-12-25, waits for Warren's push and the first run on GitHub.
+    After Warren's first try of the AppImage (2026-12-25): work off the window's thread, 60 pictures a second at most,
+    nothing animated for ever (`loop` and `inUse` in `own/tools.ts`, `html.away`), the screen's own chip also with a second
+    screen on the NVIDIA side, mouse gestures, interface growing with the window.
 
 ## Agent skills
 

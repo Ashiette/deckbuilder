@@ -361,7 +361,7 @@
     margin: 0 auto;
   }
   .history.wide {
-    max-width: 1500px;
+    max-width: 1900px;
     display: grid;
     grid-template-columns: minmax(300px, 1fr) minmax(0, 1.5fr) minmax(300px, 1fr);
     gap: 16px;

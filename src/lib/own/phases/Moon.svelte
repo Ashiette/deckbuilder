@@ -1,6 +1,7 @@
 <script lang="ts">
   // The moon: lit from the left as far as `share`, then dissolving into dots. In it, a picture or a colour.
   import { cardImage } from "$lib/api";
+  import { density } from "$lib/size.svelte";
   import { theme } from "$lib/theme.svelte";
   import { clamp, TAU } from "../tools";
 
@@ -23,7 +24,7 @@
     const x = canvas?.getContext("2d");
     if (!canvas || !x) return;
     void theme.dark;
-    const s = size, R = s / 2, f = clamp(share, 0, 1), px = Math.min(3, window.devicePixelRatio || 1);
+    const s = size, R = s / 2, f = clamp(share, 0, 1), px = Math.min(3, density());
     const W = Math.round(s * px);
     if (canvas.width !== W) canvas.width = canvas.height = W;
     x.setTransform(W / s, 0, 0, W / s, 0, 0);

@@ -610,7 +610,7 @@
     gap: 6px;
   }
   .home.wide {
-    max-width: 1320px;
+    max-width: 1900px;
     display: grid;
     grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr);
     gap: 24px;

@@ -329,7 +329,7 @@
           </nav>
           {#if list !== "added"}<TypesBar {types} {root} bar={stickyEl} />{/if}
         </div>
-        <div class="pages" use:pager={{ index: lists.indexOf(list), count: lists.length, onchange: (i) => (list = lists[i]), enabled: screen.touch }}>
+        <div class="pages" use:pager={{ index: lists.indexOf(list), count: lists.length, onchange: (i) => (list = lists[i]) }}>
           {#each lists as l, i (l)}
             <div class="blist" class:on={list === l} data-page={i}>
               {#if l === "edhrec"}
@@ -416,7 +416,7 @@
     outline: none;
   }
   .inner {
-    max-width: 1500px;
+    max-width: 1900px;
     margin: 0 auto;
     padding: 0 16px calc(env(safe-area-inset-bottom) + 40px);
   }

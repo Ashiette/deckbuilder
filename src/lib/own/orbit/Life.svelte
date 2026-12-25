@@ -1,5 +1,6 @@
 <script lang="ts">
   // One ring of forty marks for every forty life: a new one is born outside, the others move in. The finger turns it.
+  import { density } from "$lib/size.svelte";
   import { cardImage } from "$lib/api";
   import type { LifeProps } from "../own.svelte";
   import { clamp, onLife, TAU, tween } from "../tools";
@@ -25,7 +26,7 @@
   $effect(() => {
     const x = canvas?.getContext("2d");
     if (!x || !canvas || size <= 0) return;
-    const px = Math.min(3, window.devicePixelRatio || 1), W = Math.round(size * px);
+    const px = Math.min(3, density()), W = Math.round(size * px);
     if (canvas.width !== W) canvas.width = canvas.height = W;
     x.setTransform(W / 200, 0, 0, W / 200, W / 2, W / 2);
     x.clearRect(-100, -100, 200, 200);

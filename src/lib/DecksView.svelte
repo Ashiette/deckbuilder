@@ -489,7 +489,7 @@
     margin: 0 auto;
   }
   .decks.wide {
-    max-width: 1500px;
+    max-width: 1900px;
   }
   .toolbar {
     display: flex;

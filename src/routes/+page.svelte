@@ -10,7 +10,8 @@
   import { onMount } from "svelte";
   import { startFrench } from "$lib/cardnames.svelte";
   import { watchImages } from "$lib/images";
-  import { screen } from "$lib/size.svelte";
+  import { mouseGestures } from "$lib/mouse";
+  import { scaleWindow, screen } from "$lib/size.svelte";
   import House from "@lucide/svelte/icons/house";
   import LibraryBig from "@lucide/svelte/icons/library-big";
   import Layers from "@lucide/svelte/icons/layers";
@@ -314,9 +315,22 @@
   onMount(startFrench);
   // Settings › Interface size and Animations, on the whole page.
   $effect(() => {
-    const html = document.documentElement;
-    html.style.setProperty("zoom", prefs.uiScale === 1 ? "" : String(prefs.uiScale));
-    html.classList.toggle("still", prefs.motion === "off");
+    const own = prefs.uiScale;
+    document.documentElement.classList.toggle("still", prefs.motion === "off");
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const fit = () => scaleWindow(own).then((done) => document.documentElement.style.setProperty("zoom", done || own === 1 ? "" : String(own)));
+    const later = () => (clearTimeout(timer), (timer = setTimeout(fit, 120)));
+    void fit();
+    window.addEventListener("resize", later);
+    return () => (clearTimeout(timer), window.removeEventListener("resize", later));
+  });
+  onMount(mouseGestures);
+  // The window left for another one: what moves by itself waits (app.css, own/tools.ts).
+  onMount(() => {
+    const away = () => document.documentElement.classList.toggle("away", !document.hasFocus() && matchMedia("(pointer: fine)").matches);
+    window.addEventListener("focus", away);
+    window.addEventListener("blur", away);
+    return () => (window.removeEventListener("focus", away), window.removeEventListener("blur", away));
   });
   // The app has started: app.html stops showing start-up errors on screen.
   onMount(() => void ((window as unknown as { __appStarted: boolean }).__appStarted = true));
@@ -418,7 +432,7 @@
     bind:this={pagesEl}
     bind:clientHeight={pagesHeight}
     style:top={wide ? `${topHeight}px` : undefined}
-    use:pager={{ index: order(tab), count: TABS.length, onchange: (i) => commit(TABS[i].id), enabled: screen.touch && tab !== "settings", handle: barEl, onmove: (p) => ((at = p), (moving = Math.abs(p - Math.round(p)) > 0.001)) }}
+    use:pager={{ index: order(tab), count: TABS.length, onchange: (i) => commit(TABS[i].id), enabled: tab !== "settings", handle: barEl, onmove: (p) => ((at = p), (moving = Math.abs(p - Math.round(p)) > 0.001)) }}
   >
     <!-- Received sync data or a restored backup: the screens start again from fresh data. -->
     {#key sync.dataVersion}
