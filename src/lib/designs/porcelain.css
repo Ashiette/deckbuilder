@@ -1,0 +1,145 @@
+/* Porcelain: pale, calm, precise (after the Humanity Protocol page). Greys only, light large type, near-black
+   pills, one white sheet over a paler ground. Colour is left to the art. */
+html[data-design="porcelain"] :is(h1, h2, h3) {
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+html[data-design="porcelain"] :is(.glass, .round, .lrb, .seg, .stepper, .pill, .dchip, .lpanel) {
+  border-color: transparent;
+}
+html[data-design="porcelain"] :is(.round, .pill:not(.on, .set, .record, .rate, .soft), .dchip:not(.on), .lrb) {
+  background: var(--glass);
+}
+html[data-design="porcelain"] :is(.glass, .lpanel) :is(.round, .lrb, .pill:not(.on, .set, .record, .rate, .soft)) {
+  background: var(--glass-strong);
+}
+html[data-design="porcelain"] .app:not(.wide) .top .name strong {
+  font-size: 34px;
+  font-weight: 400;
+  letter-spacing: -0.04em;
+}
+/* The bar: a floating porcelain pill, the chosen tab in black. */
+html[data-design="porcelain"] .app:not(.wide, .short) > .bar {
+  left: 14px;
+  right: 14px;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  height: 66px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 33px;
+  box-shadow: 0 10px 30px rgba(20, 24, 34, 0.18);
+}
+html[data-design="porcelain"] .app:not(.wide, .short) > .bar .tab {
+  font-weight: 600;
+}
+html[data-design="porcelain"] .app:not(.wide, .short) > .bar .tab.on {
+  flex: 0 0 74px;
+  height: 54px;
+  justify-content: center;
+  border-radius: 27px;
+  background: var(--fill);
+  color: var(--on-accent);
+}
+html[data-design="porcelain"] .app:not(.wide, .short) > .bar .tab .ic {
+  height: 22px;
+}
+html[data-design="porcelain"] .app.short > .bar {
+  border: none;
+}
+
+/* Home: the name large over a wide pale sheet, the art standing in its right half. */
+html[data-design="porcelain"] div.home:not(.wide, .short, .middle) .panel {
+  width: calc(100vw - 28px);
+  border: none;
+  border-radius: 30px;
+}
+html[data-design="porcelain"] div.home:not(.wide, .short, .middle) .panel img {
+  order: 2;
+  width: calc(100% - 20px);
+  margin: 0 10px 10px;
+  border-radius: 22px;
+  aspect-ratio: 1.3;
+}
+html[data-design="porcelain"] div.home:not(.wide, .short, .middle) .panel-top {
+  position: static;
+  order: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-direction: row;
+  padding: 16px 18px 0;
+}
+html[data-design="porcelain"] div.home .pill.rate {
+  background: var(--glass-strong);
+  color: var(--text);
+}
+html[data-design="porcelain"] div.home:not(.wide, .short, .middle) .panel-name {
+  order: 1;
+  padding: 14px 20px 16px;
+}
+html[data-design="porcelain"] div.home:not(.wide, .short, .middle) .panel-name strong {
+  font-size: clamp(34px, 11.5vw, 50px);
+  font-weight: 400;
+  letter-spacing: -0.055em;
+  line-height: 1;
+}
+html[data-design="porcelain"] div.home:not(.short, .middle) .actions {
+  padding: 6px 12px;
+  border-radius: 24px;
+  background: var(--glass);
+}
+html[data-design="porcelain"] div.home:not(.short, .middle) .action:first-child {
+  border: none;
+}
+html[data-design="porcelain"] :is(div.home .rows .row, div.decks .rows .row) {
+  border: none;
+  border-radius: 24px;
+}
+html[data-design="porcelain"] :is(div.home .rows .row img, div.decks:not(.tiles) .rows .row .art) {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+html[data-design="porcelain"] div.home .rows .row img {
+  width: 56px;
+  height: 56px;
+  margin-left: 7px;
+  border-radius: 18px;
+}
+html[data-design="porcelain"] div.decks:not(.tiles) .rows .row .art {
+  align-self: center;
+  width: 92px;
+  height: 78px;
+  margin-left: 8px;
+  border-radius: 18px;
+}
+html[data-design="porcelain"] div.decks:not(.tiles) .rows .row {
+  min-height: 94px;
+}
+html[data-design="porcelain"] .deck .hero:not(.in-pane, .pc) .art,
+html[data-design="porcelain"] .deck .hero:is(.in-pane, .pc) .art {
+  border-radius: 28px;
+}
+html[data-design="porcelain"] .deck .hero.pc .art {
+  margin: 14px 4px 0 14px;
+}
+html[data-design="porcelain"] .deck .hero h2 {
+  font-size: 31px;
+  font-weight: 400;
+  letter-spacing: -0.045em;
+}
+html[data-design="porcelain"] :is(.lpanel, .deck .list, .ctile, .srow) {
+  border: none;
+  border-radius: 26px;
+}
+html[data-design="porcelain"] .ctile img {
+  width: calc(100% - 12px);
+  margin: 6px 6px 0;
+  border-radius: 20px;
+}
+html[data-design="porcelain"] .table .panel {
+  border-radius: 30px;
+}
+html[data-design="porcelain"] .table .life {
+  font-weight: 350;
+  letter-spacing: -0.07em;
+}
