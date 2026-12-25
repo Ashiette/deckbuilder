@@ -1,0 +1,241 @@
+/* Orbit: circles that measure (after the Futuristic UI kit's rings). Every deck is seen through a round dial
+   whose ring closes as it gets ready; on the table the ring is the life that is left. */
+html[data-design="orbit"] {
+  --ringed: radial-gradient(closest-side, #0000 calc(100% - 7px), #000 calc(100% - 6px));
+  --ticks: repeating-conic-gradient(#000 0 2.4deg, #0000 2.4deg 6deg);
+}
+html[data-design="orbit"] :is(h1, h2, h3) {
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+html[data-design="orbit"] .page {
+  background: repeating-radial-gradient(circle at 50% 250px, transparent 0 57px, var(--edge) 57px 58px) no-repeat;
+}
+html[data-design="orbit"] .app:not(.wide) .top .name strong {
+  font-size: 32px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+}
+html[data-design="orbit"] :is(.round, .lrb, .pill, .dchip, .seg, .stepper) {
+  border-color: var(--line-strong);
+}
+html[data-design="orbit"] .app:not(.wide, .short) > .bar .tab .ic {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+}
+html[data-design="orbit"] .app:not(.wide, .short) > .bar .tab {
+  gap: 1px;
+}
+html[data-design="orbit"] .app:not(.wide, .short) > .bar .tab.on .ic {
+  outline: 1px solid var(--fill);
+  outline-offset: 3px;
+  border-color: transparent;
+}
+html[data-design="orbit"] .app:not(.wide, .short) > .bar {
+  --bar-h: 78px;
+  height: calc(78px + env(safe-area-inset-bottom));
+}
+
+/* Home: the deck in the middle of its dial. */
+html[data-design="orbit"] div.home .panel {
+  align-items: center;
+  border: none;
+  background: none;
+  text-align: center;
+}
+html[data-design="orbit"] div.home:not(.wide, .short, .middle) .panel {
+  width: calc(100vw - 28px);
+}
+html[data-design="orbit"] div.home .panel img {
+  width: calc(100% - 44px);
+  max-width: 300px;
+  aspect-ratio: 1;
+  margin: 22px;
+  border-radius: 50%;
+}
+html[data-design="orbit"] div.home .panel::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  width: calc(100% - 12px);
+  max-width: 332px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  background: conic-gradient(var(--fill) calc(var(--ready, 0) * 360deg), var(--line-strong) 0);
+  -webkit-mask: var(--ticks), radial-gradient(closest-side, #0000 calc(100% - 11px), #000 calc(100% - 10px));
+  -webkit-mask-composite: source-in;
+  mask: var(--ticks), radial-gradient(closest-side, #0000 calc(100% - 11px), #000 calc(100% - 10px));
+  mask-composite: intersect;
+}
+html[data-design="orbit"] div.home .panel-name {
+  align-items: center;
+  padding: 0 10px 8px;
+  text-align: center;
+}
+html[data-design="orbit"] div.home .panel-name strong {
+  font-weight: 400;
+}
+html[data-design="orbit"] div.home:not(.wide, .short, .middle) .panel-name strong {
+  font-size: clamp(32px, 10.5vw, 46px);
+  font-weight: 250;
+  letter-spacing: -0.03em;
+}
+/* The actions: five dials in a row. */
+html[data-design="orbit"] div.home:not(.short, .middle) .actions {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  margin-top: 4px;
+}
+html[data-design="orbit"] div.home:not(.short, .middle) .action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  grid-column: auto;
+  gap: 7px;
+  min-height: 0;
+  padding: 4px 0;
+  border: none;
+  text-align: center;
+}
+html[data-design="orbit"] div.home:not(.short, .middle) .action small {
+  display: none;
+}
+html[data-design="orbit"] div.home:not(.short, .middle) .action strong {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+html[data-design="orbit"] div.home:not(.short, .middle) .action :is(.ic, .fan) {
+  width: 56px;
+  height: 56px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--glass);
+  outline: 1px dashed var(--faint);
+  outline-offset: 3px;
+}
+html[data-design="orbit"] div.home:not(.short, .middle) .action .fan img {
+  bottom: 12px;
+}
+html[data-design="orbit"] :is(div.home .rows .row, div.decks:not(.tiles) .rows .row) {
+  border: none;
+  background: none;
+}
+html[data-design="orbit"] div.home .rows .row img {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+}
+html[data-design="orbit"] div.decks:not(.tiles) .rows .row {
+  position: relative;
+  min-height: 104px;
+  overflow: visible;
+}
+html[data-design="orbit"] div.decks:not(.tiles) .rows .row .art {
+  align-self: center;
+  width: 82px;
+  height: 82px;
+  margin: 0 6px 0 9px;
+  border-radius: 50%;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+html[data-design="orbit"] div.decks:not(.tiles) .rows .row::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  transform: translateY(-50%);
+  background: conic-gradient(var(--fill) calc(var(--ready, 0) * 360deg), var(--line-strong) 0);
+  -webkit-mask: var(--ticks), var(--ringed);
+  -webkit-mask-composite: source-in;
+  mask: var(--ticks), var(--ringed);
+  mask-composite: intersect;
+}
+html[data-design="orbit"] div.decks.tiles .main-col .row.glass {
+  border: none;
+  background: none;
+  text-align: center;
+}
+html[data-design="orbit"] div.decks.tiles .main-col .row.glass .art {
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+html[data-design="orbit"] div.decks.tiles .main-col .row.glass :is(.name, .pills) {
+  justify-content: center;
+}
+html[data-design="orbit"] div.decks .row .name strong {
+  font-size: 20px;
+  font-weight: 450;
+}
+html[data-design="orbit"] .deck .hero .art,
+html[data-design="orbit"] .deck .hero:not(.in-pane, .pc) .art {
+  width: min(74%, 330px);
+  margin: 16px auto 10px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  outline: 5px dotted var(--fill);
+  outline-offset: 7px;
+}
+html[data-design="orbit"] .deck .hero.pc .art {
+  margin-top: 28px;
+}
+html[data-design="orbit"] .deck .hero h2 {
+  font-size: 30px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+}
+html[data-design="orbit"] .deck .list .row :is(.thumb, img) {
+  border-radius: 50%;
+}
+html[data-design="orbit"] .deck .list .row {
+  grid-template-columns: 46px minmax(0, 1fr) auto minmax(64px, auto);
+}
+html[data-design="orbit"] .deck .list .row :is(.thumb, img) {
+  width: 46px;
+  height: 46px;
+}
+html[data-design="orbit"] :is(.lpanel, .deck .list, .games.glass, .srow, .ctile) {
+  border-color: var(--edge);
+  border-radius: 20px;
+}
+html[data-design="orbit"] :is(.sicon, .lrow .lth, .lhead .lic) {
+  border-radius: 50%;
+}
+html[data-design="orbit"] .lrow .lth {
+  width: 46px;
+  height: 46px;
+}
+html[data-design="orbit"] .table .panel {
+  border-radius: 24px;
+}
+html[data-design="orbit"] .table .life {
+  isolation: isolate;
+  padding: 0.68em 0.1em;
+  font-size: clamp(42px, 13.4vw, 84px);
+  font-weight: 300;
+  letter-spacing: -0.06em;
+}
+html[data-design="orbit"] .table .life::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 50%;
+  width: 2.2em;
+  height: 2.2em;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: conic-gradient(var(--fill) calc(var(--life, 1) * 360deg), var(--line-strong) 0);
+  -webkit-mask: radial-gradient(closest-side, #0000 87%, #000 88%);
+  mask: radial-gradient(closest-side, #0000 87%, #000 88%);
+}
