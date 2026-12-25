@@ -23,10 +23,13 @@
   import "@fontsource-variable/kumbh-sans";
   import "@fontsource-variable/anybody/wdth.css";
   import "@fontsource-variable/hanken-grotesk";
+  import "@fontsource-variable/figtree";
+  import "@fontsource-variable/unbounded";
   import "../app.css";
   import "$lib/designs/strata.css";
   import "$lib/designs/phases.css";
   import "$lib/designs/current.css";
+  import "$lib/designs/confluence.css";
   import { fit } from "$lib/fit.svelte";
   import { clearLiveGame, keep, liveGame, remember, saveLiveGame, syncSettings } from "$lib/api";
   import { sync } from "$lib/sync.svelte";

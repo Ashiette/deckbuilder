@@ -410,7 +410,7 @@
 {#snippet colourBar(small = false)}
   <span class="cbar" class:small style:--flow={theme.design === "current" && !small ? peaks(bar.map(([, n]) => n)) : undefined} role="group" aria-label={t.home.byColour}>
     {#each bar as [k, n] (k)}
-      <button data-n={n} style:flex-grow={n} style:background={BAR[k]} title="{t.colours[k]}: {n}" aria-label="{t.colours[k]}: {n}" onclick={() => (groupBy === "colour" ? jump(barGroup(k)) : null)}></button>
+      <button data-k={k} data-n={n} style:--share={Math.sqrt(n / Math.max(...bar.map(([, m]) => m)))} style:flex-grow={n} style:background={BAR[k]} title="{t.colours[k]}: {n}" aria-label="{t.colours[k]}: {n}" onclick={() => (groupBy === "colour" ? jump(barGroup(k)) : null)}></button>
     {/each}
   </span>
 {/snippet}

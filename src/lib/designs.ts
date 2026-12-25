@@ -6,12 +6,13 @@
 import type { Palette } from "$lib/api";
 import { accents, contrast, fit, GOAL, hsl, themeVars, type Rgb } from "./palette.ts";
 
-export type Design = "khonsu" | "strata" | "phases" | "current";
+export type Design = "khonsu" | "strata" | "phases" | "current" | "confluence";
 export const DESIGNS: { id: Design; name: string }[] = [
   { id: "khonsu", name: "Khonsu" },
   { id: "strata", name: "Strata" },
   { id: "phases", name: "Phases" },
   { id: "current", name: "Current" },
+  { id: "confluence", name: "Confluence" },
 ];
 export const isDesign = (d: unknown): d is Design => DESIGNS.some((x) => x.id === d);
 
@@ -164,11 +165,32 @@ function current(p: Palette, dark: boolean) {
   });
 }
 
+/** Confluence: rose, indigo and lime, whatever the deck. */
+function confluence(p: Palette, dark: boolean) {
+  const ink: C = [234, 58, 26], lime: C = [71, 79, 65];
+  const text: C = dark ? [345, 60, 96] : ink;
+  return solid(p, dark, {
+    muted: dark ? [234, 48, 83] : [234, 34, 38],
+    ground: dark ? [234, 58, 17] : [345, 56, 93],
+    low: dark ? [234, 48, 25] : [348, 100, 99],
+    high: dark ? [234, 42, 32] : [345, 62, 95],
+    text,
+    soft: dark ? [345, 40, 91] : [234, 50, 30],
+    faint: dark ? [234, 30, 60] : [234, 22, 60],
+    fill: dark ? lime : ink,
+    on: dark ? ink : [348, 100, 99],
+    line: dark ? "rgba(255, 255, 255, 0.1)" : "rgba(28, 36, 104, 0.1)",
+    strong: dark ? "rgba(255, 255, 255, 0.24)" : "rgba(28, 36, 104, 0.24)",
+    more: { "--a1": css(dark ? lime : ink), "--a2": css(dark ? lime : ink), "--rs": "1.5", "--rp": "1.35", "--font": '"Figtree Variable", Figtree, system-ui, sans-serif' },
+  });
+}
+
 /** Every CSS variable of a design with this palette. */
 export function designVars(design: Design, p: Palette, dark: boolean): Record<string, string> {
   if (design === "strata") return strata(p, dark);
   if (design === "phases") return phases(p, dark);
   if (design === "current") return current(p, dark);
+  if (design === "confluence") return confluence(p, dark);
   return { ...themeVars(p, dark), ...SHAPE };
 }
 /** The same, as a style attribute: for a part of a screen that wears another deck's colours. */
