@@ -1,0 +1,190 @@
+/* Survey: a map being measured (after Ben Layton's Futuristic UI/UX). Ink and signal yellow, double rules, rulers,
+   grids of dots that light up one by one, brackets with heavy corners. */
+html[data-design="survey"] {
+  --mark: #f6cc1b;
+  --rules: linear-gradient(var(--mark), var(--mark)) 0 0 / 100% 3px no-repeat, linear-gradient(var(--mark), var(--mark)) 0 7px / 100% 2px no-repeat;
+  --ruler: repeating-linear-gradient(90deg, #000 0 1px, #0000 1px 6px) 0 100% / 100% 6px no-repeat, repeating-linear-gradient(90deg, #000 0 2px, #0000 2px 30px) 0 100% / 100% 12px no-repeat;
+  --dots: conic-gradient(from 90deg at 5px 5px, #0000 25%, #0000 0 75%, #000 0) 0 0 / 9px 9px;
+  /* Heavy corners, two by two. */
+  --heavy: linear-gradient(var(--mark), var(--mark)) 0 0 / 34px 3px, linear-gradient(var(--mark), var(--mark)) 0 0 / 3px 34px, linear-gradient(var(--mark), var(--mark)) 0 0 / 11px 9px, linear-gradient(var(--mark), var(--mark)) 100% 100% / 34px 3px, linear-gradient(var(--mark), var(--mark)) 100% 100% / 3px 34px,
+    linear-gradient(var(--mark), var(--mark)) 100% 100% / 11px 9px;
+}
+html[data-design="survey"][data-theme="light"] {
+  --mark: #1b2130;
+}
+html[data-design="survey"] :is(h1, h2, h3) {
+  font-weight: 450;
+  letter-spacing: 0.03em;
+}
+html[data-design="survey"] .app:not(.wide) .top {
+  background: var(--rules), var(--bg);
+}
+html[data-design="survey"] .app:not(.wide) .top .name strong {
+  font-size: min(29px, 7.4vw);
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+html[data-design="survey"] :is(.round, .lrb) {
+  border: 1.5px solid var(--line-strong);
+  background: none;
+}
+html[data-design="survey"] :is(.pill, .dchip, .seg, .stepper, .lists .sub) {
+  border-color: var(--line-strong);
+}
+/* The bar: a ruler along its top, the chosen tab a filled square. */
+html[data-design="survey"] .app:not(.wide, .short) > .bar {
+  border: none;
+  border-top: 3px solid var(--mark);
+  background: var(--bg);
+}
+html[data-design="survey"] .app:not(.wide, .short) > .bar::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 12px;
+  background: var(--mark);
+  opacity: 0.55;
+  -webkit-mask: var(--ruler);
+  mask: var(--ruler);
+  transform: scaleY(-1);
+}
+html[data-design="survey"] .app:not(.wide, .short) > .bar .tab {
+  padding-top: 8px;
+}
+html[data-design="survey"] .app:not(.wide, .short) > .bar .tab .ic {
+  width: 38px;
+  height: 32px;
+}
+html[data-design="survey"] div.home .panel,
+html[data-design="survey"] div.decks.tiles .main-col .row.glass {
+  padding: 9px;
+  border: 1px solid var(--edge);
+  background: var(--heavy), var(--glass);
+  background-repeat: no-repeat;
+}
+html[data-design="survey"] div.home:not(.wide, .short, .middle) .panel {
+  width: calc(100vw - 42px);
+}
+html[data-design="survey"] div.home .panel-name {
+  padding: 12px 8px 8px;
+}
+html[data-design="survey"] div.home .panel-name strong {
+  font-size: 17px;
+  font-weight: 450;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+html[data-design="survey"] div.home:not(.wide, .short, .middle) .panel-name strong {
+  font-size: clamp(27px, 8.8vw, 38px);
+  font-weight: 400;
+}
+/* Dots: how many are lit is how ready the deck is. */
+html[data-design="survey"] :is(div.home .panel-name small, div.decks .rows .row .text)::after {
+  content: "";
+  display: block;
+  width: 100%;
+  max-width: 270px;
+  height: 14px;
+  margin-top: 9px;
+  background: linear-gradient(90deg, var(--mark) calc(var(--ready, 0) * var(--sweep, 1) * 100%), var(--line-strong) 0);
+  -webkit-mask: var(--dots);
+  mask: var(--dots);
+}
+html[data-design="survey"] div.home .play {
+  min-height: 60px;
+  font-size: 18px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+html[data-design="survey"] div.home:not(.short, .middle) .action {
+  border-top: 1px solid var(--line-strong);
+}
+html[data-design="survey"] div.home:not(.short, .middle) .action:first-child {
+  border-top: 3px solid var(--mark);
+}
+html[data-design="survey"] div.home .action .ic {
+  color: var(--a1);
+}
+html[data-design="survey"] :is(div.home .rows .row, div.decks:not(.tiles) .rows .row) {
+  border: none;
+  border-left: 5px solid var(--mark);
+  background: var(--glass);
+}
+html[data-design="survey"] div.decks:not(.tiles) .rows .row {
+  min-height: 110px;
+}
+html[data-design="survey"] div.decks:not(.tiles) .rows .row .art {
+  align-self: center;
+  width: 84px;
+  height: 84px;
+  margin-left: 10px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+html[data-design="survey"] div.decks .row .name strong {
+  font-size: 17px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+html[data-design="survey"] .deck .hero:not(.in-pane, .pc) .art,
+html[data-design="survey"] .deck .hero:is(.in-pane, .pc) .art {
+  padding: 9px;
+  border: 1px solid var(--edge);
+  background: var(--heavy);
+  background-repeat: no-repeat;
+}
+html[data-design="survey"] .deck .hero.pc .art {
+  margin: 14px 4px 0 14px;
+}
+html[data-design="survey"] .deck .hero h2 {
+  font-size: 25px;
+  font-weight: 450;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+html[data-design="survey"] .deck .hero:is(.pc, .in-pane) h2 {
+  font-size: 20px;
+}
+html[data-design="survey"] :is(.lpanel, .deck .list, .games.glass, .srow, .coll .ghead) {
+  border: 1px solid var(--edge);
+  border-top: 3px solid var(--mark);
+  background: var(--glass);
+}
+html[data-design="survey"] .ctile {
+  border: 1px solid var(--edge);
+  border-bottom: 3px solid var(--mark);
+}
+/* The table: a disc of dots, lit as far as the life goes. */
+html[data-design="survey"] .table {
+  --mark: #f6cc1b;
+  --heavy: linear-gradient(var(--mark), var(--mark)) 0 0 / 34px 3px, linear-gradient(var(--mark), var(--mark)) 0 0 / 3px 34px, linear-gradient(var(--mark), var(--mark)) 100% 100% / 34px 3px, linear-gradient(var(--mark), var(--mark)) 100% 100% / 3px 34px;
+}
+html[data-design="survey"] .table .panel {
+  background: var(--heavy), var(--glass);
+  background-repeat: no-repeat;
+}
+html[data-design="survey"] .table .life {
+  font-size: clamp(46px, 15vw, 96px);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+html[data-design="survey"] .table .panel::before {
+  content: "";
+  z-index: 1 !important;
+  opacity: 1 !important;
+  pointer-events: none;
+  position: absolute !important;
+  left: 14px;
+  right: 14px;
+  bottom: 62px;
+  height: 23px;
+  background: linear-gradient(90deg, #f6cc1b calc(var(--life, 1) * 100%), rgba(255, 255, 255, 0.26) 0);
+  -webkit-mask: var(--dots);
+  mask: var(--dots);
+}
+html[data-design="survey"] div.home.short .panel-name strong {
+  font-size: 11px;
+  letter-spacing: 0;
+}

@@ -1,0 +1,221 @@
+/* Meridian: a planet watched at night (after the cybersecurity dashboard). Deep teal, the art as a globe with its
+   lit edge, gauges open at the foot that fill when a page opens; blue is fine, amber is half, red is low. */
+html[data-design="meridian"] {
+  --halo: 0 0 0 2px #8defff, 0 0 26px 4px rgba(36, 196, 240, 0.62), inset 0 0 30px rgba(120, 230, 255, 0.45);
+  /* Three quarters of a ring, open at the foot. */
+  --open: conic-gradient(from 225deg, #000 270deg, #0000 0);
+}
+html[data-design="meridian"][data-theme="light"] {
+  --halo: 0 0 0 2px #0b7f9c, 0 0 22px 3px rgba(20, 150, 190, 0.42);
+}
+html[data-design="meridian"][data-theme="dark"] body {
+  background: radial-gradient(110% 48% at 50% 34%, #123c49, transparent 76%), var(--bg);
+}
+html[data-design="meridian"][data-theme="dark"] .app:not(.wide) .page > .top {
+  background: linear-gradient(var(--bg) 60%, transparent);
+}
+html[data-design="meridian"] :is(h1, h2, h3) {
+  font-weight: 450;
+  letter-spacing: -0.01em;
+}
+html[data-design="meridian"] .app:not(.wide) .top .name strong {
+  font-size: 30px;
+  font-weight: 350;
+  letter-spacing: -0.03em;
+}
+html[data-design="meridian"] :is(.round, .lrb) {
+  border-color: transparent;
+  border-radius: 10px;
+  background: var(--glass-strong);
+}
+html[data-design="meridian"] .app:not(.wide, .short) > .bar {
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  height: 68px;
+  padding: 5px;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+}
+html[data-design="meridian"] .app:not(.wide, .short) > .bar .tab {
+  position: relative;
+  align-self: stretch;
+  justify-content: center;
+  border-radius: 11px;
+}
+html[data-design="meridian"] .app:not(.wide, .short) > .bar .tab .ic {
+  height: 26px;
+  background: none;
+  color: inherit;
+}
+html[data-design="meridian"] .app:not(.wide, .short) > .bar .tab.on {
+  background: var(--glass-strong);
+  color: var(--a1);
+  font-weight: 650;
+}
+/* The small lamp of the open page. */
+html[data-design="meridian"] .app:not(.wide, .short) > .bar .tab.on::after {
+  content: "";
+  position: absolute;
+  right: 10px;
+  top: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4be37f;
+}
+
+/* Home: the globe. */
+html[data-design="meridian"] div.home .panel {
+  align-items: center;
+  overflow: visible;
+  border: none;
+  background: none;
+  text-align: center;
+}
+html[data-design="meridian"] div.home:not(.wide, .short, .middle) .panel {
+  width: calc(100vw - 28px);
+}
+html[data-design="meridian"] div.home .panel img {
+  width: calc(100% - 60px);
+  max-width: 296px;
+  margin: 28px 0 0;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow: var(--halo);
+}
+html[data-design="meridian"] div.home .panel-name {
+  align-items: center;
+  padding: 18px 8px 8px;
+  text-align: center;
+}
+html[data-design="meridian"] div.home:not(.wide, .short, .middle) .panel-name strong {
+  font-size: clamp(30px, 10vw, 44px);
+  font-weight: 350;
+  letter-spacing: -0.04em;
+}
+/* The gauge laid over the globe's foot: how ready the deck is. */
+html[data-design="meridian"] div.home .panel::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: 9px;
+  width: calc(100% - 22px);
+  max-width: 334px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  background: conic-gradient(from 225deg, #35d6f2 calc(var(--ready, 0) * var(--sweep, 1) * 270deg), var(--line-strong) 0);
+  -webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 7px), #000 calc(100% - 6px)), var(--open);
+  -webkit-mask-composite: source-in;
+  mask: radial-gradient(closest-side, #0000 calc(100% - 7px), #000 calc(100% - 6px)), var(--open);
+  mask-composite: intersect;
+}
+html[data-design="meridian"] div.home .play {
+  min-height: 56px;
+  border-radius: 14px;
+}
+html[data-design="meridian"] div.home:not(.short, .middle) .actions {
+  padding: 2px 8px;
+  border-radius: 16px;
+  background: var(--glass);
+}
+html[data-design="meridian"] div.home:not(.short, .middle) .action:first-child {
+  border: none;
+}
+html[data-design="meridian"] div.home .action .ic {
+  color: var(--a1);
+}
+html[data-design="meridian"] :is(div.home .rows .row, div.decks .rows .row) {
+  border-color: var(--edge);
+}
+html[data-design="meridian"] div.home .rows .row img {
+  width: 52px;
+  height: 52px;
+  margin-left: 8px;
+  border-radius: 50%;
+}
+/* Decks: small globes, and a week of bars as long as the deck is ready. */
+html[data-design="meridian"] div.decks:not(.tiles) .rows .row {
+  min-height: 108px;
+}
+html[data-design="meridian"] div.decks:not(.tiles) .rows .row .art {
+  align-self: center;
+  width: 78px;
+  height: 78px;
+  margin: 0 5px 0 13px;
+  border-radius: 50%;
+  -webkit-mask-image: none;
+  mask-image: none;
+  box-shadow: 0 0 0 1.5px #6fe4fa, 0 0 14px 1px rgba(36, 196, 240, 0.5);
+}
+html[data-design="meridian"] div.decks .rows .row .text::after {
+  content: "";
+  display: block;
+  height: 15px;
+  margin-top: 7px;
+  background: linear-gradient(90deg, var(--a1) calc(var(--ready, 0) * var(--sweep, 1) * 100%), var(--line-strong) 0);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 2px, #0000 2px 12px) 0 100% / 100% 100% no-repeat, repeating-linear-gradient(90deg, #0000 0 4px, #000 4px 6px, #0000 6px 20px) 0 100% / 100% 70% no-repeat, repeating-linear-gradient(90deg, #0000 0 8px, #000 8px 10px, #0000 10px 12px) 0 100% / 100% 42% no-repeat;
+  mask: repeating-linear-gradient(90deg, #000 0 2px, #0000 2px 12px) 0 100% / 100% 100% no-repeat, repeating-linear-gradient(90deg, #0000 0 4px, #000 4px 6px, #0000 6px 20px) 0 100% / 100% 70% no-repeat, repeating-linear-gradient(90deg, #0000 0 8px, #000 8px 10px, #0000 10px 12px) 0 100% / 100% 42% no-repeat;
+}
+html[data-design="meridian"] div.decks .row .name strong {
+  font-weight: 450;
+}
+html[data-design="meridian"] .deck .hero .art,
+html[data-design="meridian"] .deck .hero:not(.in-pane, .pc) .art {
+  width: min(70%, 310px);
+  margin: 24px auto 14px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow: var(--halo);
+}
+html[data-design="meridian"][data-theme="dark"] .app:not(.wide) .deck {
+  background: radial-gradient(100% 420px at 50% 250px, #123c49, transparent), var(--bg);
+}
+html[data-design="meridian"] .deck .hero {
+  overflow: visible;
+}
+html[data-design="meridian"] .deck .hero h2 {
+  font-size: 29px;
+  font-weight: 350;
+  letter-spacing: -0.03em;
+}
+html[data-design="meridian"] .deck .hero:is(.pc, .in-pane) h2 {
+  font-size: 23px;
+}
+html[data-design="meridian"] :is(.lpanel, .deck .list, .games.glass, .srow, .ctile) {
+  border-color: var(--edge);
+  border-radius: 16px;
+}
+/* The table: a gauge per seat; its colour says how it goes. */
+html[data-design="meridian"] .table .panel {
+  border-radius: 20px;
+}
+html[data-design="meridian"] .table .life {
+  isolation: isolate;
+  padding: 0.68em 0.1em;
+  font-size: clamp(42px, 13.4vw, 84px);
+  font-weight: 350;
+  letter-spacing: -0.05em;
+}
+html[data-design="meridian"] .table .life::before {
+  /* Red under a quarter, amber under a half, blue above: mixed from how much life is left. */
+  --low: clamp(0%, (var(--life, 1) - 0.25) * 1000%, 100%);
+  --mid: clamp(0%, (var(--life, 1) - 0.5) * 1000%, 100%);
+  --lamp: color-mix(in srgb, #35d6f2 var(--mid), color-mix(in srgb, #ffab2e var(--low), #ff4a55));
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 50%;
+  width: 2.25em;
+  height: 2.25em;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: conic-gradient(from 225deg, var(--lamp) calc(var(--life, 1) * 270deg), rgba(255, 255, 255, 0.2) 0);
+  -webkit-mask: radial-gradient(closest-side, #0000 86%, #000 87%), var(--open);
+  -webkit-mask-composite: source-in;
+  mask: radial-gradient(closest-side, #0000 86%, #000 87%), var(--open);
+  mask-composite: intersect;
+}

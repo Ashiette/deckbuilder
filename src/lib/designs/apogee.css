@@ -1,0 +1,226 @@
+/* Apogee: the edge of a planet at sunrise (after the XPACE identity). Black, one streak of rust, apricot, white
+   and blue; names in wide flight lettering; flat blocks in the four colours. The streak is what is measured. */
+html[data-design="apogee"] {
+  --title: "Zen Dots", "Hanken Grotesk Variable", sans-serif;
+  --dawn: linear-gradient(118deg, #000 8%, #7d1f00 22%, #f08a33 31%, #fff6ea 40%, #54c0ff 53%, #0056c4 66%, #001a4d 82%, #000 96%);
+  --streak: linear-gradient(90deg, #a62e00, #f5b265 38%, #fff 58%, #54c0ff 78%, #0a6be0);
+}
+html[data-design="apogee"][data-theme="light"] {
+  --streak: linear-gradient(90deg, #a62e00, #f5a24a 45%, #54c0ff 72%, #003b84);
+}
+html[data-design="apogee"] :is(h1, h2, h3) {
+  font-weight: 450;
+  letter-spacing: -0.02em;
+}
+html[data-design="apogee"] .app:not(.wide) .top .name strong {
+  font-size: min(26px, 6.6vw);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+html[data-design="apogee"] :is(.round, .lrb, .pill:not(.on, .set, .record, .rate, .soft), .dchip:not(.on), .seg, .stepper) {
+  background: none;
+  border: 1px solid var(--line-strong);
+}
+/* The bar: black glassless foot, a streak over the chosen tab. */
+html[data-design="apogee"] .app:not(.wide, .short) > .bar .tab {
+  position: relative;
+  align-self: stretch;
+  justify-content: center;
+}
+html[data-design="apogee"] .app:not(.wide, .short) > .bar .tab .ic {
+  height: 28px;
+  background: none;
+  color: inherit;
+}
+html[data-design="apogee"] .app:not(.wide, .short) > .bar .tab.on {
+  font-weight: 700;
+}
+html[data-design="apogee"] .app:not(.wide, .short) > .bar .tab.on::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: -1px;
+  height: 4px;
+  border-radius: 0 0 4px 4px;
+  background: var(--streak);
+}
+/* Home: the art seen from orbit, its name across the foot. */
+html[data-design="apogee"] div.home .panel {
+  border: none;
+  border-radius: 22px;
+  background: var(--dawn);
+}
+html[data-design="apogee"] div.home:not(.wide, .short, .middle) .panel {
+  width: calc(100vw - 28px);
+}
+html[data-design="apogee"] div.home .panel img {
+  width: calc(100% - 12px);
+  margin: 6px 6px 0;
+  border-radius: 17px;
+}
+html[data-design="apogee"] div.home:not(.wide, .short, .middle) .panel img {
+  aspect-ratio: 1.16;
+}
+html[data-design="apogee"] div.home .panel-name {
+  margin: 6px;
+  padding: 14px 16px;
+  border-radius: 17px;
+  background: #000;
+  color: #fff;
+}
+html[data-design="apogee"] div.home .panel-name strong {
+  font-size: 14px;
+  font-weight: 400;
+}
+html[data-design="apogee"] div.home:not(.wide, .short, .middle) .panel-name strong {
+  font-size: clamp(24px, 8.4vw, 37px);
+  letter-spacing: -0.04em;
+}
+html[data-design="apogee"] div.home .panel-name small {
+  color: #c9ccd4;
+}
+html[data-design="apogee"] div.home .play {
+  min-height: 60px;
+}
+/* Five flat blocks, one per colour of the sky. */
+html[data-design="apogee"] div.home:not(.short, .middle) .actions {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0;
+  overflow: hidden;
+  border-radius: 20px;
+}
+html[data-design="apogee"] div.home:not(.short, .middle) .action {
+  grid-column: span 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 104px;
+  padding: 13px;
+  border: none;
+}
+html[data-design="apogee"] div.home:not(.short, .middle) .action:nth-child(n + 3) {
+  grid-column: span 2;
+}
+html[data-design="apogee"] div.home:not(.short, .middle) .action :is(.ic, small) {
+  color: inherit;
+}
+html[data-design="apogee"] div.home:not(.short, .middle) .action .ic {
+  justify-content: flex-start;
+  width: auto;
+}
+html[data-design="apogee"] div.home:not(.short, .middle) .action strong {
+  font-weight: 600;
+  line-height: 1.15;
+}
+html[data-design="apogee"] div.home:not(.short, .middle) .action:nth-child(n + 3) strong {
+  font-size: 14px;
+}
+html[data-design="apogee"] div.home:not(.short, .middle) .action:nth-child(1) {
+  background: #a62e00;
+  color: #fff;
+}
+html[data-design="apogee"] div.home:not(.short, .middle) .action:nth-child(2) {
+  background: #f5b265;
+  color: #3a1000;
+}
+html[data-design="apogee"] div.home:not(.short, .middle) .action:nth-child(3) {
+  background: #54c0ff;
+  color: #001a3d;
+}
+html[data-design="apogee"] div.home:not(.short, .middle) .action:nth-child(4) {
+  background: #003b84;
+  color: #fff;
+}
+html[data-design="apogee"] div.home:not(.short, .middle) .action:nth-child(5) {
+  background: #e2e1e8;
+  color: #0b0e18;
+}
+html[data-design="apogee"] :is(div.home .rows .row, div.decks .rows .row) {
+  border: none;
+  border-radius: 18px;
+}
+html[data-design="apogee"] div.decks:not(.tiles) .rows .row {
+  position: relative;
+  min-height: 104px;
+}
+/* The streak under each deck: as far as it is ready. */
+html[data-design="apogee"] div.decks .rows .row .text::after {
+  content: "";
+  display: block;
+  height: 5px;
+  margin-top: 9px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, transparent calc(var(--ready, 0) * var(--sweep, 1) * 100%), var(--glass-strong) 0), var(--streak);
+}
+html[data-design="apogee"] div.decks .row .name strong {
+  font-size: 14.5px;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+html[data-design="apogee"] .deck .hero .art {
+  border-radius: 22px;
+}
+html[data-design="apogee"] .deck .hero.pc .art {
+  margin: 14px 4px 0 14px;
+}
+html[data-design="apogee"] .deck .hero h2 {
+  font-size: 22px;
+  font-weight: 400;
+  letter-spacing: -0.04em;
+}
+html[data-design="apogee"] .deck .hero:is(.pc, .in-pane) h2 {
+  font-size: 18px;
+}
+html[data-design="apogee"] :is(.lpanel, .deck .list, .games.glass, .srow, .ctile) {
+  border-color: var(--edge);
+  border-radius: 20px;
+}
+html[data-design="apogee"] .srow:nth-child(4n + 1) .sicon {
+  background: #a62e00;
+  color: #fff;
+}
+html[data-design="apogee"] .srow:nth-child(4n + 2) .sicon {
+  background: #f5b265;
+  color: #3a1000;
+}
+html[data-design="apogee"] .srow:nth-child(4n + 3) .sicon {
+  background: #54c0ff;
+  color: #001a3d;
+}
+html[data-design="apogee"] .srow:nth-child(4n) .sicon {
+  background: #003b84;
+  color: #fff;
+}
+/* The table: dawn behind each seat, sinking as life goes. */
+html[data-design="apogee"] .table {
+  background: #000;
+}
+html[data-design="apogee"] .table .panel {
+  border-radius: 24px;
+}
+html[data-design="apogee"] .table .panel::before {
+  content: "";
+  z-index: 1 !important;
+  opacity: 1 !important;
+  pointer-events: none;
+  position: absolute !important;
+  left: 14px;
+  right: 14px;
+  bottom: 60px;
+  height: 7px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, transparent calc(var(--life, 1) * 100%), #2a2e39 0), linear-gradient(90deg, #a62e00, #f5b265 38%, #fff 58%, #54c0ff 78%, #0a6be0);
+}
+html[data-design="apogee"] .table .life {
+  font-size: clamp(38px, 12.5vw, 82px);
+  font-weight: 400;
+  letter-spacing: -0.06em;
+}
+html[data-design="apogee"] div.home.short .panel-name strong {
+  font-size: 10.5px;
+  letter-spacing: 0;
+}
