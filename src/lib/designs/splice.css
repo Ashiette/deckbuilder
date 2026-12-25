@@ -1,0 +1,210 @@
+/* Splice: a rack of parts (after the Cyberdeck kit). Charcoal tiles with cut corners, corner marks, letters of
+   one width; what is chosen turns white, one red for the marks. */
+html[data-design="splice"] {
+  --title: "Orbitron Variable", sans-serif;
+  --tick: color-mix(in srgb, var(--text) 62%, transparent);
+  --ends: linear-gradient(var(--tick), var(--tick)) 0 0 / 9px 1px, linear-gradient(var(--tick), var(--tick)) 0 0 / 1px 9px, linear-gradient(var(--tick), var(--tick)) 100% 0 / 9px 1px, linear-gradient(var(--tick), var(--tick)) 100% 0 / 1px 9px,
+    linear-gradient(var(--tick), var(--tick)) 0 100% / 9px 1px, linear-gradient(var(--tick), var(--tick)) 0 100% / 1px 9px, linear-gradient(var(--tick), var(--tick)) 100% 100% / 9px 1px, linear-gradient(var(--tick), var(--tick)) 100% 100% / 1px 9px;
+  --chip: polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%);
+  --slashes: repeating-linear-gradient(115deg, #000 0 7px, #0000 7px 11px);
+}
+html[data-design="splice"] :is(h1, h2, h3) {
+  font-weight: 400;
+}
+html[data-design="splice"] .app:not(.wide) .top .name strong {
+  font-size: 27px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+  transform: skewX(-12deg);
+  transform-origin: 0 100%;
+}
+html[data-design="splice"] :is(.round, .lrb) {
+  border: none;
+  background: var(--glass-strong);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%);
+}
+html[data-design="splice"] :is(.pill, .dchip, .seg, .stepper, .lists .sub) {
+  border-color: var(--line-strong);
+}
+html[data-design="splice"] :is(.primary, .play) {
+  border: none;
+  clip-path: var(--chip);
+}
+html[data-design="splice"] div.home .play {
+  min-height: 60px;
+  font-family: var(--title);
+  font-size: 17px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+/* The bar: five tiles. */
+html[data-design="splice"] .app:not(.wide, .short) > .bar {
+  gap: 6px;
+  height: calc(76px + env(safe-area-inset-bottom));
+  padding: 0 8px env(safe-area-inset-bottom);
+  background: var(--bg);
+  border-color: var(--edge);
+}
+html[data-design="splice"] .app:not(.wide, .short) > .bar .tab {
+  height: 60px;
+  justify-content: center;
+  background: var(--glass);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%);
+}
+html[data-design="splice"] .app:not(.wide, .short) > .bar .tab .ic {
+  height: 26px;
+  background: none;
+  color: inherit;
+}
+html[data-design="splice"] .app:not(.wide, .short) > .bar .tab.on {
+  background: var(--fill);
+  color: var(--on-accent);
+}
+html[data-design="splice"] div.home .panel,
+html[data-design="splice"] div.decks.tiles .main-col .row.glass {
+  padding: 8px;
+  border: none;
+  background: var(--ends), var(--glass);
+  background-repeat: no-repeat;
+}
+html[data-design="splice"] div.home:not(.wide, .short, .middle) .panel {
+  width: calc(100vw - 42px);
+}
+html[data-design="splice"] div.home .panel-name {
+  position: relative;
+  padding: 14px 8px 10px;
+}
+html[data-design="splice"] div.home .panel-name strong {
+  font-size: 17px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+}
+html[data-design="splice"] div.home:not(.wide, .short, .middle) .panel-name strong {
+  font-size: clamp(26px, 8.6vw, 38px);
+}
+/* Slashes: how much of the deck is there. */
+html[data-design="splice"] :is(div.home .panel-name small, div.decks .rows .row .text)::after {
+  content: "";
+  display: block;
+  height: 9px;
+  margin-top: 8px;
+  background: linear-gradient(90deg, var(--text) calc(var(--ready, 0) * 100%), var(--line-strong) 0);
+  -webkit-mask: var(--slashes);
+  mask: var(--slashes);
+}
+html[data-design="splice"] div.home .pill.rate {
+  background: #ff2e4d;
+  color: #000;
+}
+/* The actions: a rack of three and two. */
+html[data-design="splice"] div.home:not(.short, .middle) .actions {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 7px;
+}
+html[data-design="splice"] div.home:not(.short, .middle) .action {
+  grid-column: span 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 104px;
+  padding: 10px;
+  border: none;
+  background: var(--glass);
+  clip-path: var(--chip);
+}
+html[data-design="splice"] div.home:not(.short, .middle) .action:nth-child(n + 4) {
+  grid-column: span 3;
+}
+html[data-design="splice"] div.home:not(.short, .middle) .action strong {
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.1;
+}
+html[data-design="splice"] div.home:not(.short, .middle) .action:nth-child(-n + 3) small {
+  display: none;
+}
+html[data-design="splice"] :is(div.home .rows .row, div.decks .rows .row) {
+  border: none;
+  clip-path: var(--chip);
+}
+html[data-design="splice"] div.decks:not(.tiles) .rows .row {
+  min-height: 106px;
+}
+html[data-design="splice"] div.decks:not(.tiles) .rows .row .art {
+  align-self: center;
+  width: 88px;
+  height: 88px;
+  margin-left: 9px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+html[data-design="splice"] div.decks .row .name strong {
+  font-size: 16px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+html[data-design="splice"] .deck .hero:not(.pc, .in-pane) .art {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 34px), calc(100% - 34px) 100%, 0 100%);
+}
+html[data-design="splice"] .deck .hero h2 {
+  font-size: 25px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+}
+html[data-design="splice"] .deck .hero:is(.pc, .in-pane) h2 {
+  font-size: 20px;
+}
+html[data-design="splice"] :is(.lpanel, .deck .list, .games.glass, .srow, .coll .ghead) {
+  border: none;
+  background: var(--ends), var(--glass);
+  background-repeat: no-repeat;
+}
+html[data-design="splice"] .srow.on {
+  background: var(--fill);
+  color: var(--on-accent);
+}
+html[data-design="splice"] .ctile {
+  border: none;
+  clip-path: var(--chip);
+}
+html[data-design="splice"] .table .panel {
+  background: var(--ends), var(--glass);
+  background-repeat: no-repeat;
+}
+html[data-design="splice"] .table .life {
+  font-size: clamp(44px, 15vw, 96px);
+  font-weight: 800;
+  letter-spacing: -0.05em;
+}
+html[data-design="splice"] .table .panel::before {
+  content: "";
+  z-index: 1 !important;
+  opacity: 1 !important;
+  pointer-events: none;
+  position: absolute !important;
+  left: 14px;
+  right: 14px;
+  bottom: 62px;
+  height: 14px;
+  background: linear-gradient(90deg, var(--text) calc(var(--life, 1) * 100%), var(--line-strong) 0);
+  -webkit-mask: var(--slashes);
+  mask: var(--slashes);
+}
+/* The table is always dark: these follow its own colours, not the page's. */
+html[data-design="splice"] .table {
+  --tick: color-mix(in srgb, var(--text) 62%, transparent);
+  --ends: linear-gradient(var(--tick), var(--tick)) 0 0 / 9px 1px, linear-gradient(var(--tick), var(--tick)) 0 0 / 1px 9px, linear-gradient(var(--tick), var(--tick)) 100% 0 / 9px 1px, linear-gradient(var(--tick), var(--tick)) 100% 0 / 1px 9px,
+    linear-gradient(var(--tick), var(--tick)) 0 100% / 9px 1px, linear-gradient(var(--tick), var(--tick)) 0 100% / 1px 9px, linear-gradient(var(--tick), var(--tick)) 100% 100% / 9px 1px, linear-gradient(var(--tick), var(--tick)) 100% 100% / 1px 9px;
+}
+html[data-design="splice"] div.home.short .panel-name {
+  padding: 6px 2px 4px;
+}
+html[data-design="splice"] div.home.short .panel-name strong {
+  font-size: 11px;
+}
