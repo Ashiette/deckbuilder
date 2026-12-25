@@ -115,3 +115,12 @@ test("the cut is what the screen shows of the camera's picture", () => {
   assert.deepEqual(cut({ w: 1080, h: 1920 }, { w: 360, h: 400 }), { x: 0, y: 360, w: 1080, h: 1200 });
   assert.deepEqual(cut({ w: 1920, h: 1080 }, { w: 400, h: 400 }), { x: 420, y: 0, w: 1080, h: 1080 });
 });
+
+test("the sound of added cards goes up, and stays short with many cards", async () => {
+  const { addedNotes, AGAIN } = await import("./sound.ts");
+  const one = addedNotes(1);
+  assert.equal(one.length, 2);
+  assert.ok(one[1].hz > one[0].hz && AGAIN[0].hz < one[0].hz);
+  assert.deepEqual(addedNotes(9), addedNotes(4));
+  assert.ok(Math.max(...addedNotes(9).map((n) => n.at + n.long)) < 1);
+});

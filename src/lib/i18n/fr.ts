@@ -1701,6 +1701,8 @@ const fr: Messages = {
     untapDrawHint: " · dégager, piocher",
   },
   scan: {
+    added: (name) => `Ajoutée : ${name}`,
+    addedMany: (n) => `${n} cartes ajoutées`,
     title: "Scanner des cartes",
     scanInto: "Vers la collection",
     withCamera: "Scanner avec l'appareil photo",
@@ -1870,6 +1872,8 @@ const fr: Messages = {
     lastTab: "Dernier onglet",
     vibrationTitle: "Vibrations",
     vibrationSub: "Une courte vibration sur les appuis longs, les glissements, le tirer pour actualiser et le tour suivant",
+    scanSoundTitle: "Sons du scanner",
+    scanSoundSub: "Un carillon quand une carte est ajoutée, une note grave si elle était déjà dans la liste",
     startLife: "Points de vie de départ",
     startLifeSub: "Proposés d'abord en préparant une table (modifiables ensuite)",
     keepOn: "Garder l'écran allumé",

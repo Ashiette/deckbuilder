@@ -34,6 +34,7 @@ class Prefs {
     uiScale: remember("uiScale", 1),
     motion: remember<"system" | "off">("motion", "system"),
     haptics: remember("haptics", true),
+    scanSound: remember("scanSound", true),
     openOn: remember<"home" | "last">("openOn", "last"),
     startLife: remember("startLife", 40),
     keepAwake: remember("keepAwake", true),
@@ -80,6 +81,9 @@ class Prefs {
   /** A short vibration on long presses, swipes and the life counter. */
   get haptics() { return this.#s.haptics; }
   set haptics(v) { this.#set("haptics", v); }
+  /** Scan cards: a sound when a card is added, another when it was already in the list. */
+  get scanSound() { return this.#s.scanSound; }
+  set scanSound(v) { this.#set("scanSound", v); }
   /** The tab the app opens on: Home, or the one left last time. */
   get openOn() { return this.#s.openOn; }
   set openOn(v) { this.#set("openOn", v); }

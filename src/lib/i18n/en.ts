@@ -1727,6 +1727,9 @@ export const en = {
     untapDrawHint: " · untap, draw",
   },
   scan: {
+    /** For a moment, on the camera's picture, when a card has just been added to the list. */
+    added: (name: string) => `Added: ${name}`,
+    addedMany: (n: number) => `${n} cards added`,
     title: "Scan cards",
     scanInto: "Into the collection",
     withCamera: "Scan with the camera",
@@ -1899,6 +1902,8 @@ export const en = {
     lastTab: "Last tab",
     vibrationTitle: "Vibration",
     vibrationSub: "A short buzz on long presses, swipes, pull to refresh and the next turn",
+    scanSoundTitle: "Scan sounds",
+    scanSoundSub: "A chime when a card is added, a low note when it was already in the list",
     startLife: "Starting life",
     startLifeSub: "Offered first when setting up a table (it can still be changed there)",
     keepOn: "Keep the screen on",

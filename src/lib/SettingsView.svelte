@@ -376,6 +376,10 @@
       </label>
     {/if}
     <label class="setting">
+      <span><strong>{ts.scanSoundTitle}</strong><small>{ts.scanSoundSub}</small></span>
+      <input class="toggle" type="checkbox" role="switch" bind:checked={prefs.scanSound} />
+    </label>
+    <label class="setting">
       <span><strong>{ts.commanderColours}</strong><small>{ts.commanderColoursSub}</small></span>
       <input class="toggle" type="checkbox" role="switch" bind:checked={theme.dynamic} />
     </label>

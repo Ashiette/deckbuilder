@@ -26,8 +26,9 @@
   import { backable } from "$lib/back";
   import { accentVars, themeVars } from "$lib/palette";
   import { portal } from "$lib/portal";
-  import { buzz } from "$lib/prefs.svelte";
+  import { buzz, prefs, stillMotion } from "$lib/prefs.svelte";
   import { addLine, already, cut, Watcher, type Mark, type ScanLine } from "$lib/scan";
+  import { addedNotes, AGAIN, play, soundOff, soundOn } from "$lib/sound";
   import { theme } from "$lib/theme.svelte";
   import { keepScreenOn } from "$lib/wakelock";
 
@@ -54,6 +55,10 @@
   let marks = $state<Mark[]>([]);
   /** Marks (by key) whose card was already in the list: only a tap adds a copy. */
   let listed = $state<number[]>([]);
+  /** What was just added, shown for a moment: the marks (by key) and lines that light up. */
+  let added = $state<{ id: number; names: string[]; marks: number[]; lines: number[] } | null>(null);
+  let addedTimer: ReturnType<typeof setTimeout> | undefined;
+  let rows: HTMLUListElement | undefined = $state();
   let note = $state("");
   let error = $state("");
   let busy = $state("");
@@ -76,6 +81,7 @@
 
   onMount(() => {
     void start();
+    soundOn();
     scanReady().then((r) => (known = r)).catch((e) => (error = String(e)));
     places()
       .then((p) => {
@@ -93,6 +99,8 @@
       gone = true;
       document.removeEventListener("visibilitychange", seen);
       stop();
+      clearTimeout(addedTimer);
+      soundOff();
       scanClose().catch(() => {});
     };
   });
@@ -161,8 +169,10 @@
         const c = cut({ w: video.videoWidth, h: video.videoHeight }, { w: v.width, h: v.height });
         const cards = await scanCards(await jpeg(video, c.x, c.y, c.w, c.h, 1440, 0.86), watcher.known);
         if (gone || paused) continue;
-        for (const m of watcher.see(cards)) if (!count(m.found!)) listed.push(m.key);
+        const now = watcher.see(cards).map((m) => ({ key: m.key, ...count(m.found!) }));
         marks = watcher.marks;
+        listed.push(...now.filter((n) => n.was === "again").map((n) => n.key));
+        tell(now);
         error = "";
       } catch (e) {
         error = String(e);
@@ -176,26 +186,46 @@
   /** A tap on a card in the camera's picture: another copy of it. */
   function another(m: Mark) {
     if (m.state !== "counted" || !m.found || m.found.printings[0].token) return;
-    addLine(lines, $state.snapshot(m.found) as Scanned);
+    const line = addLine(lines, $state.snapshot(m.found) as Scanned);
     listed = listed.filter((k) => k !== m.key);
-    buzz(15);
+    tell([{ key: m.key, was: "added", line }]);
+  }
+
+  type Counted = { was: "added" | "again" | "token"; line?: ScanLine };
+
+  /** Shows, plays and vibrates what one picture (or a tap) did. An added card always wins over one already there. */
+  function tell(all: (Counted & { key?: number })[]) {
+    const news = all.filter((n) => n.was === "added");
+    if (news.length) {
+      const id = (added?.id ?? 0) + 1;
+      added = {
+        id,
+        names: news.map((n) => cn(n.line!.printing.name)),
+        marks: news.flatMap((n) => n.key ?? []),
+        lines: news.map((n) => n.line!.key),
+      };
+      clearTimeout(addedTimer);
+      addedTimer = setTimeout(() => (added = null), 1800);
+      if (prefs.scanSound) play(addedNotes(news.length));
+      buzz(news.every((n) => n.line!.certain) ? 25 : 50);
+      rows?.scrollTo({ top: 0 }); // the newest lines are at the top
+    } else if (all.some((n) => n.was === "again")) {
+      if (prefs.scanSound) play(AGAIN);
+    } else if (all.length) buzz(30);
   }
 
   /** Copies of a mark's card in the list. */
   const copies = (m: Mark) => (m.found && lines.length ? (already(lines, m.found)?.qty ?? 0) : 0);
 
-  /** Lists a card, once: identical cards are only added by a tap. False: it was already there. */
-  function count(found: Scanned): boolean {
+  /** Lists a card, once: identical cards are only added by a tap. */
+  function count(found: Scanned): Counted {
     const p = found.printings[0];
     if (p.token) {
       note = ts.token(p.name);
-      buzz(30);
-      return true;
+      return { was: "token" };
     }
-    if (already(lines, found)) return false;
-    addLine(lines, found);
-    buzz(found.exact ? 15 : 40);
-    return true;
+    if (already(lines, found)) return { was: "again" };
+    return { was: "added", line: addLine(lines, found) };
   }
 
   /** Photos, with one or several cards each. */
@@ -204,7 +234,7 @@
     const files = [...(input.files ?? [])];
     input.value = "";
     let missed = 0;
-    let twice = 0;
+    const all: Counted[] = [];
     note = "";
     for (const [i, file] of files.entries()) {
       busy = ts.readingPhoto(i + 1, files.length);
@@ -213,12 +243,14 @@
         const cards = (await scanPhoto(await jpeg(img, 0, 0, img.width, img.height, 1900, 0.9))).filter((c) => c.found);
         img.close();
         if (!cards.length) missed++;
-        for (const c of cards) if (!count(c.found!)) twice++;
+        for (const c of cards) all.push(count(c.found!));
       } catch {
         missed++;
       }
     }
     busy = "";
+    tell(all);
+    const twice = all.filter((n) => n.was === "again").length;
     note = [missed && ts.notFound(missed), twice && ts.photosAgain(twice)].filter(Boolean).join(" ") || note;
   }
 
@@ -275,6 +307,11 @@
     const wide = Math.abs(b[0] - a[0]) * 100;
     return `left:${Math.min(82, Math.max(18, at(0) * 100))}%;top:clamp(84px + env(safe-area-inset-top), ${at(1) * 100}%, 100% - 62px);max-width:${Math.min(70, Math.max(36, wide))}%`;
   };
+  /** The middle of a mark, for its tick. */
+  const centre = (m: Mark) => {
+    const at = (i: 0 | 1) => (m.corners.reduce((n, c) => n + c[i], 0) / 4) * 100;
+    return `left:${at(0)}%;top:${at(1)}%`;
+  };
   const day = (d: string) => new Date(d).toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" });
 </script>
 
@@ -285,7 +322,7 @@
   </label>
 {/snippet}
 
-<div class="scan" style={vars} use:portal data-noswipe role="dialog" aria-label={ts.title}>
+<div class="scan" class:still={stillMotion()} style={vars} use:portal data-noswipe role="dialog" aria-label={ts.title}>
   <section class="view">
     {#if camera === "on" || camera === "starting"}
       <!-- svelte-ignore a11y_media_has_caption -->
@@ -297,7 +334,17 @@
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <polygon class={m.state} class:listed={listed.includes(m.key)} points={m.corners.map((c) => c.join(",")).join(" ")} onclick={() => another(m)} />
           {/each}
+          {#key added?.id}
+            {#each marks.filter((m) => added?.marks.includes(m.key)) as m (m.key)}
+              <polygon class="burst" points={m.corners.map((c) => c.join(",")).join(" ")} />
+            {/each}
+          {/key}
         </svg>
+        {#key added?.id}
+          {#each marks.filter((m) => added?.marks.includes(m.key)) as m (m.key)}
+            <span class="tick" style={centre(m)} aria-hidden="true"><Check size={34} strokeWidth={3} /></span>
+          {/each}
+        {/key}
         {#each marks.filter((m) => m.found) as m (m.key)}
           {@const n = copies(m)}
           <button class="name {m.state}" class:listed={listed.includes(m.key)} style={place(m)} disabled={m.state !== "counted"} onclick={() => another(m)} aria-label={m.state === "counted" ? ts.addCopy(cn(m.found!.printings[0].name)) : null}>
@@ -306,7 +353,7 @@
           </button>
         {/each}
       </div>
-      <p class="says" role="status">{busy || says}</p>
+      {#if !added}<p class="says" role="status">{busy || says}</p>{/if}
     {:else}
       <div class="nocam">
         <p>{camera === "refused" ? ts.refused : ts.noCamera}</p>
@@ -314,6 +361,9 @@
         {#if busy}<p class="muted" role="status">{busy}</p>{/if}
       </div>
     {/if}
+    <p class="says added" class:shown={!!added} role="status">
+      {#if added}<Check size={16} strokeWidth={3} /><span>{added.names.length === 1 ? ts.added(added.names[0]) : ts.addedMany(added.names.length)}</span>{/if}
+    </p>
     <header>
       <button class="round" onclick={onclose} aria-label={t.common.back}><ChevronLeft size={20} /></button>
       <h1>{ts.title}</h1>
@@ -338,9 +388,9 @@
     {#if note}<p class="note" role="status">{note}</p>{/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if lines.length}
-      <ul>
+      <ul bind:this={rows}>
         {#each lines as l, i (l.key)}
-          <li>
+          <li class:fresh={added?.lines.includes(l.key)}>
             <button class="pic" onclick={() => (choosing = l)} aria-label={ts.whichOne(cn(l.printing.name))}><img src={cardImage(l.printing.scryfall_id, "small")} alt="" /></button>
             <span class="nm">
               <b>{cn(l.printing.name)}</b>
@@ -556,6 +606,77 @@
     text-align: center;
     pointer-events: none;
   }
+  /* A card was just added: its place lights up, a tick, its name in green, its line glows. */
+  polygon.burst {
+    fill: var(--win);
+    stroke: #fff;
+    stroke-width: 6px;
+    stroke-dasharray: none;
+    pointer-events: none;
+    opacity: 0;
+    animation: burst 0.9s ease-out;
+  }
+  .tick {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: var(--win);
+    color: #06140c;
+    box-shadow: 0 2px 14px rgba(0, 0, 0, 0.5);
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    opacity: 0;
+    animation: tick 1.2s ease-out;
+  }
+  .says.added {
+    display: none;
+    align-items: center;
+    gap: 7px;
+    background: var(--win);
+    color: #06140c;
+    font-weight: 600;
+  }
+  .says.added.shown {
+    display: inline-flex;
+  }
+  .says.added span {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  li.fresh {
+    background: color-mix(in srgb, var(--win) 24%, transparent);
+    box-shadow: inset 3px 0 var(--win);
+  }
+  li {
+    transition: background 0.5s, box-shadow 0.5s;
+  }
+  @keyframes burst {
+    0% { opacity: 0.85; }
+    100% { opacity: 0; }
+  }
+  @keyframes tick {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+    18% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); }
+    30%, 70% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(1); }
+  }
+  /* No animations: the same signs, still, for as long as the message shows. */
+  .still .burst {
+    animation: none;
+    opacity: 0.35;
+  }
+  .still .tick {
+    animation: none;
+    opacity: 1;
+  }
+  .still li {
+    transition: none;
+  }
   .nocam {
     height: 100%;
     display: flex;
@@ -765,11 +886,6 @@
       border-top: none;
       border-left: 1px solid var(--edge);
       padding-top: calc(10px + env(safe-area-inset-top));
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .flash {
-      animation: none;
     }
   }
 </style>
