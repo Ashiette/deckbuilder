@@ -2,6 +2,8 @@
   // One deck (rounds 11, 13-15): a header (back, name, colours, bracket, ⋯), the commander's big art with
   // the deck's pills (cards, missing, record › its game history), pinned sub-tabs, then the sub-tab.
   // Scrolled (or on another sub-tab), the header turns into a slim bar with a thumbnail.
+  import Radar from "@lucide/svelte/icons/radar";
+  import { openRecon } from "$lib/recon.svelte";
   import { cn } from "$lib/cardnames.svelte";
   import { onDataChanged } from "$lib/undo.svelte";
   import { t } from "$lib/i18n";
@@ -388,6 +390,7 @@
 
 {#snippet chips()}
   <div class="chips">
+    <button class="pill" onclick={() => openRecon(deckId)} title={t.recon.openSub}><Radar size={15} /> {t.recon.open}</button>
     <button class="pill" onclick={() => ((addingCards = true), (message = ""))}><Plus size={15} /> {tk.addCard}</button>
     <button class="pill" class:on={picker.on} aria-pressed={picker.on} onclick={() => (picker.on ? picker.stop() : picker.start())}
       ><ListChecks size={15} /> {tk.select}</button
@@ -587,6 +590,7 @@
   <Sheet label={tk.actions} onclose={() => (more = false)}>
     <div class="menu">
       <button onclick={() => ((readyCheck = true), (more = false))}>{tk.ready}</button>
+      <button onclick={() => ((more = false), openRecon(deckId))}>{t.recon.open} <small class="muted">{t.recon.openSub}</small></button>
       <button onclick={() => ((importing = true), (more = false))}>{tk.importInto}</button>
       <button disabled={busy || !pullable} onclick={pullAll}>{tk.pullAll(pullable)}</button>
       <button disabled={busy || !counts.missing} onclick={missingToWishlist}>{tk.missingWishlist}</button>

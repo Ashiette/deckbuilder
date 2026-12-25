@@ -22,7 +22,8 @@
     onstart,
     oncancel,
     opponent = null,
-  }: { onstart: (t: Table) => void; oncancel: () => void; /** A profile's uid to seat first among the others. */ opponent?: string | null } = $props();
+    deck: chosen = null,
+  }: { onstart: (t: Table) => void; oncancel: () => void; /** A profile's uid to seat first among the others. */ opponent?: string | null; /** The deck to play (Recon's "Play a game"). */ deck?: number | null } = $props();
   onMount(() => backable(() => oncancel()));
 
   // `team`: the player's team where teams are chosen (Two-Headed Giant, Teams); it follows them when seats move.
@@ -59,7 +60,7 @@
       decks = h.decks.filter((d) => !d.planned);
       people = p;
       const me = p.find((x) => x.is_me);
-      const deck = deckOf(defaults.deck_id) ?? deckOf(h.recently_played[0]) ?? decks[0] ?? null;
+      const deck = deckOf(chosen) ?? deckOf(defaults.deck_id) ?? deckOf(h.recently_played[0]) ?? decks[0] ?? null;
       seats = [{ key: nextKey++, profile: me?.uid ?? null, name: me?.name ?? tp.player(1), me: true, deckId: deck?.id ?? null, commanders: deckCommanders(deck), team: 0 }];
       setPlayers(modeInfo.players.includes(defaults.players) ? defaults.players : modeInfo.players[0]);
       const them = opponent ? p.find((x) => x.uid === opponent) : null;

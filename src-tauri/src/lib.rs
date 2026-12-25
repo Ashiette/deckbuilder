@@ -129,6 +129,8 @@ macro_rules! all_handlers {
             commands::gather_from_boxes,
             commands::delete_decks,
             commands::deck_stats,
+            commands::card_facts,
+            commands::keep_trial,
             commands::set_target_bracket,
             commands::deck_themes,
             commands::set_language,

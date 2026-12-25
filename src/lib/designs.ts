@@ -24,7 +24,6 @@ export const DESIGNS: { id: Design; name: string }[] = [
   { id: "phases", name: "Phases" },
   { id: "confluence", name: "Confluence" },
   { id: "construct", name: "Construct" },
-  { id: "recon", name: "Recon" },
   { id: "orbit", name: "Orbit" },
 ];
 export const isDesign = (d: unknown): d is Design => DESIGNS.some((x) => x.id === d);

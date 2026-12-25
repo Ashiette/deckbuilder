@@ -946,6 +946,76 @@ pub fn deck_stats(conn: &Connection, deck: i64, weight: f64) -> Result<DeckStats
     })
 }
 
+/// What Recon needs to know about a card, in the deck or not, to calculate with it.
+#[derive(Debug, Clone, Serialize)]
+pub struct CardFacts {
+    pub oracle_id: String,
+    /// Coloured symbols of its cost: W, U, B, R, G.
+    pub pips: [i64; 5],
+    /// Colours of the deck a land makes (or can fetch).
+    pub land_mana: String,
+    /// ramp, draw, removal, board-wipe (Scryfall's tags).
+    pub roles: Vec<String>,
+    pub game_changer: bool,
+    /// Cheapest known printing, in euros.
+    pub price_eur: Option<f64>,
+}
+
+/// The facts of these cards, as cards of this deck (its colours decide what a fetch land is worth).
+pub fn card_facts(conn: &Connection, deck: i64, oracles: &[String]) -> Result<Vec<CardFacts>> {
+    let identity = deck_identity(&load_cards(conn, deck)?);
+    let tags = Tags::load(conn)?;
+    let mut st = conn.prepare(
+        "SELECT name, layout, mana_cost, type_line, COALESCE(oracle_text, ''), produced_mana, game_changer, faces,
+                (SELECT MIN(price_eur) FROM printing WHERE oracle_id = ?1)
+         FROM card WHERE oracle_id = ?1",
+    )?;
+    let mut out = Vec::with_capacity(oracles.len());
+    for o in oracles {
+        let found = st
+            .query_row([o], |r| {
+                let faces: String = r.get(7)?;
+                let mut text: String = r.get(4)?;
+                if text.is_empty() {
+                    let f: Vec<crate::scryfall::model::Face> = serde_json::from_str(&faces).unwrap_or_default();
+                    text = f.iter().filter_map(|f| f.oracle_text.clone()).collect::<Vec<_>>().join("\n");
+                }
+                Ok(DeckCard {
+                    oracle_id: o.clone(),
+                    name: r.get(0)?,
+                    qty: 1,
+                    board: "main".into(),
+                    layout: r.get(1)?,
+                    mana_cost: r.get(2)?,
+                    cmc: 0.0,
+                    type_line: r.get(3)?,
+                    oracle_text: text,
+                    colors: String::new(),
+                    color_identity: String::new(),
+                    produced_mana: r.get(5)?,
+                    game_changer: r.get(6)?,
+                    commander_legality: None,
+                    tokens: vec![],
+                    price: None,
+                    owned: 0,
+                    cheapest: r.get(8)?,
+                })
+            })
+            .optional()?;
+        let Some(c) = found else { continue };
+        let land_mana = if c.is_land() { land_colours(&c, &identity).chars().filter(|x| identity.contains(*x)).collect() } else { String::new() };
+        out.push(CardFacts {
+            pips: pips(c.mana_cost.as_deref().unwrap_or(""), &c.layout),
+            land_mana,
+            roles: crate::advice::roles(&tags, o),
+            game_changer: tags.has(tags::GAME_CHANGER, o).unwrap_or(c.game_changer),
+            price_eur: c.cheapest,
+            oracle_id: c.oracle_id,
+        });
+    }
+    Ok(out)
+}
+
 /// The bracket shown on a deck's hexagon: the one Warren aims for, or the lowest its cards fit when
 /// that is higher (a card added can raise it; the bracket aimed for itself is not changed).
 pub fn shown_bracket(conn: &Connection, deck: i64, tags: &Tags) -> Result<i64> {
@@ -1202,6 +1272,11 @@ mod tests {
         assert_eq!(s.value.top[0].name, "Demonic Tutor");
         // An imported deck owns its cards: nothing to buy.
         assert_eq!((s.value.to_buy_eur, s.value.to_buy.len()), (0.0, 0));
+
+        let tutor: String = conn.query_row("SELECT oracle_id FROM card WHERE name = 'Demonic Tutor'", [], |r| r.get(0)).unwrap();
+        let facts = card_facts(&conn, deck, &[tutor.clone(), "unknown".into()]).unwrap();
+        assert_eq!((facts.len(), facts[0].oracle_id.as_str(), facts[0].game_changer), (1, tutor.as_str(), true));
+        assert_eq!((facts[0].pips, facts[0].land_mana.as_str()), ([0, 0, 1, 0, 0], ""));
 
         let rule = |k: &str| s.rules.iter().find(|r| r.key == k).unwrap();
         assert_eq!(rule("size").ok, Some(false));

@@ -70,6 +70,7 @@
   import ListsView from "$lib/ListsView.svelte";
   import BuildView from "$lib/BuildView.svelte";
   import { buildWith } from "$lib/buildwith.svelte";
+  import { recon } from "$lib/recon.svelte";
   import ResumeGame from "$lib/ResumeGame.svelte";
   import { modeName, outcome, restart, type Table } from "$lib/table";
   import { t } from "$lib/i18n";
@@ -97,12 +98,14 @@
   const PAGES = [...TABS.map((t) => t.id), "settings"] as const;
   const mounted = new SvelteSet<Tab>([untrack(() => tab)]);
   let pagesEl: HTMLElement | undefined = $state();
+  /** The bottom bar: a swipe on it changes the tab (in Settings too: back among the tabs). */
+  let barEl: HTMLElement | undefined = $state();
   $effect(() => {
     const t = tab;
     mounted.add(t);
     const timer = setTimeout(() => {
       const i = order(t);
-      if (t !== "settings") for (const j of [i - 1, i + 1]) if (j >= 0 && j < TABS.length) mounted.add(TABS[j].id);
+      for (const j of [i - 1, i + 1]) if (j >= 0 && j < TABS.length) mounted.add(TABS[j].id);
     }, 500);
     return () => clearTimeout(timer);
   });
@@ -184,6 +187,17 @@
   let play = $state<"setup" | "table" | null>(null);
   // "Play a game with …" from an opponent's page: that profile gets the first other seat.
   let playWith = $state<string | null>(null);
+  // "Play a game" from Recon: with its deck, on a table that wears Recon's look (kept if the app closes).
+  let tableSkin = $state<"recon" | null>(remember("tableSkin", null));
+  $effect(() => keep("tableSkin", tableSkin));
+  $effect(() => {
+    if (recon.play === null) return;
+    untrack(() => {
+      if (!live) tableSkin = "recon";
+      play = live ? "table" : "setup";
+    });
+  });
+  const leaveSetup = () => ((playWith = null), (play = null), (recon.play = null), (tableSkin = null));
   let live = $state<{ table: Table; savedAt: number } | null>(null);
   let resumeAsk = $state(false);
   let logFrom = $state<ReturnType<typeof prefill> | null>(null);
@@ -361,7 +375,7 @@
     bind:this={pagesEl}
     bind:clientHeight={pagesHeight}
     style:top={wide ? `${topHeight}px` : undefined}
-    use:pager={{ index: order(tab), count: TABS.length, onchange: (i) => commit(TABS[i].id), enabled: screen.touch && tab !== "settings" }}
+    use:pager={{ index: order(tab), count: TABS.length, onchange: (i) => commit(TABS[i].id), enabled: screen.touch && tab !== "settings", handle: barEl }}
   >
     <!-- Received sync data or a restored backup: the screens start again from fresh data. -->
     {#key sync.dataVersion}
@@ -428,13 +442,13 @@
 
   {#if short}
     <!-- Phone sideways: the bottom bar in one row, search and settings at its ends (no app bar). -->
-    <nav class="bar glass">
+    <nav class="bar glass" bind:this={barEl}>
       <button class="round" onclick={() => (searching = true)} aria-label={t.misc.search}><SearchIcon size={20} /></button>
       <span class="row-tabs">{@render tabs()}</span>
       <button class="round" class:on={tab === "settings"} onclick={() => go("settings")} aria-label={t.nav.settings}><Settings size={20} /></button>
     </nav>
   {:else if !wide}
-    <nav class="bar glass">{@render tabs()}</nav>
+    <nav class="bar glass" bind:this={barEl}>{@render tabs()}</nav>
   {/if}
 </div>
 
@@ -449,15 +463,28 @@
 {#if searching}<Search onclose={() => (searching = false)} onopen={openHit} />{/if}
 {#if searchCard}<CardDetailView page="search" oracleId={searchCard} onclose={() => (searchCard = null)} />{/if}
 
+{#if recon.deck !== null}
+  {#await import("$lib/ReconView.svelte") then { default: ReconView }}
+    {#key recon.deck}
+      <ReconView
+        deckId={recon.deck}
+        onclose={() => (recon.deck = null)}
+        onplay={(d) => ((recon.deck = null), (recon.play = d))}
+        onchange={() => window.dispatchEvent(new CustomEvent("datachanged"))}
+      />
+    {/key}
+  {/await}
+{/if}
+
 {#if play === "setup"}
-  <div class="play-setup" use:swipeBack={() => ((playWith = null), (play = null))}>
-    {#await import("$lib/PlaySetup.svelte") then { default: PlaySetup }}<PlaySetup opponent={playWith} onstart={(t) => ((playWith = null), startGame(t))} oncancel={() => ((playWith = null), (play = null))} />{/await}
+  <div class="play-setup" use:swipeBack={leaveSetup}>
+    {#await import("$lib/PlaySetup.svelte") then { default: PlaySetup }}<PlaySetup opponent={playWith} deck={recon.play} onstart={(t) => ((playWith = null), (recon.play = null), startGame(t))} oncancel={leaveSetup} />{/await}
   </div>
 {:else if play === "table" && live}
   {#await import("$lib/PlayTable.svelte") then { default: PlayTable }}
     <PlayTable
       table={live.table}
-      onleave={(t) => ((live = { table: t, savedAt: Date.now() / 1000 }), (play = null), homeVersion++)}
+      onleave={(t) => ((live = { table: t, savedAt: Date.now() / 1000 }), (play = null), (recon.play = null), homeVersion++)}
       onend={endGame}
     />
   {/await}

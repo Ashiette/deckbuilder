@@ -9,6 +9,9 @@
 //   the outer one takes it.
 // - `slide(node, from, to, done)` plays the same movement for a tap on a tab.
 //
+// - `handle`: another element whose sideways drags move the same pages (the bottom bar: a swipe on it
+//   changes the tab in every design). A tap on it still works.
+//
 // The pager only sets inline transforms and the "peek" class (CSS shows .peek pages); which page is
 // current stays the component's state, changed through `onchange` once the movement ends.
 
@@ -17,6 +20,8 @@ export type PagerOptions = {
   count: number;
   onchange: (i: number) => void;
   enabled?: boolean;
+  /** An element outside the pages that moves them too, also where `enabled` is false. */
+  handle?: HTMLElement | null;
   /** Where the pages are while they move, as a page number with a fraction (for a highlight that follows). */
   onmove?: (position: number) => void;
   /** Dragging right on the first page takes `el` away and shows `under` (a deck goes back to the deck list). */
@@ -132,6 +137,7 @@ export function pager(node: HTMLElement, options: PagerOptions) {
     return i >= 0 && i < o.count ? page(node, i) : null;
   };
 
+  let onHandle = false;
   function onStart(e: TouchEvent) {
     if (e.touches.length > 1 && (mode === "page" || mode === "back")) {
       // A second finger (a pinch): the pages go back in place.
@@ -139,9 +145,10 @@ export function pager(node: HTMLElement, options: PagerOptions) {
       trail = [];
       return onEnd(e);
     }
-    if (o.enabled === false || busy || e.touches.length !== 1) return (mode = "none");
+    onHandle = !!o.handle && e.currentTarget === o.handle;
+    if ((o.enabled === false && !onHandle) || busy || e.touches.length !== 1) return (mode = "none");
     const t = e.touches[0];
-    if (t.clientX < EDGE || t.clientX > window.innerWidth - EDGE || ignored(e.target, node)) return (mode = "none");
+    if (t.clientX < EDGE || t.clientX > window.innerWidth - EDGE || (!onHandle && ignored(e.target, node))) return (mode = "none");
     start = { x: t.clientX, y: t.clientY, t: e.timeStamp };
     trail = [{ x: t.clientX, t: e.timeStamp }];
     mode = "undecided";
@@ -156,7 +163,7 @@ export function pager(node: HTMLElement, options: PagerOptions) {
     if (mode === "undecided") {
       if (Math.abs(x) < DECIDE && Math.abs(y) < DECIDE) return;
       const dir: 1 | -1 = x < 0 ? 1 : -1;
-      if (Math.abs(x) < Math.abs(y) * 1.2 || (owner && owner !== node) || innerTakes(e.target, node, dir)) {
+      if (Math.abs(x) < Math.abs(y) * 1.2 || (owner && owner !== node) || (!onHandle && innerTakes(e.target, node, dir))) {
         mode = "none";
         return;
       }
@@ -273,19 +280,33 @@ export function pager(node: HTMLElement, options: PagerOptions) {
     node,
     (dir) => o.enabled !== false && ((o.index + dir >= 0 && o.index + dir < o.count) || (dir === -1 && o.index === 0 && !!o.back)),
   );
-  node.addEventListener("touchstart", onStart, { passive: true });
-  node.addEventListener("touchmove", onMove, { passive: false });
-  node.addEventListener("touchend", onEnd, { passive: true });
-  node.addEventListener("touchcancel", onEnd, { passive: true });
+  const listen = (el: HTMLElement) => {
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: false });
+    el.addEventListener("touchend", onEnd, { passive: true });
+    el.addEventListener("touchcancel", onEnd, { passive: true });
+  };
+  const unlisten = (el: HTMLElement) => {
+    el.removeEventListener("touchstart", onStart);
+    el.removeEventListener("touchmove", onMove);
+    el.removeEventListener("touchend", onEnd);
+    el.removeEventListener("touchcancel", onEnd);
+  };
+  let handle = o.handle ?? null;
+  listen(node);
+  if (handle) listen(handle);
   return {
     update(n: PagerOptions) {
       o = n;
+      const h = n.handle ?? null;
+      if (h === handle) return;
+      if (handle) unlisten(handle);
+      handle = h;
+      if (handle) listen(handle);
     },
     destroy() {
-      node.removeEventListener("touchstart", onStart);
-      node.removeEventListener("touchmove", onMove);
-      node.removeEventListener("touchend", onEnd);
-      node.removeEventListener("touchcancel", onEnd);
+      unlisten(node);
+      if (handle) unlisten(handle);
       unclaim();
     },
   };

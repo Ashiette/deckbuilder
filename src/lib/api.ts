@@ -457,6 +457,12 @@ export type DeckStats = {
 };
 
 export const deckStats = (deckId: number, weight: number) => invoke<DeckStats>("deck_stats", { deckId, weight });
+/** What Recon calculates with: a card's symbols, the deck colours a land makes, its roles… */
+export type CardFacts = { oracle_id: string; pips: number[]; land_mana: string; roles: string[]; game_changer: boolean; price_eur: number | null };
+export const cardFacts = (deckId: number, oracles: string[]) => invoke<CardFacts[]>("card_facts", { deckId, oracles });
+/** Keeps a change tried in Recon: [card, copies] taken out and put in; real copies taken out go to `toBox`. */
+export const keepTrial = (deckId: number, outs: [string, number][], ins: [string, number][], toBox: number | null) =>
+  invoke<void>("keep_trial", { deckId, outs, ins, toBox });
 export const setTargetBracket = (deckId: number, bracket: number | null) =>
   invoke<void>("set_target_bracket", { deckId, bracket });
 /** Info › Kind of deck: the commander's EDHREC themes (for the bracket aimed for), and the one chosen. */

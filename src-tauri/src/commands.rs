@@ -822,6 +822,19 @@ pub fn deck_stats(state: AppStateRef<'_>, deck_id: i64, weight: f64) -> Result<D
     stats::deck_stats(&*lock(&state)?, deck_id, weight)
 }
 
+/// What Recon calculates with, for cards in the deck or not.
+#[tauri::command]
+pub fn card_facts(state: AppStateRef<'_>, deck_id: i64, oracles: Vec<String>) -> Result<Vec<stats::CardFacts>> {
+    stats::card_facts(&*lock(&state)?, deck_id, &oracles)
+}
+
+/// Recon's Keep: the cards tried out and in become the deck's list.
+#[tauri::command]
+pub fn keep_trial(state: AppStateRef<'_>, deck_id: i64, outs: Vec<(String, i64)>, ins: Vec<(String, i64)>, to_box: Option<i64>) -> Result<()> {
+    let label = trf("Changes kept in {name}", &[("name", &place_name(&*lock(&state)?, deck_id))]);
+    undoable(&state, label, |c| decks::keep_trial(c, deck_id, &outs, &ins, to_box))
+}
+
 #[tauri::command]
 pub fn set_target_bracket(state: AppStateRef<'_>, deck_id: i64, bracket: Option<i64>) -> Result<()> {
     stats::set_target_bracket(&*lock(&state)?, deck_id, bracket)

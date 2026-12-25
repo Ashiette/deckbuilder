@@ -587,7 +587,7 @@ fn grow_list(tx: &Transaction, deck: i64, oracle: &str, printing: &str) -> Resul
     Ok(true)
 }
 
-fn location_kind(tx: &Transaction, id: i64) -> Result<String> {
+fn location_kind(tx: &Connection, id: i64) -> Result<String> {
     tx.query_row("SELECT kind FROM location WHERE id = ?1", [id], |r| r.get(0))
         .optional()?
         .ok_or_else(|| Error::Other(tr("this deck or box no longer exists").into()))
@@ -1100,6 +1100,41 @@ pub fn add_cards(conn: &mut Connection, deck: i64, items: &[(String, i64)], here
     mark_owned(conn, deck, here, true)
 }
 
+/// Keeps a change tried in Recon: `outs` leave the list (card, copies), `ins` join it (card, copies).
+/// Real copies taken out go to `to_box`; the cards that come in only join the list, and show where
+/// they are (in a box…) until they are gathered. Everything is checked before anything changes.
+pub fn keep_trial(conn: &mut Connection, deck: i64, outs: &[(String, i64)], ins: &[(String, i64)], to_box: Option<i64>) -> Result<()> {
+    let view = deck_view(conn, deck)?;
+    let main = |o: &str| view.slots.iter().find(|s| s.oracle_id == o && s.board == "main");
+    for (o, _) in outs {
+        let s = main(o).ok_or_else(|| Error::Other(tr("this card is no longer in the deck").into()))?;
+        if s.here > 0 && to_box.is_none() && !s.type_line.starts_with("Basic ") {
+            return Err(Error::Other(tr("a real copy is still in the deck: choose the box it goes to").into()));
+        }
+    }
+    if let Some(b) = to_box {
+        if location_kind(conn, b)? != "box" {
+            return Err(Error::Other(tr("copies taken out of a deck go to a box").into()));
+        }
+    }
+    for (o, n) in outs {
+        let Some(s) = main(o) else { continue };
+        if *n >= s.qty {
+            remove_from_deck(conn, deck, o, to_box)?;
+        } else {
+            for _ in 0..*n {
+                one_less(conn, deck, s.slot_id, to_box)?;
+            }
+        }
+    }
+    for (o, n) in ins {
+        for _ in 0..*n {
+            add_to_list(conn, deck, o, "main")?;
+        }
+    }
+    Ok(())
+}
+
 /// The − button: the deck wants one copy fewer (never below one: removing is "Remove…").
 /// When the deck then holds more than it wants, a proxy is dropped first, else one real copy
 /// goes to `to_box` (a basic land is simply dropped).
@@ -1318,6 +1353,18 @@ mod tests {
 
     fn slot<'a>(v: &'a DeckView, name: &str) -> &'a SlotView {
         v.slots.iter().find(|s| s.name == name).unwrap()
+    }
+
+    #[test]
+    fn a_trial_is_kept_whole_or_not_at_all() {
+        let (mut conn, rata, _, box_id) = setup();
+        let one = |o: &str| vec![(o.to_string(), 1)];
+        assert!(keep_trial(&mut conn, rata, &one("o-sheo"), &one("o-signet"), None).is_err(), "a real copy needs a box");
+        assert!(deck_view(&conn, rata).unwrap().slots.iter().all(|s| s.oracle_id != "o-signet"), "nothing changed");
+        keep_trial(&mut conn, rata, &one("o-sheo"), &one("o-signet"), Some(box_id)).unwrap();
+        let v = deck_view(&conn, rata).unwrap();
+        assert!(v.slots.iter().all(|s| s.oracle_id != "o-sheo"));
+        assert_eq!(slot(&v, "Arcane Signet").status, Status::InBox, "only listed until it is gathered");
     }
 
     /// Two decks that both list Sheoldred and Sol Ring; one Sol Ring and one Arcane Signet in a box.
