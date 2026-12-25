@@ -1,0 +1,408 @@
+/* What the designs made after Warren's reference pages share (designs.ts KITS): solid surfaces, the page's name
+   in the bar, names under the art rather than on it, statuses as plain words. Each one's own sheet comes after
+   and changes what it wants: same weight of selector, so the later rule wins. */
+html[data-kit] {
+  --title: var(--font);
+  --cut: none;
+  --bar-h: 70px;
+}
+html[data-kit] * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-kit] body {
+  background: var(--bg);
+}
+html[data-kit] .backdrop {
+  display: none;
+}
+html[data-kit] :is(h1, h2, h3, h4) {
+  font-weight: 600;
+}
+html[data-kit] :is(.glass, .lpanel, .srow, .round, .lrb) {
+  box-shadow: none;
+}
+html[data-kit] :is(.soft, .dchip.on, .pill.on, .pill.set, .cmd.on, .top .round.on, .bar .round.on, .seg button.on, .lists .sub button.on, .app.wide .tab.on, .app.short .tab.on, .subs-bottom button.on .ic) {
+  background: var(--fill);
+  color: var(--on-accent);
+  border-color: transparent;
+  box-shadow: none;
+}
+html[data-kit] .lists .sub {
+  background: var(--glass);
+}
+html[data-kit] :is(.lists .sub button, .seg button) {
+  color: var(--text-soft);
+}
+html[data-kit] .status:not(.big) {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: right;
+}
+html[data-kit] .status.here {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* Bars. */
+html[data-kit] .app .top {
+  background: var(--bg);
+}
+html[data-kit] .app:not(.wide) .top .logo {
+  display: none;
+}
+html[data-kit] .app:not(.wide) .top .brand {
+  flex: 1;
+}
+html[data-kit] .app .top .name strong {
+  font-family: var(--title);
+}
+html[data-kit] .app:not(.wide) .top .name strong {
+  font-size: 28px;
+  line-height: 1.1;
+}
+html[data-kit] .app.wide .top {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  border-bottom: 1px solid var(--edge);
+}
+html[data-kit] .app.wide .logo {
+  box-shadow: none;
+}
+html[data-kit] .app:not(.wide, .short) > .bar {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--bar-h) + env(safe-area-inset-bottom));
+  padding: 0 4px env(safe-area-inset-bottom);
+  border-radius: 0;
+  border-width: 1px 0 0;
+  background: var(--glass);
+  opacity: 1;
+  box-shadow: none;
+}
+html[data-kit] .app.short > .bar {
+  background: var(--glass);
+  opacity: 1;
+  box-shadow: none;
+}
+html[data-kit] .tab.on .ic {
+  box-shadow: none;
+}
+html[data-kit] .coll > .main > .title h1 {
+  font-size: 0;
+}
+html[data-kit] .coll > .main > .title:has(+ .summary) {
+  position: relative;
+  z-index: 1;
+  height: 44px;
+  margin: 4px 0 -44px;
+}
+html[data-kit] .coll > .main > .title + .summary {
+  height: 44px;
+  margin: 0 164px 10px 0;
+  justify-content: space-between;
+  border: none;
+  background: none;
+  padding-inline: 2px;
+}
+html[data-kit] .coll > .main > .title + .summary .cbar {
+  display: none;
+}
+html[data-kit] .ltotal b {
+  font-size: 23px;
+  white-space: nowrap;
+}
+
+/* Home: the deck of the moment, Play, then the rest. */
+html[data-kit] div.home:not(.wide, .short, .middle) :is(.main-col, .side-col) {
+  display: contents;
+}
+html[data-kit] div.home:not(.wide, .short, .middle) .a-most {
+  order: 1;
+}
+html[data-kit] div.home:not(.wide, .short, .middle) .a-actions {
+  order: 2;
+}
+html[data-kit] div.home:not(.wide, .short, .middle) .a-recent {
+  order: 3;
+}
+html[data-kit] div.home:not(.wide, .short, .middle) :is(.a-games, .a-drops, .a-pending, .a-coll) {
+  order: 4;
+}
+html[data-kit] div.home:not(.wide, .short, .middle) :is(.most-head, .a-actions .sec-title) {
+  display: none;
+}
+html[data-kit] div.home .panel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  aspect-ratio: auto !important;
+  height: auto;
+  border-color: var(--edge);
+  border-radius: calc(18px * var(--rp));
+  background: var(--glass);
+  text-align: left;
+}
+html[data-kit] div.home .panel::after {
+  display: none;
+}
+html[data-kit] div.home .panel img {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.34;
+}
+html[data-kit] div.home:not(.wide, .short, .middle) .panel {
+  width: calc(100vw - 48px);
+  max-width: 440px;
+}
+html[data-kit] div.home .panel-name {
+  position: static;
+  bottom: auto;
+  padding: 12px 16px 14px;
+  color: var(--text);
+}
+html[data-kit] div.home .panel-name strong {
+  font-family: var(--title);
+  font-size: 19px;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+html[data-kit] div.home:not(.wide, .short, .middle) .panel-name strong {
+  font-size: 32px;
+}
+html[data-kit] div.home .panel-name small {
+  opacity: 1;
+  color: var(--muted);
+}
+html[data-kit] div.home .pill.rate {
+  background: var(--fill);
+  color: var(--on-accent);
+  border-color: transparent;
+}
+html[data-kit] div.home .ic {
+  color: var(--text);
+}
+html[data-kit] div.home .rows .row img {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+/* A long name takes two lines, not more. */
+html[data-kit] div.home .panels {
+  align-items: flex-start;
+}
+html[data-kit] div.home .panel-name strong,
+html[data-kit] div.decks .row .name strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* Sideways the panels are narrow. */
+html[data-kit] div.home.short .panel-name {
+  padding: 8px 10px 10px;
+}
+html[data-kit] div.home.short .panel-name strong {
+  font-size: 14px;
+}
+/* The five actions, as a list. */
+html[data-kit] div.home:not(.short, .middle) .actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+html[data-kit] div.home:not(.short, .middle) .action {
+  display: grid;
+  grid-template-columns: 40px 1fr auto;
+  align-items: center;
+  gap: 14px;
+  min-height: 54px;
+  padding: 6px 8px;
+  border: none;
+  border-top: 1px solid var(--edge);
+  border-radius: 0;
+  background: none;
+  text-align: left;
+}
+html[data-kit] div.home:not(.short, .middle) .action :is(.ic, .fan) {
+  flex: none;
+  width: 40px;
+  height: 38px;
+  min-height: 0;
+}
+html[data-kit] div.home .action .ic svg {
+  width: 23px;
+  height: 23px;
+}
+html[data-kit] div.home:not(.short, .middle) .action .fan img {
+  bottom: 5px;
+  width: 22px;
+  border-radius: 2px;
+  box-shadow: none;
+  transform: translateX(calc(-50% + var(--i) * 9px)) rotate(calc(var(--i) * 9deg));
+}
+html[data-kit] div.home:not(.short, .middle) .action strong {
+  margin: 0;
+  font-size: 15.5px;
+}
+
+/* Decks. */
+html[data-kit] div.decks .rows .row {
+  min-width: 0;
+  box-shadow: none;
+}
+html[data-kit] div.decks .row .name {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+html[data-kit] div.decks .row .name strong {
+  max-width: 100%;
+  font-family: var(--title);
+  font-size: 18px;
+}
+html[data-kit] div.decks .warn {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+html[data-kit] div.decks .pills {
+  gap: 0 12px;
+}
+html[data-kit] div.decks.tiles .main-col .row.glass {
+  aspect-ratio: auto;
+  justify-content: flex-start;
+  padding-bottom: 12px;
+}
+html[data-kit] div.decks.tiles .main-col .row.glass::after {
+  display: none;
+}
+html[data-kit] div.decks.tiles .main-col .row.glass .art {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  aspect-ratio: 1.25;
+}
+html[data-kit] div.decks.tiles .main-col .row.glass .text {
+  position: static;
+  padding: 10px 12px 0;
+}
+
+/* A deck: its art, then its name on the page. */
+html[data-kit] :is(.deck .hero .art, div.decks .rows .row .art) {
+  overflow: hidden;
+}
+html[data-kit] .app:not(.wide) .deck,
+html[data-kit] .deck .head {
+  background: var(--bg);
+}
+html[data-kit] .deck .deck-name {
+  text-transform: none;
+  letter-spacing: 0;
+}
+html[data-kit] .deck .hero {
+  border: none;
+  background: none;
+}
+html[data-kit] .deck .hero::after {
+  display: none;
+}
+html[data-kit] .deck .hero:not(.in-pane, .pc) .art {
+  aspect-ratio: 1.5;
+}
+html[data-kit] .deck .hero:is(.in-pane, .pc) .art {
+  position: static;
+  height: auto;
+  aspect-ratio: 1.12;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+html[data-kit] .deck .hero.pc .art {
+  aspect-ratio: 1;
+}
+html[data-kit] .deck .hero .hero-text {
+  position: static;
+  padding: 14px 4px 4px;
+}
+html[data-kit] .deck .hero.pc .hero-text {
+  padding: 14px 8px 0 16px;
+}
+html[data-kit] .deck .hero h2 {
+  font-family: var(--title);
+  font-size: 25px;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+html[data-kit] .deck .subs {
+  background: var(--glass);
+}
+html[data-kit] .deck .glider {
+  background: var(--fill);
+}
+html[data-kit] .deck .subs button.on {
+  color: var(--on-accent);
+}
+
+/* Build. */
+html[data-kit] .ctile {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  aspect-ratio: auto;
+  box-shadow: none;
+}
+html[data-kit] .ctile img {
+  position: static;
+  display: block;
+  height: auto;
+  aspect-ratio: 1.25;
+}
+html[data-kit] .ctile .f {
+  position: static;
+  padding: 10px 10px 12px;
+  background: none;
+  color: var(--text);
+}
+html[data-kit] .ctile .fl small {
+  opacity: 1;
+  color: var(--muted);
+}
+html[data-kit] .lpanel {
+  background: var(--glass);
+}
+
+/* Play a game. */
+html[data-kit] .table {
+  background: var(--bg);
+}
+html[data-kit] .table .panel {
+  border: 1px solid var(--edge);
+  background: var(--glass);
+  box-shadow: none;
+}
+html[data-kit] .table .panel.active {
+  border: 3px solid var(--fill);
+}
+html[data-kit] .table .panel.active .turn-pill {
+  background: var(--fill);
+  color: var(--on-accent);
+}
+html[data-kit] .table .life {
+  font-family: var(--title);
+}
+html[data-kit] .table .delta {
+  font-family: var(--font);
+}
+html[data-kit] .table .half {
+  color: var(--text);
+}

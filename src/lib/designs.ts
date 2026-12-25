@@ -6,7 +6,9 @@
 import type { Palette } from "$lib/api";
 import { accents, contrast, fit, GOAL, hsl, themeVars, type Rgb } from "./palette.ts";
 
-export type Design = "khonsu" | "strata" | "phases" | "current" | "confluence" | "material";
+/** Designs made after Warren's reference pages: colours in KITS below, shared rules in designs/kit.css. */
+export type Kit = "ticket" | "construct" | "porcelain" | "recon" | "prism" | "signal" | "charge" | "katana" | "glide" | "breach" | "splice" | "orbit";
+export type Design = "khonsu" | "strata" | "phases" | "current" | "confluence" | "material" | Kit;
 export const DESIGNS: { id: Design; name: string }[] = [
   { id: "khonsu", name: "Khonsu" },
   { id: "strata", name: "Strata" },
@@ -14,6 +16,18 @@ export const DESIGNS: { id: Design; name: string }[] = [
   { id: "current", name: "Current" },
   { id: "confluence", name: "Confluence" },
   { id: "material", name: "Material" },
+  { id: "ticket", name: "Ticket" },
+  { id: "construct", name: "Construct" },
+  { id: "porcelain", name: "Porcelain" },
+  { id: "recon", name: "Recon" },
+  { id: "prism", name: "Prism" },
+  { id: "signal", name: "Signal" },
+  { id: "charge", name: "Charge" },
+  { id: "katana", name: "Katana" },
+  { id: "glide", name: "Glide" },
+  { id: "breach", name: "Breach" },
+  { id: "splice", name: "Splice" },
+  { id: "orbit", name: "Orbit" },
 ];
 export const isDesign = (d: unknown): d is Design => DESIGNS.some((x) => x.id === d);
 
@@ -205,6 +219,93 @@ function material(p: Palette, dark: boolean) {
   });
 }
 
+/** A kit's own colours, whatever the deck: page, sheet, raised sheet; text; main fill and its text; the mark. */
+type Tones = { page: C; low: C; high: C; text: C; fill: C; on: C; mark: C };
+type KitLook = { dark: Tones; light: Tones; font: string; rs: string; rp: string; pill: string };
+const KITS: Record<Kit, KitLook> = {
+  ticket: {
+    light: { page: [70, 5, 88], low: [70, 10, 97], high: [70, 5, 82], text: [0, 0, 4], fill: [0, 0, 4], on: [72, 100, 50], mark: [0, 0, 4] },
+    dark: { page: [70, 5, 6], low: [70, 5, 11], high: [70, 5, 17], text: [70, 10, 95], fill: [72, 100, 50], on: [0, 0, 4], mark: [72, 100, 56] },
+    font: '"Familjen Grotesk Variable", "Familjen Grotesk"', rs: "0.6", rp: "0.4", pill: "6px",
+  },
+  construct: {
+    light: { page: [166, 28, 93], low: [166, 40, 97], high: [166, 18, 86], text: [0, 0, 3], fill: [0, 0, 3], on: [166, 40, 97], mark: [0, 0, 3] },
+    dark: { page: [0, 0, 0], low: [0, 0, 9], high: [0, 0, 16], text: [0, 0, 100], fill: [0, 0, 100], on: [0, 0, 0], mark: [0, 0, 100] },
+    font: '"Oxanium Variable", Oxanium', rs: "0", rp: "0", pill: "0px",
+  },
+  porcelain: {
+    light: { page: [220, 7, 93], low: [220, 12, 99], high: [220, 6, 87], text: [220, 10, 9], fill: [220, 8, 12], on: [220, 10, 98], mark: [220, 10, 16] },
+    dark: { page: [220, 7, 10], low: [220, 7, 15], high: [220, 6, 21], text: [220, 10, 96], fill: [220, 10, 94], on: [220, 10, 10], mark: [220, 10, 90] },
+    font: '"Red Hat Display Variable", "Red Hat Display"', rs: "1.1", rp: "1", pill: "999px",
+  },
+  recon: {
+    dark: { page: [350, 12, 4], low: [350, 12, 8], high: [350, 12, 13], text: [350, 8, 92], fill: [352, 74, 47], on: [0, 0, 100], mark: [353, 90, 68] },
+    light: { page: [350, 5, 88], low: [350, 8, 95], high: [350, 5, 82], text: [350, 12, 8], fill: [352, 80, 37], on: [0, 0, 100], mark: [352, 80, 32] },
+    font: '"JetBrains Mono Variable", "JetBrains Mono", monospace', rs: "0.15", rp: "0.1", pill: "2px",
+  },
+  prism: {
+    dark: { page: [206, 22, 15], low: [206, 20, 21], high: [206, 18, 28], text: [206, 30, 97], fill: [24, 76, 88], on: [212, 45, 15], mark: [330, 80, 86] },
+    light: { page: [222, 16, 88], low: [222, 24, 97], high: [222, 16, 91], text: [222, 45, 13], fill: [222, 56, 17], on: [222, 30, 98], mark: [222, 60, 28] },
+    font: '"Urbanist Variable", Urbanist', rs: "1.3", rp: "1.2", pill: "999px",
+  },
+  signal: {
+    dark: { page: [0, 0, 0], low: [0, 0, 12], high: [0, 0, 18], text: [0, 0, 98], fill: [36, 100, 50], on: [0, 0, 0], mark: [36, 100, 54] },
+    light: { page: [36, 14, 91], low: [36, 20, 98], high: [36, 12, 85], text: [30, 12, 6], fill: [30, 12, 7], on: [36, 100, 55], mark: [24, 90, 27] },
+    font: '"Instrument Sans Variable", "Instrument Sans"', rs: "0.8", rp: "0.9", pill: "9px",
+  },
+  charge: {
+    light: { page: [220, 5, 90], low: [220, 10, 97], high: [220, 5, 84], text: [24, 8, 8], fill: [24, 8, 8], on: [0, 0, 100], mark: [18, 85, 30] },
+    dark: { page: [24, 6, 8], low: [24, 6, 14], high: [24, 6, 20], text: [24, 14, 96], fill: [27, 92, 72], on: [24, 60, 9], mark: [27, 95, 76] },
+    font: '"Manrope Variable", Manrope', rs: "1.4", rp: "1.2", pill: "999px",
+  },
+  katana: {
+    dark: { page: [208, 78, 6], low: [208, 58, 10], high: [208, 48, 15], text: [208, 30, 97], fill: [354, 72, 50], on: [0, 0, 100], mark: [355, 95, 75] },
+    light: { page: [208, 26, 90], low: [208, 40, 98], high: [208, 24, 85], text: [208, 75, 9], fill: [354, 78, 38], on: [0, 0, 100], mark: [354, 80, 34] },
+    font: '"Tektur Variable", Tektur', rs: "0.15", rp: "0.1", pill: "2px",
+  },
+  glide: {
+    dark: { page: [18, 12, 4], low: [18, 10, 9], high: [18, 9, 15], text: [185, 18, 94], fill: [16, 92, 58], on: [18, 80, 5], mark: [18, 95, 68] },
+    light: { page: [188, 18, 91], low: [188, 30, 98], high: [188, 16, 85], text: [190, 40, 9], fill: [14, 88, 35], on: [0, 0, 100], mark: [14, 88, 31] },
+    font: '"Outfit Variable", Outfit', rs: "1", rp: "1.1", pill: "999px",
+  },
+  breach: {
+    dark: { page: [184, 70, 2.5], low: [186, 44, 7], high: [186, 34, 10], text: [180, 10, 97], fill: [0, 84, 48], on: [0, 0, 100], mark: [174, 96, 50] },
+    light: { page: [184, 12, 89], low: [184, 20, 97], high: [184, 12, 83], text: [186, 60, 6], fill: [0, 86, 37], on: [0, 0, 100], mark: [178, 92, 18] },
+    font: '"Saira Variable", Saira', rs: "0", rp: "0", pill: "0px",
+  },
+  splice: {
+    dark: { page: [0, 0, 0], low: [0, 0, 10], high: [0, 0, 16], text: [0, 0, 98], fill: [0, 0, 100], on: [0, 0, 0], mark: [350, 100, 70] },
+    light: { page: [0, 0, 92], low: [0, 0, 99], high: [0, 0, 85], text: [0, 0, 4], fill: [0, 0, 4], on: [0, 0, 100], mark: [348, 90, 34] },
+    font: '"Share Tech Mono", "JetBrains Mono Variable", monospace', rs: "0", rp: "0", pill: "0px",
+  },
+  orbit: {
+    dark: { page: [0, 4, 5], low: [0, 4, 10], high: [0, 4, 16], text: [0, 6, 95], fill: [354, 92, 64], on: [0, 40, 5], mark: [354, 95, 70] },
+    light: { page: [0, 4, 91], low: [0, 8, 98], high: [0, 4, 85], text: [0, 8, 8], fill: [354, 82, 38], on: [0, 0, 100], mark: [354, 82, 34] },
+    font: '"Exo 2 Variable", "Exo 2"', rs: "0.9", rp: "0.6", pill: "999px",
+  },
+};
+export const isKit = (d: Design): d is Kit => d in KITS;
+function kit(id: Kit, p: Palette, dark: boolean) {
+  const k = KITS[id], c = dark ? k.dark : k.light;
+  const [h, s] = c.text;
+  const all = [c.page, c.low, c.high].map(rgb);
+  const mark = readable(c.mark[0], c.mark[1], c.mark[2], all, dark);
+  return solid(p, dark, {
+    muted: dark ? [h, Math.min(s, 14), 74] : [h, Math.min(s, 14), 29],
+    ground: c.page,
+    low: c.low,
+    high: c.high,
+    text: c.text,
+    soft: dark ? [h, Math.min(s, 14), 87] : [h, Math.min(s, 20), 16],
+    faint: dark ? [h, Math.min(s, 10), 50] : [h, Math.min(s, 10), 52],
+    fill: c.fill,
+    on: c.on,
+    line: veil(dark, 0.16),
+    strong: veil(dark, 0.38),
+    more: { "--a1": mark, "--a2": mark, "--rs": k.rs, "--rp": k.rp, "--r-pill": k.pill, "--font": `${k.font}, system-ui, sans-serif` },
+  });
+}
+
 /** Every CSS variable of a design with this palette. */
 export function designVars(design: Design, p: Palette, dark: boolean): Record<string, string> {
   if (design === "strata") return strata(p, dark);
@@ -212,6 +313,7 @@ export function designVars(design: Design, p: Palette, dark: boolean): Record<st
   if (design === "current") return current(p, dark);
   if (design === "confluence") return confluence(p, dark);
   if (design === "material") return material(p, dark);
+  if (isKit(design)) return kit(design, p, dark);
   return { ...themeVars(p, dark), ...SHAPE };
 }
 /** The same, as a style attribute: for a part of a screen that wears another deck's colours. */

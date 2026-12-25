@@ -2,7 +2,7 @@
 // The palette (a tint hue and an accent hue) is computed in Rust from the art crop (palette.rs);
 // here it becomes CSS variables on <html> (palette.ts). Bracket, win/loss and mana colours never follow it.
 import { artPalette, deckTiles, keep, mostPlayedDecks, remember, type Palette } from "$lib/api";
-import { designStyle, designVars, isDesign, type Design } from "$lib/designs";
+import { designStyle, designVars, isDesign, isKit, type Design } from "$lib/designs";
 import { moon } from "$lib/moon";
 
 export type Mode = "dark" | "light" | "auto";
@@ -71,9 +71,11 @@ const cache = new Map<string, Palette>();
 const known = $state<Record<string, Palette>>({});
 const asked = new Set<string>();
 /** What a deck wears wherever it is shown: its own colours in Strata (once the art's are known), in Phases
- *  its moon, as full as the deck is ready (`ready`, 0 to 1); nothing in the other designs. */
+ *  its moon, as full as the deck is ready (`ready`, 0 to 1), in the kits that share as a number (`--ready`);
+ *  nothing in the other designs. */
 export function deckStyle(art: string | null | undefined, accent: number | null = null, ready = 1): string | undefined {
   if (theme.design === "phases") return `--moon:${moon(ready)}`;
+  if (isKit(theme.design)) return `--ready:${ready}`;
   if (theme.design !== "strata" || !art) return undefined;
   if (!asked.has(art)) {
     asked.add(art);
@@ -135,6 +137,7 @@ export function startTheme() {
     const root = document.documentElement;
     for (const [k, v] of Object.entries(designVars(theme.design, theme.palette, theme.dark))) root.style.setProperty(k, v);
     root.dataset.design = theme.design;
+    root.toggleAttribute("data-kit", isKit(theme.design));
     root.dataset.theme = theme.dark ? "dark" : "light";
     root.style.colorScheme = theme.dark ? "dark" : "light";
   });
