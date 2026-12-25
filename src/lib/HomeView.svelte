@@ -26,8 +26,6 @@
   import Hex from "$lib/Hex.svelte";
   import { deckStyle, theme } from "$lib/theme.svelte";
   import { readiness } from "$lib/moon";
-  import { fit } from "$lib/fit.svelte";
-  import { run } from "$lib/flow";
   import Pips from "$lib/Pips.svelte";
   import { RESULT_LABEL, relativeDay } from "$lib/when";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
@@ -267,7 +265,7 @@
                   <Hex n={d.bracket} size={30} />
                 </span>
                 <span class="panel-name">
-                  <strong use:fit={{ text: d.name }}>{d.name}</strong>
+                  <strong>{d.name}</strong>
                   <small>{d.record.games ? t.common.games(d.record.games) : t.common.cards(d.cards)}</small>
                 </span>
               </button>
@@ -312,7 +310,7 @@
     </div>
 
     <div class="side-col">
-      <section class="games glass a-games" style:--flow={theme.design === "current" ? run(data.games.last) : undefined}>
+      <section class="games glass a-games">
         <div class="sec in">
           <h2>{t.home.yourGames}</h2>
           <button class="pill" onclick={() => ((latestOf = null), (history = true))}><Trophy size={14} /> {t.home.gamesLink(data.games.games)}</button>

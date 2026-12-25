@@ -35,7 +35,6 @@
   import { deckStyle, theme } from "$lib/theme.svelte";
   import { designStyle } from "$lib/designs";
   import { readiness } from "$lib/moon";
-  import { fit } from "$lib/fit.svelte";
 
   let { wide = false, go }: { wide?: boolean; go: (tab: "build" | "import") => void } = $props();
 
@@ -233,7 +232,7 @@
         <button class="row planned" style={deckStyle(d.commanders[0]?.scryfall_id, d.accent, readiness(d))} class:picked={picker.has(d.id)} use:press={() => hold(d)} onclick={() => tap(d)} title={artists(d)}>
           {@render art(d)}
           <span class="text">
-            <span class="name"><strong use:fit={{ text: d.name }}>{d.name}</strong><Pips identity={d.color_identity} /></span>
+            <span class="name"><strong>{d.name}</strong><Pips identity={d.color_identity} /></span>
             <small class="muted">{d.cards} / 100{d.missing ? ` · ${td.toBuy(d.missing)}` : ""}{d.in_box ? ` · ${td.inBoxes(d.in_box)}` : ""}</small>
           </span>
           <span class="chev"><ChevronRight size={20} /></span>
@@ -328,7 +327,7 @@
                 {@render art(d)}
                 <span class="text" style={onArt}>
                   <span class="name">
-                    <strong use:fit={{ text: d.name }} style:view-transition-name={named === d.id ? "deck-name" : undefined}>{d.name}</strong>
+                    <strong style:view-transition-name={named === d.id ? "deck-name" : undefined}>{d.name}</strong>
                     <span class="pips-wrap" style:view-transition-name={named === d.id ? "deck-pips" : undefined}><Pips identity={d.color_identity} /></span>
                   </span>
                   <small class="muted">{recordLine(d)}</small>

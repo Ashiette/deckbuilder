@@ -32,7 +32,6 @@
   import { artPalette, cardImage, saveLiveGame } from "$lib/api";
   import { designStyle } from "$lib/designs";
   import { moon } from "$lib/moon";
-  import { sink } from "$lib/flow";
   import { DEFAULT_PALETTE, theme } from "$lib/theme.svelte";
   import CardDetailView from "$lib/CardDetailView.svelte";
   import { portal } from "$lib/portal";
@@ -235,7 +234,7 @@
   {@const out = T.lostBecause(t, lead)}
   {@const myTurn = T.isActive(t, lead) && !out}
   {@const h = hues[lead] ?? { tint: SEAT_HUES[lead], accent: SEAT_HUES[lead] }}
-  <div class="panel team" class:top class:active={myTurn} class:out={!!out} style:--a="hsl({h.accent}, 75%, 60%)" style:--tint={h.tint} style:--life={share(p.life)} style:--moon={theme.design === "phases" ? moon(share(p.life)) : undefined} style:--flow={theme.design === "current" ? sink(share(p.life)) : undefined}>
+  <div class="panel team" class:top class:active={myTurn} class:out={!!out} style:--a="hsl({h.accent}, 75%, 60%)" style:--tint={h.tint} style:--life={share(p.life)} style:--moon={theme.design === "phases" ? moon(share(p.life)) : undefined}>
     {#each team as m, k (m)}
       {#if t.seats[m].commanders[0]?.scryfall_id}<img class="art half{k}" src={cardImage(t.seats[m].commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
     {/each}
@@ -277,7 +276,7 @@
   {@const h = hues[i] ?? { tint: SEAT_HUES[i], accent: SEAT_HUES[i] }}
   {@const role = T.roleOf(t, i)}
   {@const myTurn = T.isActive(t, i) && !out}
-  <div class="panel" class:top class:active={myTurn} class:out={!!out} style:--a="hsl({h.accent}, 75%, 60%)" style:--tint={h.tint} style:--life={share(p.life)} style:--moon={theme.design === "phases" ? moon(share(p.life)) : undefined} style:--flow={theme.design === "current" ? sink(share(p.life)) : undefined}>
+  <div class="panel" class:top class:active={myTurn} class:out={!!out} style:--a="hsl({h.accent}, 75%, 60%)" style:--tint={h.tint} style:--life={share(p.life)} style:--moon={theme.design === "phases" ? moon(share(p.life)) : undefined}>
     {#if s.commanders[0]?.scryfall_id}<img class="art" src={cardImage(s.commanders[0].scryfall_id, "art_crop")} alt="" />{/if}
     {#if s.commanders[1]?.scryfall_id}<img class="art second" src={cardImage(s.commanders[1].scryfall_id, "art_crop")} alt="" />{/if}
     <div class="shade"></div>

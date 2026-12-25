@@ -48,8 +48,6 @@
   import { scrollBox, tabActive } from "$lib/tabs";
   import { showCommander, theme } from "$lib/theme.svelte";
   import { moon, readiness } from "$lib/moon";
-  import { fit } from "$lib/fit.svelte";
-  import { peaks } from "$lib/flow";
   import { screen } from "$lib/size.svelte";
   import DeckCardPane from "$lib/DeckCardPane.svelte";
   import CardDetailView from "$lib/CardDetailView.svelte";
@@ -218,12 +216,6 @@
     }
     return c;
   });
-  /** Cards by mana value, 1 and less to 7 and more, without the lands. */
-  const curve = $derived.by(() => {
-    const n = [0, 0, 0, 0, 0, 0, 0];
-    for (const s of deck?.slots ?? []) if (s.board !== "maybe" && !/\bLand\b/.test(s.type_line)) n[Math.max(1, Math.min(7, Math.floor(s.cmc))) - 1] += s.qty;
-    return n;
-  });
   const record = $derived.by(() => {
     const wins = deckGames.filter((g) => g.result === "win").length;
     const losses = deckGames.filter((g) => g.result === "loss").length;
@@ -366,7 +358,7 @@
                 {#if deck.commanders.length}· {tk.art(deck.commanders.map((c) => c.artist ?? tk.unknown).join(" · "))}{:else}· {tk.noCommander}{/if}
               </small>
             {:else}
-            <h2 use:fit={{ text: title, min: 30 }}>{title}</h2>
+            <h2>{title}</h2>
             <small>{deck.commanders.length ? tk.art(deck.commanders.map((c) => c.artist ?? tk.unknown).join(" · ")) : tk.noCommander}</small>
             {/if}
             <div class="pills">
@@ -380,12 +372,6 @@
                 {record.games ? tk.record(record.wins, record.losses, record.rate) : tk.noGame} ›
               </button>
             </div>
-            {#if theme.design === "current" && counts.cards}
-              <!-- Current: the mana curve, one of the two things its lines show best. -->
-              <div class="curve" role="img" aria-label="{t.stats.curve}: {curve.map((n, i) => `${i === 6 ? "7+" : i + 1}: ${n}`).join(", ")}" style:--flow={peaks(curve, 400, 90)}>
-                {#each curve as n, i (i)}<span><b>{n}</b><small>{i === 6 ? "7+" : i + 1}</small></span>{/each}
-              </div>
-            {/if}
             {#if pc}{@render subIcons()}{/if}
           </div>
         </section>

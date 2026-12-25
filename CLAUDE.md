@@ -89,7 +89,7 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src/lib/theme.svelte.ts` | Dark / Light / Auto and the CSS variables from the commander art; `src/app.css` = shared look |
 | `src/lib/palette.ts` | A palette as CSS variables: the accent readable (4.5:1) with every commander, the light theme's status colours; tested by `npm test` on hues all around the wheel |
 | `src/lib/designs.ts`, `src/lib/designs/<id>.css` | The app's designs (Settings › Look and feel › Design): `khonsu` = the default, never changed by the others; a design = its CSS variables (tested on every hue) and a stylesheet under `html[data-design="<id>"]` |
-| `src/lib/designs/kit.css` | What the fifteen designs made after Warren's reference pages share (`KITS` in `designs.ts`: page, sheet, text, main colour, mark, font, corners); `--ready` = how ready a deck is, `--life` = life left on the table |
+| `src/lib/designs/kit.css` | What the designs made after Warren's reference pages share (`KITS` in `designs.ts`: page, sheet, text, main colour, mark, font, corners); `--ready` = how ready a deck is, `--life` = life left on the table |
 | `src/lib/designs/motion.css`, `src/lib/enter.ts` | How each design moves (`--m-…` per design, shared moments); `.enter` marks a page just opened by a tap, never after a finger swipe |
 | `src/lib/fab.svelte.ts` | Material's floating button: each tab registers its main action |
 | `src/lib/transition.ts` | Tab slide and deck-art transitions (View Transitions API) |
@@ -215,16 +215,17 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
       opening hand screen, card actions sheet, library search chips, instants and sorceries cast to the graveyard,
       three columns on tablet and PC (drag and drop, keys); the deck's Play tab opens it: done.
     - Card scanner (2026-12-24): `scan-core/`, Collection › Add and Home › Scan cards; waits for a test with the phone's camera.
-    - Designs (round 43, mock-ups `shots/mockups/round43`): the default look stays; Strata (solid sheets, each deck its
-      colour), Phases (each deck a moon, full when it is ready: `src/lib/moon.ts`), Current (black and white, names
-      stretched to their line by `fit.svelte.ts`, lines bent by the data: `flow.ts`) and Confluence (rose, indigo, lime; pictures and life
-      totals in drops, drawn in its stylesheet) done 2026-12-25; Material (Material 3: tones of the art, a floating main
-      button per page `fab.svelte.ts`, a rail of tabs on tablet and PC) done 2026-12-25; to try on the phone.
-      After his reference pages (screenshots in `shots/design-screens`, not in git), 2026-12-25: Ticket (CYBER-HUD), Construct (REZE,
-      drawn by its animations), Porcelain (Humanity Protocol), Recon (Quantum drone), Prism (AI image generation), Signal (AI
-      Futuristic), Charge (Smart EV), Katana (Samurai), Glide (Quantum Glide), Breach (NEUROVOID), Splice (Cyberdeck), Orbit
-      (Futuristic UI kit), Apogee (XPACE), Meridian (Cybersecurity Dashboard), Survey (Futuristic UI/UX). Every design but the
-      default moves in its own way when a tab is tapped, a deck opens, a turn or a life total changes (`motion.css`).
+    - Designs (Settings › Look and feel; phone test pending): the default look stays. Built 2026-12-25 from round 43
+      (`shots/mockups/round43`) and Warren's reference pages (screenshots in `shots/design-screens`, not in git); on
+      2026-12-25 Warren removed Current, Ticket, Prism, Glide, Breach and Splice and sorted the rest:
+      simple themes of Khonsu: Strata (solid sheets, each deck its colour), Material (Material 3: tones of the art, a
+      floating main button `fab.svelte.ts`, a rail of tabs on tablet and PC), Porcelain, Signal (a working copy, until
+      its own version exists), Charge, Katana, Apogee, Meridian, Survey;
+      to become designs of their own, with their own screens, logic and animations (round 44, mock-ups first): Phases
+      (each deck a moon, full when it is ready: `moon.ts`), Confluence (drops), Construct (REZE), Recon (Quantum drone),
+      Signal (AI Futuristic), Orbit (Futuristic UI kit). Until then their present versions stay.
+      Every design but the default moves in its own way when a tab is tapped, a deck opens, a turn or a life total
+      changes (`motion.css`).
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
     both syncing like the phone.
 

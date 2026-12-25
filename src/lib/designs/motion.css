@@ -104,15 +104,6 @@
     clip-path: inset(-10% -4% -10% -4%);
   }
 }
-@keyframes m-drop {
-  from {
-    clip-path: inset(0 0 100% 0);
-    translate: 0 -14px;
-  }
-  to {
-    clip-path: inset(0);
-  }
-}
 
 /* Strata: sheets laid one on the other, from the bottom of the pile. */
 html[data-design="strata"] {
@@ -146,27 +137,6 @@ html[data-design="phases"] {
     opacity: 0;
     translate: -10px 30px;
     rotate: -5deg;
-  }
-}
-/* Current: letters open to their width, lines are drawn across the page. */
-html[data-design="current"] {
-  --m-ease: cubic-bezier(0.2, 0.7, 0.1, 1);
-  --m-title: m-stretch 520ms var(--m-ease) backwards;
-  --m-art: m-wipe 620ms var(--m-ease) backwards;
-  --m-name: m-wipe 560ms var(--m-ease) 100ms backwards;
-  --m-item: m-wipe 520ms var(--m-ease) backwards;
-  --m-step: 45ms;
-  --m-tab: m-widen 260ms var(--m-ease);
-}
-@keyframes m-stretch {
-  from {
-    font-stretch: 50%;
-    clip-path: inset(-10% 40% -10% 0);
-  }
-}
-@keyframes m-widen {
-  from {
-    scale: 0.4 1;
   }
 }
 /* Confluence: drops that form and settle. */
@@ -207,32 +177,6 @@ html[data-design="material"] {
   }
   to {
     clip-path: inset(0 round 16px);
-  }
-}
-/* Ticket: printed line by line, the button stamped. */
-html[data-design="ticket"] {
-  --m-title: m-wipe 340ms steps(9) backwards;
-  --m-art: m-print 520ms steps(13) backwards;
-  --m-name: m-print 260ms steps(6) 420ms backwards;
-  --m-play: m-stamp 240ms cubic-bezier(0.3, 0, 0.2, 1) 200ms backwards;
-  --m-item: m-print 300ms steps(8) backwards;
-  --m-step: 70ms;
-  --m-fill: 900ms steps(22);
-  --m-tab: m-stamp 200ms cubic-bezier(0.3, 0, 0.2, 1);
-}
-@keyframes m-print {
-  from {
-    clip-path: inset(0 0 100% 0);
-  }
-  to {
-    clip-path: inset(0);
-  }
-}
-@keyframes m-stamp {
-  from {
-    opacity: 0;
-    scale: 1.22;
-    rotate: -3deg;
   }
 }
 /* Porcelain: hardly moving; it settles. */
@@ -280,35 +224,6 @@ html[data-design="recon"] {
   66% {
     opacity: 0.2;
     scale: 1.3;
-  }
-}
-/* Prism: light passes over the pearl, sheets float in. */
-html[data-design="prism"] {
-  --m-by: 14px;
-  --m-ease: cubic-bezier(0.2, 0.75, 0.2, 1);
-  --m-title: m-up 520ms var(--m-ease) backwards;
-  --m-art: m-settle 820ms var(--m-ease) backwards;
-  --m-name: m-up 520ms var(--m-ease) 120ms backwards;
-  --m-play: m-pearl 1000ms cubic-bezier(0.3, 0, 0.2, 1) backwards;
-  --m-item: m-up 520ms var(--m-ease) backwards;
-  --m-step: 55ms;
-  --m-tab: m-roll 460ms var(--m-ease);
-}
-@keyframes m-pearl {
-  from {
-    opacity: 0.2;
-    background-size: 320% 100%;
-    background-position: 100% 0;
-  }
-  to {
-    background-size: 100% 100%;
-    background-position: 0 0;
-  }
-}
-@keyframes m-roll {
-  from {
-    rotate: -140deg;
-    scale: 0.7;
   }
 }
 /* Signal: the title comes up from behind the art; the rest arrives from the left, fast. */
@@ -359,74 +274,6 @@ html[data-design="katana"] {
   from {
     /* The blade of katana.css, point by point, closed on its left end. */
     clip-path: polygon(0 0, 0 0, 0 5px, 0 5px, 0 calc(100% - 13px), 0 100%, 0 100%, 0 calc(100% - 5px), 0 calc(100% - 5px), 0 12px);
-  }
-}
-/* Glide: everything arrives along one long curve, dials come to their mark. */
-html[data-design="glide"] {
-  --m-by: 70px;
-  --m-ease: cubic-bezier(0.1, 0.75, 0.1, 1);
-  --m-title: m-side 760ms var(--m-ease) backwards;
-  --m-art: m-settle 900ms var(--m-ease) backwards;
-  --m-name: m-side 760ms var(--m-ease) 100ms backwards;
-  --m-item: m-side 640ms var(--m-ease) backwards;
-  --m-step: 45ms;
-  --m-fill: 1300ms cubic-bezier(0.2, 0.7, 0.1, 1);
-  --m-tab: m-widen 340ms var(--m-ease);
-}
-/* Breach: a signal that locks, in three jolts. */
-html[data-design="breach"] {
-  --m-title: m-jolt 300ms steps(1) backwards;
-  --m-art: m-jolt 300ms steps(1) backwards;
-  --m-name: m-wipe 260ms cubic-bezier(0.7, 0, 0.1, 1) 160ms backwards;
-  --m-play: m-ignite 520ms ease-out 120ms backwards;
-  --m-item: m-side 220ms cubic-bezier(0.1, 0.8, 0.1, 1) backwards;
-  --m-by: -22px;
-  --m-step: 45ms;
-  --m-fill: 700ms cubic-bezier(0.7, 0, 0.1, 1);
-  --m-tab: m-jolt 200ms steps(1);
-}
-@keyframes m-jolt {
-  0% {
-    clip-path: inset(0 0 70% 0);
-    translate: -9px 0;
-  }
-  30% {
-    clip-path: inset(42% 0 12% 0);
-    translate: 7px 0;
-  }
-  60% {
-    clip-path: inset(8% 0 30% 0);
-    translate: -3px 0;
-  }
-  90%,
-  100% {
-    clip-path: none;
-    translate: 0 0;
-  }
-}
-@keyframes m-ignite {
-  0% {
-    filter: brightness(0.25);
-  }
-  45% {
-    filter: brightness(1.45);
-  }
-}
-/* Splice: parts slotted into the rack. */
-html[data-design="splice"] {
-  --m-by: 26px;
-  --m-title: m-wipe 260ms steps(6) backwards;
-  --m-art: m-print 360ms steps(8) backwards;
-  --m-name: m-wipe 260ms steps(8) 160ms backwards;
-  --m-item: m-slot 240ms steps(5) backwards;
-  --m-step: 45ms;
-  --m-fill: 800ms steps(16);
-  --m-tab: m-slot 160ms steps(4);
-}
-@keyframes m-slot {
-  from {
-    opacity: 0;
-    translate: 0 -20px;
   }
 }
 /* Orbit: rings turn into place, the picture opens like a lens. */

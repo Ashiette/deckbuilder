@@ -21,7 +21,6 @@
   import "mana-font/css/mana.min.css";
   import "@fontsource-variable/geologica";
   import "@fontsource-variable/kumbh-sans";
-  import "@fontsource-variable/anybody/wdth.css";
   import "@fontsource-variable/hanken-grotesk";
   import "@fontsource-variable/figtree";
   import "@fontsource-variable/unbounded";
@@ -29,48 +28,33 @@
   import "../app.css";
   import "$lib/designs/strata.css";
   import "$lib/designs/phases.css";
-  import "$lib/designs/current.css";
   import "$lib/designs/confluence.css";
   import "$lib/designs/material.css";
   import "@fontsource/gasoek-one";
   import "@fontsource/zen-dots";
-  import "@fontsource-variable/figtree";
   import "@fontsource-variable/jost";
   import "@fontsource/bebas-neue";
   import "@fontsource/protest-revolution";
-  import "@fontsource/michroma";
-  import "@fontsource/share-tech-mono";
-  import "@fontsource-variable/familjen-grotesk";
   import "@fontsource-variable/oxanium";
   import "@fontsource-variable/red-hat-display";
   import "@fontsource-variable/jetbrains-mono";
-  import "@fontsource-variable/urbanist";
   import "@fontsource-variable/instrument-sans";
   import "@fontsource-variable/manrope";
   import "@fontsource-variable/tektur";
-  import "@fontsource-variable/outfit";
-  import "@fontsource-variable/saira";
-  import "@fontsource-variable/orbitron";
   import "@fontsource-variable/exo-2";
   import "$lib/designs/kit.css";
-  import "$lib/designs/ticket.css";
   import "$lib/designs/construct.css";
   import "$lib/designs/porcelain.css";
   import "$lib/designs/recon.css";
-  import "$lib/designs/prism.css";
   import "$lib/designs/signal.css";
   import "$lib/designs/charge.css";
   import "$lib/designs/katana.css";
-  import "$lib/designs/glide.css";
-  import "$lib/designs/breach.css";
-  import "$lib/designs/splice.css";
   import "$lib/designs/orbit.css";
   import "$lib/designs/apogee.css";
   import "$lib/designs/meridian.css";
   import "$lib/designs/survey.css";
   import "$lib/designs/motion.css";
   import { fabs } from "$lib/fab.svelte";
-  import { fit } from "$lib/fit.svelte";
   import { clearLiveGame, keep, liveGame, remember, saveLiveGame, syncSettings } from "$lib/api";
   import { sync } from "$lib/sync.svelte";
   import { startTheme, theme } from "$lib/theme.svelte";
@@ -340,7 +324,7 @@
       <img class="logo" src="/logo.png" alt="" />
       <span class="name">
         <!-- Today's look shows the app's name; the other designs the page's, so every page has its title. -->
-        <strong use:fit={{ text: title, min: 18, grow: 1 }}>{theme.design === "khonsu" || wide ? "Khonsu" : title}</strong>
+        <strong>{theme.design === "khonsu" || wide ? "Khonsu" : title}</strong>
         {#if sync.enabled && sync.label}
           <small class:bad={!!sync.error}>{sync.label}{#if sync.conflicts} · {t.sync.toCheck(sync.conflicts)}{/if}</small>
         {/if}
