@@ -81,7 +81,7 @@
     align-items: center;
     gap: 14px;
     padding: 6px 6px 6px 18px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: var(--text);
     color: var(--bg);
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
@@ -109,7 +109,7 @@
     align-items: center;
     gap: 6px;
     border: none;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     padding: 8px 14px;
     background: var(--f1);
     color: var(--on-accent);

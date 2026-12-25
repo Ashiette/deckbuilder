@@ -459,7 +459,7 @@
     transform: translateX(-50%);
     margin: 0;
     padding: 6px 14px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: var(--bg2);
     border: 1px solid var(--edge);
     font-size: 13px;
@@ -486,7 +486,7 @@
     align-items: center;
     gap: 10px;
     padding: 6px 12px 6px 6px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     text-align: left;
     color: var(--text);
     cursor: pointer;
@@ -494,7 +494,7 @@
   .drop img {
     width: 56px;
     height: 40px;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
     object-fit: cover;
     flex: none;
   }
@@ -698,7 +698,7 @@
     height: 9px;
   }
   .bar span {
-    border-radius: 5px;
+    border-radius: calc(5px * var(--rs));
     min-width: 8px;
   }
   .label {
@@ -732,7 +732,7 @@
     overflow: hidden;
     scroll-snap-align: start;
     text-align: center;
-    border-radius: 22px;
+    border-radius: calc(22px * var(--rp));
   }
   .wide .panel {
     flex: 0 0 calc((100% - 24px) / 3);
@@ -764,7 +764,7 @@
     gap: 8px;
   }
   .rate {
-    background: linear-gradient(135deg, var(--f1), var(--f2));
+    background: var(--fill);
     color: var(--on-accent);
     border: none;
   }
@@ -867,7 +867,7 @@
     padding: 0;
     height: 68px;
     overflow: hidden;
-    border-radius: 16px;
+    border-radius: calc(16px * var(--rp));
     text-align: left;
   }
   .wide .row {
@@ -929,7 +929,7 @@
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     border: 1px solid var(--edge);
-    border-radius: 16px;
+    border-radius: calc(16px * var(--rp));
     padding: 10px 16px;
     background: var(--glass-strong);
   }
@@ -974,7 +974,7 @@
     justify-content: center;
     gap: 10px;
     padding: 15px 0;
-    border-radius: 18px;
+    border-radius: calc(18px * var(--rp));
     font-size: 17px;
     font-weight: 600;
     margin-bottom: 12px;
@@ -990,7 +990,7 @@
     align-items: center;
     gap: 2px;
     padding: 16px 8px 14px;
-    border-radius: 20px;
+    border-radius: calc(20px * var(--rp));
     min-height: 150px;
     justify-content: flex-end;
   }
@@ -1043,7 +1043,7 @@
     flex-direction: column;
     align-items: flex-start;
     padding: 12px 16px;
-    border-radius: 16px;
+    border-radius: calc(16px * var(--rp));
     min-width: 150px;
   }
   .empty {

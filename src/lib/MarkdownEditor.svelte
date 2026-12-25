@@ -70,7 +70,7 @@
 <style>
   .md-editor {
     border: 1px solid var(--edge);
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     overflow: hidden;
   }
   .bar {
@@ -85,7 +85,7 @@
     border: none;
     color: var(--muted);
     padding: 6px 8px;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--rs));
     cursor: pointer;
   }
   .tabs {
@@ -98,7 +98,7 @@
     border: none;
     color: var(--muted);
     padding: 4px 10px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 13px;
     cursor: pointer;
   }

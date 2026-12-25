@@ -234,7 +234,7 @@
     max-width: 560px;
     margin: 210px auto 0;
     padding: 16px;
-    border-radius: 22px;
+    border-radius: calc(22px * var(--rp));
     background: var(--bg2);
     border: 1px solid var(--edge);
   }
@@ -262,14 +262,14 @@
   .card {
     width: 120px;
     aspect-ratio: 488 / 680;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--rs));
     flex: none;
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
   }
   .pane .card {
     width: min(240px, 70%);
     align-self: center;
-    border-radius: 11px;
+    border-radius: calc(11px * var(--rs));
     margin-top: 28px;
   }
   .what {
@@ -336,7 +336,7 @@
     background: var(--glass);
     color: var(--text);
     border: 1px solid var(--edge);
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
     padding: 6px 8px;
     font: inherit;
     font-size: 14px;
@@ -353,7 +353,7 @@
     gap: 10px;
     width: 100%;
     padding: 6px;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
     border: 1px solid transparent;
     background: none;
     color: var(--text);
@@ -402,6 +402,6 @@
     font: inherit;
     padding: 0 5px;
     border: 1px solid var(--edge);
-    border-radius: 5px;
+    border-radius: calc(5px * var(--rs));
   }
 </style>

@@ -79,7 +79,7 @@
     width: 72px;
     height: 52px;
     object-fit: cover;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
   }
   .held span {
     display: flex;
@@ -96,6 +96,6 @@
     gap: 12px;
     text-align: left;
     padding: 12px 14px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
   }
 </style>

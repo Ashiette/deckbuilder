@@ -421,7 +421,7 @@
     transform: rotate(-90deg);
   }
   .lrb.on {
-    background: linear-gradient(135deg, var(--f1), var(--f2));
+    background: var(--fill);
     color: var(--on-accent, #fff);
     border-color: transparent;
   }

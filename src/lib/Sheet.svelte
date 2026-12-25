@@ -40,7 +40,7 @@
     bottom: 0;
     max-height: 88vh;
     overflow-y: auto;
-    border-radius: 24px 24px 0 0;
+    border-radius: calc(24px * var(--rp)) calc(24px * var(--rp)) 0 0;
     background: linear-gradient(180deg, var(--bg2), var(--bg) 70%);
     border-top: 1px solid var(--edge);
     padding: 0 16px calc(16px + env(safe-area-inset-bottom));
@@ -71,7 +71,7 @@
       transform: translate(-50%, -50%);
       width: var(--w);
       animation: none;
-      border-radius: 22px;
+      border-radius: calc(22px * var(--rp));
       border: 1px solid var(--edge);
       padding-top: 16px;
     }

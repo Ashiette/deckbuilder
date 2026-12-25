@@ -196,7 +196,7 @@
     width: 56px;
     height: 41px;
     object-fit: cover;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--rs));
     flex: none;
   }
   .one span,
@@ -217,7 +217,7 @@
     gap: 2px;
     text-align: left;
     padding: 12px 14px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     border: 1px solid var(--edge);
     background: var(--glass);
   }
@@ -239,7 +239,7 @@
     gap: 6px;
     margin-top: 14px;
     padding: 8px 10px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     border: 1px solid var(--edge);
     background: var(--bg);
   }
@@ -272,7 +272,7 @@
     flex: none;
     font-size: 12px;
     padding: 3px 9px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid var(--edge);
   }
   .tag.here {

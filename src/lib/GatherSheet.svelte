@@ -232,7 +232,7 @@
     gap: 10px;
     padding: 6px 4px;
     border: none;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
     background: none;
     color: inherit;
     font: inherit;
@@ -251,7 +251,7 @@
     height: 24px;
     display: grid;
     place-items: center;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--rs));
     border: 2px solid var(--edge);
     font-size: 12px;
     font-weight: 700;
@@ -269,7 +269,7 @@
     width: 52px;
     height: 38px;
     object-fit: cover;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--rs));
     flex: none;
   }
   .nm {

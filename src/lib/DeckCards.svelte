@@ -522,7 +522,7 @@
 
 <style>
   .list {
-    border-radius: 20px;
+    border-radius: calc(20px * var(--rp));
     padding: 6px 14px 10px;
   }
   h3 {
@@ -575,12 +575,12 @@
     border-color: #fff;
   }
   .thumb .chk.on {
-    background: linear-gradient(135deg, var(--f1), var(--f2));
+    background: var(--fill);
     border-color: transparent;
   }
   li.picked {
     background: color-mix(in srgb, var(--a1) 12%, transparent);
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
   }
   .hright {
     display: inline-flex;
@@ -603,7 +603,7 @@
     width: 62px;
     height: 44px;
     object-fit: cover;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--rs));
     background: var(--surface-2);
   }
   .name {
@@ -623,7 +623,7 @@
     text-align: center;
     font-size: 12px;
     padding: 2px 4px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid currentColor;
     white-space: nowrap;
     overflow: hidden;
@@ -668,7 +668,7 @@
   /* Two panes: the card shown in the left pane. */
   li.focused {
     border: 1px solid var(--a1);
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     box-shadow: 0 0 14px var(--glow);
     background: color-mix(in srgb, var(--a1) 12%, transparent);
     margin: 4px -6px;
@@ -676,7 +676,7 @@
   }
   li.open {
     border: 1px solid var(--a1);
-    border-radius: 16px;
+    border-radius: calc(16px * var(--rp));
     box-shadow: 0 0 14px var(--glow);
     margin: 6px -6px;
     padding: 0;
@@ -735,7 +735,7 @@
     flex: none;
     padding: 2px 10px;
     border: 1px solid var(--edge);
-    border-radius: 8px;
+    border-radius: calc(8px * var(--rs));
     color: var(--text);
     font-weight: 600;
   }
@@ -782,7 +782,7 @@
     width: 62px;
     height: 44px;
     object-fit: cover;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--rs));
   }
   .menu-head span {
     display: flex;
@@ -800,7 +800,7 @@
     padding: 12px 4px;
     background: none;
     border: none;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
     text-align: left;
     font-size: 16px;
   }
@@ -852,7 +852,7 @@
     display: grid;
     gap: 4px;
     padding: 4px;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
     background: none;
   }
   .print.on {
@@ -862,7 +862,7 @@
   .print img {
     width: 100%;
     aspect-ratio: 488 / 680;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--rs));
     background: var(--surface-2);
   }
   .print small {

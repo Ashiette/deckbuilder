@@ -486,7 +486,7 @@
   }
   .lrow.picked {
     background: color-mix(in srgb, var(--a1) 12%, transparent);
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
   }
   /* Room for the actions bar under the last card. */
   .inner.choosing {
@@ -550,7 +550,7 @@
   .subtabs {
     display: flex;
     padding: 4px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: var(--glass-strong);
     border: 1px solid var(--edge);
   }
@@ -558,7 +558,7 @@
     flex: 1 1 auto;
     min-width: 0;
     padding: 8px 5px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 14px;
     color: var(--muted);
     background: none;
@@ -619,7 +619,7 @@
     gap: 10px;
     height: 42px;
     padding: 0 16px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: var(--glass-strong);
     border: 1px solid var(--edge);
     color: var(--muted);

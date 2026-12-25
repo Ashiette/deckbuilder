@@ -616,7 +616,7 @@
     align-items: center;
     gap: 4px;
     margin-bottom: 12px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
   }
   .view {
     max-width: 44rem;
@@ -649,14 +649,14 @@
     gap: 12px;
     width: 100%;
     padding: 12px 14px;
-    border-radius: 18px;
+    border-radius: calc(18px * var(--rp));
     text-align: left;
     background: var(--glass);
     border: 1px solid var(--edge);
   }
   .wide .srow {
     padding: 8px 12px;
-    border-radius: 16px;
+    border-radius: calc(16px * var(--rp));
   }
   .wide .sicon {
     width: 32px;
@@ -672,7 +672,7 @@
     place-items: center;
     width: 36px;
     height: 36px;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--rs));
     color: var(--soft-text);
     background: color-mix(in srgb, var(--a1) 14%, transparent);
   }
@@ -727,7 +727,7 @@
     background: var(--surface, rgba(255, 255, 255, 0.04));
     color: inherit;
     border: 1px solid var(--edge);
-    border-radius: 12px;
+    border-radius: calc(12px * var(--rs));
     padding: 9px 12px;
     font: inherit;
   }
@@ -736,7 +736,7 @@
   }
   .panel {
     padding: 16px 18px;
-    border-radius: 22px;
+    border-radius: calc(22px * var(--rp));
   }
   h2 {
     display: flex;
@@ -795,7 +795,7 @@
     align-items: center;
     gap: 12px;
     padding: 12px 14px;
-    border-radius: 16px;
+    border-radius: calc(16px * var(--rp));
     text-align: left;
   }
   .link-row span {
@@ -815,7 +815,7 @@
     background: var(--surface, rgba(255, 255, 255, 0.04));
     color: inherit;
     border: 1px solid var(--edge);
-    border-radius: 12px;
+    border-radius: calc(12px * var(--rs));
     padding: 10px 12px;
     font: inherit;
   }
@@ -826,7 +826,7 @@
     width: 46px;
     height: 28px;
     margin: 0;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: color-mix(in srgb, var(--muted) 35%, transparent);
     position: relative;
     cursor: pointer;
@@ -844,7 +844,7 @@
     transition: transform 0.2s;
   }
   .toggle:checked {
-    background: linear-gradient(135deg, var(--a1), var(--a2));
+    background: var(--accent-fill);
   }
   .toggle:checked::after {
     transform: translateX(18px);
@@ -860,7 +860,7 @@
     align-items: center;
     gap: 12px;
     padding: 10px 12px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     border: 1px solid var(--edge);
     cursor: pointer;
   }
@@ -897,7 +897,7 @@
     width: 100px;
     padding: 0;
     overflow: hidden;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     display: flex;
     flex-direction: column;
     text-align: left;
@@ -936,14 +936,14 @@
     margin-top: 12px;
   }
   button {
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     padding: 8px 16px;
   }
   button:disabled {
     opacity: 0.5;
   }
   button.primary {
-    background: linear-gradient(135deg, var(--f1), var(--f2));
+    background: var(--fill);
     color: var(--on-accent);
     border-color: transparent;
   }
@@ -955,7 +955,7 @@
   .choice {
     border: 1px solid color-mix(in srgb, var(--a1) 60%, transparent);
     background: color-mix(in srgb, var(--a1) 8%, transparent);
-    border-radius: 16px;
+    border-radius: calc(16px * var(--rp));
     padding: 4px 14px 14px;
     margin: 10px 0;
   }
@@ -967,7 +967,7 @@
     display: inline-flex;
     align-items: center;
     padding: 8px 16px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid var(--edge);
     background: var(--glass-strong);
     cursor: pointer;
@@ -982,7 +982,7 @@
   .badge {
     background: var(--f1);
     color: var(--on-accent);
-    border-radius: 9px;
+    border-radius: calc(9px * var(--rs));
     padding: 0 0.45rem;
     font-size: 0.75rem;
     margin-left: 0.3rem;

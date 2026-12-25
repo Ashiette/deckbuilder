@@ -202,7 +202,7 @@
     background: var(--line);
     color: inherit;
     border: 1px solid var(--line-strong);
-    border-radius: 6px;
+    border-radius: calc(6px * var(--rs));
     padding: 0.5rem 0.9rem;
     font: inherit;
     cursor: pointer;

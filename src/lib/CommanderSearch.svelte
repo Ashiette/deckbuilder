@@ -56,7 +56,7 @@
     align-items: center;
     gap: 8px;
     border: 1px solid var(--a1);
-    border-radius: 12px;
+    border-radius: calc(12px * var(--rs));
     padding: 0 10px;
     background: var(--glass-strong);
   }
@@ -72,7 +72,7 @@
     gap: 10px;
     padding: 0 10px 0 0;
     overflow: hidden;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
     text-align: left;
   }
   .hit img {

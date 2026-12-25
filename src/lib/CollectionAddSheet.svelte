@@ -229,7 +229,7 @@
   .boxrow select,
   .newbox {
     padding: 8px 10px;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
     border: 1px solid var(--edge);
     background: var(--glass);
     color: inherit;
@@ -245,7 +245,7 @@
     gap: 8px;
     padding: 0 12px;
     margin-top: 10px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid var(--edge);
     background: var(--glass);
   }
@@ -276,7 +276,7 @@
     gap: 10px;
     padding: 7px 6px;
     border: none;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
     background: none;
     text-align: left;
     color: inherit;
@@ -289,7 +289,7 @@
     width: 56px;
     height: 41px;
     object-fit: cover;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--rs));
     flex: none;
   }
   .nm {
@@ -329,7 +329,7 @@
     align-items: center;
     gap: 4px;
     padding: 2px 9px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid var(--edge);
     background: none;
     color: var(--muted);
@@ -383,7 +383,7 @@
     gap: 4px;
     padding: 4px;
     border: 2px solid transparent;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--rs));
     background: none;
     color: inherit;
   }
@@ -394,6 +394,6 @@
     width: 100%;
     height: auto;
     aspect-ratio: 63 / 88;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--rs));
   }
 </style>

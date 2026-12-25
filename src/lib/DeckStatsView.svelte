@@ -207,7 +207,7 @@
 
 <style>
   .card {
-    border-radius: 20px;
+    border-radius: calc(20px * var(--rp));
     padding: 14px 16px;
     margin-bottom: 12px;
   }
@@ -303,14 +303,14 @@
   }
   .track {
     height: 10px;
-    border-radius: 5px;
+    border-radius: calc(5px * var(--rs));
     background: var(--surface-2);
     overflow: hidden;
   }
   .fill {
     display: block;
     height: 100%;
-    border-radius: 5px;
+    border-radius: calc(5px * var(--rs));
   }
   /* Land sources: the same colour, hatched, so the two bars differ without colour. */
   .hatched {

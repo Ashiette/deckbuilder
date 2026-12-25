@@ -955,7 +955,7 @@
     margin-top: 12px;
     border: 1px solid var(--edge);
     background: var(--glass);
-    border-radius: 16px;
+    border-radius: calc(16px * var(--rp));
     padding: 6px 6px 6px 14px;
     color: var(--muted);
   }
@@ -981,7 +981,7 @@
     margin-top: 10px;
     font-size: 13px;
     padding: 8px 12px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     background: color-mix(in srgb, var(--win) 14%, transparent);
     border: 1px solid color-mix(in srgb, var(--win) 40%, transparent);
   }
@@ -1004,7 +1004,7 @@
   .site .lg {
     width: 30px;
     height: 30px;
-    border-radius: 9px;
+    border-radius: calc(9px * var(--rs));
     display: grid;
     place-items: center;
     font-weight: 800;
@@ -1022,7 +1022,7 @@
     margin-top: 12px;
     min-height: 260px;
     resize: vertical;
-    border-radius: 18px;
+    border-radius: calc(18px * var(--rp));
     border: 1px solid var(--edge);
     background: var(--glass-strong);
     padding: 12px 14px;
@@ -1038,7 +1038,7 @@
     align-items: center;
     gap: 6px;
     padding: 28px 14px;
-    border-radius: 18px;
+    border-radius: calc(18px * var(--rp));
     border: 1.5px dashed var(--edge);
     background: var(--glass);
     cursor: pointer;
@@ -1072,7 +1072,7 @@
     font: inherit;
     font-size: 11.5px;
     padding: 1px 6px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--rs));
     border: 1px solid var(--edge);
     background: var(--glass);
     color: var(--text);
@@ -1271,7 +1271,7 @@
     width: 50px;
     height: 36px;
     object-fit: cover;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--rs));
     flex: none;
     object-position: 50% 18%;
   }
@@ -1339,7 +1339,7 @@
     justify-content: center;
     gap: 3px;
     padding: 2px 5px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 10px;
     font-weight: 700;
     color: #fff;
@@ -1374,7 +1374,7 @@
     right: 4px;
     top: 4px;
     padding: 1px 6px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 10.5px;
     font-weight: 700;
     background: rgba(10, 12, 30, 0.82);
@@ -1390,10 +1390,10 @@
     transform: translateX(-50%);
     width: 28px;
     height: 20px;
-    border-radius: 0 0 10px 10px;
+    border-radius: 0 0 calc(10px * var(--rs)) calc(10px * var(--rs));
     display: grid;
     place-items: center;
-    background: linear-gradient(135deg, var(--f1), var(--f2));
+    background: var(--fill);
     color: var(--on-accent);
   }
 
@@ -1455,7 +1455,7 @@
     right: 10px;
     bottom: calc(env(safe-area-inset-bottom) + 12px);
     padding: 10px;
-    border-radius: 26px;
+    border-radius: calc(26px * var(--rp));
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -1500,7 +1500,7 @@
     grid-column: 1;
     grid-row: 1;
     padding: 16px;
-    border-radius: 22px;
+    border-radius: calc(22px * var(--rp));
     background: var(--glass-strong);
     border: 1px solid var(--edge);
   }
@@ -1514,7 +1514,7 @@
     grid-row: 1;
     position: relative;
     padding: 16px 16px 90px;
-    border-radius: 22px;
+    border-radius: calc(22px * var(--rp));
     background: var(--glass-strong);
     border: 1px solid var(--edge);
     isolation: isolate;
@@ -1524,7 +1524,7 @@
     right: 12px;
     top: 12px;
     width: 416px;
-    border-radius: 22px 22px 0 0;
+    border-radius: calc(22px * var(--rp)) calc(22px * var(--rp)) 0 0;
     z-index: 0;
   }
   .wide .side > :global(*) {
@@ -1544,7 +1544,7 @@
     align-items: center;
     gap: 8px;
     padding: 8px 14px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 14px;
   }
   .wide .sum > .muted {
@@ -1556,7 +1556,7 @@
     align-items: center;
     gap: 5px;
     padding: 3px 10px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 12px;
     border: 1px solid var(--edge);
     background: var(--glass);

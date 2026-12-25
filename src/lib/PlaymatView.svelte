@@ -896,7 +896,7 @@
     justify-content: center;
     gap: 6px;
     padding: 10px 12px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid var(--line);
     background: var(--chip);
     font-size: 0.86rem;
@@ -904,7 +904,7 @@
   }
   .btn.acc,
   .agrid button.acc {
-    background: linear-gradient(135deg, var(--f1), var(--f2));
+    background: var(--fill);
     border-color: transparent;
     color: var(--on-accent, #fff);
     box-shadow: 0 0 18px var(--glow);
@@ -942,7 +942,7 @@
     display: flex;
     align-items: center;
     padding: 3px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: var(--chip);
     border: 1px solid var(--line);
   }
@@ -1027,7 +1027,7 @@
     min-width: 22px;
     height: 22px;
     padding: 0 5px;
-    border-radius: 11px;
+    border-radius: calc(11px * var(--rs));
     display: grid;
     place-items: center;
     font-size: 0.72rem;
@@ -1046,7 +1046,7 @@
     bottom: -8px;
     transform: translateX(-50%);
     padding: 1px 8px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 0.72rem;
     font-weight: 700;
     background: rgba(10, 10, 20, 0.88);
@@ -1060,7 +1060,7 @@
     right: 4%;
     bottom: 6%;
     padding: 2px 4px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--rs));
     text-align: center;
     font-size: clamp(0.5rem, calc(var(--cw, 60px) * 0.15), 0.78rem);
     font-weight: 800;
@@ -1092,7 +1092,7 @@
     border: none;
     background: none;
     min-width: 0;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--rs));
   }
   .z.cmd {
     align-items: flex-start;
@@ -1168,7 +1168,7 @@
     flex-direction: column;
     gap: 14px;
     padding: 6px 2px 10px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
   }
   .frow {
     display: flex;
@@ -1190,7 +1190,7 @@
   /* ---------- hand ---------- */
   .handzone {
     flex: none;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
   }
   .hhead {
     display: flex;
@@ -1256,7 +1256,7 @@
     translate: -50% 0;
     z-index: 1;
     padding: 6px 14px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 0.8rem;
     background: rgba(12, 10, 18, 0.85);
     border: 1px dashed rgba(255, 255, 255, 0.35);
@@ -1405,7 +1405,7 @@
     gap: 12px;
     min-height: 0;
     padding: 14px;
-    border-radius: 22px;
+    border-radius: calc(22px * var(--rp));
     background: rgba(20, 18, 30, 0.55);
     border: 1px solid rgba(255, 255, 255, 0.12);
   }
@@ -1457,7 +1457,7 @@
     font-family: inherit;
     font-size: 0.7rem;
     padding: 1px 6px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--rs));
     border: 1px solid var(--line);
     background: var(--chip);
     color: #fff;
@@ -1515,7 +1515,7 @@
   .ofacts {
     width: min(100%, 520px);
     padding: 12px 16px;
-    border-radius: 20px;
+    border-radius: calc(20px * var(--rp));
     background: var(--chip);
     border: 1px solid var(--line);
     font-size: 0.9rem;
@@ -1559,7 +1559,7 @@
     right: 12px;
     width: 250px;
     padding: 6px;
-    border-radius: 18px;
+    border-radius: calc(18px * var(--rp));
     background: hsla(250, 20%, 12%, 0.97);
     border: 1px solid var(--line);
     display: flex;
@@ -1573,7 +1573,7 @@
     padding: 11px 12px;
     border: none;
     background: none;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--rs));
     text-align: left;
     font-size: 0.92rem;
   }
@@ -1597,7 +1597,7 @@
     padding: 0 16px calc(16px + env(safe-area-inset-bottom));
     background: hsla(250, 20%, 10%, 0.97);
     border-top: 1px solid var(--line);
-    border-radius: 26px 26px 0 0;
+    border-radius: calc(26px * var(--rp)) calc(26px * var(--rp)) 0 0;
     box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.5);
   }
   .sheet.tall {
@@ -1652,7 +1652,7 @@
     align-items: center;
     gap: 4px;
     padding: 3px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid var(--line);
   }
   .stepper > span {
@@ -1686,7 +1686,7 @@
     align-items: center;
     gap: 5px;
     padding: 11px 4px;
-    border-radius: 16px;
+    border-radius: calc(16px * var(--rp));
     background: rgba(255, 255, 255, 0.06);
     border: 1px solid rgba(255, 255, 255, 0.12);
     font-size: 0.8rem;
@@ -1719,7 +1719,7 @@
     padding: 0 16px calc(16px + env(safe-area-inset-bottom));
     background: hsla(250, 20%, 10%, 0.97);
     border-top: 1px solid var(--line);
-    border-radius: 26px 26px 0 0;
+    border-radius: calc(26px * var(--rp)) calc(26px * var(--rp)) 0 0;
     box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.5);
     animation: rise 200ms ease;
   }
@@ -1758,12 +1758,12 @@
     font-size: 1.05rem;
     bottom: 8%;
     padding: 5px;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
   }
   .cvpic .ct {
     min-width: 34px;
     height: 34px;
-    border-radius: 17px;
+    border-radius: calc(17px * var(--rp));
     font-size: 1rem;
   }
   .cvside .hint {
@@ -1778,7 +1778,7 @@
     transform: translate(-50%, -50%);
     width: min(860px, 96vw);
     max-height: 94%;
-    border-radius: 26px;
+    border-radius: calc(26px * var(--rp));
     border: 1px solid var(--line);
     padding: 18px;
     display: grid;
@@ -1803,7 +1803,7 @@
     gap: 10px;
     height: 46px;
     padding: 0 14px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: rgba(255, 255, 255, 0.07);
   }
   .find input {
@@ -1828,7 +1828,7 @@
   .chip {
     flex: none;
     padding: 6px 13px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid var(--line);
     background: rgba(255, 255, 255, 0.06);
     font-size: 0.82rem;
@@ -1870,7 +1870,7 @@
     translate: -50% 0;
     z-index: 30;
     padding: 12px 22px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 1.3rem;
     font-weight: 700;
     background: rgba(12, 10, 18, 0.92);

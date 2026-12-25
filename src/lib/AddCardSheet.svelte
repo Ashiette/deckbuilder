@@ -134,7 +134,7 @@
     align-items: center;
     gap: 8px;
     padding: 0 12px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid var(--edge);
     background: var(--glass);
   }
@@ -165,7 +165,7 @@
     gap: 10px;
     padding: 7px 6px;
     border: none;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
     background: none;
     text-align: left;
     color: inherit;
@@ -178,7 +178,7 @@
     width: 56px;
     height: 41px;
     object-fit: cover;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--rs));
     flex: none;
   }
   .nm {

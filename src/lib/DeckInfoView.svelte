@@ -295,7 +295,7 @@
 
 <style>
   .card {
-    border-radius: 20px;
+    border-radius: calc(20px * var(--rp));
     padding: 14px 16px;
     margin-bottom: 12px;
   }
@@ -372,7 +372,7 @@
     align-items: baseline;
     gap: 6px;
     padding: 6px 12px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid var(--edge);
     background: var(--glass);
     color: inherit;
@@ -405,7 +405,7 @@
     justify-items: center;
     gap: 4px;
     padding: 8px 2px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     background: none;
     border: 1px solid transparent;
   }

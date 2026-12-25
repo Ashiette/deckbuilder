@@ -200,7 +200,7 @@
   .seg {
     display: flex;
     padding: 4px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: var(--glass-strong);
     border: 1px solid var(--edge);
   }
@@ -212,7 +212,7 @@
     gap: 6px;
     padding: 8px;
     border: none;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: none;
     color: var(--muted);
     font: inherit;
@@ -225,7 +225,7 @@
     width: 100%;
     box-sizing: border-box;
     padding: 12px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     border: 1px solid var(--edge);
     background: var(--glass);
     color: inherit;
@@ -244,7 +244,7 @@
     gap: 4px;
     padding: 28px 16px;
     border: 1.5px dashed var(--faint);
-    border-radius: 16px;
+    border-radius: calc(16px * var(--rp));
     cursor: pointer;
     color: var(--text);
   }
@@ -285,7 +285,7 @@
   }
   .chip {
     padding: 5px 11px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid var(--edge);
     background: var(--glass);
     font-size: 13px;
@@ -301,7 +301,7 @@
     gap: 8px;
     align-items: flex-start;
     padding: 10px 12px;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--rs));
     background: color-mix(in srgb, var(--danger) 12%, transparent);
     font-size: 13.5px;
   }
@@ -331,7 +331,7 @@
     width: 52px;
     height: 38px;
     object-fit: cover;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--rs));
     flex: none;
   }
   .nm {
@@ -350,7 +350,7 @@
     flex: none;
     font-size: 12px;
     padding: 3px 9px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid var(--edge);
   }
   .tag.box {

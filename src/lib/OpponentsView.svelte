@@ -175,7 +175,7 @@
     align-items: center;
     gap: 8px;
     padding: 6px 6px 6px 14px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     color: var(--muted);
   }
   .new input {
@@ -226,7 +226,7 @@
     font-size: 11.5px;
     font-weight: 700;
     padding: 2px 9px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: color-mix(in srgb, var(--danger) 16%, transparent);
     border: 1px solid color-mix(in srgb, var(--danger) 50%, transparent);
     color: color-mix(in srgb, var(--danger) 65%, var(--text));

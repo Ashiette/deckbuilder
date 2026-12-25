@@ -186,7 +186,7 @@
     height: 30px;
     -webkit-appearance: none;
     appearance: none;
-    border-radius: 15px;
+    border-radius: calc(15px * var(--rp));
     background: linear-gradient(90deg, hsl(0, 80%, 60%), hsl(60, 80%, 55%), hsl(120, 70%, 50%), hsl(180, 70%, 50%), hsl(240, 75%, 62%), hsl(300, 75%, 60%), hsl(360, 80%, 60%));
   }
   .slider::-webkit-slider-thumb {
@@ -207,7 +207,7 @@
   .preview {
     position: relative;
     height: 140px;
-    border-radius: 18px;
+    border-radius: calc(18px * var(--rp));
     overflow: hidden;
     border: 1px solid var(--edge);
     background: var(--bg2);
@@ -238,12 +238,12 @@
   }
   .chip {
     padding: 3px 12px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid var(--edge);
     font-size: 14px;
   }
   .chip.solid {
-    background: linear-gradient(135deg, var(--f1), var(--f2));
+    background: var(--fill);
     color: var(--on-accent);
     border: none;
   }
@@ -276,7 +276,7 @@
   .big {
     flex: 1;
     padding: 14px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 16px;
   }
   .error {

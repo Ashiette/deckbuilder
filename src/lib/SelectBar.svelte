@@ -70,7 +70,7 @@
     bottom: calc(var(--below) + 10px + env(safe-area-inset-bottom));
     width: min(96vw, 640px);
     padding: 10px 12px;
-    border-radius: 20px;
+    border-radius: calc(20px * var(--rp));
     /* Solid enough that the rows under it never show through its text. */
     background: color-mix(in srgb, var(--bg) 94%, transparent);
     border: 1px solid var(--edge);
@@ -95,7 +95,7 @@
     width: 34px;
     height: 34px;
     padding: 0;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     display: grid;
     place-items: center;
   }
@@ -109,7 +109,7 @@
     align-items: center;
     gap: 6px;
     padding: 8px 12px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 14px;
   }
   .acts :global(button.danger) {

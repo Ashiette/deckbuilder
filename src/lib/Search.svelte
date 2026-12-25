@@ -148,7 +148,7 @@
     align-items: center;
     gap: 10px;
     padding: 4px 4px 4px 16px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     color: var(--muted);
   }
   .field input,
@@ -197,7 +197,7 @@
     padding: 6px 8px;
     background: none;
     border: none;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--rs));
     color: var(--text);
     text-align: left;
     cursor: pointer;
@@ -209,7 +209,7 @@
   .ph {
     width: 56px;
     height: 40px;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--rs));
     object-fit: cover;
     flex: none;
     background: var(--edge);
@@ -250,7 +250,7 @@
       width: 640px;
       max-height: 75vh;
       padding: 12px;
-      border-radius: 22px;
+      border-radius: calc(22px * var(--rp));
       box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
     }
   }

@@ -134,7 +134,7 @@
     gap: 2px;
     text-align: left;
     padding: 10px 14px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     border: 1px solid var(--edge);
     background: var(--glass);
   }

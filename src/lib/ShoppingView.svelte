@@ -371,7 +371,7 @@
     width: min(240px, 70%);
     aspect-ratio: 488 / 680;
     align-self: center;
-    border-radius: 11px;
+    border-radius: calc(11px * var(--rs));
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
     margin: 28px 0 14px;
   }
@@ -415,7 +415,7 @@
     font: inherit;
     padding: 0 5px;
     border: 1px solid var(--edge);
-    border-radius: 5px;
+    border-radius: calc(5px * var(--rs));
   }
   .empty-pane {
     padding: 24px;

@@ -697,7 +697,7 @@
     width: 46px;
     height: 34px;
     object-fit: cover;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--rs));
   }
   .title {
     flex: 1;
@@ -723,7 +723,7 @@
   .hero {
     position: relative;
     overflow: hidden;
-    border-radius: 22px;
+    border-radius: calc(22px * var(--rp));
     margin-bottom: 12px;
   }
   .art {
@@ -791,7 +791,7 @@
     align-items: center;
     gap: 5px;
     border: none;
-    background: linear-gradient(135deg, var(--f1), var(--f2));
+    background: var(--fill);
     color: var(--on-accent);
     cursor: pointer;
   }
@@ -803,7 +803,7 @@
     display: flex;
     gap: 4px;
     padding: 5px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     margin-bottom: 12px;
     background: color-mix(in srgb, var(--bg2) 88%, var(--bg));
   }
@@ -816,8 +816,8 @@
     bottom: 5px;
     left: 5px;
     width: calc((100% - 10px - 4px * (var(--n) - 1)) / var(--n));
-    border-radius: 999px;
-    background: linear-gradient(135deg, var(--f1), var(--f2));
+    border-radius: var(--r-pill);
+    background: var(--fill);
     box-shadow: 0 0 14px var(--glow);
     transform: translateX(calc(var(--at) * (100% + 4px)));
     transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -839,7 +839,7 @@
     white-space: nowrap;
     border: none;
     background: none;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     padding: 9px 4px;
     color: var(--muted);
   }
@@ -874,14 +874,14 @@
     display: block;
     width: 100%;
     text-align: left;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     margin-bottom: 12px;
   }
   .ready {
     display: block;
     width: 100%;
     text-align: left;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     margin: 0 0 12px;
     padding: 10px 14px;
     color: var(--text);
@@ -895,7 +895,7 @@
   .matlaunch {
     position: relative;
     overflow: hidden;
-    border-radius: 22px;
+    border-radius: calc(22px * var(--rp));
     padding: 0 0 16px;
     display: flex;
     flex-direction: column;
@@ -937,7 +937,7 @@
     text-align: left;
     padding: 13px 4px;
     font-size: 16px;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
   }
   .sheet-title {
     margin: 0 0 10px;
@@ -966,7 +966,7 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
-    border-radius: 20px;
+    border-radius: calc(20px * var(--rp));
   }
   .main {
     min-width: 0;
@@ -1000,7 +1000,7 @@
     justify-content: space-around;
     margin-top: 14px;
     padding: 6px;
-    border-radius: 22px;
+    border-radius: calc(22px * var(--rp));
   }
   .subs-bottom button {
     flex: 1;
@@ -1017,7 +1017,7 @@
   .subs-bottom .ic {
     width: 46px;
     height: 32px;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--rs));
     display: grid;
     place-items: center;
     transition: background 0.2s;
@@ -1026,7 +1026,7 @@
     color: var(--text);
   }
   .subs-bottom button.on .ic {
-    background: linear-gradient(135deg, var(--f1), var(--f2));
+    background: var(--fill);
     color: var(--on-accent);
     box-shadow: 0 0 14px var(--glow);
   }
@@ -1039,7 +1039,7 @@
     background: none;
     border: none;
     padding: 8px;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--rs));
     color: var(--muted);
   }
   .icon-subs button.on {
@@ -1062,7 +1062,7 @@
   }
   .pc .main {
     padding: 14px 16px 16px;
-    border-radius: 22px;
+    border-radius: calc(22px * var(--rp));
     background: color-mix(in srgb, var(--bg2) 82%, transparent);
     border: 1px solid var(--edge);
     min-height: calc(var(--page-h, calc(100dvh - var(--top-h, 0px))) - 40px);
@@ -1087,7 +1087,7 @@
     align-items: center;
     gap: 4px;
     padding: 8px 14px 8px 10px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     color: var(--muted);
   }
   .hero.pc {

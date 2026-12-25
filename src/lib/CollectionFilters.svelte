@@ -200,7 +200,7 @@
     align-items: center;
     gap: 6px;
     padding: 6px 13px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid var(--edge);
     background: var(--glass-strong);
     color: var(--text);

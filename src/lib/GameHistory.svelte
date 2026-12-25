@@ -368,7 +368,7 @@
     align-items: start;
   }
   .col {
-    border-radius: 22px;
+    border-radius: calc(22px * var(--rp));
     padding: 14px;
     max-height: calc(100vh - 140px);
     overflow-y: auto;
@@ -406,7 +406,7 @@
     color: var(--muted);
   }
   .add {
-    background: linear-gradient(135deg, var(--f1), var(--f2));
+    background: var(--fill);
     color: var(--on-accent);
     border: none;
   }
@@ -435,7 +435,7 @@
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     padding: 10px 8px;
-    border-radius: 18px;
+    border-radius: calc(18px * var(--rp));
     margin-bottom: 12px;
     text-align: center;
   }
@@ -465,7 +465,7 @@
     align-items: center;
     gap: 14px;
     padding: 12px 14px;
-    border-radius: 18px;
+    border-radius: calc(18px * var(--rp));
     margin-bottom: 12px;
   }
   .nemesis > span:last-child {
@@ -515,7 +515,7 @@
     margin-bottom: 8px;
     min-height: 72px;
     overflow: hidden;
-    border-radius: 16px;
+    border-radius: calc(16px * var(--rp));
     text-align: left;
   }
   .game.on {
@@ -662,7 +662,7 @@
   }
   .res {
     padding: 5px 14px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-weight: 600;
     color: #fff;
   }
@@ -677,7 +677,7 @@
   }
   .ask {
     padding: 12px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     margin: 12px 0 0;
   }
   .danger {
@@ -699,7 +699,7 @@
   .opps,
   .note,
   .box {
-    border-radius: 18px;
+    border-radius: calc(18px * var(--rp));
     padding: 12px 14px;
   }
   .facts {
@@ -752,7 +752,7 @@
   .oface {
     width: 56px;
     height: 38px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--rs));
     object-fit: cover;
     flex: none;
     display: grid;
@@ -775,8 +775,8 @@
     align-items: center;
     gap: 4px;
     padding: 3px 10px;
-    border-radius: 999px;
-    background: linear-gradient(135deg, var(--f1), var(--f2));
+    border-radius: var(--r-pill);
+    background: var(--fill);
     color: var(--on-accent);
     font-size: 13px;
   }
@@ -832,7 +832,7 @@
   .noimg {
     width: 40px;
     height: 28px;
-    border-radius: 5px;
+    border-radius: calc(5px * var(--rs));
     object-fit: cover;
     background: var(--surface-2);
     display: grid;
@@ -860,7 +860,7 @@
   .last span {
     width: 26px;
     height: 26px;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--rs));
     display: grid;
     place-items: center;
     font-size: 12px;

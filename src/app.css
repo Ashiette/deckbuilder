@@ -1,4 +1,12 @@
 /* Shared look (phase 13). Colours are CSS variables set by lib/theme.svelte.ts from the commander art. */
+/* Shapes, shared by every screen: corners as a share of what this design draws (small parts, panels) and
+   the ends of pills. A design (lib/designs.ts) changes them. */
+:root {
+  --rs: 1;
+  --rp: 1;
+  --r-pill: 999px;
+  --font: "Mulish Variable", Mulish, system-ui, sans-serif;
+}
 *,
 *::before,
 *::after {
@@ -10,7 +18,7 @@ body {
   min-height: 100%;
 }
 body {
-  font-family: "Mulish Variable", Mulish, system-ui, sans-serif;
+  font-family: var(--font);
   color: var(--text);
   background: radial-gradient(120% 60% at 50% 0%, var(--bg2), var(--bg) 70%) fixed, var(--bg);
   -webkit-tap-highlight-color: transparent;
@@ -36,7 +44,7 @@ textarea {
 button {
   background: var(--glass-strong);
   border: 1px solid var(--edge);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--rs));
   padding: 0.5rem 0.9rem;
   color: var(--text);
   cursor: pointer;
@@ -46,7 +54,7 @@ button:disabled {
   cursor: default;
 }
 button.primary {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--b1) 80%, var(--bg)), color-mix(in srgb, var(--b2) 80%, var(--bg)));
+  background: var(--main);
   color: var(--on-accent);
   border: none;
 }
@@ -55,7 +63,7 @@ select,
 textarea {
   background: var(--glass-strong);
   border: 1px solid var(--edge);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--rs));
   padding: 0.45rem 0.6rem;
   color: var(--text);
 }
@@ -76,7 +84,7 @@ input[type="range"] {
 .glass {
   background: var(--glass);
   border: 1px solid var(--edge);
-  border-radius: 22px;
+  border-radius: calc(22px * var(--rp));
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   box-shadow: var(--shadow);
@@ -89,7 +97,7 @@ input[type="range"] {
   align-items: center;
   gap: 6px;
   padding: 4px 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--edge);
   background: var(--glass-strong);
   font-size: 13px;
@@ -248,7 +256,7 @@ button:active:not(:disabled):not(.shade) {
 .lpanel {
   background: var(--glass-strong);
   border: 1px solid var(--edge);
-  border-radius: 22px;
+  border-radius: calc(22px * var(--rp));
   padding: 12px 14px;
   margin-top: 10px;
 }
@@ -264,7 +272,7 @@ button:active:not(:disabled):not(.shade) {
 .lhead .lic {
   width: 40px;
   height: 40px;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--rs));
   flex: none;
   display: grid;
   place-items: center;
@@ -319,7 +327,7 @@ button:active:not(:disabled):not(.shade) {
 .lrow.sel {
   background: color-mix(in srgb, var(--a1) 12%, transparent);
   box-shadow: inset 0 0 0 2px var(--a1);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--rs));
   border-top-color: transparent;
 }
 .lrow.sel + .lrow {
@@ -329,7 +337,7 @@ button:active:not(:disabled):not(.shade) {
   width: 56px;
   height: 40px;
   object-fit: cover;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--rs));
   flex: none;
 }
 .lrow .lt {
@@ -382,7 +390,7 @@ button:active:not(:disabled):not(.shade) {
 .chk {
   width: 26px;
   height: 26px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--rs));
   border: 2px solid var(--faint);
   flex: none;
   display: grid;
@@ -392,7 +400,7 @@ button:active:not(:disabled):not(.shade) {
   color: #fff;
 }
 .chk.on {
-  background: linear-gradient(135deg, var(--f1), var(--f2));
+  background: var(--fill);
   border-color: transparent;
   color: var(--on-accent, #fff);
 }
@@ -404,7 +412,7 @@ button:active:not(:disabled):not(.shade) {
   align-items: center;
   gap: 2px;
   border: 1px solid var(--edge);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 2px;
   background: var(--glass);
   flex: none;
@@ -443,7 +451,7 @@ button:active:not(:disabled):not(.shade) {
   align-items: center;
   gap: 7px;
   padding: 4px 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--edge);
   background: var(--glass);
   color: var(--text);
@@ -473,7 +481,7 @@ button:active:not(:disabled):not(.shade) {
   width: 46px;
   height: 28px;
   margin: 0;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: color-mix(in srgb, var(--muted) 35%, transparent);
   position: relative;
   cursor: pointer;
@@ -491,7 +499,7 @@ button:active:not(:disabled):not(.shade) {
   transition: transform 0.2s;
 }
 .toggle:checked {
-  background: linear-gradient(135deg, var(--a1), var(--a2));
+  background: var(--accent-fill);
 }
 .toggle:checked::after {
   transform: translateX(18px);
@@ -525,7 +533,7 @@ html.still *::after {
   display: flex;
   flex: none;
   padding: 3px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--edge);
   background: var(--glass-strong, var(--glass));
 }
@@ -535,7 +543,7 @@ html.still *::after {
   align-items: center;
   justify-content: center;
   padding: 6px 11px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: none;
   background: none;
   color: var(--muted);

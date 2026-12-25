@@ -393,7 +393,7 @@
     border-color: #fff;
   }
   .art .chk.on {
-    background: linear-gradient(135deg, var(--f1), var(--f2));
+    background: var(--fill);
     border-color: transparent;
   }
   .row.picked {
@@ -472,17 +472,17 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     padding: 7px 14px;
     border: none;
-    background: linear-gradient(135deg, var(--f1), var(--f2));
+    background: var(--fill);
     color: var(--on-accent);
     white-space: nowrap;
   }
   .menu {
     display: grid;
     width: max-content;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     padding: 6px;
     margin: -6px 0 14px;
   }
@@ -490,7 +490,7 @@
     background: none;
     border: none;
     text-align: left;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
   }
   .menu button:hover {
     background: var(--glass-strong);
@@ -569,7 +569,7 @@
     padding: 0;
     min-height: 84px;
     overflow: hidden;
-    border-radius: 16px;
+    border-radius: calc(16px * var(--rp));
     text-align: left;
   }
   .wide .main-col .row {
@@ -623,7 +623,7 @@
   .warn {
     font-size: 12px;
     padding: 1px 8px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid currentColor;
     white-space: nowrap;
   }
@@ -676,7 +676,7 @@
   }
   .empty {
     padding: 16px;
-    border-radius: 16px;
+    border-radius: calc(16px * var(--rp));
   }
   .link {
     background: none;
@@ -706,7 +706,7 @@
     aspect-ratio: 0.76;
     min-height: 0;
     padding: 12px 14px;
-    border-radius: 20px;
+    border-radius: calc(20px * var(--rp));
   }
   .decks.tiles .main-col .row.glass .art {
     position: absolute;

@@ -396,7 +396,7 @@
     max-height: 94vh;
     display: flex;
     flex-direction: column;
-    border-radius: 26px 26px 0 0;
+    border-radius: calc(26px * var(--rp)) calc(26px * var(--rp)) 0 0;
     background: linear-gradient(180deg, var(--bg2), var(--bg) 60%);
     padding-bottom: env(safe-area-inset-bottom);
   }
@@ -409,7 +409,7 @@
       transform: translate(-50%, -50%);
       width: 560px;
       max-height: 88vh;
-      border-radius: 24px;
+      border-radius: calc(24px * var(--rp));
     }
     .grab {
       display: none;
@@ -458,7 +458,7 @@
     gap: 12px;
     padding: 0 12px 0 0;
     overflow: hidden;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     text-align: left;
   }
   .deck-row img,
@@ -492,7 +492,7 @@
     height: 40px;
     padding: 0;
     overflow: hidden;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--rs));
     opacity: 0.75;
   }
   .strip button.on {
@@ -523,7 +523,7 @@
     gap: 10px;
     padding: 0 10px 0 0;
     overflow: hidden;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
     text-align: left;
   }
   .deck-list button.on {
@@ -548,7 +548,7 @@
     align-items: center;
     gap: 4px;
     padding: 12px 0;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
   }
   .res.win :global(svg) {
     color: var(--win);
@@ -586,7 +586,7 @@
   }
   .seat {
     border: 1px solid var(--edge);
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     background: var(--glass);
     padding: 8px 10px;
   }
@@ -641,7 +641,7 @@
     height: 32px;
     padding: 0;
     overflow: hidden;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--rs));
     flex: none;
   }
   .cmd img {
@@ -653,7 +653,7 @@
     flex: none;
     white-space: nowrap;
     padding: 5px 10px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 13px;
   }
   /* Always the same round size at the right edge: the name gets shorter, never the buttons. */
@@ -669,7 +669,7 @@
     font-size: 13px;
   }
   .crown.on {
-    background: linear-gradient(135deg, var(--f1), var(--f2));
+    background: var(--fill);
     color: var(--on-accent);
     border-color: transparent;
   }
@@ -680,7 +680,7 @@
     margin-top: 8px;
   }
   .picker > button {
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     padding: 5px 12px;
     font-size: 14px;
   }
@@ -705,7 +705,7 @@
     align-items: center;
     gap: 6px;
     padding: 8px 14px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 14px;
   }
   .hint-line {
@@ -718,7 +718,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     padding: 12px 14px;
     text-align: left;
   }
@@ -753,7 +753,7 @@
   }
   footer button {
     padding: 14px 0;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 16px;
     font-weight: 600;
   }

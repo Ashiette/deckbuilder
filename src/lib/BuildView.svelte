@@ -1305,7 +1305,7 @@
     gap: 10px;
     height: 46px;
     padding: 0 16px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: var(--glass-strong);
     border: 1px solid var(--edge);
     color: var(--muted);
@@ -1376,7 +1376,7 @@
     transform: translateX(-50%);
     bottom: calc(160px + env(safe-area-inset-bottom));
     padding: 10px 16px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     color: var(--text);
     border: 1px solid var(--edge);
   }
@@ -1405,13 +1405,13 @@
   .resume img {
     width: 52px;
     height: 52px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     object-fit: cover;
     flex: none;
   }
   .resume .primary {
     padding: 9px 16px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
   }
   .ctiles {
     display: grid;
@@ -1426,7 +1426,7 @@
   }
   .ctile {
     position: relative;
-    border-radius: 18px;
+    border-radius: calc(18px * var(--rp));
     overflow: hidden;
     aspect-ratio: 1 / 1.08;
     border: 1px solid var(--edge);
@@ -1534,7 +1534,7 @@
   .vnav button {
     text-align: left;
     padding: 10px 12px;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--rs));
     background: none;
     border: none;
     color: var(--muted);
@@ -1605,7 +1605,7 @@
   .pacts .primary {
     width: 100%;
     height: 50px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 16px;
   }
 
@@ -1620,7 +1620,7 @@
   }
   .bhero.card {
     margin: 0;
-    border-radius: 22px;
+    border-radius: calc(22px * var(--rp));
     overflow: hidden;
     min-height: 220px;
     border: 1px solid var(--edge);
@@ -1713,14 +1713,14 @@
   .subtabs {
     display: flex;
     padding: 4px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: var(--glass-strong);
     border: 1px solid var(--edge);
   }
   .subtabs button {
     flex: 1;
     padding: 8px 4px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 14px;
     color: var(--muted);
     background: none;
@@ -1813,7 +1813,7 @@
   }
   .finish {
     height: 50px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 16px;
   }
   /* Kept above the tab bar while the list scrolls, then rests under the last card. Sticky, not fixed:
@@ -1910,7 +1910,7 @@
   .sheet-acts .primary {
     flex: 2;
     height: 48px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
   }
   .sheet-acts .pill {
     flex: 1;
@@ -1943,7 +1943,7 @@
   textarea {
     border: 1px solid var(--edge);
     background: var(--glass);
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     padding: 11px 14px;
     font: inherit;
     color: var(--text);
@@ -1988,7 +1988,7 @@
   .dlhead img {
     width: 44px;
     height: 44px;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--rs));
     object-fit: cover;
   }
   .stats {
@@ -2057,7 +2057,7 @@
   .btag {
     font-size: 11px;
     padding: 0 7px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid var(--edge);
     white-space: nowrap;
   }

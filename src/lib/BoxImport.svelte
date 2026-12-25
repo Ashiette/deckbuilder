@@ -214,7 +214,7 @@
     background: var(--surface-2);
     color: inherit;
     border: 1px solid var(--line-strong);
-    border-radius: 5px;
+    border-radius: calc(5px * var(--rs));
     padding: 0.35rem 0.5rem;
     font: inherit;
     margin-left: 0.4rem;
@@ -224,7 +224,7 @@
     display: block;
     padding: 0.6rem 1rem;
     border: 1px dashed var(--faint);
-    border-radius: 6px;
+    border-radius: calc(6px * var(--rs));
     cursor: pointer;
     text-align: center;
   }
@@ -234,7 +234,7 @@
   .pending {
     padding: 0.75rem;
     background: var(--surface);
-    border-radius: 8px;
+    border-radius: calc(8px * var(--rs));
   }
   .pending p {
     margin: 0.4rem 0;
@@ -243,7 +243,7 @@
     background: var(--line);
     color: inherit;
     border: 1px solid var(--line-strong);
-    border-radius: 6px;
+    border-radius: calc(6px * var(--rs));
     padding: 0.5rem 0.9rem;
     font: inherit;
     cursor: pointer;

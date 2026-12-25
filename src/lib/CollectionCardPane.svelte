@@ -229,7 +229,7 @@
     flex: none;
     padding: 2px 10px;
     border: 1px solid var(--edge);
-    border-radius: 8px;
+    border-radius: calc(8px * var(--rs));
     color: var(--text);
     font-weight: 600;
   }
@@ -266,7 +266,7 @@
     flex: none;
     display: grid;
     place-items: center;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
     background: var(--glass-strong);
     border: 1px solid var(--edge);
     color: var(--a1);
@@ -299,7 +299,7 @@
     font-family: inherit;
     font-size: 11px;
     padding: 1px 6px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--rs));
     border: 1px solid var(--edge);
     background: var(--glass-strong);
     color: var(--text);

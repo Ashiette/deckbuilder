@@ -77,7 +77,7 @@
   .card {
     width: min(420px, 100%);
     padding: 22px;
-    border-radius: 26px;
+    border-radius: calc(26px * var(--rp));
     background: linear-gradient(180deg, var(--bg2), var(--bg));
     text-align: center;
   }
@@ -97,7 +97,7 @@
     gap: 8px;
     padding: 8px;
     margin: 16px 0;
-    border-radius: 16px;
+    border-radius: calc(16px * var(--rp));
     background: #07080d;
   }
   .mrow {
@@ -109,7 +109,7 @@
     display: flex;
     flex-direction: column;
     padding: 6px;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
     border: 1.5px solid hsl(var(--h), 60%, 55%);
     background: hsla(var(--h), 55%, 25%, 0.8);
     color: #fff;
@@ -126,7 +126,7 @@
   .big {
     width: 100%;
     padding: 15px 0;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 17px;
     font-weight: 600;
   }
@@ -138,7 +138,7 @@
   }
   .two button {
     padding: 12px 0;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
   }
   .danger {
     color: var(--danger);

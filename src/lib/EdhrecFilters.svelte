@@ -165,7 +165,7 @@
     align-items: center;
     gap: 3px;
     padding: 8px 2px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     border: 1px solid var(--edge);
     background: none;
     color: var(--text);

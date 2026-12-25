@@ -144,7 +144,7 @@
     align-items: center;
     gap: 10px;
     padding: 11px 14px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     background: none;
     border: 1px solid transparent;
     color: var(--muted);
@@ -174,7 +174,7 @@
     font: inherit;
     padding: 0 5px;
     border: 1px solid var(--edge);
-    border-radius: 5px;
+    border-radius: calc(5px * var(--rs));
   }
   /* The current list in the flow; the others laid out but invisible on top of it, clipped to its height. */
   .body {
@@ -199,7 +199,7 @@
     display: flex;
     padding: 4px;
     margin-bottom: 12px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: var(--glass-strong);
     border: 1px solid var(--edge);
   }
@@ -210,7 +210,7 @@
     border: none;
     color: var(--muted);
     padding: 8px 4px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 14px;
     white-space: nowrap;
   }
@@ -219,7 +219,7 @@
     margin-left: 2px;
   }
   .sub button.on {
-    background: linear-gradient(135deg, var(--f1), var(--f2));
+    background: var(--fill);
     color: var(--on-accent, #fff);
     box-shadow: 0 0 16px var(--glow);
   }

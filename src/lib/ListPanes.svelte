@@ -38,7 +38,7 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
-    border-radius: 22px;
+    border-radius: calc(22px * var(--rp));
     background: var(--glass-strong);
     border: 1px solid var(--edge);
   }

@@ -90,6 +90,10 @@ export function accentVars(p: Palette, dark: boolean): Record<string, string> {
     "--f2": `hsl(${c.a2}, ${c.s}%, ${c.f2}%)`,
     "--b1": `hsl(${c.a}, ${c.s}%, ${c.b1}%)`,
     "--b2": `hsl(${c.a2}, ${c.s}%, ${c.b2}%)`,
+    // What filled parts, the main button and switches are painted with.
+    "--fill": `linear-gradient(135deg, hsl(${c.a}, ${c.s}%, ${c.f1}%), hsl(${c.a2}, ${c.s}%, ${c.f2}%))`,
+    "--main": `linear-gradient(135deg, color-mix(in srgb, hsl(${c.a}, ${c.s}%, ${c.b1}%) 80%, var(--bg)), color-mix(in srgb, hsl(${c.a2}, ${c.s}%, ${c.b2}%) 80%, var(--bg)))`,
+    "--accent-fill": `linear-gradient(135deg, hsl(${c.a}, ${c.s}%, ${c.text}%), hsl(${c.a2}, ${c.s}%, ${c.l2}%))`,
     "--on-accent": c.white ? "#fff" : `hsl(${c.a}, 60%, 10%)`,
     "--glow": dark ? `hsla(${c.a}, ${c.s}%, 60%, 0.45)` : `hsla(${c.a}, ${c.s}%, 45%, 0.28)`,
   };

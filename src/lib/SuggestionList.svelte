@@ -334,7 +334,7 @@
   .ptools .pfind {
     flex: 1;
     margin: 0;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: var(--glass-strong);
   }
   .ptools .pill {
@@ -399,7 +399,7 @@
   .btag {
     font-size: 11px;
     padding: 0 7px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid var(--edge);
     color: var(--muted);
     white-space: nowrap;
@@ -420,7 +420,7 @@
   .bpick {
     width: 40px;
     height: 40px;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--rs));
     flex: none;
     display: grid;
     place-items: center;
@@ -448,7 +448,7 @@
     padding: 0 12px;
     margin: 0 0 8px;
     border: 1px solid var(--edge);
-    border-radius: 12px;
+    border-radius: calc(12px * var(--rs));
     color: var(--muted);
   }
   .find input,
@@ -467,7 +467,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     padding: 0.3rem 0.8rem;
     cursor: pointer;
   }
@@ -638,7 +638,7 @@
     transform: translateX(-50%);
     bottom: calc(160px + env(safe-area-inset-bottom));
     max-width: min(92vw, 520px);
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     padding: 10px 18px;
     background: var(--bg2);
   }

@@ -364,7 +364,7 @@
     background: var(--glass-strong);
     color: var(--text);
     border: 1px solid var(--edge);
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     padding: 5px 10px;
     font: inherit;
     font-size: 13px;
@@ -373,7 +373,7 @@
     appearance: none;
     -webkit-appearance: none;
     text-align: center;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--rs));
     padding: 2px 6px;
     font-size: 11px;
     color: var(--muted);
@@ -445,7 +445,7 @@
     gap: 8px;
     min-height: 48px;
     font-size: 15px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
   }
   .round.gone {
@@ -489,7 +489,7 @@
     width: min(100%, max(220px, calc((var(--page-h, 100dvh) - 270px) * 210 / 297)));
     align-self: center;
     background: #fff;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--rs));
     aspect-ratio: 210 / 297;
     padding: 9% 8%;
     box-sizing: border-box;

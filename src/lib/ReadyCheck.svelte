@@ -144,7 +144,7 @@
     align-items: center;
     gap: 14px;
     padding: 12px 16px;
-    border-radius: 16px;
+    border-radius: calc(16px * var(--rp));
   }
   .score.ok {
     color: var(--good);
@@ -191,7 +191,7 @@
     width: 54px;
     height: 40px;
     object-fit: cover;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--rs));
     flex: none;
   }
   .name {

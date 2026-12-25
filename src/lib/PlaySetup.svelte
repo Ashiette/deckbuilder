@@ -478,7 +478,7 @@
     align-items: center;
     gap: 6px;
     padding: 2px 10px 2px 2px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 13px;
     white-space: nowrap;
     cursor: pointer;
@@ -559,7 +559,7 @@
   .role {
     margin-left: 8px;
     padding: 1px 8px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 11.5px;
     font-weight: 600;
     vertical-align: 2px;
@@ -600,7 +600,7 @@
   }
   .seat {
     padding: 8px 6px 8px 10px;
-    border-radius: 16px;
+    border-radius: calc(16px * var(--rp));
     touch-action: pan-y;
   }
   .seat.sliding {
@@ -662,7 +662,7 @@
     height: 54px;
     padding: 0;
     overflow: hidden;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
     font-size: 12px;
   }
   .deck.small {
@@ -680,7 +680,7 @@
     align-items: center;
     gap: 4px;
     padding: 5px 9px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 13px;
   }
   .handle {
@@ -697,7 +697,7 @@
     margin-top: 8px;
   }
   .picker > button {
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     padding: 5px 12px;
     font-size: 14px;
   }
@@ -725,7 +725,7 @@
     gap: 10px;
     padding: 0 10px 0 0;
     overflow: hidden;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
     text-align: left;
   }
   .decks button.on {
@@ -747,7 +747,7 @@
     width: 168px;
     height: 220px;
     border: 3px solid #3a3d4a;
-    border-radius: 22px;
+    border-radius: calc(22px * var(--rp));
     background: #07080d;
     padding: 6px;
     display: flex;
@@ -763,7 +763,7 @@
     flex: 1;
     min-width: 0;
     padding: 2px;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
     border: 1.5px solid hsl(var(--h), 60%, 55%);
     background: hsla(var(--h), 55%, 30%, 0.75);
     color: #fff;
@@ -827,7 +827,7 @@
   }
   footer button {
     padding: 14px 0;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 16px;
     font-weight: 600;
   }

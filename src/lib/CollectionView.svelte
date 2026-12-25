@@ -720,7 +720,7 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
-    border-radius: 22px;
+    border-radius: calc(22px * var(--rp));
     background: var(--glass-strong);
     border: 1px solid var(--edge);
   }
@@ -751,7 +751,7 @@
     align-items: center;
     gap: 12px;
     padding: 10px 16px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 14px;
     margin-bottom: 10px;
   }
@@ -770,7 +770,7 @@
     min-width: 8px;
     padding: 0;
     border: none;
-    border-radius: 5px;
+    border-radius: calc(5px * var(--rs));
   }
   .cbar.small {
     width: 150px;
@@ -789,7 +789,7 @@
     gap: 10px;
     height: 46px;
     padding: 0 6px 0 16px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     color: var(--muted);
     background: var(--glass-strong);
   }
@@ -828,12 +828,12 @@
     min-width: 17px;
     height: 17px;
     padding: 0 4px;
-    border-radius: 9px;
+    border-radius: calc(9px * var(--rs));
     font-size: 11px;
     font-weight: 700;
     display: grid;
     place-items: center;
-    background: linear-gradient(135deg, var(--f1), var(--f2));
+    background: var(--fill);
     color: var(--on-accent, #fff);
   }
   .dot.inline {
@@ -845,7 +845,7 @@
     gap: 7px;
     height: 46px;
     padding: 0 16px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 15px;
     font-weight: 600;
     background: color-mix(in srgb, var(--a1) 20%, transparent);
@@ -860,7 +860,7 @@
     font-family: inherit;
     font-size: 11px;
     padding: 1px 6px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--rs));
     border: 1px solid var(--edge);
     background: var(--glass-strong);
     color: var(--text);
@@ -886,7 +886,7 @@
     align-items: center;
     gap: 6px;
     padding: 3px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid var(--edge);
     background: var(--glass-strong);
     font-size: 13px;
@@ -947,7 +947,7 @@
     left: 0;
     width: min(640px, 100%);
     padding: 16px 20px;
-    border-radius: 22px;
+    border-radius: calc(22px * var(--rp));
     /* Solid: glass over the cards was hard to read. */
     background: var(--bg2);
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
@@ -1009,7 +1009,7 @@
     align-items: center;
     gap: 10px;
     padding: 10px 14px;
-    border-radius: 18px;
+    border-radius: calc(18px * var(--rp));
     font: inherit;
     font-size: 17px;
     color: var(--text);
@@ -1122,7 +1122,7 @@
     align-items: center;
     gap: 3px;
     padding: 2px 7px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-size: 11px;
     font-weight: 700;
     background: rgba(10, 12, 30, 0.82);
@@ -1136,7 +1136,7 @@
     list-style: none;
     margin: 0;
     padding: 0 12px;
-    border-radius: 18px;
+    border-radius: calc(18px * var(--rp));
     background: var(--glass-strong);
   }
   .rows li + li {
@@ -1153,7 +1153,7 @@
     color: var(--text);
     font: inherit;
     text-align: left;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--rs));
   }
   .rows button.sel {
     outline: 2px solid var(--a1);
@@ -1163,7 +1163,7 @@
     width: 62px;
     height: 44px;
     object-fit: cover;
-    border-radius: 9px;
+    border-radius: calc(9px * var(--rs));
     flex: none;
     background: var(--surface);
   }
@@ -1226,7 +1226,7 @@
     align-items: center;
     gap: 4px;
     padding: 6px 3px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: var(--glass-strong);
     border: 1px solid var(--edge);
     touch-action: none;
@@ -1334,7 +1334,7 @@
     align-items: center;
     gap: 6px;
     padding: 9px 14px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
   }
   .peek-msg {
     text-align: center;

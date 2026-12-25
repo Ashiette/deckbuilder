@@ -127,7 +127,7 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    border-radius: 20px 20px 0 0;
+    border-radius: calc(20px * var(--rp)) calc(20px * var(--rp)) 0 0;
     -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent);
     mask-image: linear-gradient(180deg, #000 55%, transparent);
   }
@@ -191,7 +191,7 @@
     flex: none;
     padding: 2px 10px;
     border: 1px solid var(--edge);
-    border-radius: 8px;
+    border-radius: calc(8px * var(--rs));
     color: var(--text);
     font-weight: 600;
   }
@@ -215,7 +215,7 @@
     text-align: center;
     font-size: 12px;
     padding: 2px 10px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid currentColor;
     white-space: nowrap;
   }

@@ -503,7 +503,7 @@
     z-index: 50;
     background: #05060a;
     color: var(--text);
-    font-family: "Mulish Variable", Mulish, system-ui, sans-serif;
+    font-family: var(--font);
     user-select: none;
     -webkit-user-select: none;
   }
@@ -525,7 +525,7 @@
     position: relative;
     flex: 1;
     min-width: 0;
-    border-radius: 24px;
+    border-radius: calc(24px * var(--rp));
     overflow: hidden;
     border: 2px solid color-mix(in srgb, var(--a) 70%, transparent);
     background: hsl(var(--tint), 45%, 12%);
@@ -588,7 +588,7 @@
     flex-direction: column;
     gap: 6px;
     padding: 8px;
-    border-radius: 16px;
+    border-radius: calc(16px * var(--rp));
     background: rgba(0, 0, 0, 0.42);
     border: 1px solid color-mix(in srgb, var(--m) 55%, transparent);
     min-width: 0;
@@ -657,7 +657,7 @@
     gap: 4px;
     padding: 8px 2px;
     font-size: 12px;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--rs));
     background: rgba(0, 0, 0, 0.45);
     border: 1px solid rgba(255, 255, 255, 0.16);
     color: #fff;
@@ -674,7 +674,7 @@
     position: absolute !important;
     top: 10px;
     padding: 3px 12px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: var(--a);
     color: #0b0b12;
     font-size: 12px;
@@ -689,7 +689,7 @@
   .who {
     max-width: 100%;
     padding: 4px 9px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     background: rgba(0, 0, 0, 0.35);
     border: 1px solid rgba(255, 255, 255, 0.14);
     color: #fff;
@@ -764,7 +764,7 @@
     min-height: 90px;
     background: none;
     border: none;
-    border-radius: 16px;
+    border-radius: calc(16px * var(--rp));
     color: rgba(255, 255, 255, 0.55);
     display: flex;
     align-items: center;
@@ -811,7 +811,7 @@
     align-items: center;
     gap: 4px;
     padding: 3px 9px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: rgba(0, 0, 0, 0.45);
     border: 1px solid rgba(255, 255, 255, 0.18);
     color: #fff;
@@ -843,7 +843,7 @@
     gap: 4px;
     padding: 8px 2px;
     font-size: 12px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     background: rgba(0, 0, 0, 0.5);
     border: 1px solid rgba(255, 255, 255, 0.16);
     color: #fff;
@@ -922,7 +922,7 @@
     top: calc(50% + 54px);
     transform: translateX(-50%);
     padding: 3px 10px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: rgba(0, 0, 0, 0.75);
     font-size: 12px;
     color: #ccc;
@@ -936,7 +936,7 @@
     transform: translateX(-50%);
     font-size: 12px;
     padding: 2px 10px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: rgba(0, 0, 0, 0.7);
     z-index: 3;
   }
@@ -966,7 +966,7 @@
     max-height: 88vh;
     display: flex;
     flex-direction: column;
-    border-radius: 26px 26px 0 0;
+    border-radius: calc(26px * var(--rp)) calc(26px * var(--rp)) 0 0;
     background: #0d0f18;
     /* Its own, separately drawn layer: on a tablet the rows of the sheet showed stripes of the table
        underneath (a graphics glitch). */
@@ -1042,7 +1042,7 @@
     gap: 8px;
     padding: 10px 12px;
     border: 1px solid #ff6b74;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--rs));
     color: #ff8a90;
     font-size: 14px;
   }
@@ -1063,7 +1063,7 @@
   .noart {
     width: 52px;
     height: 36px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--rs));
     object-fit: cover;
     flex: none;
     background: #222;

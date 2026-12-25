@@ -421,7 +421,7 @@
     width: 44px;
     height: 32px;
     object-fit: cover;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--rs));
     flex: none;
   }
   .swap-card > span {
@@ -445,7 +445,7 @@
     font-size: 13px;
   }
   .card {
-    border-radius: 20px;
+    border-radius: calc(20px * var(--rp));
     padding: 14px 16px;
     margin-bottom: 12px;
   }
@@ -535,7 +535,7 @@
   .noimg {
     width: 58px;
     height: 42px;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--rs));
     object-fit: cover;
     flex: none;
     background: var(--surface-2);
@@ -555,7 +555,7 @@
     text-align: center;
     font-size: 12px;
     padding: 2px 4px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid currentColor;
     white-space: nowrap;
     overflow: hidden;

@@ -100,7 +100,7 @@
     padding: 0.75rem;
     margin: 0.75rem 0;
     background: var(--surface);
-    border-radius: 8px;
+    border-radius: calc(8px * var(--rs));
   }
   .card img {
     width: 90px;
@@ -135,10 +135,10 @@
     cursor: pointer;
   }
   .choice button:first-child {
-    border-radius: 5px 0 0 5px;
+    border-radius: calc(5px * var(--rs)) 0 0 calc(5px * var(--rs));
   }
   .choice button:last-child {
-    border-radius: 0 5px 5px 0;
+    border-radius: 0 calc(5px * var(--rs)) calc(5px * var(--rs)) 0;
   }
   .choice button.on {
     background: var(--f1);
@@ -151,7 +151,7 @@
     background: var(--line);
     color: inherit;
     border: 1px solid var(--line-strong);
-    border-radius: 6px;
+    border-radius: calc(6px * var(--rs));
     padding: 0.4rem 0.9rem;
     font: inherit;
     cursor: pointer;

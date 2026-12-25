@@ -646,7 +646,7 @@
     gap: 12px;
     padding: 8px 6px;
     border: none;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--rs));
     background: none;
     color: inherit;
     font: inherit;
@@ -657,7 +657,7 @@
     width: 56px;
     height: 41px;
     object-fit: cover;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--rs));
     flex: none;
     background: var(--glass);
   }
@@ -718,7 +718,7 @@
   .act-bar button {
     width: 100%;
     padding: 13px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-weight: 700;
     font-size: 16px;
   }
@@ -814,7 +814,7 @@
     flex: none;
     padding: 2px 10px;
     border: 1px solid var(--edge);
-    border-radius: 8px;
+    border-radius: calc(8px * var(--rs));
     color: var(--text);
     font-weight: 600;
   }
@@ -839,7 +839,7 @@
   .tag {
     font-size: 12px;
     padding: 2px 10px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid currentColor;
   }
   .gc {
@@ -849,7 +849,7 @@
     color: var(--danger);
   }
   .market {
-    border-radius: 16px;
+    border-radius: calc(16px * var(--rp));
     padding: 10px 12px;
     margin: 12px 0 0;
   }
@@ -920,7 +920,7 @@
     display: block;
     width: 100%;
     text-align: left;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     margin-top: 8px;
   }
   h3 {
@@ -938,7 +938,7 @@
     gap: 8px;
   }
   .copy {
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     overflow: hidden;
   }
   .copy.on {
@@ -976,7 +976,7 @@
     font-size: 12px;
     color: var(--a1);
     border: 1px solid currentColor;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     padding: 1px 8px;
   }
   .price {

@@ -157,7 +157,7 @@
     width: 64px;
     height: 47px;
     object-fit: cover;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--rs));
   }
   .head span {
     display: flex;
@@ -190,7 +190,7 @@
     align-items: center;
     gap: 4px;
     padding: 4px 11px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     border: 1px solid var(--edge);
     background: none;
     color: var(--muted);
@@ -213,7 +213,7 @@
     gap: 4px;
     padding: 3px;
     border: 2px solid transparent;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--rs));
     background: none;
     color: inherit;
   }
@@ -223,7 +223,7 @@
   .print img {
     width: 100%;
     aspect-ratio: 63 / 88;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--rs));
   }
   .choices {
     display: flex;
@@ -238,7 +238,7 @@
     gap: 4px;
     text-align: left;
     padding: 12px 14px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--rp));
     border: 1px solid var(--edge);
     background: var(--glass);
   }
@@ -252,7 +252,7 @@
   }
   .choices select {
     padding: 6px 8px;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--rs));
     border: 1px solid var(--edge);
     background: var(--bg2);
     color: inherit;

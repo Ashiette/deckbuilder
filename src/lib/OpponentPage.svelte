@@ -252,7 +252,7 @@
     font-size: 11.5px;
     font-weight: 700;
     padding: 2px 9px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: color-mix(in srgb, var(--danger) 16%, transparent);
     border: 1px solid color-mix(in srgb, var(--danger) 50%, transparent);
     color: color-mix(in srgb, var(--danger) 65%, var(--text));
@@ -273,7 +273,7 @@
     margin: 14px 0 4px;
     padding: 10px;
     border: 1px solid var(--edge);
-    border-radius: 16px;
+    border-radius: calc(16px * var(--rp));
   }
   .stats span {
     display: flex;
@@ -372,6 +372,6 @@
     min-height: 48px;
     margin-top: 12px;
     font-size: 15px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
   }
 </style>
