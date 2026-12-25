@@ -101,7 +101,7 @@ html[data-design="breach"] :is(div.home .panel-name small, div.decks .rows .row 
   display: block;
   height: 4px;
   margin-top: 9px;
-  background: linear-gradient(90deg, var(--a1) calc(var(--ready, 0) * 100%), var(--line-strong) 0);
+  background: linear-gradient(90deg, var(--a1) calc(var(--ready, 0) * var(--sweep, 1) * 100%), var(--line-strong) 0);
 }
 html[data-design="breach"] div.home:not(.short, .middle) .actions {
   gap: 7px;

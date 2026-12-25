@@ -89,7 +89,8 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src/lib/theme.svelte.ts` | Dark / Light / Auto and the CSS variables from the commander art; `src/app.css` = shared look |
 | `src/lib/palette.ts` | A palette as CSS variables: the accent readable (4.5:1) with every commander, the light theme's status colours; tested by `npm test` on hues all around the wheel |
 | `src/lib/designs.ts`, `src/lib/designs/<id>.css` | The app's designs (Settings › Look and feel › Design): `khonsu` = the default, never changed by the others; a design = its CSS variables (tested on every hue) and a stylesheet under `html[data-design="<id>"]` |
-| `src/lib/designs/kit.css` | What the twelve designs made after Warren's reference pages share (`KITS` in `designs.ts`: page, sheet, text, main colour, mark, font, corners); `--ready` = how ready a deck is, `--life` = life left on the table |
+| `src/lib/designs/kit.css` | What the fifteen designs made after Warren's reference pages share (`KITS` in `designs.ts`: page, sheet, text, main colour, mark, font, corners); `--ready` = how ready a deck is, `--life` = life left on the table |
+| `src/lib/designs/motion.css`, `src/lib/enter.ts` | How each design moves (`--m-…` per design, shared moments); `.enter` marks a page just opened by a tap, never after a finger swipe |
 | `src/lib/fab.svelte.ts` | Material's floating button: each tab registers its main action |
 | `src/lib/transition.ts` | Tab slide and deck-art transitions (View Transitions API) |
 | `src/lib/grouping.ts` | Collection groups (colour, type, set, box), dividers, order; the collection bar's colours |
@@ -222,7 +223,8 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
       After his reference pages (screenshots in `shots/design-screens`, not in git), 2026-12-25: Ticket (CYBER-HUD), Construct (REZE,
       drawn by its animations), Porcelain (Humanity Protocol), Recon (Quantum drone), Prism (AI image generation), Signal (AI
       Futuristic), Charge (Smart EV), Katana (Samurai), Glide (Quantum Glide), Breach (NEUROVOID), Splice (Cyberdeck), Orbit
-      (Futuristic UI kit). Without a screenshot yet: XPACE, Cybersecurity Dashboard, Dribbble 4082001.
+      (Futuristic UI kit), Apogee (XPACE), Meridian (Cybersecurity Dashboard), Survey (Futuristic UI/UX). Every design but the
+      default moves in its own way when a tab is tapped, a deck opens, a turn or a life total changes (`motion.css`).
 14. PC apps: Linux AppImage (built locally), Windows installer (GitHub Actions on a Windows runner),
     both syncing like the phone.
 

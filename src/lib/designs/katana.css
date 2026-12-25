@@ -178,7 +178,6 @@ html[data-design="katana"] .table .panel::before {
   height: 7px;
   background: linear-gradient(90deg, #8d1424, #ff4a5c);
   clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 100%, 0 100%);
-  transition: width 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 html[data-design="katana"] div.home.wide .rows .row img {
   width: 72px;

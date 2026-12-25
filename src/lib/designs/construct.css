@@ -192,35 +192,39 @@ html[data-design="construct"] .table .panel::before {
   background: var(--text);
   -webkit-mask: var(--measure);
   mask: var(--measure);
-  transition: width 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* Drawn when its page opens: the lines run, the letters are cut in, the pictures open. */
 @media (prefers-reduced-motion: no-preference) {
-  html[data-design="construct"]:not(.still) .page.on::before {
+  html[data-design="construct"]:not(.still) .page.enter::before {
     animation: con-down 700ms cubic-bezier(0.7, 0, 0.2, 1);
   }
-  html[data-design="construct"]:not(.still) .page.on :is(.top .name strong, .deck .hero h2, .panel-name strong) {
+  html[data-design="construct"]:not(.still) :is(.page.enter .top .name strong, .deck .hero h2, .page.enter .panel-name strong) {
     animation: con-cut 620ms cubic-bezier(0.8, 0, 0.1, 1) backwards;
   }
-  html[data-design="construct"]:not(.still) .page.on .panel-name strong {
+  html[data-design="construct"]:not(.still) .page.enter .panel-name strong {
     animation-delay: 160ms;
   }
-  html[data-design="construct"]:not(.still) .page.on .panel-name::before,
-  html[data-design="construct"]:not(.still) .page.on div.decks .rows .row::before {
+  html[data-design="construct"]:not(.still) .page.enter .panel-name::before,
+  html[data-design="construct"]:not(.still) .page.enter div.decks .rows .row::before {
     animation: con-run 760ms cubic-bezier(0.7, 0, 0.1, 1) backwards;
   }
-  html[data-design="construct"]:not(.still) .page.on :is(.panel img, div.decks .rows .row .art, .deck .hero .art) {
+  html[data-design="construct"]:not(.still) .page.enter :is(.panel img, div.decks .rows .row .art) {
     animation: con-open 700ms cubic-bezier(0.7, 0, 0.1, 1) backwards;
   }
-  html[data-design="construct"]:not(.still) .page.on div.decks .rows .row:nth-child(2) :is(.art, .name) {
+  html[data-design="construct"]:not(.still) .page.enter div.decks .rows .row:nth-child(2) :is(.art, .name) {
     animation-delay: 70ms;
   }
-  html[data-design="construct"]:not(.still) .page.on div.decks .rows .row:nth-child(3) .art {
+  html[data-design="construct"]:not(.still) .page.enter div.decks .rows .row:nth-child(3) .art {
     animation-delay: 140ms;
   }
-  html[data-design="construct"]:not(.still) .page.on div.decks .rows .row:nth-child(n + 4) .art {
+  html[data-design="construct"]:not(.still) .page.enter div.decks .rows .row:nth-child(n + 4) .art {
     animation-delay: 210ms;
+  }
+  html[data-design="construct"]:not(.still) .page.enter :is(.lpanel, .ctile, .srow, .coll .ghead, div.home :is(.action, .rows .row)),
+  html[data-design="construct"]:not(.still) .table :is(.turn-pill, .delta) {
+    animation: con-run 420ms cubic-bezier(0.7, 0, 0.1, 1) backwards;
+    animation-delay: calc(var(--n, 0) * 45ms);
   }
   html[data-design="construct"]:not(.still) .tab.on .ic svg {
     animation: con-cut 300ms cubic-bezier(0.8, 0, 0.1, 1);

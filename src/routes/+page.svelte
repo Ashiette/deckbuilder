@@ -33,6 +33,9 @@
   import "$lib/designs/confluence.css";
   import "$lib/designs/material.css";
   import "@fontsource/gasoek-one";
+  import "@fontsource/zen-dots";
+  import "@fontsource-variable/figtree";
+  import "@fontsource-variable/jost";
   import "@fontsource/bebas-neue";
   import "@fontsource/protest-revolution";
   import "@fontsource/michroma";
@@ -62,11 +65,16 @@
   import "$lib/designs/breach.css";
   import "$lib/designs/splice.css";
   import "$lib/designs/orbit.css";
+  import "$lib/designs/apogee.css";
+  import "$lib/designs/meridian.css";
+  import "$lib/designs/survey.css";
+  import "$lib/designs/motion.css";
   import { fabs } from "$lib/fab.svelte";
   import { fit } from "$lib/fit.svelte";
   import { clearLiveGame, keep, liveGame, remember, saveLiveGame, syncSettings } from "$lib/api";
   import { sync } from "$lib/sync.svelte";
   import { startTheme, theme } from "$lib/theme.svelte";
+  import { enter } from "$lib/enter";
   import { pager, slide, swipeBack } from "$lib/pager";
   import TabScope from "$lib/TabScope.svelte";
   import { dataState, offerLocalUndo } from "$lib/undo.svelte";
@@ -137,7 +145,11 @@
     } else if (next === "settings") settingsPage = "main";
     if (next === tab || sliding) return;
     const to = next;
-    if (!pagesEl || tab === "settings" || to === "settings") return commit(to);
+    if (!pagesEl || tab === "settings" || to === "settings") {
+      commit(to);
+      tick().then(() => enter(document.querySelector(".page.on")));
+      return;
+    }
     const from = order(tab);
     mounted.add(to);
     sliding = true;
@@ -149,6 +161,7 @@
     );
   }
   let sliding = false;
+  $effect(() => enter(document.querySelector(".page.on"))); // the app has just started
   // "Build a deck" on a card: over to the Build tab, which starts the deck (BuildView).
   $effect(() => {
     if (buildWith.oracle) untrack(() => go("build"));

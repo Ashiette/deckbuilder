@@ -802,7 +802,6 @@ html[data-design="confluence"] .table .life::before {
   background: var(--seat);
   -webkit-mask: var(--drop4) center / 100% 100% no-repeat;
   mask: var(--drop4) center / 100% 100% no-repeat;
-  transition: transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 html[data-design="confluence"] .table .panel:nth-child(even) .life::before {
   -webkit-mask-image: var(--drop2);

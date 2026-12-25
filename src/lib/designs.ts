@@ -7,7 +7,7 @@ import type { Palette } from "$lib/api";
 import { accents, contrast, fit, GOAL, hsl, themeVars, type Rgb } from "./palette.ts";
 
 /** Designs made after Warren's reference pages: colours in KITS below, shared rules in designs/kit.css. */
-export type Kit = "ticket" | "construct" | "porcelain" | "recon" | "prism" | "signal" | "charge" | "katana" | "glide" | "breach" | "splice" | "orbit";
+export type Kit = "ticket" | "construct" | "porcelain" | "recon" | "prism" | "signal" | "charge" | "katana" | "glide" | "breach" | "splice" | "orbit" | "apogee" | "meridian" | "survey";
 export type Design = "khonsu" | "strata" | "phases" | "current" | "confluence" | "material" | Kit;
 export const DESIGNS: { id: Design; name: string }[] = [
   { id: "khonsu", name: "Khonsu" },
@@ -28,6 +28,9 @@ export const DESIGNS: { id: Design; name: string }[] = [
   { id: "breach", name: "Breach" },
   { id: "splice", name: "Splice" },
   { id: "orbit", name: "Orbit" },
+  { id: "apogee", name: "Apogee" },
+  { id: "meridian", name: "Meridian" },
+  { id: "survey", name: "Survey" },
 ];
 export const isDesign = (d: unknown): d is Design => DESIGNS.some((x) => x.id === d);
 
@@ -282,6 +285,21 @@ const KITS: Record<Kit, KitLook> = {
     dark: { page: [0, 4, 5], low: [0, 4, 10], high: [0, 4, 16], text: [0, 6, 95], fill: [354, 92, 64], on: [0, 40, 5], mark: [354, 95, 70] },
     light: { page: [0, 4, 91], low: [0, 8, 98], high: [0, 4, 85], text: [0, 8, 8], fill: [354, 82, 38], on: [0, 0, 100], mark: [354, 82, 34] },
     font: '"Exo 2 Variable", "Exo 2"', rs: "0.9", rp: "0.6", pill: "999px",
+  },
+  apogee: {
+    dark: { page: [220, 30, 2], low: [222, 14, 8], high: [222, 12, 14], text: [0, 0, 100], fill: [0, 0, 100], on: [0, 0, 0], mark: [32, 88, 68] },
+    light: { page: [250, 8, 90], low: [250, 10, 99], high: [250, 8, 84], text: [222, 40, 5], fill: [213, 100, 26], on: [0, 0, 100], mark: [17, 100, 30] },
+    font: '"Hanken Grotesk Variable", "Hanken Grotesk"', rs: "0.7", rp: "0.6", pill: "999px",
+  },
+  meridian: {
+    dark: { page: [194, 46, 7], low: [192, 32, 12], high: [192, 26, 18], text: [186, 24, 96], fill: [188, 82, 58], on: [194, 70, 8], mark: [186, 90, 66] },
+    light: { page: [190, 22, 89], low: [190, 32, 98], high: [190, 18, 83], text: [194, 60, 8], fill: [192, 88, 23], on: [0, 0, 100], mark: [192, 90, 21] },
+    font: '"Figtree Variable", Figtree', rs: "0.8", rp: "0.7", pill: "9px",
+  },
+  survey: {
+    dark: { page: [220, 28, 9], low: [218, 26, 13], high: [200, 26, 18], text: [50, 20, 97], fill: [48, 93, 53], on: [220, 40, 7], mark: [48, 94, 58] },
+    light: { page: [48, 14, 89], low: [48, 26, 97], high: [48, 14, 82], text: [220, 36, 9], fill: [220, 32, 11], on: [48, 95, 57], mark: [220, 36, 14] },
+    font: '"Jost Variable", Jost', rs: "0", rp: "0", pill: "0px",
   },
 };
 export const isKit = (d: Design): d is Kit => d in KITS;

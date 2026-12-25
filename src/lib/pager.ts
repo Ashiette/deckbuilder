@@ -23,6 +23,7 @@ export type PagerOptions = {
   back?: { el: () => HTMLElement | null; under: () => HTMLElement | null; done: () => void };
 };
 
+import { enter } from "$lib/enter";
 import { stillMotion } from "$lib/prefs.svelte";
 
 const EDGE = 24; // px from the screen edge left to the system
@@ -104,6 +105,7 @@ export function slide(node: HTMLElement, from: number, to: number, done: () => v
   const dir = to > from ? 1 : -1;
   startMoving();
   b.classList.add("peek");
+  enter(b);
   place(b, dir * w, false);
   b.getBoundingClientRect(); // start from there
   place(a, -dir * w, true);

@@ -90,7 +90,7 @@ html[data-design="splice"] :is(div.home .panel-name small, div.decks .rows .row 
   display: block;
   height: 9px;
   margin-top: 8px;
-  background: linear-gradient(90deg, var(--text) calc(var(--ready, 0) * 100%), var(--line-strong) 0);
+  background: linear-gradient(90deg, var(--text) calc(var(--ready, 0) * var(--sweep, 1) * 100%), var(--line-strong) 0);
   -webkit-mask: var(--slashes);
   mask: var(--slashes);
 }

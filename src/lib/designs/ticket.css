@@ -84,7 +84,7 @@ html[data-design="ticket"] div.home .rows .row img {
 html[data-design="ticket"] div.decks .rows .row .text::after {
   content: "";
   display: block;
-  width: calc(28% + 60% * var(--ready, 0));
+  width: calc(28% + 60% * var(--ready, 0) * var(--sweep, 1));
   max-width: 200px;
   height: 13px;
   margin-top: 7px;

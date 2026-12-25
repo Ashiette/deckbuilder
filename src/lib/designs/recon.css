@@ -94,7 +94,7 @@ html[data-design="recon"] div.decks .rows .row .text::after {
   display: block;
   height: 6px;
   margin-top: 8px;
-  background: linear-gradient(90deg, var(--red) calc(var(--ready, 0) * 100%), var(--line-strong) 0);
+  background: linear-gradient(90deg, var(--red) calc(var(--ready, 0) * var(--sweep, 1) * 100%), var(--line-strong) 0);
   -webkit-mask: repeating-linear-gradient(90deg, #000 0 3px, #0000 3px 5%);
   mask: repeating-linear-gradient(90deg, #000 0 3px, #0000 3px 5%);
 }

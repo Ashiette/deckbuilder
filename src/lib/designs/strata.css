@@ -378,7 +378,6 @@ html[data-design="strata"] .table .panel::before {
   height: calc(var(--life, 1) * 100%);
   border-radius: var(--lap) var(--lap) 0 0;
   background: hsl(var(--tint), 46%, 27%);
-  transition: height 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 html[data-design="strata"] .table .panel > .shade {
   display: none;

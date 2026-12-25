@@ -1,0 +1,520 @@
+/* How each design moves (the default look keeps its own few animations). One place says when: a page opened by a
+   tap gets `.enter` for a moment (lib/enter.ts; not after a finger swipe, the page is already in sight), a tab is
+   chosen, a deck opens, a turn or a life total changes on the table. Each design says how, with the --m-… below.
+   `translate`, `scale` and `rotate` rather than `transform`, which the designs use to place things. Short, played
+   once, none with Settings › Animations off or the system's reduced motion. */
+@property --life {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+@property --sweep {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-design="khonsu"], [data-design="construct"], .still) .page.enter .top .name strong,
+  html:not([data-design="khonsu"], [data-design="construct"], .still) .deck .hero h2 {
+    animation: var(--m-title);
+  }
+  html:not([data-design="khonsu"], [data-design="construct"], .still) .page.enter div.home .panel img {
+    animation: var(--m-art);
+  }
+  html:not([data-design="khonsu"], [data-design="construct"], .still) .page.enter div.home .panel-name {
+    animation: var(--m-name);
+  }
+  html:not([data-design="khonsu"], [data-design="construct"], .still) .page.enter div.home .play {
+    animation: var(--m-play, var(--m-item));
+  }
+  html:not([data-design="khonsu"], [data-design="construct"], .still) .page.enter :is(div.home .action, .rows .row, .lpanel, .ctile, .srow, .coll .ghead) {
+    animation: var(--m-item);
+    animation-delay: calc(var(--n, 6) * var(--m-step, 40ms) + 60ms);
+  }
+  .page.enter :is(.action, .row, .lpanel, .ctile, .srow, .ghead):nth-child(1) {
+    --n: 0;
+  }
+  .page.enter :is(.action, .row, .lpanel, .ctile, .srow, .ghead):nth-child(2) {
+    --n: 1;
+  }
+  .page.enter :is(.action, .row, .lpanel, .ctile, .srow, .ghead):nth-child(3) {
+    --n: 2;
+  }
+  .page.enter :is(.action, .row, .lpanel, .ctile, .srow, .ghead):nth-child(4) {
+    --n: 3;
+  }
+  .page.enter :is(.action, .row, .lpanel, .ctile, .srow, .ghead):nth-child(5) {
+    --n: 4;
+  }
+  .page.enter :is(.action, .row, .lpanel, .ctile, .srow, .ghead):nth-child(6) {
+    --n: 5;
+  }
+  .page.enter :is(.action, .row, .lpanel, .ctile, .srow, .ghead):nth-child(n + 7) {
+    --n: 6;
+  }
+  /* Gauges fill from nothing (the parts that show how ready a deck is multiply by --sweep). */
+  html[data-kit]:not([data-design="construct"], .still) .page.enter :is(div.home .panels, div.decks .rows) {
+    animation: m-sweep var(--m-fill, 900ms cubic-bezier(0.2, 0.7, 0.2, 1));
+  }
+  html:not([data-design="khonsu"], [data-design="construct"], .still) .tab.on .ic {
+    animation: var(--m-tab);
+  }
+  html:not([data-design="khonsu"], [data-design="construct"], .still) .table :is(.turn-pill, .delta) {
+    animation: var(--m-pill, var(--m-tab));
+  }
+  /* What shows a life total glides to its new value. */
+  html:not([data-design="khonsu"], .still) .table .panel {
+    transition: --life 480ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+@keyframes m-sweep {
+  from {
+    --sweep: 0;
+  }
+}
+/* The moves the designs share. */
+@keyframes m-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes m-up {
+  from {
+    opacity: 0;
+    translate: 0 var(--m-by, 18px);
+  }
+}
+@keyframes m-side {
+  from {
+    opacity: 0;
+    translate: var(--m-by, 28px) 0;
+  }
+}
+@keyframes m-grow {
+  from {
+    opacity: 0;
+    scale: var(--m-from, 0.92);
+  }
+}
+@keyframes m-wipe {
+  from {
+    clip-path: inset(-10% 100% -10% -4%);
+  }
+  to {
+    clip-path: inset(-10% -4% -10% -4%);
+  }
+}
+@keyframes m-drop {
+  from {
+    clip-path: inset(0 0 100% 0);
+    translate: 0 -14px;
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+/* Strata: sheets laid one on the other, from the bottom of the pile. */
+html[data-design="strata"] {
+  --m-ease: cubic-bezier(0.16, 0.9, 0.24, 1);
+  --m-title: m-up 420ms var(--m-ease) backwards;
+  --m-art: m-fade 380ms ease backwards;
+  --m-name: m-up 420ms var(--m-ease) 80ms backwards;
+  --m-item: m-strata 460ms var(--m-ease) backwards;
+  --m-step: 45ms;
+  --m-tab: m-up 260ms var(--m-ease);
+}
+@keyframes m-strata {
+  from {
+    opacity: 0;
+    translate: 0 64px;
+  }
+}
+/* Phases: things rise like a moon, slowly, one after the other. */
+html[data-design="phases"] {
+  --m-ease: cubic-bezier(0.22, 0.8, 0.3, 1);
+  --m-title: m-fade 700ms ease backwards;
+  --m-art: m-rise 760ms var(--m-ease) backwards;
+  --m-name: m-fade 600ms ease 260ms backwards;
+  --m-play: m-fade 520ms ease 160ms backwards;
+  --m-item: m-rise 560ms var(--m-ease) backwards;
+  --m-step: 70ms;
+  --m-tab: m-rise 380ms var(--m-ease);
+}
+@keyframes m-rise {
+  from {
+    opacity: 0;
+    translate: -10px 30px;
+    rotate: -5deg;
+  }
+}
+/* Current: letters open to their width, lines are drawn across the page. */
+html[data-design="current"] {
+  --m-ease: cubic-bezier(0.2, 0.7, 0.1, 1);
+  --m-title: m-stretch 520ms var(--m-ease) backwards;
+  --m-art: m-wipe 620ms var(--m-ease) backwards;
+  --m-name: m-wipe 560ms var(--m-ease) 100ms backwards;
+  --m-item: m-wipe 520ms var(--m-ease) backwards;
+  --m-step: 45ms;
+  --m-tab: m-widen 260ms var(--m-ease);
+}
+@keyframes m-stretch {
+  from {
+    font-stretch: 50%;
+    clip-path: inset(-10% 40% -10% 0);
+  }
+}
+@keyframes m-widen {
+  from {
+    scale: 0.4 1;
+  }
+}
+/* Confluence: drops that form and settle. */
+html[data-design="confluence"] {
+  --m-ease: cubic-bezier(0.2, 0.9, 0.25, 1);
+  --m-from: 0.72;
+  --m-title: m-up 460ms var(--m-ease) backwards;
+  --m-art: m-form 640ms var(--m-ease) backwards;
+  --m-name: m-up 460ms var(--m-ease) 140ms backwards;
+  --m-item: m-form 520ms var(--m-ease) backwards;
+  --m-step: 55ms;
+  --m-tab: m-form 320ms var(--m-ease);
+}
+@keyframes m-form {
+  0% {
+    opacity: 0;
+    scale: 0.7 0.86;
+  }
+  55% {
+    opacity: 1;
+    scale: 1.015 0.985;
+  }
+}
+/* Material: fade through, the emphasised easing, the tab's pill that opens sideways. */
+html[data-design="material"] {
+  --m-ease: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --m-from: 0.92;
+  --m-title: m-fade 300ms linear backwards;
+  --m-art: m-grow 400ms var(--m-ease) backwards;
+  --m-name: m-fade 300ms linear 100ms backwards;
+  --m-item: m-grow 400ms var(--m-ease) backwards;
+  --m-step: 20ms;
+  --m-tab: m-pill 300ms var(--m-ease);
+}
+@keyframes m-pill {
+  from {
+    clip-path: inset(0 32% round 16px);
+  }
+  to {
+    clip-path: inset(0 round 16px);
+  }
+}
+/* Ticket: printed line by line, the button stamped. */
+html[data-design="ticket"] {
+  --m-title: m-wipe 340ms steps(9) backwards;
+  --m-art: m-print 520ms steps(13) backwards;
+  --m-name: m-print 260ms steps(6) 420ms backwards;
+  --m-play: m-stamp 240ms cubic-bezier(0.3, 0, 0.2, 1) 200ms backwards;
+  --m-item: m-print 300ms steps(8) backwards;
+  --m-step: 70ms;
+  --m-fill: 900ms steps(22);
+  --m-tab: m-stamp 200ms cubic-bezier(0.3, 0, 0.2, 1);
+}
+@keyframes m-print {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes m-stamp {
+  from {
+    opacity: 0;
+    scale: 1.22;
+    rotate: -3deg;
+  }
+}
+/* Porcelain: hardly moving; it settles. */
+html[data-design="porcelain"] {
+  --m-by: 9px;
+  --m-ease: cubic-bezier(0.2, 0.6, 0.2, 1);
+  --m-title: m-up 640ms var(--m-ease) backwards;
+  --m-art: m-settle 900ms var(--m-ease) backwards;
+  --m-name: m-up 640ms var(--m-ease) 120ms backwards;
+  --m-item: m-up 560ms var(--m-ease) backwards;
+  --m-step: 50ms;
+  --m-tab: m-fade 320ms ease;
+}
+@keyframes m-settle {
+  from {
+    opacity: 0;
+    scale: 1.035;
+  }
+}
+/* Recon: a line scans down, text is typed, the gauge ticks up. */
+html[data-design="recon"] {
+  --m-title: m-wipe 380ms steps(10) backwards;
+  --m-art: m-scan 620ms linear backwards;
+  --m-name: m-wipe 380ms steps(14) 260ms backwards;
+  --m-item: m-wipe 340ms steps(16) backwards;
+  --m-step: 50ms;
+  --m-fill: 1000ms steps(20);
+  --m-tab: m-lock 260ms steps(3);
+}
+@keyframes m-scan {
+  0% {
+    clip-path: inset(0 0 100% 0);
+    filter: brightness(2.2) saturate(0.2);
+  }
+  70% {
+    clip-path: inset(0);
+    filter: brightness(1.4) saturate(0.4);
+  }
+  100% {
+    clip-path: inset(0);
+  }
+}
+@keyframes m-lock {
+  0%,
+  66% {
+    opacity: 0.2;
+    scale: 1.3;
+  }
+}
+/* Prism: light passes over the pearl, sheets float in. */
+html[data-design="prism"] {
+  --m-by: 14px;
+  --m-ease: cubic-bezier(0.2, 0.75, 0.2, 1);
+  --m-title: m-up 520ms var(--m-ease) backwards;
+  --m-art: m-settle 820ms var(--m-ease) backwards;
+  --m-name: m-up 520ms var(--m-ease) 120ms backwards;
+  --m-play: m-pearl 1000ms cubic-bezier(0.3, 0, 0.2, 1) backwards;
+  --m-item: m-up 520ms var(--m-ease) backwards;
+  --m-step: 55ms;
+  --m-tab: m-roll 460ms var(--m-ease);
+}
+@keyframes m-pearl {
+  from {
+    opacity: 0.2;
+    background-size: 320% 100%;
+    background-position: 100% 0;
+  }
+  to {
+    background-size: 100% 100%;
+    background-position: 0 0;
+  }
+}
+@keyframes m-roll {
+  from {
+    rotate: -140deg;
+    scale: 0.7;
+  }
+}
+/* Signal: the title comes up from behind the art; the rest arrives from the left, fast. */
+html[data-design="signal"] {
+  --m-by: -36px;
+  --m-ease: cubic-bezier(0.1, 0.8, 0.1, 1);
+  --m-title: m-stand 460ms var(--m-ease) backwards;
+  --m-art: m-fade 300ms ease backwards;
+  --m-name: none;
+  --m-item: m-side 400ms var(--m-ease) backwards;
+  --m-step: 40ms;
+  --m-tab: m-stand 240ms var(--m-ease);
+}
+@keyframes m-stand {
+  from {
+    clip-path: inset(0 0 100% 0);
+    translate: 0 100%;
+  }
+  to {
+    clip-path: inset(-6% 0 0 0);
+  }
+}
+/* Charge: tiles pop in, batteries fill. */
+html[data-design="charge"] {
+  --m-from: 0.9;
+  --m-ease: cubic-bezier(0.2, 0.85, 0.25, 1);
+  --m-title: m-fade 320ms ease backwards;
+  --m-art: m-settle 620ms var(--m-ease) backwards;
+  --m-name: m-fade 360ms ease 80ms backwards;
+  --m-item: m-grow 420ms var(--m-ease) backwards;
+  --m-step: 50ms;
+  --m-fill: 1200ms cubic-bezier(0.25, 0.6, 0.2, 1);
+  --m-tab: m-grow 280ms var(--m-ease);
+}
+/* Katana: drawn, then cut. */
+html[data-design="katana"] {
+  --m-ease: cubic-bezier(0.7, 0, 0.1, 1);
+  --m-title: m-wipe 460ms var(--m-ease) backwards;
+  --m-art: m-fade 420ms ease backwards;
+  --m-name: m-wipe 560ms var(--m-ease) 140ms backwards;
+  --m-play: m-slash 380ms var(--m-ease) 180ms backwards;
+  --m-item: m-side 360ms cubic-bezier(0.1, 0.8, 0.1, 1) backwards;
+  --m-by: 46px;
+  --m-step: 40ms;
+  --m-tab: m-side 200ms cubic-bezier(0.1, 0.8, 0.1, 1);
+}
+@keyframes m-slash {
+  from {
+    /* The blade of katana.css, point by point, closed on its left end. */
+    clip-path: polygon(0 0, 0 0, 0 5px, 0 5px, 0 calc(100% - 13px), 0 100%, 0 100%, 0 calc(100% - 5px), 0 calc(100% - 5px), 0 12px);
+  }
+}
+/* Glide: everything arrives along one long curve, dials come to their mark. */
+html[data-design="glide"] {
+  --m-by: 70px;
+  --m-ease: cubic-bezier(0.1, 0.75, 0.1, 1);
+  --m-title: m-side 760ms var(--m-ease) backwards;
+  --m-art: m-settle 900ms var(--m-ease) backwards;
+  --m-name: m-side 760ms var(--m-ease) 100ms backwards;
+  --m-item: m-side 640ms var(--m-ease) backwards;
+  --m-step: 45ms;
+  --m-fill: 1300ms cubic-bezier(0.2, 0.7, 0.1, 1);
+  --m-tab: m-widen 340ms var(--m-ease);
+}
+/* Breach: a signal that locks, in three jolts. */
+html[data-design="breach"] {
+  --m-title: m-jolt 300ms steps(1) backwards;
+  --m-art: m-jolt 300ms steps(1) backwards;
+  --m-name: m-wipe 260ms cubic-bezier(0.7, 0, 0.1, 1) 160ms backwards;
+  --m-play: m-ignite 520ms ease-out 120ms backwards;
+  --m-item: m-side 220ms cubic-bezier(0.1, 0.8, 0.1, 1) backwards;
+  --m-by: -22px;
+  --m-step: 45ms;
+  --m-fill: 700ms cubic-bezier(0.7, 0, 0.1, 1);
+  --m-tab: m-jolt 200ms steps(1);
+}
+@keyframes m-jolt {
+  0% {
+    clip-path: inset(0 0 70% 0);
+    translate: -9px 0;
+  }
+  30% {
+    clip-path: inset(42% 0 12% 0);
+    translate: 7px 0;
+  }
+  60% {
+    clip-path: inset(8% 0 30% 0);
+    translate: -3px 0;
+  }
+  90%,
+  100% {
+    clip-path: none;
+    translate: 0 0;
+  }
+}
+@keyframes m-ignite {
+  0% {
+    filter: brightness(0.25);
+  }
+  45% {
+    filter: brightness(1.45);
+  }
+}
+/* Splice: parts slotted into the rack. */
+html[data-design="splice"] {
+  --m-by: 26px;
+  --m-title: m-wipe 260ms steps(6) backwards;
+  --m-art: m-print 360ms steps(8) backwards;
+  --m-name: m-wipe 260ms steps(8) 160ms backwards;
+  --m-item: m-slot 240ms steps(5) backwards;
+  --m-step: 45ms;
+  --m-fill: 800ms steps(16);
+  --m-tab: m-slot 160ms steps(4);
+}
+@keyframes m-slot {
+  from {
+    opacity: 0;
+    translate: 0 -20px;
+  }
+}
+/* Orbit: rings turn into place, the picture opens like a lens. */
+html[data-design="orbit"] {
+  --m-from: 0.82;
+  --m-ease: cubic-bezier(0.2, 0.75, 0.15, 1);
+  --m-title: m-fade 500ms ease backwards;
+  --m-art: m-iris 760ms var(--m-ease) backwards;
+  --m-name: m-fade 460ms ease 260ms backwards;
+  --m-item: m-grow 440ms var(--m-ease) backwards;
+  --m-step: 50ms;
+  --m-fill: 1100ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  --m-tab: m-grow 320ms var(--m-ease);
+}
+@keyframes m-iris {
+  from {
+    clip-path: circle(8% at 50% 50%);
+    rotate: -24deg;
+  }
+  to {
+    clip-path: circle(71% at 50% 50%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-design="orbit"]:not(.still) .page.enter div.home .panel::before {
+    animation: m-turn 1100ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+}
+@keyframes m-turn {
+  from {
+    rotate: -120deg;
+  }
+}
+/* Apogee: the planet turns into the light; blocks rise from the horizon. */
+html[data-design="apogee"] {
+  --m-by: 46px;
+  --m-ease: cubic-bezier(0.15, 0.75, 0.15, 1);
+  --m-title: m-wipe 560ms var(--m-ease) backwards;
+  --m-art: m-dawn 1000ms var(--m-ease) backwards;
+  --m-name: m-up 560ms var(--m-ease) 140ms backwards;
+  --m-item: m-up 520ms var(--m-ease) backwards;
+  --m-step: 55ms;
+  --m-fill: 1200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  --m-tab: m-up 300ms var(--m-ease);
+}
+@keyframes m-dawn {
+  from {
+    clip-path: inset(96% 0 0 0 round 17px);
+    filter: brightness(1.9);
+  }
+  to {
+    clip-path: inset(0 round 17px);
+  }
+}
+/* Meridian: the globe lights up, the gauges climb to their value. */
+html[data-design="meridian"] {
+  --m-by: 12px;
+  --m-ease: cubic-bezier(0.2, 0.75, 0.2, 1);
+  --m-title: m-fade 480ms ease backwards;
+  --m-art: m-light 900ms var(--m-ease) backwards;
+  --m-name: m-up 480ms var(--m-ease) 200ms backwards;
+  --m-item: m-up 460ms var(--m-ease) backwards;
+  --m-step: 45ms;
+  --m-fill: 1200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  --m-tab: m-fade 300ms ease;
+}
+@keyframes m-light {
+  from {
+    opacity: 0;
+    scale: 0.9;
+    filter: brightness(0.3);
+  }
+}
+/* Survey: lines are ruled, dots light one by one. */
+html[data-design="survey"] {
+  --m-title: m-wipe 420ms cubic-bezier(0.6, 0, 0.2, 1) backwards;
+  --m-art: m-frame 560ms cubic-bezier(0.7, 0, 0.15, 1) backwards;
+  --m-name: m-wipe 420ms cubic-bezier(0.6, 0, 0.2, 1) 180ms backwards;
+  --m-item: m-wipe 420ms cubic-bezier(0.6, 0, 0.2, 1) backwards;
+  --m-step: 55ms;
+  --m-fill: 1200ms steps(30);
+  --m-tab: m-frame 260ms cubic-bezier(0.7, 0, 0.15, 1);
+}
+@keyframes m-frame {
+  from {
+    clip-path: inset(50%);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
