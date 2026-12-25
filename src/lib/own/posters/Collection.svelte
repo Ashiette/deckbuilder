@@ -5,6 +5,8 @@
   import { locale } from "$lib/i18n";
   import { press } from "$lib/press";
   import type { CollectionProps } from "../own.svelte";
+  import { screen } from "$lib/size.svelte";
+  import CardGrid from "../CardGrid.svelte";
   import Fit from "../Fit.svelte";
   import { animate, entrance } from "../tools";
 
@@ -27,14 +29,17 @@
       <i style:background={p.colour}></i><span><Fit text={p.name} font={"'Bebas Neue'"} max={84} min={40} lift={0.13} /></span><b>{p.n.toLocaleString(locale)}</b>
     </button>
     <div class="in" class:open={now === p.key} inert={now !== p.key}>
-      <div>{#if now === p.key}<div class="strip" data-noswipe use:deal onscroll={more}>
+      <div>{#if now === p.key}{#if screen.panes}<div class="many"><CardGrid cards={p.cards} {open} {hold} enter={{ opacity: 0, transform: "translateX(120px)" }} step={20} /></div>{:else}<div class="strip" data-noswipe use:deal onscroll={more}>
         {#each p.cards.slice(0, shown) as c (c.oracle_id)}<button use:press={() => hold(c)} onclick={() => open(c.oracle_id, p.cards.map((x) => x.oracle_id))}><img src={cardImage(c.scryfall_id, "normal")} alt={cn(c.name, c.oracle_id)} />{#if c.qty > 1}<b>×{c.qty}</b>{/if}</button>{/each}
-      </div>{/if}</div>
+      </div>{/if}{/if}</div>
     </div>
   {/each}
 </div>
 
 <style>
+  .many {
+    padding: 6px 4px 18px;
+  }
   .word {
     display: flex;
     align-items: center;

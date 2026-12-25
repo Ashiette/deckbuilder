@@ -560,7 +560,7 @@ export const en = {
   own: {
     themes: "Themes of Khonsu",
     designs: "Designs of their own",
-    designsSub: "On the phone: their own bar, Home, decks, collection and life totals",
+    designsSub: "Their own Home, decks, collection and life totals; on the phone, their own bar too",
     asList: "As a list",
     asDrawn: "As the design draws it",
     ready: "Ready to play",
@@ -2050,6 +2050,7 @@ export const en = {
     designSub: "The whole app's look: colours, type and shapes",
     theme: "Theme",
     themeSub: "Auto follows the system",
+    darkOnly: "This design is always dark",
     modes: { dark: "Dark", light: "Light", auto: "Auto" },
     size: "Interface size",
     sizeSub: "Text, buttons and pictures together",

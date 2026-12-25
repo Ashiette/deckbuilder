@@ -10,6 +10,7 @@
   import { t } from "$lib/i18n";
   import { readiness } from "$lib/moon";
   import { press } from "$lib/press";
+  import { stillMotion } from "$lib/prefs.svelte";
   import type { HomeProps } from "../own.svelte";
   import Fit from "../Fit.svelte";
   import { artOf, need, recordText } from "../tools";
@@ -20,19 +21,28 @@
   const said = $derived(need(deck));
   let strip: HTMLElement | undefined = $state();
   let raf = 0;
+  let scrolling = false, rest: ReturnType<typeof setTimeout> | undefined;
+  const byHand = () => ((scrolling = true), clearTimeout(rest), (rest = setTimeout(() => (scrolling = false), 700)));
   const onscroll = () => {
+    if (!scrolling) return;
+    byHand();
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(() => {
       const d = strip && decks[Math.round(strip.scrollTop / strip.clientHeight)];
       if (d && d.id !== sel) select(d.id);
     });
   };
+  // The deck changed from elsewhere (the names beside, the keys): its poster comes.
+  $effect(() => {
+    const i = at;
+    if (strip && strip.clientHeight && Math.round(strip.scrollTop / strip.clientHeight) !== i && !scrolling) strip.scrollTo({ top: i * strip.clientHeight, behavior: stillMotion() ? "auto" : "smooth" });
+  });
   onMount(() => void (strip && (strip.scrollTop = at * strip.clientHeight)));
   const from = $derived(Math.max(0, Math.min(decks.length - 9, at - 4)));
 </script>
 
 <div class="own">
-  <div class="posters" bind:this={strip} {onscroll}>
+  <div class="posters" role="group" bind:this={strip} {onscroll} onpointerdown={byHand} ontouchmove={byHand} onwheel={byHand}>
     {#each decks as d, i (d.id)}
       <button class="poster" use:press={() => hold(d)} onclick={() => open(d.id)}>
         <span class="name"><Fit text={d.name} font={"'Bebas Neue'"} max={210} min={46} lift={0.12} once={i === at ? String(d.id) : ""} /></span>
@@ -56,6 +66,27 @@
 <style>
   .own {
     position: relative;
+  }
+  /* Tablet and PC: the poster lies down, its figures and buttons beside it. */
+  :global(.wide) .own {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    align-items: end;
+  }
+  :global(.wide) .posters {
+    height: clamp(340px, 52vh, 560px);
+  }
+  :global(.wide) .dots {
+    display: none;
+  }
+  :global(.wide) .foot {
+    padding: 0 0 12px 24px;
+  }
+  :global(.wide) .foot .row {
+    flex-wrap: wrap;
+  }
+  :global(.wide) .foot .main {
+    flex: 1 0 100%;
   }
   .posters {
     height: min(118vw, 58vh);

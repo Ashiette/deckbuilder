@@ -40,6 +40,12 @@
   .own {
     padding: 8px 24px 0;
   }
+  :global(.wide) .own {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 8px 24px;
+    padding: 8px 4px 0;
+  }
   button {
     position: relative;
     display: block;

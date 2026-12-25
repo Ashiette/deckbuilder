@@ -1,5 +1,5 @@
 // The designs that are more than a look (rounds 44 and 45): each brings its own navigation, Home, Decks, deck,
-// Collection and life totals, as components in own/<id>/. On the phone they take the place of the usual parts
+// Collection and life totals, as components in own/<id>/. They take the place of the usual parts
 // of those screens; everything around them (search, filters, sheets, the plain lists) is the app's, and so are
 // the other screens and the larger layouts, which wear the design's colours and shapes (designs/<id>.css).
 import type { Component, Snippet } from "svelte";
@@ -75,6 +75,8 @@ export type OwnSet = {
   turn?: (a: Spot, b: Spot) => number;
   /** From one page to another when a tab is tapped; the pages slide without it. */
   change?: (from: HTMLElement, to: HTMLElement, i: number, j: number) => Promise<unknown>;
+  /** Its Home shows every deck already: no names under it on a tablet or PC. */
+  pool?: boolean;
   /** The number itself, where it moves in its own way. */
   Digits?: Component<{ value: number }>;
   /** Something over the whole table. */
@@ -90,6 +92,9 @@ const LOAD: Record<OwnDesign, () => Promise<{ default: OwnSet }>> = {
 };
 
 class Own {
+  /** Tablet, PC: the card shown beside the drawing (a deck's slot; a card of the collection), marked in its rows. */
+  slot = $state<number | null>(null);
+  card = $state<string | null>(null);
   id = $state<OwnDesign | null>(null);
   set = $state.raw<OwnSet | null>(null);
   /** Loads a design's parts; the usual ones show until they are there. */

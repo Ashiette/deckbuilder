@@ -148,7 +148,7 @@
     const from = order(tab);
     mounted.add(to);
     sliding = true;
-    const move = mine?.change;
+    const move = screen.size === "phone" || screen.size === "middle" ? own.set?.change : undefined; // a PC's tabs change faster (motion.css)
     if (move && !stillMotion()) return void tick().then(() => turnPage(move, from, order(to), () => commit(to)));
     tick().then(() =>
       slide(pagesEl!, from, order(to), () => {

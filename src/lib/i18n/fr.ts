@@ -551,7 +551,7 @@ const fr: Messages = {
   own: {
     themes: "Thèmes de Khonsu",
     designs: "Styles à part entière",
-    designsSub: "Sur le téléphone : leur propre barre, accueil, decks, collection et points de vie",
+    designsSub: "Leurs propres accueil, decks, collection et points de vie ; sur le téléphone, leur propre barre aussi",
     asList: "En liste",
     asDrawn: "Comme le style la dessine",
     ready: "Prêt à jouer",
@@ -2013,6 +2013,7 @@ const fr: Messages = {
     designSub: "L'apparence de toute l'application : couleurs, police et formes",
     theme: "Thème",
     themeSub: "Auto suit le système",
+    darkOnly: "Ce style est toujours sombre",
     modes: { dark: "Sombre", light: "Clair", auto: "Auto" },
     size: "Taille de l'interface",
     sizeSub: "Texte, boutons et images ensemble",

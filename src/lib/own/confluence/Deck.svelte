@@ -5,6 +5,7 @@
   import { cn } from "$lib/cardnames.svelte";
   import Hex from "$lib/Hex.svelte";
   import Pips from "$lib/Pips.svelte";
+  import { screen } from "$lib/size.svelte";
   import type { DeckProps } from "../own.svelte";
   import Rows from "../Rows.svelte";
   import Stage from "../Stage.svelte";
@@ -25,14 +26,14 @@
 </script>
 
 <div class="own">
-  <Stage height={330}>
+  {#if !screen.panes}<Stage height={330}>
     <Goo><i style="width:250px;height:250px;left:250px;top:-70px;background:var(--glass-strong)"></i><i style="width:104px;height:104px;left:-22px;top:122px;background:var(--a1)"></i></Goo>
     {#if deck.commanders[0]}<div class="blob"><img src={cardImage(deck.commanders[0].scryfall_id, "art_crop")} alt="" style:view-transition-name="deck-art" /></div>{/if}
     <div class="what">
       <h2>{deck.commanders.length ? deck.commanders.map((c) => cn(c.name, c.oracle_id)).join(" + ") : deck.name}</h2>
       <div><Pips identity={deck.color_identity} /><button onclick={history}>{recordText(record)} ›</button><Hex n={deck.bracket} size={30} /></div>
     </div>
-  </Stage>
+  </Stage>{/if}
   <div class="tools">{@render tools()}</div>
   {#if bring.length}
     <section class="bring">

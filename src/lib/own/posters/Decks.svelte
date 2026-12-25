@@ -5,6 +5,7 @@
   import { cardImage } from "$lib/api";
   import Hex from "$lib/Hex.svelte";
   import { press } from "$lib/press";
+  import { screen } from "$lib/size.svelte";
   import { scrollBox, tabActive } from "$lib/tabs";
   import { showCommander } from "$lib/theme.svelte";
   import type { DecksProps } from "../own.svelte";
@@ -54,7 +55,7 @@
     {#each decks as d, i (d.id)}
       {@const n = need(d)}
       <button class:on={i === at} use:press={() => hold(d)} onclick={() => open(d.id)}>
-        <span class="nm" style:view-transition-name={named === d.id ? "deck-name" : undefined}><Fit text={d.name} font={"'Bebas Neue'"} max={78} min={34} lift={0.14} /></span>
+        <span class="nm" style:view-transition-name={named === d.id ? "deck-name" : undefined}><Fit text={d.name} font={"'Bebas Neue'"} max={screen.wide ? 116 : 78} min={34} lift={0.14} /></span>
         <small>{recordText(d.record)} <b class={n.kind}>{n.text}</b></small>
         <span class="hex"><Hex n={d.bracket} size={32} /></span>
       </button>
@@ -93,6 +94,22 @@
   }
   .names {
     position: relative;
+  }
+  /* Tablet and PC: the names on the left, the picture clear on the right; pointing at a name brings its picture. */
+  :global(.wide) .behind div {
+    left: 47%;
+    height: calc(100dvh - var(--top-h, 0px) - 90px);
+    -webkit-mask: linear-gradient(90deg, transparent, #000 30%);
+    mask: linear-gradient(90deg, transparent, #000 30%);
+  }
+  :global(.wide) .behind div::after {
+    background: linear-gradient(90deg, var(--bg), transparent 50%);
+  }
+  :global(.wide) .names {
+    width: 46%;
+  }
+  :global(.wide) .names button {
+    height: 138px;
   }
   button {
     position: relative;

@@ -2,7 +2,7 @@
 // The palette (a tint hue and an accent hue) is computed in Rust from the art crop (palette.rs);
 // here it becomes CSS variables on <html> (palette.ts). Bracket, win/loss and mana colours never follow it.
 import { artPalette, deckTiles, keep, mostPlayedDecks, remember, type Palette } from "$lib/api";
-import { designStyle, designVars, isDesign, isKit, isOwn, lookOf, type Design } from "$lib/designs";
+import { designStyle, designVars, hasLight, isDesign, isKit, isOwn, lookOf, type Design } from "$lib/designs";
 import { moon } from "$lib/moon";
 
 export type Mode = "dark" | "light" | "auto";
@@ -42,6 +42,13 @@ class Theme {
   palette = $state<Palette>(DEFAULT_PALETTE);
   systemDark = $state(true);
   get dark() {
+    return this.darkIn(this.design);
+  }
+  /** Dark in this design? (The choice is kept while a design without a light look is worn.) */
+  darkIn(d: Design) {
+    return !hasLight(d) || this.chosenDark;
+  }
+  private get chosenDark() {
     return this.mode === "auto" ? this.systemDark : this.mode === "dark";
   }
 }

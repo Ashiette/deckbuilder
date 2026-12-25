@@ -108,8 +108,8 @@
 </script>
 
 <div class="own">
-  <Stage height={676}>
-    <svg class="lines" width="412" height="676" fill="none">
+  <Stage height={676} cut={398} beside={400}>
+    <svg class="lines" width="412" height="400" fill="none">
       <circle cx={CX} cy={CY} r={RO} stroke="var(--line-strong)" stroke-width="1.5" />
       <path id="ph-name" d="M{CX - 133} {CY}A133 133 0 0 0 {CX + 133} {CY}" />
       <text bind:this={nameEl} font-weight="600" font-size={(deck?.name.length ?? 0) > 22 ? 19 : 27} letter-spacing="-.4" text-anchor="middle" fill="var(--text)"><textPath href="#ph-name" startOffset="50%">{deck?.name ?? ""}</textPath></text>
@@ -126,6 +126,7 @@
         ><Moon size={BIG} share={readiness(d)} art={artOf(d)} dots={5} /></button>
       {/each}
     </div>
+    {#snippet below()}
     {#if deck && said}
       <div class="what" bind:this={whatEl}>
         <div class="row"><Pips identity={deck.color_identity} /><span>{recordText(deck.record)}</span><Hex n={deck.bracket} size={26} /></div>
@@ -142,6 +143,7 @@
     <button class="ring" style="left:40px" onclick={scan} aria-label={t.scan.title}><ScanLine size={20} /></button>
     <button class="ring" style="right:40px" onclick={log} aria-label={t.home.logGame}><Swords size={20} /></button>
     <button class="streak" onclick={history}>{deck ? streakText(results(deck.id)) : ""}</button>
+    {/snippet}
   </Stage>
 </div>
 

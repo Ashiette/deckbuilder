@@ -49,7 +49,7 @@
     const up = of(order[j]), down = deck, stage = poolEl?.closest<HTMLElement>("[data-stage]");
     if (busy || !up || !down || !stage) return;
     busy = true;
-    const s = stage.getBoundingClientRect(), r = (e.currentTarget as HTMLElement).getBoundingClientRect(), k = s.width / 412;
+    const s = stage.getBoundingClientRect(), r = (e.currentTarget as HTMLElement).getBoundingClientRect(), k = s.width / Number(stage.dataset.stage);
     const from: Box = { x: (r.left - s.left) / k, y: (r.top - s.top) / k, w: r.width / k, h: r.height / k }, side = from.x < 176 ? -1 : 1;
     order[j] = down.id;
     mid = up.id;
@@ -64,9 +64,10 @@
 </script>
 
 <div class="own">
-  <Stage height={716}>
+  <Stage height={716} cut={370} beside={390}>
     <Goo><i style="width:330px;height:330px;left:-90px;top:-130px;background:var(--glass-strong)"></i><i style="width:170px;height:170px;left:276px;top:222px;background:var(--a1)"></i><i style="width:90px;height:90px;left:352px;top:356px;background:var(--a1)"></i></Goo>
     <button class="blob" bind:this={bigEl} style:visibility={flying ? "hidden" : undefined} use:press={() => deck && hold(deck)} onclick={() => open(mid)} aria-label={deck?.name}><img src={src(deck)} alt="" /></button>
+    {#snippet below()}
     {#if deck && said}
       <div class="what" bind:this={whatEl}>
         <h2 style:font-size="{deck.name.length > 20 ? 25 : deck.name.length > 11 ? 33 : 42}px">{deck.name}</h2>
@@ -84,11 +85,12 @@
         <div bind:this={poolEl}>
           {#each order as id, j (j)}
             {@const d = of(id)}
-            {#if d}<button class="small" style="left:{27 + j * 74}px;top:{j % 2 ? 66 : 36}px" style:visibility={flying?.down.id === id ? "hidden" : undefined} use:press={() => hold(d)} onclick={(e) => swap(j, e)} aria-label={t.home.show(d.name)}><img src={src(d)} alt="" /></button>{/if}
+            {#if d}<button class="small" style="left:{27 + j * 74}px;top:{j % 2 ? 66 : 36}px" style:visibility={flying?.down.id === id ? "hidden" : undefined} use:press={() => hold(d)} onclick={(e) => swap(j, e)} aria-label={t.home.show(d.name)} title={d.name}><img src={src(d)} alt="" /></button>{/if}
           {/each}
         </div>
       </div>
     </div>
+    {/snippet}
     {#if flying}
       {#each [["b", flying.down, flying.b], ["a", flying.up, flying.a]] as const as [k, d, b] (k)}<span class="fly" style="left:{b.x}px;top:{b.y}px;width:{b.w}px;height:{b.h}px"><img src={src(d)} alt="" /></span>{/each}
     {/if}

@@ -2,7 +2,7 @@
   // A pool: the more a deck is played, the larger its drop. They push each other; a sideways drag moves one.
   import { untrack } from "svelte";
   import { cardImage } from "$lib/api";
-  import { t } from "$lib/i18n";
+  import { stillMotion } from "$lib/prefs.svelte";
   import type { DecksProps } from "../own.svelte";
   import Stage from "../Stage.svelte";
   import { artOf, clamp, finger, loop, need, type Spot } from "../tools";
@@ -12,21 +12,35 @@
   type Drop = { id: number; x: number; y: number; hx: number; hy: number; vx: number; vy: number; r: number; held: boolean };
   let drops = $state.raw<Drop[]>([]);
   let H = $state(560);
+  // On a tablet or PC the pool is as wide as the page, at its real size, and its drops a little larger.
+  let room = $state(0);
+  const W = $derived(room >= 600 ? room : 412);
+  let frame = $state(0);
+  /** Where a drop is now (it moves without being replaced). */
+  const spot = (o: Drop) => (void frame, { x: o.x - o.r, y: o.y - o.r });
   let awake = 0;
   $effect(() => {
-    const list = decks.map((d) => ({ id: d.id, r: 38 + Math.min(50, d.record.games * 4.2) }));
+    const wide = W > 412, across = W;
+    // On a wide page the drops grow until they fill about half of what is seen.
+    const area = decks.reduce((n, d) => n + (100 + Math.min(100, d.record.games * 8.4)) ** 2, 0);
+    const big = wide ? clamp(Math.sqrt((W * window.innerHeight * 0.52) / Math.max(1, area)), 1, 1.9) : 1;
+    const list = decks.map((d) => ({ id: d.id, r: (38 + Math.min(50, d.record.games * 4.2)) * big }));
     untrack(() => {
       // Row after row, then the drops settle by themselves.
       const out: Drop[] = [];
-      let x = 0, y = 0, tall = 0;
+      let x = 0, y = 0, tall = 0, row: Drop[] = [];
+      const centre = () => wide && row.forEach((o) => (o.x = o.hx = o.hx + (across - x) / 2 - 8));
       for (const { id, r } of list) {
-        if (x + 2 * r + 24 > 412) ((x = 0), (y += tall), (tall = 0));
+        if (x + 2 * r + 24 > across) (centre(), (row = []), (x = 0), (y += tall), (tall = 0));
         const was = drops.find((d) => d.id === id), hx = x + r + 16 + (out.length % 3) * 6, hy = y + r + 14;
-        out.push(was ? { ...was, r } : { id, r, x: hx, y: hy, hx, hy, vx: 0, vy: 0, held: false });
+        const o = was && !wide ? { ...was, r } : { id, r, x: hx, y: hy, hx, hy, vx: 0, vy: 0, held: false };
+        out.push(o);
+        row.push(o);
         x += 2 * r + 20;
         tall = Math.max(tall, 2 * r + 34);
       }
-      H = Math.max(480, y + tall + 30);
+      centre();
+      H = Math.max(wide ? window.innerHeight - 190 : 480, y + tall + 30);
       drops = out;
       for (let i = 0; i < 120; i++) step();
       drops = [...drops];
@@ -42,10 +56,10 @@
       for (const b of drops) {
         if (a === b) continue;
         const dx = a.x - b.x, dy = a.y - b.y, q = Math.hypot(dx, dy) || 1, m = a.r + b.r + 16;
-        if (q < m) ((a.vx += (dx / q) * (m - q) * 0.06), (a.vy += (dy / q) * (m - q) * 0.06));
+        if (q < m) ((a.vx += (dx / q) * (m - q) * 0.06), (a.vy += (dy / q) * (m - q) * 0.06), (a.hx = clamp(a.hx + (dx / q) * (m - q) * 0.1, a.r + 10, W - 10 - a.r)), (a.hy = clamp(a.hy + (dy / q) * (m - q) * 0.1, a.r + 6, H - 20 - a.r))); // pushed away, it stays there
       }
       if (a.x < a.r + 10) a.vx += (a.r + 10 - a.x) * 0.05;
-      if (a.x > 402 - a.r) a.vx -= (a.x - 402 + a.r) * 0.05;
+      if (a.x > W - 10 - a.r) a.vx -= (a.x - W + 10 + a.r) * 0.05;
       if (a.y < a.r + 6) a.vy += (a.r + 6 - a.y) * 0.05;
       if (a.y > H - 20 - a.r) a.vy -= (a.y - H + 20 + a.r) * 0.05;
       a.vx *= 0.9;
@@ -61,13 +75,18 @@
     loop(() => {
       if (awake <= 0) return;
       awake = step() > 0.03 || drops.some((d) => d.held) ? 60 : awake - 1;
-      drops = [...drops];
+      frame++;
     }),
   );
   const touch = (o: Drop) => ({
     start: () => ((o.held = true), (awake = 60)),
-    move: (p: Spot) => ((o.x = clamp(p.x, 20, 392)), (o.y = clamp(p.y, 20, H - 20))),
-    end: () => ((o.held = false), (o.hx = o.x), (o.hy = o.y)),
+    move: (p: Spot) => ((o.x = clamp(p.x, 20, W - 20)), (o.y = clamp(p.y, 20, H - 20)), frame++),
+    end: () => {
+      ((o.held = false), (o.hx = o.x), (o.hy = o.y));
+      // Without animations the others make room at once.
+      if (stillMotion()) for (let i = 0; i < 600 && (step() > 0.03 || i < 5); i++);
+      frame++;
+    },
     tap: () => ((o.held = false), open(o.id)),
     hold: () => {
       o.held = false;
@@ -77,14 +96,14 @@
   });
 </script>
 
-<div class="own" data-noswipe>
-  <Stage height={H}>
-    <Goo>{#each drops as o (o.id)}<i style="width:{2 * o.r + 18}px;height:{2 * o.r + 18}px;background:var({decks.find((d) => d.id === o.id)?.planned ? '--a1' : '--glass-strong'});transform:translate({o.x - o.r - 9}px,{o.y - o.r - 9}px)"></i>{/each}</Goo>
+<div class="own" data-noswipe bind:clientWidth={room}>
+  <Stage height={H} width={W}>
+    <Goo>{#each drops as o (o.id)}<i style="width:{2 * o.r + 18}px;height:{2 * o.r + 18}px;background:var({decks.find((d) => d.id === o.id)?.planned ? '--a1' : '--glass-strong'});transform:translate({spot(o).x - 9}px,{spot(o).y - 9}px)"></i>{/each}</Goo>
     {#each drops as o (o.id)}
       {@const d = decks.find((x) => x.id === o.id)}
       {#if d}
         {@const n = need(d)}
-        <button class="drop" use:finger={touch(o)} onkeydown={(e) => e.key === "Enter" && open(d.id)} style:width="{2 * o.r}px" style:height="{2 * o.r}px" style:transform="translate({o.x - o.r}px, {o.y - o.r}px)">
+        <button class="drop" use:finger={touch(o)} onkeydown={(e) => e.key === "Enter" && open(d.id)} style:width="{2 * o.r}px" style:height="{2 * o.r}px" style:transform="translate({spot(o).x}px, {spot(o).y}px)">
           <span class="pic">{#if artOf(d)}<img src={cardImage(artOf(d)!, "art_crop")} alt="" draggable="false" style:view-transition-name={named === d.id ? "deck-art" : undefined} />{/if}</span>
           <span class="tag" style:max-width="{Math.max(110, 2 * o.r + 26)}px">{d.name}{#if n.kind !== "here"}<b class={n.kind}>{n.text}</b>{/if}</span>
         </button>

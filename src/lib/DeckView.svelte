@@ -49,6 +49,7 @@
   import { SvelteSet } from "svelte/reactivity";
   import { scrollBox, tabActive } from "$lib/tabs";
   import { own } from "$lib/own/own.svelte";
+  import { byKind } from "$lib/own/tools";
   import Rows from "@lucide/svelte/icons/rows-3";
   import { showCommander, theme } from "$lib/theme.svelte";
   import { moon, readiness } from "$lib/moon";
@@ -211,8 +212,27 @@
   // A design of its own shows the deck its way (lib/own); the plain list is one tap away, and does the rest.
   let asList = $state<boolean>(remember("own.cardList", false));
   $effect(() => keep("own.cardList", asList));
-  const ownable = $derived(screen.size === "phone" ? own.set : null);
+  const ownable = $derived(short ? null : own.set);
   const mine = $derived(asList || picker.on || onlyNotHere ? null : ownable);
+  // Beside a design's own list the pane shows the card tapped, and the arrows follow the rows as they are drawn.
+  $effect(() => {
+    if (mine && panes && active()) own.slot = shownId;
+    return () => void (own.slot = null);
+  });
+  const usual = $derived.by(() => {
+    const s = deck?.slots ?? [];
+    return [...s.filter((x) => x.board === "commander"), ...byKind(s.filter((x) => x.board !== "commander")).flatMap((k) => k.slots)];
+  });
+  $effect(() => {
+    if (mine && panes) focusOrder = usual;
+  });
+  function openOwn(s: SlotView) {
+    const all = deck!.slots;
+    const drawn = [...(deckEl?.querySelectorAll<HTMLElement>(".own [data-slot]") ?? [])].flatMap((e) => all.find((x) => x.slot_id === Number(e.dataset.slot)) ?? []);
+    focusOrder = drawn.some((x) => x.slot_id === s.slot_id) ? drawn : usual;
+    if (panes) focusId = s.slot_id;
+    else fullDetail = s.oracle_id;
+  }
   const toggleList = () => (mine ? (asList = true) : ((asList = onlyNotHere = false), picker.stop()));
   const results = $derived([...deckGames].sort((a, b) => b.played_at - a.played_at).map((g) => g.result));
   const counts = $derived.by(() => {
@@ -397,6 +417,8 @@
   </nav>
 {/snippet}
 
+<!-- PC: the actions are in the row above already. -->
+{#snippet none()}{/snippet}
 {#snippet chips()}
   <div class="chips">
     <button class="pill" onclick={() => openRecon(deckId)} title={t.recon.openSub}><Radar size={15} /> {t.recon.open}</button>
@@ -548,10 +570,10 @@
                   {record}
                   results={results}
                   {pullable}
-                  open={(s) => ((focusOrder = deck!.slots), (fullDetail = s.oracle_id))}
+                  open={openOwn}
                   gather={() => (gathering = true)}
                   history={() => (history = true)}
-                  tools={chips}
+                  tools={pc ? none : chips}
                 />
               {:else}
                 {#if !pc}{@render chips()}{/if}
@@ -776,6 +798,11 @@
     inset: 40% 0 0;
     background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--bg) 92%, transparent) 75%);
     pointer-events: none;
+  }
+  /* By day the art fades sooner: the dark name lies on the page's colour, whatever the picture. */
+  :global(html[data-design="khonsu"][data-theme="light"]) .hero:not(.pc, .in-pane)::after {
+    inset: 22% 0 0;
+    background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--bg) 86%, transparent) 36%, color-mix(in srgb, var(--bg) 95%, transparent) 75%);
   }
   .hero-text {
     position: absolute;

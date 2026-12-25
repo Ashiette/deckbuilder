@@ -9,7 +9,7 @@ import { accents, contrast, fit, GOAL, hsl, themeVars, type Rgb } from "./palett
 /** Designs made after Warren's reference pages: colours in KITS below, shared rules in designs/kit.css. ("recon" is not a
  *  design to choose: it is the table opened from Recon.) */
 export type Kit = "construct" | "porcelain" | "recon" | "signal" | "charge" | "katana" | "orbit" | "apogee" | "meridian" | "survey";
-/** Designs with their own screens and logic (lib/own), on the phone; "posters" is Signal's: it wears the simple Signal elsewhere. */
+/** Designs with their own screens and logic (lib/own); "posters" is Signal's: it wears the simple Signal elsewhere. */
 export type OwnDesign = "phases" | "confluence" | "construct" | "posters" | "orbit";
 export type Design = "khonsu" | "strata" | "phases" | "confluence" | "material" | "posters" | Kit;
 const OWN: readonly Design[] = ["phases", "confluence", "construct", "posters", "orbit"];
@@ -34,6 +34,10 @@ export const DESIGNS: { id: Design; name: string }[] = [
   { id: "posters", name: "Signal" },
   { id: "orbit", name: "Orbit" },
 ];
+/** The designs with a light look too. The others lose what they are by day (Confluence's drops no longer show where
+ *  they join, Orbit's white is lost on its ring, Signal's orange turns brown): always dark, and Settings offers no choice. */
+const LIGHT: readonly Design[] = ["khonsu", "strata", "material", "porcelain", "signal", "charge", "katana", "apogee", "meridian", "survey", "construct", "phases"];
+export const hasLight = (d: Design) => LIGHT.includes(d);
 export const isDesign = (d: unknown): d is Design => DESIGNS.some((x) => x.id === d);
 
 type C = [h: number, s: number, l: number];

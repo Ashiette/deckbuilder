@@ -79,7 +79,7 @@
 </script>
 
 <div class="own" use:entrance={() => void tween(900, (k) => (born = k))}>
-  <Stage height={646}>
+  <Stage height={646} cut={414} beside={414}>
     <div class="ring" use:finger={touch} data-noswipe>
       <svg width="412" height="412" fill="none" aria-hidden="true">
         <g style:transform="rotate({-pos * PER}rad)" style:transform-origin="{CX}px {CY}px">
@@ -96,6 +96,7 @@
       </svg>
       <button class="pic" aria-label={deck.name} onkeydown={(e) => (e.key === "Enter" ? open(deck.id) : e.key === "ArrowRight" ? settle(Math.round(pos) + 1) : e.key === "ArrowLeft" && settle(Math.round(pos) - 1))}>{#if artOf(deck)}<img bind:this={picEl} src={cardImage(artOf(deck)!, "art_crop")} alt="" draggable="false" />{/if}</button>
     </div>
+    {#snippet below()}
     <div class="what">
       <h2 style:font-size="{deck.name.length > 22 ? 25 : deck.name.length > 12 ? 32 : 42}px">{deck.name}</h2>
       <div class="row"><Pips identity={deck.color_identity} /><span>{recordText(deck.record)}</span><Hex n={deck.bracket} size={27} /></div>
@@ -103,6 +104,7 @@
     </div>
     <div class="acts"><button class="main" onclick={play}><Play size={18} /> {live ? t.home.continueGame : t.home.playGame}</button><button class="rd" onclick={scan} aria-label={t.scan.title}><ScanLine size={19} /></button><button class="rd" onclick={log} aria-label={t.home.logGame}><Swords size={19} /></button></div>
     <button class="streak" onclick={history}><b class:miss={games[0] === "loss"}>{streakText(games)}</b>{#if games.length}<small>{t.own.innerRing}</small>{/if}</button>
+    {/snippet}
   </Stage>
 </div>
 

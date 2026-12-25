@@ -45,6 +45,46 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* Tablet and PC: a drawing, and beside it what it draws in words; the drawing stays while the list scrolls. */
+.wide .own {
+  --own-x: 0px;
+}
+.wide .own.duo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.wide .own.duo > .draw {
+  position: sticky;
+  top: var(--content-top, 0px);
+}
+@media (min-width: 1200px) {
+  .wide .own.split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 24px;
+    align-items: start;
+  }
+  .wide .own.split > .draw {
+    position: sticky;
+    top: var(--content-top, 0px);
+  }
+}
+@media (hover: hover) {
+  .own :is(.deckrows, .ownrows) button:hover {
+    background: var(--glass);
+  }
+  .own [data-noswipe] {
+    cursor: grab;
+  }
+  .own [data-noswipe]:active {
+    cursor: grabbing;
+  }
+  .own .cardgrid button:hover img {
+    filter: brightness(1.12);
+  }
+}
 .own h2,
 .own h3,
 .own p {

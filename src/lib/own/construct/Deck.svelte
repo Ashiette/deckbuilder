@@ -3,6 +3,7 @@
   import { cardImage } from "$lib/api";
   import Pips from "$lib/Pips.svelte";
   import { locale, t } from "$lib/i18n";
+  import { screen } from "$lib/size.svelte";
   import type { DeckProps } from "../own.svelte";
   import Fit from "../Fit.svelte";
   import Rows from "../Rows.svelte";
@@ -23,11 +24,12 @@
 </script>
 
 <div class="own">
-  <Stage height={440}>
-    {#if deck.commanders[0]}<div class="pic"><img src={cardImage(deck.commanders[0].scryfall_id, "art_crop")} alt="" style:view-transition-name="deck-art" /></div>{/if}
-    <svg width="412" height="216" fill="none" aria-hidden="true"><path d="M248 0L170 216" stroke="var(--muted)" stroke-dasharray="2 4" /></svg>
+  <!-- With the commander beside it (tablet, PC), only the lower part: the name, what is here, the curve. -->
+  <Stage height={screen.panes ? 236 : 440}><div class="page" class:low={screen.panes}>
+    {#if deck.commanders[0] && !screen.panes}<div class="pic"><img src={cardImage(deck.commanders[0].scryfall_id, "art_crop")} alt="" style:view-transition-name="deck-art" /></div>{/if}
+    {#if !screen.panes}<svg width="412" height="216" fill="none" aria-hidden="true"><path d="M248 0L170 216" stroke="var(--muted)" stroke-dasharray="2 4" /></svg>{/if}
     <i class="hl" style="top:206px"></i><i class="hl" style="top:296px"></i><i class="nd" style="left:24px;top:206px"></i><i class="nd" style="left:388px;top:206px"></i>
-    <button class="spec" onclick={history}><Pips identity={deck.color_identity} /><Spec lines={[[t.own.won, record.wins], [t.own.lost, record.losses], [t.own.bracket, deck.bracket], [t.own.missing, counts.missing, counts.missing ? "miss" : ""], [t.own.inDecks, counts.other_deck, counts.other_deck ? "other" : ""], [t.own.inBoxes, counts.in_box, counts.in_box ? "box" : ""]]} /></button>
+    {#if !screen.panes}<button class="spec" onclick={history}><Pips identity={deck.color_identity} /><Spec lines={[[t.own.won, record.wins], [t.own.lost, record.losses], [t.own.bracket, deck.bracket], [t.own.missing, counts.missing, counts.missing ? "miss" : ""], [t.own.inDecks, counts.other_deck, counts.other_deck ? "other" : ""], [t.own.inBoxes, counts.in_box, counts.in_box ? "box" : ""]]} /></button>{/if}
     <div class="name"><Fit text={deck.name} font={"'Gasoek One'"} max={74} min={26} {share} once={String(deck.id)} /></div>
     <div class="measure"><Bar {share} tag={t.own.ofHere(nHere)} /></div>
     <div class="curve">
@@ -36,7 +38,7 @@
       {/each}
       {#if curve.average}<span class="avg" style:left="{Math.max(0, Math.min(6.6, curve.average - 0.5)) * 52}px"><em class:flip={curve.average > 4.6}>{t.own.average(curve.average.toLocaleString(locale, { maximumFractionDigits: 1 }))}</em></span>{/if}
     </div>
-  </Stage>
+  </div></Stage>
   <div class="tools">{@render tools()}</div>
   <div class="list">
     {#if pick !== null}<Rows slots={curve.list.filter((s) => curve.at(s) === pick)} {open} enter={line} />
@@ -48,6 +50,14 @@
 </div>
 
 <style>
+  .page {
+    position: absolute;
+    inset: 0;
+  }
+  .low {
+    top: -204px;
+    height: 440px;
+  }
   .own {
     --thumb-w: 62px;
     --thumb-h: 40px;

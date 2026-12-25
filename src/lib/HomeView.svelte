@@ -34,6 +34,7 @@
   import DeckMenu from "$lib/DeckMenu.svelte";
   import { screen } from "$lib/size.svelte";
   import { own } from "$lib/own/own.svelte";
+  import DeckRows from "$lib/own/DeckRows.svelte";
   import { resultsByDeck } from "$lib/own/tools";
 
   type Tab = "collection" | "decks" | "build" | "lists" | "import" | "settings";
@@ -69,7 +70,8 @@
   let latestOf = $state<number | null>(null);
 
   // A design of its own draws the decks and "Play a game" itself (lib/own); it also shows each deck's games.
-  const mine = $derived(screen.size === "phone" ? own.set : null);
+  const mine = $derived(screen.size === "short" ? null : own.set);
+  const show = (id: number) => void (front = Math.max(0, panels.findIndex((d) => d.id === id)));
   let played = $state.raw<Game[]>([]);
   $effect(() => {
     void data;
@@ -240,14 +242,13 @@
   <span class="pull-dot"><RefreshCw size={20} /></span>
 </div>
 {#if pullNote}<p class="pull-note" role="status">{pullNote}</p>{/if}
-<div class="home" class:wide class:middle class:short class:pulling={pulled > 0} class:back={pulled === 0} style:--d="{pulled}px" use:pullRefresh={{ onpull: (d) => (pulled = d), onrefresh: refresh }}>
-  {#if error}<p class="error">{error}</p>{/if}
-  {#if data}
-    {#if mine && frontDeck}
+<!-- A design's own Home (lib/own): above everything on the phone, in the wide column elsewhere. -->
+{#snippet ownHome()}
+  {#if mine && frontDeck}
       <mine.Home
         decks={panels}
         sel={frontDeck.id}
-        select={(id) => (front = Math.max(0, panels.findIndex((d) => d.id === id)))}
+        select={show}
         open={openDeck}
         hold={(d) => (held = d)}
         play={onplay}
@@ -257,9 +258,20 @@
         history={() => ((latestOf = frontDeck.id), (history = true))}
         {results}
       />
-    {/if}
+  {/if}
+{/snippet}
+<div class="home" class:wide class:middle class:short class:pulling={pulled > 0} class:back={pulled === 0} style:--d="{pulled}px" use:pullRefresh={{ onpull: (d) => (pulled = d), onrefresh: refresh }}>
+  {#if error}<p class="error">{error}</p>{/if}
+  {#if data}
+    {#if !wide}{@render ownHome()}{/if}
     <div class="main-col">
-      {#if !mine}
+      {#if wide && mine && frontDeck}
+        <section class="a-own">
+          {@render ownHome()}
+          {#if !mine.pool && panels.length > 1}<div class="own picks"><DeckRows compact decks={panels} on={frontDeck.id} open={show} hold={(d) => (held = d)} /></div>{/if}
+        </section>
+      {/if}
+      {#if !mine || wide}
       <section class="collection a-coll">
         <button class="title-row" onclick={() => go("collection")}>
           <h2>{t.home.collection}</h2>
@@ -616,6 +628,17 @@
   .home.short:not(.wide) .main-col,
   .home.short:not(.wide) .side-col {
     display: contents;
+  }
+  .a-own {
+    grid-area: own;
+    --own-x: 0px;
+    min-width: 0;
+  }
+  .picks {
+    margin-top: 12px;
+  }
+  .home.middle:has(.a-own) {
+    grid-template-areas: "own own" "coll coll" "actions actions" "recent recent" "games pending" "drops drops";
   }
   .a-coll {
     grid-area: coll;

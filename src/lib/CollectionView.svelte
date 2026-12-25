@@ -208,7 +208,14 @@
   const ck = (key: string) => `${groupBy}:${key}`;
   // Every card on screen in order (folded groups left out), each with its place: arrows, swipes and the
   // card details go through them. A card can be there more than once (split multicolour, several sets).
-  const flat = $derived(groups.flatMap((g) => (collapsed[ck(g.key)] ? [] : g.dividers.flatMap((d) => d.cards))));
+  // In a design's own drawing: the cards of the colour it shows, in its order.
+  let drawn = $state.raw<string[] | null>(null);
+  const flat = $derived.by(() => {
+    if (!mine) return groups.flatMap((g) => (collapsed[ck(g.key)] ? [] : g.dividers.flatMap((d) => d.cards)));
+    const by = new Map(visible.map((e) => [e.oracle_id, e]));
+    const list = drawn?.flatMap((o) => by.get(o) ?? []) ?? [];
+    return list.length ? list : (piles[0]?.cards ?? []);
+  });
   const starts = $derived.by(() => {
     const m = new Map<string, number>();
     let n = 0;
@@ -234,7 +241,7 @@
   // A design of its own shows the collection by colour, its way (lib/own); the groups are one tap away.
   let asList = $state<boolean>(remember("own.cards", false));
   $effect(() => keep("own.cards", asList));
-  const ownable = $derived(screen.size === "phone" ? own.set : null);
+  const ownable = $derived(screen.size === "short" ? null : own.set);
   const mine = $derived(asList ? null : ownable);
   let openList = $state<string[] | null>(null);
   const piles = $derived.by((): ColourPile[] => {
@@ -269,22 +276,32 @@
   const paneEntry = $derived(paneAt >= 0 ? flat[paneAt] : null);
   const canStep = (dir: 1 | -1) => paneAt + dir >= 0 && paneAt + dir < flat.length;
   let cardsEl: HTMLElement | undefined = $state();
+  let ownEl: HTMLElement | undefined = $state();
   async function focusTo(i: number) {
     if (i < 0 || i >= flat.length) return;
     focusHint = i;
     focusId = flat[i].oracle_id;
     await tick();
-    cardsEl?.querySelector(`[data-i="${i}"]`)?.scrollIntoView({ block: "nearest" });
+    (mine ? ownEl : cardsEl)?.querySelector(`[data-i="${i}"]`)?.scrollIntoView({ block: "nearest" });
   }
   const step = (dir: 1 | -1) => focusTo(paneAt + dir);
   function tap(i: number) {
     if (panes) focusTo(i);
     else open = flat[i].oracle_id;
   }
+  function openOwn(o: string, list: string[]) {
+    if (!panes) return void ((openList = list), (open = o));
+    drawn = list;
+    focusTo(Math.max(0, flat.findIndex((e) => e.oracle_id === o)));
+  }
+  $effect(() => {
+    if (mine && panes && active()) own.card = focusAt >= 0 ? focusId : null;
+    return () => void (own.card = null);
+  });
   // ↑ / ↓ in the grid: the card in the next row nearest to this one's column.
   function vertical(dir: 1 | -1) {
     if (view === "list") return step(dir);
-    const tiles = [...(cardsEl?.querySelectorAll<HTMLElement>("[data-i]") ?? [])];
+    const tiles = [...((mine ? ownEl : cardsEl)?.querySelectorAll<HTMLElement>("[data-i]") ?? [])];
     const cur = tiles.find((t) => Number(t.dataset.i) === paneAt)?.getBoundingClientRect();
     if (!cur) return step(dir);
     const cx = cur.left + cur.width / 2;
@@ -489,7 +506,7 @@
         {#if pc}
           {@render sourceSwitch()}
           <button class="pill" onclick={() => (showGroup = true)}><ArrowUpDown size={14} /> {GROUP_LABEL(groupBy)} ▾</button>
-          {#if view === "grid" && !screen.finger}
+          {#if view === "grid" && !mine && !screen.finger}
             <span class="size">
               <button onclick={() => setAcross(across + 1)} aria-label={tc.smaller}><Minus size={14} /></button>
               {tc.across(across)}
@@ -498,8 +515,9 @@
           {/if}
         {/if}
         <div class="seg view" role="group" aria-label={tc.view}>
-          <button class:on={view === "grid"} onclick={() => (view = "grid")} aria-label={tc.grid}><LayoutGrid size={16} /></button>
-          <button class:on={view === "list"} onclick={() => (view = "list")} aria-label={tc.list}><ListIcon size={16} /></button>
+          {#if ownable}<button class:on={!!mine} onclick={() => (asList = false)} aria-label={t.own.asDrawn} title={t.own.asDrawn}><Shapes size={16} /></button>{/if}
+          <button class:on={!mine && view === "grid"} onclick={() => ((view = "grid"), (asList = true))} aria-label={tc.grid}><LayoutGrid size={16} /></button>
+          <button class:on={!mine && view === "list"} onclick={() => ((view = "list"), (asList = true))} aria-label={tc.list}><ListIcon size={16} /></button>
         </div>
         <button class="round" onclick={() => (adding = true)} aria-label={tc.addCards}><Plus size={17} /></button>
         <button class="round" onclick={() => (showMore = true)} aria-label={tc.more}><Ellipsis size={17} /></button>
@@ -546,7 +564,7 @@
     {/if}
 
     {#if mine && piles.length}
-      <mine.Collection {piles} open={(o, l) => ((openList = l), (open = o))} hold={(e) => ((peek = e), (peekMsg = ""))} />
+      <div class="owned" bind:this={ownEl}><mine.Collection {piles} open={openOwn} hold={(e) => ((peek = e), (peekMsg = ""))} /></div>
     {/if}
     <div class="list-wrap" class:gone={!!mine}>
       <div
@@ -768,6 +786,15 @@
     overscroll-behavior-y: none;
   }
 
+  /* A narrow PC window: the buttons go under the search field rather than squeeze it. */
+  @media (max-width: 1199px) {
+    .pc .searchrow {
+      flex-wrap: wrap;
+    }
+    .pc .searchrow .search {
+      min-width: 180px;
+    }
+  }
   /* ---------- Top ---------- */
   .title {
     display: flex;

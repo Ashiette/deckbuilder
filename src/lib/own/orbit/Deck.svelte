@@ -1,11 +1,13 @@
 <script lang="ts">
   // The deck's cards round a ring, turned card by card; the next one that is not here is a tap away.
+  import { untrack } from "svelte";
   import { cardImage } from "$lib/api";
   import { cn } from "$lib/cardnames.svelte";
   import { t } from "$lib/i18n";
   import ManaCost from "$lib/ManaCost.svelte";
   import { theme } from "$lib/theme.svelte";
-  import type { DeckProps } from "../own.svelte";
+  import { screen } from "$lib/size.svelte";
+  import { own, type DeckProps } from "../own.svelte";
   import Stage from "../Stage.svelte";
   import { animate, byKind, entrance, finger, isHere, recordText, statusKind, TAU, tween, whereIs, wrap } from "../tools";
   import { click, turner } from "./turner";
@@ -65,6 +67,16 @@
       x.stroke();
     }
   });
+  // The arrows (or a tap on the pane's own) chose another card: the ring turns to it.
+  $effect(() => {
+    const id = own.slot;
+    if (id === null || !screen.panes) return;
+    untrack(() => {
+      const i = cards.findIndex((c) => c.s.slot_id === id);
+      if (i >= 0 && !holding && now?.s.slot_id !== id) turnTo(i, 360);
+    });
+  });
+  let holding = false;
   let picEl: HTMLElement | undefined = $state();
   let shown = "";
   $effect(() => {
@@ -75,6 +87,12 @@
   });
   let going: { stop: () => void } | null = null, from = 0;
   function to(i: number, ms = 620) {
+    turnTo(i, ms);
+    // Beside it, the pane shows the card at the top.
+    const c = cards[mod(i)];
+    if (screen.panes && c) open(c.s);
+  }
+  function turnTo(i: number, ms: number) {
     const a = pos;
     let b = i;
     while (b - a > n / 2) b -= n;
@@ -83,10 +101,10 @@
     going = tween(ms, (k) => (pos = a + (b - a) * k));
   }
   const touch = turner(CX, CY, {
-    start: () => (going?.stop(), (from = pos)),
+    start: () => (going?.stop(), (holding = true), (from = pos)),
     turn: (s) => (pos = from - (s / TAU) * n),
-    end: (s, more) => to(Math.round(from - ((s + more) / TAU) * n), 480),
-    tap: () => now && open(now.s),
+    end: (s, more) => ((holding = false), to(Math.round(from - ((s + more) / TAU) * n), 480)),
+    tap: () => ((holding = false), now && open(now.s)),
   });
   const anyAway = $derived(cards.some((c) => !isHere(c.s)));
   function next() {
@@ -96,7 +114,7 @@
 </script>
 
 <div class="own" use:entrance={() => void tween(800, (k) => (born = k))}>
-  <Stage height={562}>
+  <Stage height={562} max={1.1} fit>
     <div class="ring" use:finger={touch} data-noswipe>
       <canvas width="1030" height="1030" bind:this={canvas}></canvas>
       <svg width="412" height="20" aria-hidden="true"><path d="M206 15L198 1H214Z" fill="var(--fill)" /></svg>
@@ -106,7 +124,7 @@
       <div class="what">
         <h2>{cn(now.s.name, now.s.oracle_id)}</h2>
         <div class="row"><ManaCost cost={now.s.mana_cost} /><span>{parts.find((p) => p.key === now.part)?.name}</span><b class={statusKind(now.s)}>{whereIs(now.s)}</b></div>
-        <div class="row"><button class="rd" onclick={() => open(now.s)}>{t.own.details}</button><button class="rd" disabled={!anyAway} onclick={next}>{anyAway ? t.own.nextAway : t.recon.allHere}</button></div>
+        <div class="row">{#if !screen.panes}<button class="rd" onclick={() => open(now.s)}>{t.own.details}</button>{/if}<button class="rd" disabled={!anyAway} onclick={next}>{anyAway ? t.own.nextAway : t.recon.allHere}</button></div>
       </div>
     {/if}
   </Stage>

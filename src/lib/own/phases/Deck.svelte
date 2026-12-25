@@ -8,7 +8,8 @@
   import ManaCost from "$lib/ManaCost.svelte";
   import { readiness } from "$lib/moon";
   import { scrollBox } from "$lib/tabs";
-  import type { DeckProps } from "../own.svelte";
+  import { screen } from "$lib/size.svelte";
+  import { own, type DeckProps } from "../own.svelte";
   import Stage from "../Stage.svelte";
   import { animate, away, byKind, isHere, out, statusKind, tween, whereIs } from "../tools";
   import Moon from "./Moon.svelte";
@@ -56,6 +57,11 @@
   // The rows follow the rim of a circle as the page scrolls.
   function bend() {
     if (!listEl) return;
+    // In a pane the rows are as wide as they can be: no curve to eat their room.
+    if (screen.panes) {
+      for (const e of listEl.children as HTMLCollectionOf<HTMLElement>) e.style.paddingLeft = "16px";
+      return;
+    }
     const h = window.innerHeight;
     for (const e of listEl.children as HTMLCollectionOf<HTMLElement>) {
       const b = e.getBoundingClientRect(), y = ((b.top + b.height / 2 - h * 0.62) / h) * 892;
@@ -78,9 +84,9 @@
 </script>
 
 <div class="own">
-  <Stage height={386}>
+  <Stage height={386} max={1}>
     <svg width="412" height="386" fill="none" aria-hidden="true"><circle cx={CX} cy={CY} r={RO} stroke="var(--line-strong)" stroke-width="1.5" /></svg>
-    <button class="big" bind:this={moonEl} style:view-transition-name="deck-art" onclick={() => side(!dark)} aria-label={t.own.turnMoon} aria-pressed={dark}><Moon size={196} share={dark ? 1 - lit : lit} art={deck.commanders[0]?.scryfall_id ?? null} back={dark} dots={4.6} /></button>
+    <button class="big" bind:this={moonEl} style:view-transition-name={screen.panes ? undefined : "deck-art"} onclick={() => side(!dark)} aria-label={t.own.turnMoon} aria-pressed={dark}><Moon size={196} share={dark ? 1 - lit : lit} art={deck.commanders[0]?.scryfall_id ?? null} back={dark} dots={4.6} /></button>
     {#each sats as s, i (s.key)}
       {@const a = ((-14 + (i * 208) / Math.max(1, sats.length - 1)) * Math.PI) / 180 + spin}
       {@const on = dark ? s.key === "off" : s.key === shown?.key}
@@ -95,7 +101,7 @@
   </div>
   <div class="list" bind:this={listEl}>
     {#each list as s (s.slot_id)}
-      <button onclick={() => open(s)}>
+      <button data-slot={s.slot_id} class:sel={own.slot === s.slot_id} onclick={() => open(s)}>
         <img src={cardImage(s.scryfall_id, "art_crop")} alt="" loading="lazy" />
         <span class="cut">{rowName(s)}</span>
         <ManaCost cost={s.mana_cost} />
@@ -108,6 +114,9 @@
 </div>
 
 <style>
+  .sel {
+    background: linear-gradient(90deg, transparent, var(--glass-strong) 12%) !important;
+  }
   svg {
     position: absolute;
     inset: 0;

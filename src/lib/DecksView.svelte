@@ -160,7 +160,7 @@
   // ---------- Several decks at once (Select, or a deck's menu) ----------
   const picker = new Picker<number>();
   const picking = $derived(picker.on);
-  const ownable = $derived(screen.size === "phone" ? own.set : null);
+  const ownable = $derived(screen.size === "short" ? null : own.set);
   const mine = $derived(asList || picking ? null : ownable);
   const shownIds = $derived(sorted.map((d) => d.id));
   $effect(() => {

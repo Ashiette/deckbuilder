@@ -10,12 +10,16 @@
   import { showCommander } from "$lib/theme.svelte";
   import { tabActive } from "$lib/tabs";
   import type { DecksProps } from "../own.svelte";
+  import DeckRows from "../DeckRows.svelte";
   import Stage from "../Stage.svelte";
+  import { screen } from "$lib/size.svelte";
   import { animate, artOf, finger, need, out, recordText, TAU, tween, wrap, type Spot } from "../tools";
   import Moon from "./Moon.svelte";
 
   let { decks, open, hold, named }: DecksProps = $props();
   const active = tabActive();
+  /** The deck pointed at in the names beside. */
+  let lit = $state<number | null>(null);
   const CX = 206, CY = 212, R = 156;
   const list = $derived([...decks].sort((a, b) => readiness(a) - readiness(b)));
   const size = $derived(Math.max(34, Math.min(90, (TAU * R * 0.88) / Math.max(1, list.length))));
@@ -70,20 +74,21 @@
   };
 </script>
 
-<div class="own">
-  <Stage height={476}>
+<div class="own duo">
+  <div class="draw"><Stage fit height={476}>
     <svg width="412" height="476" fill="none" aria-hidden="true"><circle cx={CX} cy={CY} r={R} stroke="var(--line-strong)" stroke-width="1.5" /><circle cx={CX} cy={CY} r="96" stroke="var(--line)" /></svg>
     <div class="wheel" use:finger={touch} data-noswipe>
       {#each list as d, i (d.id)}
         <button
           class="moon"
           class:on={i === at}
+          class:lit={lit === d.id}
           style:view-transition-name={named === d.id ? "deck-art" : undefined}
           style:left="{CX + Math.cos(angle(i)) * R - size / 2}px"
           style:top="{CY + Math.sin(angle(i)) * R - size / 2}px"
           style:width="{size}px"
           aria-label={t.home.show(d.name)}
-          onkeydown={(e) => e.key === "Enter" && (i === at ? open(d.id) : pick(i))}><Moon {size} share={readiness(d)} art={artOf(d)} dots={4} /></button
+          onkeydown={(e) => (e.key === "Enter" ? (i === at ? open(d.id) : pick(i)) : e.key.startsWith("Arrow") && (e.preventDefault(), pick((at + (e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1) + list.length) % list.length)))}><Moon {size} share={readiness(d)} art={artOf(d)} dots={4} /></button
         >
       {/each}
       {#if deck && said}
@@ -96,7 +101,8 @@
       {/if}
     </div>
     <p>{t.own.fuller}</p>
-  </Stage>
+  </Stage></div>
+  {#if screen.wide}<DeckRows {decks} {open} {hold} bind:lit on={deck?.id} />{/if}
 </div>
 
 <style>
@@ -113,6 +119,10 @@
     position: absolute;
     border-radius: 50% !important;
     transition: scale 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .lit {
+    z-index: 3;
+    box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--a1) !important;
   }
   .on {
     z-index: 2;

@@ -3,7 +3,9 @@
   import { cardImage } from "$lib/api";
   import { cn } from "$lib/cardnames.svelte";
   import { locale, t } from "$lib/i18n";
-  import type { CollectionProps } from "../own.svelte";
+  import { untrack } from "svelte";
+  import { screen } from "$lib/size.svelte";
+  import { own, type CollectionProps } from "../own.svelte";
   import Stage from "../Stage.svelte";
   import { animate, clamp, finger, out, TAU, tween, wrap, type Spot } from "../tools";
   import Moon from "./Moon.svelte";
@@ -27,12 +29,13 @@
     fan?.stop();
     fan = tween(900, (k) => (pos = rest - 4.5 * (1 - k)), out);
     animate(midEl, [{ opacity: 0, transform: "scale(.8)" }, {}], { duration: 360 });
+    show2(Math.max(0, rest));
   }
   $effect(() => {
-    if (!key && piles.length) show(0, true);
+    if (!key && piles.length) untrack(() => show(0, true));
   });
   // Only the cards in sight are drawn: a colour can have hundreds.
-  const near = $derived(pile ? pile.cards.map((c, j) => ({ c, j })).slice(Math.max(0, Math.floor(pos) - 3), Math.max(0, Math.floor(pos) + 5)) : []);
+  const near = $derived(pile ? pile.cards.map((c, j) => ({ c, j })).slice(Math.max(0, Math.floor(pos) - 4), Math.max(0, Math.floor(pos) + 6)) : []);
   let from = 0, a0 = 0;
   const angle = (p: Spot) => Math.atan2(p.x - 206, FY - p.y);
   const goTo = (to: number) => {
@@ -40,6 +43,17 @@
     fan?.stop();
     fan = tween(560, (k) => (pos = was + (end - was) * k), out);
   };
+  /** Beside the wheel, the pane shows the card in the middle. */
+  const show2 = (j: number) => screen.panes && pile && open(pile.cards[j].oracle_id, pile.cards.map((c) => c.oracle_id));
+  // The arrows chose another card: the wheel turns to it.
+  $effect(() => {
+    const o = own.card;
+    if (!o || !screen.panes) return;
+    untrack(() => {
+      const j = pile?.cards.findIndex((c) => c.oracle_id === o) ?? -1;
+      if (j >= 0 && j !== Math.round(pos)) goTo(j);
+    });
+  });
   const cardAt = (p: Spot) => clamp(Math.round(pos + angle(p) / STEP), 0, (pile?.cards.length ?? 1) - 1);
   const touch = {
     start: (p: Spot) => (fan?.stop(), (from = pos), (a0 = angle(p))),
@@ -49,14 +63,14 @@
       const j = cardAt(p);
       if (!pile) return;
       if (j === Math.round(pos)) open(pile.cards[j].oracle_id, pile.cards.map((c) => c.oracle_id));
-      else goTo(j);
+      else goTo(j), show2(j);
     },
     hold: (p: Spot) => pile && hold(pile.cards[cardAt(p)]),
   };
 </script>
 
-<div class="own">
-  <Stage height={700}>
+<div class="own fanned">
+  <Stage height={700} fit>
     <svg width="412" height="320" fill="none" aria-hidden="true"><circle cx={CX} cy={CY} r={R} stroke="var(--line-strong)" stroke-width="1.5" /></svg>
     {#each piles as p, i (p.key)}
       {@const a = -Math.PI / 2 + (i / piles.length) * TAU + turn}
@@ -71,7 +85,7 @@
           class="card"
           style:transform="translate({206 + Math.sin(a) * FR - 108}px, {FY - 306 - Math.cos(a) * FR - 151}px) rotate({a}rad) scale({1 - Math.min(0.14, k * 0.08)})"
           style:z-index={20 - Math.round(k * 2)}
-          style:visibility={k > 2.7 ? "hidden" : undefined}
+          style:visibility={k > (screen.panes ? 3.4 : 2.7) ? "hidden" : undefined}
           aria-label={cn(c.name, c.oracle_id)}
           onkeydown={(e) => e.key === "Enter" && open(c.oracle_id, pile!.cards.map((x) => x.oracle_id))}><img src={cardImage(c.scryfall_id, "normal")} alt="" draggable="false" />{#if c.qty > 1}<b>×{c.qty}</b>{/if}</button
         >
@@ -82,6 +96,9 @@
 </div>
 
 <style>
+  .fanned {
+    overflow: clip;
+  }
   svg {
     position: absolute;
     left: 0;
@@ -131,6 +148,10 @@
     height: 360px;
     overflow: hidden;
     touch-action: pan-y;
+  }
+  /* A wide page has room for more of them. */
+  :global(.panes) .fan {
+    overflow: visible;
   }
   .card {
     position: absolute;

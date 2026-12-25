@@ -47,8 +47,8 @@
   });
 </script>
 
-<div class="own" use:entrance={() => void tween(900, (k) => (born = k))}>
-  <Stage height={372}>
+<div class="own split" use:entrance={() => void tween(900, (k) => (born = k))}>
+  <div class="draw"><Stage height={372} max={1.1}>
     <div class="ring" use:finger={touch} data-noswipe>
       <svg width="412" height="372" fill="none" aria-hidden="true">
         <g style:transform="rotate({turn}rad)" style:transform-origin="{CX}px {CY}px">
@@ -65,7 +65,7 @@
       {#each piles as p, i (p.key)}<button class="sr" aria-label="{p.name}: {p.n}" aria-pressed={i === at} onfocus={() => to(i)}></button>{/each}
     </div>
     <div class="mid"><strong>{pile.n.toLocaleString(locale)}</strong><span>{pile.name}</span></div>
-  </Stage>
+  </Stage></div>
   <div class="grid"><CardGrid cards={pile.cards} {open} {hold} enter={{ opacity: 0, transformOrigin: "50% -300px", transform: "rotate(16deg)" }} step={36} /></div>
 </div>
 

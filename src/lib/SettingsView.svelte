@@ -22,7 +22,7 @@
   import Archive from "@lucide/svelte/icons/archive";
   import { screen } from "$lib/size.svelte";
   import ImportView from "$lib/ImportView.svelte";
-  import { designStyle, DESIGNS, isOwn } from "$lib/designs";
+  import { designStyle, DESIGNS, hasLight, isOwn } from "$lib/designs";
   const firstOwn = DESIGNS.find((d) => isOwn(d.id))?.id;
   import { theme, type Mode, type NoDeck } from "$lib/theme.svelte";
   import {
@@ -77,7 +77,7 @@
   // Each section: its key, name, icon and a line saying what it holds now (the phone's list).
   const SECTIONS: [Section, string, typeof ImageIcon, () => string][] = [
     ["cards", ts.sections.cards, ImageIcon, () => (prefs.cardScope === "global" ? lookText(prefs.values.cardGlobal) : ts.sub.perPage)],
-    ["look", ts.sections.look, Palette, () => `${LANGS.find(([l]) => l === langChoice)?.[1]} · ${MODES.find(([m]) => m === theme.mode)?.[1]} · ${Math.round(prefs.uiScale * 100)} %${prefs.motion === "off" ? ` · ${ts.sub.noAnimations}` : ""}`],
+    ["look", ts.sections.look, Palette, () => `${LANGS.find(([l]) => l === langChoice)?.[1]} · ${MODES.find(([m]) => m === (hasLight(theme.design) ? theme.mode : "dark"))?.[1]} · ${Math.round(prefs.uiScale * 100)} %${prefs.motion === "off" ? ` · ${ts.sub.noAnimations}` : ""}`],
     ["play", ts.sections.play, Swords, () => `${ts.sub.life(prefs.startLife)}${prefs.keepAwake ? ` · ${ts.sub.screenOn}` : ""}`],
     ["proxies", ts.sections.proxies, Printer, () => LANG_NAMES[prefs.proxyLang] ?? prefs.proxyLang],
     ["profile", ts.sections.profile, UserRound, () => meName || ts.sub.yourName],
@@ -361,7 +361,7 @@
       <div class="designs" role="group" aria-label={ts.design}>
         {#each DESIGNS as d (d.id)}
           {#if d.id === "khonsu"}<h4>{t.own.themes}</h4>{:else if d.id === firstOwn}<h4>{t.own.designs} <small>{t.own.designsSub}</small></h4>{/if}
-          <button class:on={theme.design === d.id} aria-pressed={theme.design === d.id} style={designStyle(d.id, theme.palette, theme.dark)} onclick={() => (theme.design = d.id)}>
+          <button class:on={theme.design === d.id} aria-pressed={theme.design === d.id} style={designStyle(d.id, theme.palette, theme.darkIn(d.id))} onclick={() => (theme.design = d.id)}>
             <span class="sample"><i></i><i></i><i></i></span>
             <b>{d.name}</b>
           </button>
@@ -369,8 +369,8 @@
       </div>
     </div>
     <div class="setting">
-      <span><strong>{ts.theme}</strong><small>{ts.themeSub}</small></span>
-      {@render seg(theme.mode, MODES, (v) => (theme.mode = v), ts.theme)}
+      <span><strong>{ts.theme}</strong><small>{hasLight(theme.design) ? ts.themeSub : ts.darkOnly}</small></span>
+      {#if hasLight(theme.design)}{@render seg(theme.mode, MODES, (v) => (theme.mode = v), ts.theme)}{/if}
     </div>
     <div class="setting">
       <span><strong>{ts.size}</strong><small>{ts.sizeSub}</small></span>

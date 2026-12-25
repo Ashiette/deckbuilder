@@ -1,4 +1,5 @@
 // What the designs of their own share: moving things, fingers, and a few facts about a deck.
+import { untrack } from "svelte";
 import type { Game, GameResult, HomeDeck, SlotView } from "$lib/api";
 import { t } from "$lib/i18n";
 import { stillMotion } from "$lib/prefs.svelte";
@@ -16,7 +17,8 @@ export const wrap = (a: number) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.
 export function tween(ms: number, f: (t: number) => void, ease = out): { done: Promise<void>; stop: () => void } {
   let on = true, end = () => {};
   const done = new Promise<void>((r) => (end = r));
-  if (stillMotion()) (f(1), end());
+  // Without animations it is there at once. What it reads then is not something the caller depends on.
+  if (stillMotion()) (untrack(() => f(1)), end());
   else {
     const t0 = performance.now();
     requestAnimationFrame(function step(now) {
@@ -205,4 +207,9 @@ export function curveOf(slots: SlotView[]) {
   const bars = Array.from({ length: 7 }, (_, i) => list.filter((s) => at(s) === i).reduce((n, s) => n + s.qty, 0));
   const n = list.reduce((a, s) => a + s.qty, 0);
   return { bars, at, list, average: n ? list.reduce((a, s) => a + s.cmc * s.qty, 0) / n : 0 };
+}
+/** Where the tab of page `i` is in the top bar (tablet), for a page that comes out of it. */
+export function tabSpot(i: number): Spot | null {
+  const b = document.querySelectorAll(".pc-top .tabs .tab")[i]?.getBoundingClientRect();
+  return b ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : null;
 }

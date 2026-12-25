@@ -7,12 +7,16 @@
   import { showCommander } from "$lib/theme.svelte";
   import { tabActive } from "$lib/tabs";
   import type { DecksProps } from "../own.svelte";
+  import DeckRows from "../DeckRows.svelte";
   import Stage from "../Stage.svelte";
+  import { screen } from "$lib/size.svelte";
   import { artOf, clamp, entrance, finger, need, tween, type Spot } from "../tools";
   import { click, tick, turner } from "./turner";
 
   let { decks, open, hold, named }: DecksProps = $props();
   const active = tabActive();
+  /** The deck pointed at in the names beside. */
+  let lit = $state<number | null>(null);
   const CX = -150, CY = 290, R = 300, ST = 0.42;
   const N = $derived(decks.length);
   const round = $derived(N > 5); // the wheel closes on itself
@@ -66,8 +70,8 @@
   };
 </script>
 
-<div class="own" use:entrance={arrive}>
-  <Stage height={580}>
+<div class="own duo" use:entrance={arrive}>
+  <div class="draw"><Stage fit height={580}>
     <div class="wheel" use:finger={touch} data-noswipe>
       <svg width="412" height="580" fill="none" aria-hidden="true">
         <circle cx={CX} cy={CY} r={R + 62} stroke="var(--line-strong)" />
@@ -78,14 +82,15 @@
         {@const k = far(i)}
         {#if Math.abs(k) < 2.7}
           {@const n = need(d)}
-          <button style:left="{CX + Math.cos(k * ST) * R}px" style:top="{CY + Math.sin(k * ST) * R}px" style:opacity={1 - Math.max(0, Math.abs(k) - 1.6)} style:z-index={10 - Math.round(Math.abs(k) * 2)} style:transform="scale({1.24 - Math.min(0.5, Math.abs(k) * 0.3)})" onkeydown={(e) => e.key === "Enter" && (i === at ? open(d.id) : settle(Math.round(pos + k)))}>
-            {#if artOf(d)}<img class:on={Math.abs(k) < 0.5} src={cardImage(artOf(d)!, "art_crop")} alt="" draggable="false" style:view-transition-name={named === d.id ? "deck-art" : undefined} />{/if}
+          <button style:left="{CX + Math.cos(k * ST) * R}px" style:top="{CY + Math.sin(k * ST) * R}px" style:opacity={1 - Math.max(0, Math.abs(k) - 1.6)} style:z-index={10 - Math.round(Math.abs(k) * 2)} style:transform="scale({1.24 - Math.min(0.5, Math.abs(k) * 0.3)})" onkeydown={(e) => (e.key === "Enter" ? (i === at ? open(d.id) : settle(Math.round(pos + k))) : e.key.startsWith("Arrow") && (e.preventDefault(), settle(Math.round(pos) + (e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1))))}>
+            {#if artOf(d)}<img class:on={Math.abs(k) < 0.5} class:lit={lit === d.id} src={cardImage(artOf(d)!, "art_crop")} alt="" draggable="false" style:view-transition-name={named === d.id ? "deck-art" : undefined} />{/if}
             <span><strong>{d.name}</strong><span class="row"><Pips identity={d.color_identity} /><Hex n={d.bracket} size={24} /></span><small class={n.kind}>{n.text}</small></span>
           </button>
         {/if}
       {/each}
     </div>
-  </Stage>
+  </Stage></div>
+  {#if screen.wide}<DeckRows {decks} {open} {hold} bind:lit on={decks[at]?.id} />{/if}
 </div>
 
 <style>
@@ -109,6 +114,9 @@
     height: 96px;
     border-radius: 50%;
     object-fit: cover;
+  }
+  .lit {
+    box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--text);
   }
   .on {
     box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--fill);

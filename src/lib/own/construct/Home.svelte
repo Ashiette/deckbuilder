@@ -26,16 +26,20 @@
     animate(img, [{ clipPath: d > 0 ? "polygon(100% 0,140% 0,100% 100%,60% 100%)" : "polygon(-40% 0,0 0,-10% 100%,-50% 100%)" }, { clipPath: d > 0 ? "polygon(-40% 0,140% 0,140% 100%,-80% 100%)" : "polygon(-40% 0,180% 0,140% 100%,-50% 100%)" }], { duration: 640, easing: "cubic-bezier(.75,0,.1,1)" });
   }
   const touch = { end: (p: { dx: number; dy: number }) => Math.abs(p.dx) > 40 && Math.abs(p.dx) > Math.abs(p.dy) && step(p.dx < 0 ? 1 : -1), tap: () => open(deck.id), hold: () => hold(deck) };
-  const NODES = [[24, 4], [388, 4], [24, 300], [388, 300], [24, 472], [356, 472]];
+  const NODES = [[24, 4], [388, 4], [24, 300], [388, 300], [24, 344], [388, 344]];
 </script>
 
 <div class="own">
-  <Stage height={712}>
-    {#each [4, 300, 344, 472, 514, 580] as y (y)}<i class="hl" style:top="{y}px"></i>{/each}
+  <Stage height={712} cut={344} beside={376}>
+    {#each [4, 300, 344] as y (y)}<i class="hl" style:top="{y}px"></i>{/each}
     <i class="vl" style:left="24px"></i><i class="vl" style:left="388px"></i>
     <button class="pic" use:finger={touch} data-noswipe aria-label={t.own.openDeck} onkeydown={(e) => e.key === "Enter" && open(deck.id)}>{#if artOf(deck)}<img bind:this={img} src={cardImage(artOf(deck)!, "art_crop")} alt="" draggable="false" />{/if}</button>
     {#each NODES as [x, y] (x + "," + y)}<i class="nd" style:left="{x}px" style:top="{y}px"></i>{/each}
     <div class="step"><button onclick={() => step(-1)} aria-label={t.own.previous}><i class="arrow l"></i></button><span>{t.own.deckOf(at + 1, decks.length)}</span><button onclick={() => step(1)} aria-label={t.own.next}><i class="arrow r"></i></button></div>
+    {#snippet below()}
+    {#each [472, 514, 580] as y (y)}<i class="hl" style:top="{y}px"></i>{/each}
+    <i class="vl low" style:left="24px"></i><i class="vl low" style:left="388px"></i>
+    {#each [[24, 472], [356, 472], [24, 580], [388, 580]] as [x, y] (x + "," + y)}<i class="nd" style:left="{x}px" style:top="{y}px"></i>{/each}
     <button class="name" onclick={() => open(deck.id)} aria-label={deck.name}><Fit text={deck.name} font={"'Gasoek One'"} max={104} min={30} {share} once={String(deck.id)} /></button>
     <div class="scale" aria-hidden="true">{#each { length: 11 } as _, i (i)}<i style="top:{i * 11.6}px;width:{i % 5 ? 8 : 16}px"></i>{/each}<b style:transform="scaleY({share})"></b></div>
     <div class="measure"><Bar {share} tag={t.own.ofHere(Math.round(share * 100))} /></div>
@@ -46,6 +50,7 @@
     <button class="main" onclick={play}><Play size={18} /> {live ? t.home.continueGame : t.home.playGame}</button>
     <button class="sq" style="right:84px" onclick={scan} aria-label={t.scan.title}><ScanLine size={20} /></button><button class="sq" style="right:24px" onclick={log} aria-label={t.home.logGame}><Swords size={20} /></button>
     <button class="games" onclick={history}>{#each games as g, i (i)}<i class={g} style:height="{g === 'win' ? 36 : g === 'draw' ? 24 : 13}px"></i>{/each}<span>{streakText(results(deck.id))}</span></button>
+    {/snippet}
   </Stage>
 </div>
 
@@ -62,8 +67,12 @@
   }
   .vl {
     top: 0;
-    height: 580px;
+    height: 344px;
     width: 1px;
+  }
+  .vl.low {
+    top: 344px;
+    height: 236px;
   }
   .nd {
     position: absolute;

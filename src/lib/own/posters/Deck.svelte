@@ -5,6 +5,7 @@
   import Hex from "$lib/Hex.svelte";
   import Pips from "$lib/Pips.svelte";
   import { t } from "$lib/i18n";
+  import { screen } from "$lib/size.svelte";
   import type { DeckProps } from "../own.svelte";
   import Fit from "../Fit.svelte";
   import Rows from "../Rows.svelte";
@@ -31,11 +32,11 @@
 </script>
 
 <div class="own">
-  <div class="top">
+  {#if !screen.panes}<div class="top">
     {#if deck.commanders[0]}<img src={cardImage(deck.commanders[0].scryfall_id, "art_crop")} alt="" style:view-transition-name="deck-art" />{/if}
     <div class="nm"><Fit text={deck.name} font={"'Bebas Neue'"} max={124} min={42} lift={0.13} once={String(deck.id)} /></div>
   </div>
-  <div class="row"><Pips identity={deck.color_identity} /><button onclick={history}>{recordText(record)} ›</button><Hex n={deck.bracket} size={32} /></div>
+  <div class="row"><Pips identity={deck.color_identity} /><button onclick={history}>{recordText(record)} ›</button><Hex n={deck.bracket} size={32} /></div>{/if}
   <div class="tools">{@render tools()}</div>
   {#each QS as [q, said] (q)}
     <section class:on={now === q}>
@@ -129,6 +130,8 @@
   }
   .on {
     background: var(--fill);
+    --glass-strong: color-mix(in srgb, var(--on-accent) 16%, transparent);
+    --glass: color-mix(in srgb, var(--on-accent) 9%, transparent);
     --text: var(--on-accent);
     --muted: var(--on-accent);
     --danger: var(--on-accent);
