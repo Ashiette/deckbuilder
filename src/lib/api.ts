@@ -464,7 +464,9 @@ export type DeckStats = {
 
 export const deckStats = (deckId: number, weight: number) => invoke<DeckStats>("deck_stats", { deckId, weight });
 /** What Recon calculates with: a card's symbols, the deck colours a land makes, its roles… */
-export type CardFacts = { oracle_id: string; pips: number[]; land_mana: string; roles: string[]; game_changer: boolean; price_eur: number | null };
+/** What a card gives, as the engine reads it (mana.rs). */
+export type Gives = { kind: "source" | "once" | "ritual" | "lands"; n: number; mana: string; extra: number; wait: boolean; hand: number };
+export type CardFacts = { oracle_id: string; pips: number[]; land_mana: string; gives: Gives | null; roles: string[]; game_changer: boolean; price_eur: number | null };
 export const cardFacts = (deckId: number, oracles: string[]) => invoke<CardFacts[]>("card_facts", { deckId, oracles });
 /** Keeps a change tried in Recon: [card, copies] taken out and put in; real copies taken out go to `toBox`. */
 export const keepTrial = (deckId: number, outs: [string, number][], ins: [string, number][], toBox: number | null) =>

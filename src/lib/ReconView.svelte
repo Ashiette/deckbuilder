@@ -96,7 +96,7 @@
   function fromSuggestion(s: Suggestion, f: CardFacts): R.Card {
     return {
       oracle: s.oracle_id!, name: s.name, art: s.scryfall_id ?? "", kind: R.cardKind(s.type_line), commander: false, basic: s.type_line.startsWith("Basic "),
-      cmc: s.cmc, cost: null, pips: f.pips, mana: f.land_mana, roles: f.roles, gc: f.game_changer, price: f.price_eur ?? s.price_eur, played: s.inclusion,
+      cmc: s.cmc, cost: null, pips: f.pips, mana: f.land_mana, gives: f.gives, roles: f.roles, gc: f.game_changer, price: f.price_eur ?? s.price_eur, played: s.inclusion,
       qty: 0, here: 0, proxies: 0, status: s.in_boxes > 0 ? "in_box" : s.owned > 0 ? "other_deck" : "missing", place: s.in_boxes > 0 ? null : (s.in_decks[0] ?? null),
     };
   }
@@ -182,9 +182,12 @@
     if (k === "gc") return F.gc;
     if (k === "away") return F.away;
     if (k === "rare") return F.rare;
+    if (k === "mana") return R.givers(F.points);
     if (k === "avg") return F.points.filter((p) => !R.isLand(p.card) && p.card.cmc >= 6);
     return F.role[k as R.Role] ?? [];
   };
+  const tenth = (n: number) => n.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const givers = $derived(R.givers(F.points).length);
   const litPoints = $derived(litKey ? setOf(litKey) : []);
   const lit = $derived(litKey ? new Set(litPoints.map((p) => p.id)) : null);
   /** The lit cards, each once with its number of copies. */
@@ -444,7 +447,12 @@
           {#each [...(commander ? [[tr.canCast(short(cname(commander))), odds.cast, baseOdds.cast, true] as const] : []), [tr.drops(turn), odds.drop, baseOdds.drop, true] as const, [tr.stuck, odds.stuck, baseOdds.stuck, false] as const] as [text, now, was, good] (text)}
             <div class="odd"><span class="grow">{text}</span>{@render diff(now[turn], was[turn], good)}<b>{now[turn]}%</b></div>
           {/each}
-          <small class="note">{tr.oddsNote}</small>
+          {#if commander && odds.turn}
+            <div class="line top tall"><span class="grow"><h2>{tr.onAverage(short(cname(commander)))}</h2><small>{odds.landsTurn ? tr.landsOnly(tenth(odds.landsTurn)) : tr.landsLate}</small></span>{@render diff(odds.turn, baseOdds.turn ?? odds.turn, false, tenth)}<strong>{tr.turnN(tenth(odds.turn))}</strong></div>
+          {/if}
+          <button class="fi" class:on={litKey === "f-mana"} disabled={!givers} onclick={() => light("f-mana")}>
+            <span class="grow"><b>{tr.givers(givers)}</b><small>{tr.oddsNote}</small></span>{#if givers}<ChevronRight size={16} />{/if}
+          </button>
           <div class="line top"><h2 class="grow">{tr.opening}</h2><small>{tr.hands(R.HANDS.toLocaleString(locale))}</small></div>
           <div class="bars">
             {#each odds.hand as v, i (i)}<span><span>{v ? `${v}%` : ""}</span><i class:good={i >= 2 && i <= 4} style:height="{v * 2}px"></i><small>{i}</small></span>{/each}

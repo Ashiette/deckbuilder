@@ -146,16 +146,7 @@ fn land_colours(c: &DeckCard, identity: &str) -> String {
     if !text.contains("Search your library for") {
         return String::new();
     }
-    let mut out = String::new();
-    for (ty, col) in [("Plains", 'W'), ("Island", 'U'), ("Swamp", 'B'), ("Mountain", 'R'), ("Forest", 'G')] {
-        if text.contains(ty) {
-            out.push(col);
-        }
-    }
-    if out.is_empty() && text.contains("basic land") {
-        out = identity.to_string();
-    }
-    out
+    crate::mana::fetched(text, identity)
 }
 
 fn basic_colour(c: &DeckCard) -> Option<char> {
@@ -954,6 +945,8 @@ pub struct CardFacts {
     pub pips: [i64; 5],
     /// Colours of the deck a land makes (or can fetch).
     pub land_mana: String,
+    /// The mana it gives besides (rocks, creatures, land searches…), or a land worth more than one.
+    pub gives: Option<crate::mana::Gives>,
     /// ramp, draw, removal, board-wipe (Scryfall's tags).
     pub roles: Vec<String>,
     pub game_changer: bool,
@@ -1004,7 +997,11 @@ pub fn card_facts(conn: &Connection, deck: i64, oracles: &[String]) -> Result<Ve
             .optional()?;
         let Some(c) = found else { continue };
         let land_mana = if c.is_land() { land_colours(&c, &identity).chars().filter(|x| identity.contains(*x)).collect() } else { String::new() };
+        // Without a cost it cannot simply be cast (Sol Talisman).
+        let castable = c.is_land() || c.mana_cost.as_deref().is_some_and(|m| !m.is_empty());
+        let gives = if castable { crate::mana::gives(&c.name, &c.type_line, &c.oracle_text, &c.produced_mana, &identity) } else { None };
         out.push(CardFacts {
+            gives,
             pips: pips(c.mana_cost.as_deref().unwrap_or(""), &c.layout),
             land_mana,
             roles: crate::advice::roles(&tags, o),

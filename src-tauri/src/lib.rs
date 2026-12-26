@@ -18,6 +18,7 @@ pub mod i18n;
 pub mod images;
 pub mod import;
 pub mod library;
+pub mod mana;
 pub mod links;
 pub mod palette;
 pub mod pc;

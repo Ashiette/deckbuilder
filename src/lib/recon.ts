@@ -3,6 +3,7 @@
 // angle and a distance from the centre), so that changing lens makes the same points fly to new places. A
 // change being tried (cards out, cards in) gives a new list of points, and every figure is calculated again.
 // Tested by `npm test` (recon.test.ts).
+import type { Gives } from "./api.ts";
 import { landCount } from "./lands.ts";
 import { kind } from "./swaps.ts";
 
@@ -21,6 +22,8 @@ export type Card = {
   pips: number[];
   /** Colours of the deck a land makes. */
   mana: string;
+  /** The mana it gives besides being a land; null: none. */
+  gives: Gives | null;
   roles: string[];
   gc: boolean;
   price: number | null;
@@ -134,6 +137,9 @@ export function figures(points: Point[], identity: string, knowsPlayed = true): 
   };
 }
 
+/** The cards that give mana besides the lands, and the lands worth more than one. */
+export const givers = (points: Point[]) => points.filter((p) => p.card.gives && !p.card.commander);
+
 /** How many Game Changers a bracket allows, and the lowest bracket for a number of them (stats.rs). */
 export const gcAllowed = (bracket: number) => (bracket <= 2 ? 0 : bracket === 3 ? 3 : bracket === 4 ? 6 : Infinity);
 export const gcBracket = (n: number) => (n > 6 ? 5 : n > 3 ? 4 : n ? 3 : 1);
@@ -144,6 +150,10 @@ export const bracketOf = (gc: number, floor: number, target: number | null) => t
 export type Odds = {
   /** % of opening hands with 0, 1, 2… 7 lands. */
   hand: number[];
+  /** The turn the commander can first be cast, on average: with every mana of the deck, with its lands only.
+   *  Null when it is too often later than the last turn. */
+  turn: number | null;
+  landsTurn: number | null;
   /** % by turn (index 1 to 10): the commander can be cast; a land for each turn; two lands at most. */
   cast: number[];
   drop: number[];
@@ -153,38 +163,131 @@ export const TURNS = 10;
 export const HANDS = 6000;
 const dice = (s: number) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 
-/** Deals the deck thousands of times and looks at the lands seen by each turn, one card drawn a turn. The
- *  commander is not in the library. It can be cast with a land for each mana, enough of them making each
- *  colour it asks for; mana rocks and creatures are not counted. */
+// Mana is counted by the colours one can choose from: a mask (W 1, U 2, B 4, R 8, G 16; 0: colourless) and how much of it.
+const maskOf = (colours: string) => WUBRG.reduce((m, c, i) => (colours.includes(c) ? m | (1 << i) : m), 0);
+const MASKS = Array.from({ length: 32 }, (_, m) => m);
+const bits = MASKS.map((m) => WUBRG.filter((_, i) => m & (1 << i)).length);
+/** Paid from first: what makes the fewest colours. */
+const PLAIN = [...MASKS].sort((a, b) => bits[a] - bits[b]);
+/** A cost: its mana, and for each group of its colours how much must come from them. */
+type Cost = { n: number; pips: number[]; asks: [number, number][] };
+function costOf(cmc: number, pips: number[], extra = 0): Cost {
+  const used = maskOf(WUBRG.filter((_, i) => pips[i]).join(""));
+  const asks = MASKS.filter((m) => m && (m & used) === m).map((m): [number, number] => [m, pips.reduce((n, p, i) => (m & (1 << i) ? n + p : n), 0)]);
+  return { n: Math.max(cmc + extra, pips.reduce((a, b) => a + b, 0)), pips, asks };
+}
+const sumOf = (pool: number[]) => pool.reduce((a, b) => a + b, 0);
+function affords(pool: number[], c: Cost): boolean {
+  if (sumOf(pool) < c.n) return false;
+  for (const [group, n] of c.asks) {
+    let from = 0;
+    for (let m = 1; m < 32; m++) if (m & group) from += pool[m];
+    if (from < n) return false;
+  }
+  return true;
+}
+/** Takes a cost out of the pool; false (and the pool as it was) when it cannot be paid. */
+function pay(pool: number[], c: Cost): boolean {
+  if (!affords(pool, c)) return false;
+  const was = [...pool];
+  let rest = c.n;
+  for (let i = 0; i < 5; i++)
+    for (let k = 0; k < c.pips[i]; k++) {
+      const m = PLAIN.find((m) => m & (1 << i) && pool[m]);
+      if (m === undefined) {
+        pool.splice(0, 32, ...was);
+        return false;
+      }
+      pool[m]--;
+      rest--;
+    }
+  for (const m of PLAIN) {
+    const n = Math.min(rest, pool[m]);
+    pool[m] -= n;
+    rest -= n;
+  }
+  return true;
+}
+
+/** A card of the library as the odds see it: a land, a card that gives mana, or neither. */
+type Drawn = { land: boolean; mask: number; more: number; moreMask: number; gives: Gives | null; cost: Cost };
+
+/** The first turn the commander can be cast with these cards, drawn in this order (seven, then one a turn):
+ *  a land a turn, then what gives mana, the cheapest first, as soon as it can be paid. */
+function firstTurn(cards: Drawn[], boss: Cost, lands: boolean): number {
+  const hand: Drawn[] = [], kept: number[] = Array(32).fill(0), once: number[] = Array(32).fill(0);
+  for (let t = 1; t <= TURNS; t++) {
+    for (let i = t === 1 ? 0 : 6 + t; i < Math.min(cards.length, 7 + t); i++) if (cards[i].land || (cards[i].gives && !lands)) hand.push(cards[i]);
+    // The land that makes most of the commander's colours still missing.
+    let best = -1, top = -1;
+    hand.forEach((c, i) => {
+      if (!c.land) return;
+      let v = c.more * 2 + 0.1 * bits[c.mask];
+      for (let k = 0; k < 5; k++) if (c.mask & (1 << k) && boss.pips[k]) v += kept.reduce((n, x, m) => (m & (1 << k) ? n + x : n), 0) < boss.pips[k] ? 3 : 0.2;
+      if (v > top) (top = v), (best = i);
+    });
+    if (best >= 0) {
+      const [c] = hand.splice(best, 1);
+      kept[c.mask]++;
+      kept[c.moreMask] += c.more;
+    }
+    const pool = [...kept];
+    const ready = () => {
+      const all = pool.map((n, m) => n + once[m]);
+      if (affords(all, boss)) return true;
+      for (const c of hand) if (c.gives?.kind === "ritual" && c.gives.n > c.cost.n && pay(all, c.cost)) all[maskOf(c.gives.mana)] += c.gives.n;
+      return affords(all, boss);
+    };
+    if (ready()) return t;
+    for (;;) {
+      const i = hand.reduce((b, c, i) => (c.gives && !c.land && c.gives.kind !== "ritual" && (b < 0 || c.cost.n < hand[b].cost.n) && affords(pool, c.cost) ? i : b), -1);
+      if (i < 0 || !pay(pool, hand[i].cost)) break;
+      const g = hand.splice(i, 1)[0].gives!, m = maskOf(g.mana);
+      if (g.kind === "once") once[m] += g.n;
+      else {
+        kept[m] += g.n;
+        if (!g.wait) pool[m] += g.n;
+      }
+      for (let k = 0; k < g.hand; k++) hand.push({ land: true, mask: m, more: 0, moreMask: 0, gives: null, cost: costOf(0, [0, 0, 0, 0, 0]) });
+      if ((g.kind === "once" || !g.wait) && ready()) return t;
+    }
+  }
+  return TURNS + 1;
+}
+
+/** Deals the deck thousands of times: the lands seen by each turn, one card drawn a turn, and the first turn the
+ *  commander (not in the library) can be cast, with every mana the deck gives (mana.rs) and with its lands only. */
 export function deal(points: Point[], commander: Card | null, hands = HANDS): Odds {
-  const cols = WUBRG.map((_, i) => commander?.pips[i] ?? 0), need = Math.max(commander?.cmc ?? 0, cols.reduce((a, b) => a + b, 0));
-  const total = cols.reduce((a, b) => a + b, 0), usedMask = cols.reduce((m, n, i) => (n ? m | (1 << i) : m), 0);
-  const lib = points.filter((p) => !p.card.commander).map((p) => (isLand(p.card) ? 32 | WUBRG.reduce((m, c, i) => (p.card.mana.includes(c) ? m | (1 << i) : m), 0) : 0));
+  const boss = costOf(Math.ceil(commander?.cmc ?? 0), commander?.pips ?? [0, 0, 0, 0, 0]);
+  const known = new Map<Card, Drawn>();
+  const drawn = (c: Card): Drawn => ({ land: isLand(c), mask: maskOf(c.mana), more: isLand(c) && c.gives ? c.gives.n - 1 : 0, moreMask: maskOf(c.gives?.mana ?? ""), gives: c.gives, cost: costOf(c.cmc, c.pips, c.gives?.extra) });
+  const lib = points.filter((p) => !p.card.commander).map((p) => known.get(p.card) ?? (known.set(p.card, drawn(p.card)), known.get(p.card)!));
+  const other = lib.some((c) => c.gives && !c.land);
   const r = dice(4242), seen = Math.min(lib.length, 7 + TURNS);
-  const hand = Array(8).fill(0), cast = Array(TURNS + 1).fill(0), drop = Array(TURNS + 1).fill(0), stuck = Array(TURNS + 1).fill(0);
-  const have = [0, 0, 0, 0, 0];
+  const hand = Array(8).fill(0), first = Array(TURNS + 2).fill(0), plain = Array(TURNS + 2).fill(0), drop = Array(TURNS + 1).fill(0), stuck = Array(TURNS + 1).fill(0);
   for (let k = 0; k < hands; k++) {
-    let lands = 0, any = 0;
-    have.fill(0);
+    let lands = 0;
     for (let i = 0; i < seen; i++) {
       const j = i + Math.floor(r() * (lib.length - i)), x = lib[j];
       lib[j] = lib[i];
       lib[i] = x;
-      if (x) {
-        lands++;
-        if (x & usedMask) any++;
-        for (let c = 0; c < 5; c++) if (x & (1 << c)) have[c]++;
-      }
+      if (x.land) lands++;
       if (i === 6) hand[lands]++;
       const t = i - 6;
       if (t < 1) continue;
       if (lands >= t) drop[t]++;
       if (lands <= 2) stuck[t]++;
-      if (lands >= need && any >= total && cols.every((n, c) => have[c] >= n)) cast[t]++;
     }
+    const cards = lib.slice(0, seen), with_ = firstTurn(cards, boss, false);
+    first[with_]++;
+    plain[other ? firstTurn(cards, boss, true) : with_]++;
   }
   const pct = (a: number[]) => a.map((n) => Math.round((100 * n) / hands));
-  return { hand: pct(hand), cast: pct(cast), drop: pct(drop), stuck: pct(stuck) };
+  let sum = 0;
+  const cast = first.slice(0, TURNS + 1).map((n) => (sum += n));
+  // A few hands go beyond the last turn: counted as the next one.
+  const mean = (a: number[]) => (commander && a[TURNS + 1] < hands * 0.1 ? a.reduce((n, x, t) => n + x * t, 0) / hands : null);
+  return { hand: pct(hand), turn: mean(first), landsTurn: mean(plain), cast: pct(cast), drop: pct(drop), stuck: pct(stuck) };
 }
 
 // ---------- Lenses ----------
