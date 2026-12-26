@@ -1,18 +1,18 @@
 <script lang="ts">
-  // Stats sub-tab (round 15): the deck's value, the mana curve, colours (pips against land sources, with the
-  // basic-land advice), card types, rule checks, tokens. Chart colours are the mana colours, never themed.
+  // Stats sub-tab: the deck's value first, then Recon (the radar and its lenses: curve, roles, mana, swaps), card
+  // types, rule checks, tokens.
   import { cn, cnText } from "$lib/cardnames.svelte";
   import CircleCheck from "@lucide/svelte/icons/circle-check";
-  import { locale, num, t } from "$lib/i18n";
+  import { locale, t } from "$lib/i18n";
   const ts = t.stats;
   import CircleX from "@lucide/svelte/icons/circle-x";
   import CircleHelp from "@lucide/svelte/icons/circle-help";
   import Plus from "@lucide/svelte/icons/plus";
   import Check from "@lucide/svelte/icons/check";
-  import { addTokenToProxies, deckStats, MANA_COLOURS, MANA_NAMES, type DeckStats } from "$lib/api";
-  import ManaCurve from "$lib/ManaCurve.svelte";
+  import { addTokenToProxies, deckStats, type DeckStats } from "$lib/api";
+  import ReconView from "$lib/ReconView.svelte";
 
-  let { deckId, version }: { deckId: number; version: number } = $props();
+  let { deckId, version, shown, onread, onchange }: { deckId: number; version: number; /** The sub-tab open. */ shown: boolean; onread?: (oracle: string) => void; onchange: () => void } = $props();
 
   let s = $state<DeckStats | null>(null);
   let error = $state("");
@@ -39,9 +39,7 @@
       .catch((e) => (error = String(e)));
   });
 
-  const pct = (x: number) => x.toLocaleString(locale, { style: "percent", maximumFractionDigits: 0 });
   const PIP_WEIGHT = 0.5;
-  const LANDS = ts.lands;
   let allPrices = $state(false);
   let allBuy = $state(false);
   const euros = (n: number) => n.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
@@ -105,56 +103,7 @@
     {/if}
   </section>
 
-  <section class="card glass">
-    <h3>{ts.curve}</h3>
-    <ManaCurve bars={s.curve} />
-    <p class="sub">{ts.average(num(s.avg_mv, 1), num(s.avg_mv_with_lands, 1))}</p>
-  </section>
-
-  {#if s.mana.colours.length}
-    <section class="card glass">
-      <h3>{ts.coloursTitle}</h3>
-      {#each s.mana.colours as c (c.colour)}
-        <div class="colour">
-          <span class="name"><i class="ms ms-{c.colour.toLowerCase()} ms-cost ms-shadow"></i> {MANA_NAMES[c.colour]}</span>
-          <div class="line">
-            <span class="label muted">{ts.pips}</span>
-            <span class="track"><span class="fill" class:white={c.colour === "W"} style:width="{Math.round(c.pip_share * 100)}%" style:background={MANA_COLOURS[c.colour]}></span></span>
-            <span class="num">{pct(c.pip_share)} <small>({c.pips})</small></span>
-          </div>
-          <div class="line">
-            <span class="label muted">{ts.landsLabel}</span>
-            <span class="track"><span class="fill hatched" class:white={c.colour === "W"} style:width="{Math.round(c.source_share * 100)}%" style:--c={MANA_COLOURS[c.colour]}></span></span>
-            <span class="num">{pct(c.source_share)} <small>({c.land_sources})</small></span>
-          </div>
-        </div>
-      {/each}
-      <p class="sub">
-        {ts.pipsNote}
-        {#if s.mana.colours.some((c) => c.other_sources)}
-          {ts.otherMana(s.mana.colours
-            .filter((c) => c.other_sources)
-            .map((c) => `${c.other_sources} ${MANA_NAMES[c.colour].toLowerCase()}`)
-            .join(", "))}
-        {/if}
-      </p>
-      {#if s.mana.advice}
-        <p class="advice">{s.mana.advice}</p>
-        <table class="basics">
-          <thead><tr><th></th><th>{ts.now}</th><th>{ts.suggested}</th></tr></thead>
-          <tbody>
-            {#each s.mana.colours as c (c.colour)}
-              <tr>
-                <td><i class="ms ms-{c.colour.toLowerCase()} ms-cost ms-shadow"></i> {LANDS[c.colour]}</td>
-                <td>{c.basics}</td>
-                <td class:changed={c.basics !== c.suggested_basics}>{c.suggested_basics}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      {/if}
-    </section>
-  {/if}
+  <ReconView inside {deckId} {version} {shown} {onread} {onchange} />
 
   <section class="card glass">
     <h3>{ts.types} <small class="muted">{s.types.reduce((n, x) => n + x.count, 0)}</small></h3>
@@ -284,76 +233,6 @@
   .num {
     text-align: right;
     white-space: nowrap;
-  }
-  .colour {
-    margin-bottom: 10px;
-  }
-  .colour .name {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 4px;
-  }
-  .line {
-    display: grid;
-    grid-template-columns: 50px 1fr 88px;
-    align-items: center;
-    gap: 8px;
-    font-size: 14px;
-  }
-  .track {
-    height: 10px;
-    border-radius: calc(5px * var(--rs));
-    background: var(--surface-2);
-    overflow: hidden;
-  }
-  .fill {
-    display: block;
-    height: 100%;
-    border-radius: calc(5px * var(--rs));
-  }
-  /* Land sources: the same colour, hatched, so the two bars differ without colour. */
-  .hatched {
-    background: repeating-linear-gradient(135deg, var(--c) 0 3px, transparent 3px 6px);
-    box-shadow: inset 0 0 0 1px var(--c);
-  }
-  /* White mana shows on light backgrounds with a darker outline. */
-  :global(html[data-theme="light"]) .fill.white {
-    box-shadow: inset 0 0 0 1px #8a7a3a;
-  }
-  :global(html[data-theme="light"]) .hatched.white {
-    background: repeating-linear-gradient(135deg, #b9a457 0 3px, transparent 3px 6px);
-  }
-  .num small {
-    color: var(--muted);
-  }
-  .advice {
-    margin: 10px 0 6px;
-    font-size: 14px;
-  }
-  .basics {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 15px;
-  }
-  .basics th {
-    font-weight: 400;
-    color: var(--muted);
-    font-size: 13px;
-    text-align: right;
-    padding: 4px 0;
-  }
-  .basics td {
-    padding: 6px 0;
-    border-top: 1px solid var(--edge);
-    text-align: right;
-  }
-  .basics td:first-child {
-    text-align: left;
-  }
-  .basics td.changed {
-    color: var(--a1);
-    font-weight: 700;
   }
   .types {
     display: grid;

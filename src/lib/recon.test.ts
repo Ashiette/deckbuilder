@@ -1,7 +1,7 @@
 // @ts-nocheck: run by Node directly (npm test), outside the app's type check.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bracketOf, chart, deal, figures, findings, LENSES, NO_TRIAL, points, putIn, sevenOf, split, takeOut, tradeBasics } from "./recon.ts";
+import { bracketOf, chart, deal, figures, findings, findingKey, pressing, LENSES, NO_TRIAL, points, putIn, sevenOf, split, takeOut, tradeBasics } from "./recon.ts";
 
 const card = (name, over = {}) => ({ oracle: name, name, art: name, kind: "Creature", commander: false, basic: false, cmc: 3, cost: "{2}{B}", pips: [0, 0, 1, 0, 0], mana: "", roles: [], gc: false, price: 2, played: 40, qty: 1, here: 1, proxies: 0, status: "here", place: null, ...over });
 const land = (name, mana, qty, over = {}) => card(name, { kind: "Land", cmc: 0, cost: null, pips: [0, 0, 0, 0, 0], mana, qty, here: qty, played: null, ...over });
@@ -89,4 +89,10 @@ test("a hand is seven cards without the commander", () => {
   const h = sevenOf(F.points, () => 0);
   assert.equal(h.length, 7);
   assert.ok(h.every((c) => !c.commander));
+});
+
+test("beside the cards: two real gaps at most, and none for a deck barely started", () => {
+  const all = [{ key: "away", n: 5, missing: 2, cost: 1, box: 2, other: 1 }, { key: "short", role: "ramp", n: 7, want: 10 }, { key: "lands", n: 36, want: 38, far: false }, { key: "short", role: "draw", n: 8, want: 10 }, { key: "short", role: "wipe", n: 0, want: 2 }];
+  assert.deepEqual(pressing(all, 100).map(findingKey), ["f-ramp", "f-draw"]);
+  assert.deepEqual(pressing(all, 20), []);
 });

@@ -3,7 +3,9 @@
   // the deck's pills (cards, missing, record › its game history), pinned sub-tabs, then the sub-tab.
   // Scrolled (or on another sub-tab), the header turns into a slim bar with a thumbnail.
   import Radar from "@lucide/svelte/icons/radar";
-  import { openRecon } from "$lib/recon.svelte";
+  import { aimAt } from "$lib/recon.svelte";
+  import { figures, findings, points, pressing, type Finding } from "$lib/recon";
+  import { findingText, fromSlot, NO_FACTS } from "$lib/recontext";
   import { cn } from "$lib/cardnames.svelte";
   import { onDataChanged } from "$lib/undo.svelte";
   import { t } from "$lib/i18n";
@@ -17,6 +19,7 @@
   import Package from "@lucide/svelte/icons/package";
   import Trophy from "@lucide/svelte/icons/trophy";
   import {
+    cardFacts,
     addMissingToProxies,
     addMissingToWishlist,
     addZombieCopies,
@@ -206,6 +209,28 @@
       .catch(() => {});
   }
 
+  // What Recon finds first (a role short, too few lands…), as buttons over the cards; they open it in Stats.
+  let gaps = $state.raw<Finding[]>([]);
+  $effect(() => {
+    const d = deck;
+    if (!d) return;
+    let on = true;
+    const slots = d.slots.filter((s) => s.board !== "maybe");
+    cardFacts(deckId, slots.map((s) => s.oracle_id))
+      .then((all) => {
+        if (!on) return;
+        const facts = new Map(all.map((f) => [f.oracle_id, f]));
+        const p = points(slots.map((s) => fromSlot(s, facts.get(s.oracle_id) ?? NO_FACTS, null)));
+        gaps = pressing(findings(figures(p, d.color_identity, false), d.target, all.some((f) => f.roles.length)), p.length);
+      })
+      .catch(() => {});
+    return () => void (on = false);
+  });
+  /** A card read on the radar: the pane beside shows it. */
+  const readCard = (oracle: string) => {
+    const s = panes && deck?.slots.find((x) => x.oracle_id === oracle);
+    if (s) focusId = s.slot_id;
+  };
   $effect(() => keep("onlyNotHere", onlyNotHere));
   $effect(() => keep("deckSub", sub));
 
@@ -448,7 +473,9 @@
 {#snippet none()}{/snippet}
 {#snippet chips()}
   <div class="chips" bind:this={chipsEl}>
-    <button class="pill" onclick={() => openRecon(deckId)} title={t.recon.openSub}><Radar size={15} /> {t.recon.open}</button>
+    {#each gaps as f (f.key + ("role" in f ? f.role : ""))}
+      <button class="pill gap" onclick={() => (aimAt(deckId, f), goSub("stats"))} title={findingText(f)[1]}><Radar size={15} /> {f.key === "lands" ? t.recon.landsGap(f.n, f.want) : findingText(f)[0]} ›</button>
+    {/each}
     <button class="pill" onclick={() => ((addingCards = true), (message = ""))}><Plus size={15} /> {tk.addCard}</button>
     <button class="pill" class:on={picker.on} aria-pressed={picker.on} onclick={() => (picker.on ? picker.stop() : picker.start())}
       ><ListChecks size={15} /> {tk.select}</button
@@ -573,7 +600,7 @@
               {/if}
               {#if sub === ps}{#if message}<button class="message glass" onclick={() => (message = "")}>{message}</button>{/if}{/if}
               {#if ps === "stats"}
-                <DeckStatsView {deckId} {version} />
+                <DeckStatsView {deckId} {version} shown={sub === "stats" && active()} onread={readCard} onchange={load} />
               {:else if ps === "info"}
                 <DeckInfoView {deckId} {version} onchange={load} oncolours={() => (colours = true)} />
               {:else if ps === "play"}
@@ -665,7 +692,6 @@
   <Sheet label={tk.actions} onclose={() => (more = false)}>
     <div class="menu">
       <button onclick={() => ((readyCheck = true), (more = false))}>{tk.ready}</button>
-      <button onclick={() => ((more = false), openRecon(deckId))}>{t.recon.open} <small class="muted">{t.recon.openSub}</small></button>
       <button onclick={() => ((importing = true), (more = false))}>{tk.importInto}</button>
       <button disabled={busy || !pullable} onclick={pullAll}>{tk.pullAll(pullable)}</button>
       <button disabled={busy || !counts.missing} onclick={missingToWishlist}>{tk.missingWishlist}</button>
@@ -940,6 +966,9 @@
     overflow-x: auto;
     scrollbar-width: none;
     margin-bottom: 12px;
+  }
+  .chips .gap {
+    border-color: color-mix(in srgb, var(--a1) 55%, transparent);
   }
   .chips .pill {
     flex: none;

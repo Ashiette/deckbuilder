@@ -8,9 +8,7 @@
   import Layers from "@lucide/svelte/icons/layers";
   import Gamepad from "@lucide/svelte/icons/gamepad-2";
   import Hammer from "@lucide/svelte/icons/hammer";
-  import Radar from "@lucide/svelte/icons/radar";
   import Art from "$lib/own/Art.svelte";
-  import { openRecon } from "$lib/recon.svelte";
   import Trophy from "@lucide/svelte/icons/trophy";
   import Info from "@lucide/svelte/icons/info";
   import ListChecks from "@lucide/svelte/icons/list-checks";
@@ -61,7 +59,6 @@
       <button onclick={() => onopen("info")}><Info size={19} /> {td.infoNotes}</button>
       <button onclick={() => onopen("play")}><Gamepad size={19} /> {td.playmat}</button>
       <button onclick={() => onopen("build")}><Hammer size={19} /> {td.buildSuggestions}</button>
-      <button onclick={() => (onclose(), openRecon(deck.id))}><Radar size={19} /> {t.recon.open}</button>
       {#if !deck.planned}<button onclick={() => (logging = true)}><Trophy size={19} /> {td.logWith}</button>{/if}
       {#if onselect}<button onclick={onselect}><ListChecks size={19} /> {td.selectSeveral}</button>{/if}
       {#if ondelete}<button class="danger" onclick={ondelete}><Trash size={19} /> {td.deleteDots}</button>{/if}

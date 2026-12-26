@@ -2,7 +2,8 @@
   // Recon: an instrument for building a deck (round 45, `shots/mockups/round45/recon.html`). One radar with
   // every card on it and five lenses; each line and figure lights the cards it speaks of; a change can be
   // tried (cards out, cards in), and everything is calculated again before it is kept or dropped. What it
-  // calculates is in lib/recon.ts. Always dark, whatever design the app wears.
+  // calculates is in lib/recon.ts. It lives in a deck's Stats (`inside`), and opens over everything as well, in the
+  // colours of the app's design.
   import { onMount, tick, untrack } from "svelte";
   import X from "@lucide/svelte/icons/x";
   import Swords from "@lucide/svelte/icons/swords";
@@ -12,7 +13,7 @@
   import Target from "@lucide/svelte/icons/target";
   import Droplet from "@lucide/svelte/icons/droplet";
   import Arrows from "@lucide/svelte/icons/arrow-left-right";
-  import { addToWishlist, bringHere, cardFacts, cardImage, deckList, deckStats, deckSuggestions, deckView, keep, keepTrial, places, remember, type CardFacts, type DeckView, type HomeDeck, type Place, type SlotView, type Suggestion } from "$lib/api";
+  import { addToWishlist, bringHere, cardFacts, cardImage, deckList, deckStats, deckSuggestions, deckView, keep, keepTrial, places, remember, MANA_COLOURS, MANA_NAMES, type CardFacts, type DeckStats, type DeckView, type HomeDeck, type Place, type Suggestion } from "$lib/api";
   import { BACK, backable } from "$lib/back";
   import CardDetailView from "$lib/CardDetailView.svelte";
   import { cn } from "$lib/cardnames.svelte";
@@ -23,11 +24,40 @@
   import { stillMotion } from "$lib/prefs.svelte";
   import { portal } from "$lib/portal";
   import * as R from "$lib/recon";
+  import { aim, openRecon, recon } from "$lib/recon.svelte";
+  import { findingText, fromSlot, NO_FACTS } from "$lib/recontext";
+  import { screen } from "$lib/size.svelte";
+  import { scrollBox } from "$lib/tabs";
+  import ManaCurve from "$lib/ManaCurve.svelte";
+  import Maximize from "@lucide/svelte/icons/maximize-2";
   import ReconRadar from "$lib/ReconRadar.svelte";
   import { swaps } from "$lib/swaps";
   import { onDataChanged } from "$lib/undo.svelte";
 
-  let { deckId, onclose, onplay, onchange }: { deckId: number; onclose: () => void; onplay: (deck: number) => void; /** The deck's list or its cards changed. */ onchange: () => void } = $props();
+  let {
+    deckId,
+    inside = false,
+    shown = true,
+    version = 0,
+    onread,
+    onclose = () => {},
+    onplay = () => {},
+    onchange,
+  }: {
+    deckId: number;
+    /** In the deck's Stats, not over everything. */
+    inside?: boolean;
+    /** Its sub-tab is the one open. */
+    shown?: boolean;
+    /** Changes when the deck did. */
+    version?: number;
+    /** A card is being read: the pane beside shows it. */
+    onread?: (oracle: string) => void;
+    onclose?: () => void;
+    onplay?: (deck: number) => void;
+    /** The deck's list or its cards changed. */
+    onchange: () => void;
+  } = $props();
   const tr = t.recon;
   const LENS_ICON = { cards: Layers, curve: Chart, roles: Target, mana: Droplet, swaps: Arrows };
 
@@ -41,10 +71,13 @@
   /** What the deck's other cards ask of its bracket (combos, extra turns…). */
   let floor = $state(1);
   let error = $state("");
-  let trial = $state.raw<R.Trial>(R.NO_TRIAL);
-  let lens = $state<R.LensId>("cards");
-  /** What is lit: a figure or finding ("f-…") or a sector ("s-…"). */
-  let litKey = $state("");
+  let stats = $state.raw<DeckStats | null>(null);
+  // Shared by the two places (recon.svelte.ts).
+  untrack(() => aim(id));
+  const trial = $derived(recon.of === id ? recon.trial : R.NO_TRIAL);
+  const lens = $derived(recon.lens);
+  const litKey = $derived(recon.of === id ? recon.lit : "");
+  const setLit = (key: string) => (aim(id), (recon.lit = key));
   let reading = $state.raw<{ card: R.Card; point: string | null } | null>(null);
   let turn = $state(4);
   let hand = $state.raw<R.Card[] | null>(null);
@@ -60,15 +93,6 @@
   let litEl: HTMLElement | undefined = $state();
 
   // ---------- Reading the deck ----------
-  const NO_FACTS: CardFacts = { oracle_id: "", pips: [0, 0, 0, 0, 0], land_mana: "", roles: [], game_changer: false, price_eur: null };
-  function fromSlot(s: SlotView, f: CardFacts, played: number | null): R.Card {
-    const at = s.elsewhere.find((e) => e.kind === "box") ?? s.elsewhere[0];
-    return {
-      oracle: s.oracle_id, name: s.name, art: s.scryfall_id, kind: R.cardKind(s.type_line), commander: s.board === "commander", basic: s.type_line.startsWith("Basic "),
-      cmc: s.cmc, cost: s.mana_cost, pips: f.pips, mana: f.land_mana, roles: f.roles, gc: f.game_changer, price: f.price_eur, played,
-      qty: s.qty, here: s.here, proxies: s.proxies, status: s.status, place: at?.name ?? null,
-    };
-  }
   function fromSuggestion(s: Suggestion, f: CardFacts): R.Card {
     return {
       oracle: s.oracle_id!, name: s.name, art: s.scryfall_id ?? "", kind: R.cardKind(s.type_line), commander: false, basic: s.type_line.startsWith("Basic "),
@@ -81,13 +105,14 @@
   async function load() {
     const mine = ++asked, of = id;
     try {
-      const [d, stats] = await Promise.all([deckView(of), deckStats(of, 0)]);
+      const [d, st] = await Promise.all([deckView(of), deckStats(of, 0)]);
       const slots = d.slots.filter((s) => s.board !== "maybe");
       let facts = new Map((await cardFacts(of, slots.map((s) => s.oracle_id))).map((f) => [f.oracle_id, f]));
       if (mine !== asked) return;
       const made = (played: Map<string, number>) => slots.map((s) => fromSlot(s, facts.get(s.oracle_id) ?? NO_FACTS, played.get(s.oracle_id) ?? null));
       deck = d;
-      floor = stats.bracket.minimum > R.gcBracket(stats.bracket.game_changers.length) ? stats.bracket.minimum : 1;
+      stats = st;
+      floor = st.bracket.minimum > R.gcBracket(st.bracket.game_changers.length) ? st.bracket.minimum : 1;
       // Kept from the last reading, so that a card gathered does not lose its share of decks for a moment.
       const before = new Map(cards.filter((c) => c.played !== null).map((c) => [c.oracle, c.played!]));
       cards = made(before);
@@ -108,8 +133,12 @@
       if (mine === asked) error = String(e);
     }
   }
-  onMount(load);
-  onMount(() => onDataChanged(load));
+  // In the deck, the deck says when it changed.
+  $effect(() => {
+    void version;
+    untrack(load);
+  });
+  onMount(() => (inside ? undefined : onDataChanged(load)));
 
   // ---------- Figures ----------
   const identity = $derived(deck?.color_identity ?? "");
@@ -171,26 +200,20 @@
   });
   async function light(key: string) {
     reading = null;
-    litKey = litKey === key ? "" : key;
+    setLit(litKey === key ? "" : key);
     if (!litKey) return;
     await tick();
-    if (litEl && panelEl && !columns) panelEl.scrollTo({ top: litEl.offsetTop - 60, behavior: stillMotion() ? "auto" : "smooth" });
+    const behavior = stillMotion() ? "auto" : "smooth";
+    if (inside && litEl && !two) {
+      // The page itself scrolls: the lit cards come up to its middle.
+      const box = scrollBox(litEl);
+      box.scrollBy({ top: litEl.getBoundingClientRect().top - box.clientHeight * 0.45, behavior });
+    } else if (litEl && panelEl && !inside && !columns) panelEl.scrollTo({ top: litEl.offsetTop - 60, behavior });
   }
-  const findingKey = (f: R.Finding) => "f-" + (f.key === "short" ? f.role : f.key === "lands" ? "land" : f.key === "wipes" ? "wipe" : f.key);
-  function findingText(f: R.Finding): [string, string, boolean] {
-    if (f.key === "gc") return [tr.gc(f.n), tr.gcSub(f.bracket, f.allowed), true];
-    if (f.key === "size") return [tr.size(f.n), tr.sizeSub, true];
-    if (f.key === "away") return [tr.notHere(f.n), [f.missing ? tr.toBuy(f.missing, euros(f.cost)) : "", f.box ? tr.inBox(f.box) : "", f.other ? tr.inDecks(f.other) : ""].filter(Boolean).join(", "), true];
-    if (f.key === "short") return [tr.short(tr.roles[f.role], f.want - f.n), tr.usually(f.n, f.want), true];
-    if (f.key === "lands") return [tr.nLands(f.n), tr.landsAsk(f.want), f.far];
-    if (f.key === "wipes") return [tr.wipes(f.n), tr.wipesSub, false];
-    return [tr.rare(f.n), tr.rareSub, false];
-  }
-
   function changeLens(l: R.LensId) {
     if (l === lens) return;
-    lens = l;
-    litKey = "";
+    recon.lens = l;
+    setLit("");
     reading = null;
     panelEl?.scrollTo({ top: 0 });
   }
@@ -198,6 +221,7 @@
   // ---------- A card, and changes being tried ----------
   const read = (card: R.Card, point: string | null = null) => {
     reading = { card, point: point ?? F.points.find((p) => p.card.oracle === card.oracle && R.away(p))?.id ?? F.points.find((p) => p.card.oracle === card.oracle)?.id ?? null };
+    onread?.(card.oracle);
   };
   const statusOf = (c: R.Card, point: string | null): R.Status => F.points.find((p) => p.id === point)?.status ?? c.status;
   function statusText(c: R.Card, s: R.Status) {
@@ -206,10 +230,11 @@
     return tr.status[s];
   }
   function change(next: R.Trial) {
-    trial = next;
+    aim(id);
+    recon.trial = next;
     reading = null;
     keeping = false;
-    if (litKey.startsWith("s-")) litKey = "";
+    if (litKey.startsWith("s-")) setLit("");
   }
   async function act(what: () => Promise<unknown>) {
     busy = true;
@@ -217,7 +242,7 @@
     try {
       await what();
       onchange();
-      await load();
+      if (!inside) await load();
       return true;
     } catch (e) {
       error = String(e);
@@ -256,7 +281,8 @@
     choosing = false;
     if (d === id) return;
     id = d;
-    litKey = "";
+    aim(d);
+    stats = null;
     hand = null;
     pool = [];
     cards = [];
@@ -266,7 +292,11 @@
   }
 
   // Back: what is open inside first, then Recon itself. In step with the app's other full screens.
-  $effect(() => untrack(() => backable(() => onclose(), BACK.overlay)));
+  $effect(() => untrack(() => (inside ? undefined : backable(() => onclose(), BACK.overlay))));
+  // Another sub-tab is open: nothing is being read any more.
+  $effect(() => {
+    if (!shown) ((reading = null), (keeping = false));
+  });
   $effect(() => (reading ? backable(() => void (reading = null), BACK.overlay) : undefined));
   $effect(() => (choosing ? backable(() => void (choosing = false), BACK.overlay) : undefined));
   $effect(() => (keeping ? backable(() => void (keeping = false), BACK.overlay) : undefined));
@@ -274,8 +304,9 @@
   // Findings, radar and lens side by side when there is room; radar and lens on a phone held sideways.
   let width = $state(0);
   let height = $state(0);
-  const columns = $derived(width >= 1000 && height >= 560);
-  const beside = $derived(!columns && width >= 600 && height < 560);
+  const two = $derived(inside && width >= 560);
+  const columns = $derived(!inside && width >= 1000 && height >= 560);
+  const beside = $derived(!inside && !columns && width >= 600 && height < 560);
 
   // The turn, dragged along its ruler (or by the arrow keys).
   let ruler: HTMLElement | undefined = $state();
@@ -284,6 +315,11 @@
     const b = ruler.getBoundingClientRect();
     turn = Math.max(1, Math.min(R.TURNS, Math.ceil(((e.clientX - b.left) / b.width) * R.TURNS)));
   }
+  /** What the change being tried does to the deck's price. */
+  const cost = $derived(trial.in.reduce((n, x) => n + x.qty * (x.card.price ?? 0), 0) - cards.reduce((n, c) => n + (trial.out[c.oracle] ?? 0) * (c.price ?? 0), 0));
+  const lift = (node: HTMLElement) => (inside ? undefined : portal(node));
+  // Inside, the bar of a change being tried stays above the app's own bar.
+  const under = $derived(!inside ? 0 : screen.size === "pc" ? 12 : screen.size === "short" ? 70 : 96);
   const dec = (n: number) => n.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const short = (name: string) => name.split(",")[0];
   const cname = (c: R.Card) => cn(c.name, c.oracle);
@@ -295,21 +331,21 @@
 {/snippet}
 
 {#snippet findingsList()}
-  {#each found as f (findingKey(f))}
+  {#each found as f (R.findingKey(f))}
     {@const [title, sub, bad] = findingText(f)}
-    <button class="fi" class:on={litKey === findingKey(f)} disabled={f.key === "size"} onclick={() => light(findingKey(f))}>
+    <button class="fi" class:on={litKey === R.findingKey(f)} disabled={f.key === "size"} onclick={() => light(R.findingKey(f))}>
       <span class="grow"><b class:miss={bad}>{title}</b><small>{sub}</small></span>
       {#if f.key !== "size"}<ChevronRight size={17} />{/if}
     </button>
   {:else}
-    <p class="soft">{tr.nothing}</p>
+    <p class="mute">{tr.nothing}</p>
   {/each}
 {/snippet}
 
 {#snippet litList()}
   <div bind:this={litEl}>
     {#if litCards.length}
-      <div class="line head"><h2 class="grow">{tr.lit}</h2><button class="ch bare" onclick={() => light(litKey)}>{tr.clear}</button></div>
+      <div class="line lithead"><h2 class="grow">{tr.lit}</h2><button class="ch bare" onclick={() => light(litKey)}>{tr.clear}</button></div>
       {#each litCards as { point: p, n } (p.id)}
         <button class="li" onclick={() => read(p.card, p.id)}>
           <img src={cardImage(p.card.art, "art_crop")} alt="" loading="lazy" />
@@ -335,21 +371,23 @@
   </svg>
 {/snippet}
 
-<div class="recon" class:columns class:beside use:portal role="dialog" aria-modal="true" aria-label="{tr.open}: {deck?.name ?? ''}" bind:clientWidth={width} bind:clientHeight={height} data-noswipe data-theme="dark">
-  <header>
+<div class="recon" class:whole={!inside} class:inside class:glass={inside} class:two class:columns class:beside style:--under="{under}px" use:lift role={inside ? "region" : "dialog"} aria-modal={inside ? undefined : "true"} aria-label="{tr.open}: {deck?.name ?? ''}" bind:clientWidth={width} bind:clientHeight={height} data-noswipe={inside ? undefined : ""}>
+  {#if !inside}<header>
     <button class="sq" onclick={onclose} aria-label={tr.leave}><X size={19} /></button>
     <button class="grow deckname" onclick={choose}><h1 class="cut">{deck?.name ?? "…"}</h1><small>{tr.changeDeck}</small></button>
     <button class="sq" onclick={() => onplay(id)} aria-label={tr.playGame} title={tr.playGame}><Swords size={19} /></button>
-  </header>
+  </header>{/if}
 
   <div class="strip">
+    {#if !inside}<span class="cell"><b>{stats ? euros(stats.value.total_eur + cost) : "…"}</b><small>{tr.value}</small></span>{/if}
     <button class:on={litKey === "f-avg"} onclick={() => light("f-avg")}><b>{dec(F.avg)}</b>{@render diff(F.avg, base.avg, false, dec)}<small>{tr.average}</small></button>
     <button class:on={litKey === "f-land"} onclick={() => light("f-land")}><b>{F.lands}</b>{@render diff(F.lands, base.lands, null)}<small>{tr.lands}</small></button>
     <button class:on={litKey === "f-gc"} onclick={() => light("f-gc")}><b>{bracket}</b>{@render diff(bracket, baseBracket, null)}<small>{tr.bracket}</small></button>
     <button class:on={litKey === "f-away"} onclick={() => light("f-away")}><b>{F.here}</b>{@render diff(F.here, base.here, true)}<small>{tr.here}</small></button>
   </div>
 
-  <div class="rad">
+  <div class="rad" data-noswipe>
+    {#if inside}<button class="larger" onclick={() => openRecon(id)} aria-label={tr.larger} title={tr.larger}><Maximize size={18} /></button>{/if}
     <ReconRadar
       {chart}
       {lens}
@@ -375,7 +413,7 @@
         {#if lens === "cards"}
           {#if columns}
             <h1>{tr.lens.cards}</h1>
-            {#if !litKey}<p class="soft">{tr.choose}</p>{/if}
+            {#if !litKey}<p class="mute">{tr.choose}</p>{/if}
           {:else}
             <h1>{tr.findings}</h1>
             {@render findingsList()}
@@ -411,6 +449,7 @@
           <div class="bars">
             {#each odds.hand as v, i (i)}<span><span>{v ? `${v}%` : ""}</span><i class:good={i >= 2 && i <= 4} style:height="{v * 2}px"></i><small>{i}</small></span>{/each}
           </div>
+          {#if stats && !R.isTrying(trial)}<div class="line top"><h2>{t.stats.curve}</h2></div><ManaCurve bars={stats.curve} />{/if}
           <div class="line top"><h2 class="grow">{tr.tryHand}</h2><button class="ch" onclick={() => (hand = R.sevenOf(F.points))}>{tr.dealSeven}</button></div>
           {#if hand}
             {@const lands = hand.filter(R.isLand).length}
@@ -438,10 +477,13 @@
           {#each F.colours as c (c.colour)}
             <div class="col">
               <div class="line"><i class="ms ms-{c.colour.toLowerCase()} ms-cost"></i><h2 class="grow">{colourName(c.colour)}</h2></div>
-              <div class="share"><small>{tr.asked}</small><span class="gauge dimmer"><i style:width="{c.pipShare * 100}%"></i></span><span>{c.pips} <small>{Math.round(c.pipShare * 100)}%</small></span></div>
-              <div class="share"><small>{tr.fromLands}</small><span class="gauge"><i style:width="{c.landShare * 100}%"></i></span><span>{c.lands} <small>{Math.round(c.landShare * 100)}%</small></span></div>
+              <div class="share"><small>{tr.asked}</small><span class="gauge tint" class:pale={c.colour === "W"} style:--c={MANA_COLOURS[c.colour]}><i style:width="{c.pipShare * 100}%"></i></span><span>{c.pips} <small>{Math.round(c.pipShare * 100)}%</small></span></div>
+              <div class="share"><small>{tr.fromLands}</small><span class="gauge tint hatched" class:pale={c.colour === "W"} style:--c={MANA_COLOURS[c.colour]}><i style:width="{c.landShare * 100}%"></i></span><span>{c.lands} <small>{Math.round(c.landShare * 100)}%</small></span></div>
             </div>
           {/each}
+          {#if stats?.mana.colours.some((c) => c.other_sources)}
+            <small class="note">{t.stats.otherMana(stats.mana.colours.filter((c) => c.other_sources).map((c) => `${c.other_sources} ${MANA_NAMES[c.colour].toLowerCase()}`).join(", "))}</small>
+          {/if}
           {#if F.colours.some((c) => c.basic)}
             <div class="line top tall">
               <span class="grow"><h2>{basicsList((c) => c.basics)}</h2><small>{trade ? tr.basicsBy(basicsList((c) => c.advised)) : tr.basicsRight}</small></span>
@@ -475,7 +517,7 @@
 
   {#if R.isTrying(trial)}
     <div class="tray">
-      <span class="grow"><b>{tr.tryingN}</b> {[outN ? tr.nOut(outN) : "", inN ? tr.nIn(inN) : ""].filter(Boolean).join(", ")}</span>
+      <span class="grow"><b>{tr.tryingN}</b> {[outN ? tr.nOut(outN) : "", inN ? tr.nIn(inN) : ""].filter(Boolean).join(", ")}{#if Math.abs(cost) >= 0.005}<br /><small>{cost > 0 ? "+" : "−"}{euros(Math.abs(cost))}</small>{/if}</span>
       <button class="ch" disabled={busy} onclick={() => change(R.NO_TRIAL)}>{tr.drop}</button>
       <button class="ch full" disabled={busy} onclick={askKeep}>{tr.keep}</button>
     </div>
@@ -513,7 +555,7 @@
   {#if keeping}
     <div class="read">
       <h2>{tr.keepTitle}</h2>
-      {#if inN}<p class="soft">{tr.keepText}</p>{/if}
+      {#if inN}<p class="mute">{tr.keepText}</p>{/if}
       {#if needsBox}
         {#if boxes.length}
           <label class="line"><span class="grow">{tr.goTo}</span><select bind:value={box}>{#each boxes as b (b.id)}<option value={b.id}>{b.name}</option>{/each}</select></label>
@@ -523,10 +565,10 @@
     </div>
   {/if}
 
-  <nav>
+  <nav class:seg={inside}>
     {#each R.LENSES as l (l)}
       {@const Icon = LENS_ICON[l]}
-      <button class:on={lens === l} aria-pressed={lens === l} onclick={() => changeLens(l)}><Icon size={21} />{tr.lens[l]}</button>
+      <button class:on={lens === l} aria-pressed={lens === l} onclick={() => changeLens(l)}>{#if !inside || two}<Icon size={inside ? 16 : 21} />{/if}{tr.lens[l]}</button>
     {/each}
   </nav>
 
@@ -549,22 +591,23 @@
 
 <style>
   .recon {
-    --red: #ff5a6b;
-    --fill: #cf2338;
-    --ln: #ff5a6b52;
-    --dim: #ffffff2b;
-    --soft: #bfb3b5;
-    --miss: #ff7a87;
+    --red: var(--a1);
+    --ln: var(--line-strong);
+    --dim: var(--line);
+    --soft: var(--muted);
+    --miss: var(--danger);
+    --lit: color-mix(in srgb, var(--a1) 13%, transparent);
+    color: var(--text);
+    line-height: 1.4;
+  }
+  .whole {
     position: fixed;
     inset: 0;
     z-index: 46; /* over the tab bar, under the app's sheets and card details */
     display: grid;
     grid-template: "head" auto "strip" auto "rad" minmax(190px, 34%) "pan" minmax(0, 1fr) "nav" auto / minmax(0, 1fr);
     padding-top: env(safe-area-inset-top);
-    background: radial-gradient(90% 55% at 50% 30%, #221114, #0c0708 75%);
-    color: #f4ecec;
-    font: 400 14px/1.4 "JetBrains Mono Variable", "JetBrains Mono", monospace;
-    letter-spacing: -0.02em;
+    background: radial-gradient(90% 55% at 50% 30%, var(--bg2), var(--bg) 75%), var(--bg);
     overflow: hidden;
     animation: open 420ms linear;
   }
@@ -576,7 +619,7 @@
       clip-path: inset(0);
     }
   }
-  .recon :is(button, select) {
+  .recon :is(button:not(:where(:global(.seg *, .chart *))), select) {
     font: inherit;
     letter-spacing: inherit;
     color: inherit;
@@ -600,13 +643,13 @@
   h1 {
     font-size: 23px;
     font-weight: 600;
-    letter-spacing: -0.045em;
+    letter-spacing: -0.02em;
     line-height: 1.15;
   }
   h2 {
     font-size: 15px;
     font-weight: 600;
-    letter-spacing: -0.03em;
+    letter-spacing: 0;
   }
   small {
     font-size: 12.5px;
@@ -616,7 +659,7 @@
   strong {
     font-weight: 600;
   }
-  .soft {
+  .mute {
     color: var(--soft);
   }
   .miss,
@@ -628,16 +671,16 @@
     color: var(--miss);
   }
   small.in_box {
-    color: #94cdf7;
+    color: var(--st-box);
   }
   small.other_deck {
-    color: #ecce86;
+    color: var(--st-other);
   }
   small.here {
-    color: #8fe0bd;
+    color: var(--st-here);
   }
   small.proxy {
-    color: #d3bdf5;
+    color: var(--soft);
   }
   .grow {
     flex: 1;
@@ -693,32 +736,35 @@
   .strip {
     grid-area: strip;
     display: grid;
-    grid-template-columns: 1.36fr 1fr 0.9fr 1fr;
+    grid-template-columns: repeat(4, auto);
+    justify-content: space-between;
     border: solid var(--dim);
     border-width: 1px 0;
   }
-  .strip button {
-    padding: 7px 4px 7px 13px;
+  .whole .strip {
+    grid-template-columns: repeat(5, auto);
+  }
+  .strip :is(button, .cell) {
+    padding: 7px 8px 7px 10px;
     border-left: 1px solid var(--dim);
   }
-  .strip button:first-child {
+  .strip > :first-child {
     border-left: none;
-    padding-left: 20px;
   }
   .strip b {
     font-size: 19px;
-    letter-spacing: -0.05em;
+    letter-spacing: 0;
   }
   .strip small {
     display: block;
     font-size: 12px;
-    letter-spacing: -0.05em;
+    letter-spacing: 0;
   }
   .strip .on,
   .fi.on,
   .ro.on,
   .li.on {
-    background: #ff5a6b1f;
+    background: var(--lit);
   }
   .diff {
     font-style: normal;
@@ -727,7 +773,7 @@
     animation: come 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .up {
-    color: #8fe0bd;
+    color: var(--st-here);
   }
   .dn {
     color: var(--miss);
@@ -792,7 +838,7 @@
   }
   .fi b {
     font-size: 15px;
-    color: #f4ecec;
+    color: var(--text);
   }
   .fi b.miss {
     color: var(--miss);
@@ -840,7 +886,7 @@
     position: relative;
     flex: 1;
     height: 12px;
-    background: repeating-linear-gradient(90deg, #ffffff33 0 2px, transparent 2px 6px);
+    background: repeating-linear-gradient(90deg, var(--line-strong) 0 2px, transparent 2px 6px);
   }
   .ro .gauge {
     margin-top: 8px;
@@ -848,11 +894,17 @@
   .gauge i {
     position: absolute;
     inset: 0 auto 0 0;
-    background: repeating-linear-gradient(90deg, #fff 0 2px, transparent 2px 6px);
+    background: repeating-linear-gradient(90deg, var(--text) 0 2px, transparent 2px 6px);
     transition: width 0.5s cubic-bezier(0.2, 0.9, 0.2, 1);
   }
-  .gauge.dimmer i {
-    opacity: 0.7;
+  .tint i {
+    background: var(--c);
+  }
+  .hatched i {
+    background: repeating-linear-gradient(135deg, var(--c) 0 3px, transparent 3px 6px);
+  }
+  :global(html[data-theme="light"]) .pale i {
+    --c: #b9a457;
   }
   .gauge u {
     position: absolute;
@@ -897,8 +949,8 @@
   .recon .ch.full,
   .recon .btn {
     background: var(--fill);
-    border-color: var(--fill);
-    color: #fff;
+    border-color: transparent;
+    color: var(--on-accent);
   }
   .recon .btn {
     flex: 1 1 130px;
@@ -906,12 +958,12 @@
     padding: 0 12px;
     font-weight: 600;
     text-align: center;
-    border: 1px solid var(--fill);
+    border: 1px solid transparent;
   }
   .recon .btn.o {
     background: none;
     border-color: var(--ln);
-    color: #f4ecec;
+    color: var(--text);
   }
   .recon :is(.btn, .ch):disabled {
     opacity: 0.55;
@@ -926,7 +978,7 @@
     position: absolute;
     bottom: 14px;
     width: 1px;
-    background: #ffffff80;
+    background: var(--muted);
   }
   .ruler b {
     position: absolute;
@@ -967,11 +1019,11 @@
     display: block;
     min-height: 1px;
     margin: 3px 0;
-    border: 1px solid #ffffff90;
+    border: 1px solid var(--muted);
     transition: height 0.5s;
   }
   .bars i.good {
-    background: #fff;
+    background: var(--text);
   }
   .dealt {
     display: grid;
@@ -1005,7 +1057,7 @@
   .sw > button:not(.ch) {
     min-width: 0;
     font-size: 13px;
-    letter-spacing: -0.04em;
+    letter-spacing: 0;
     line-height: 1.25;
   }
   .sw img {
@@ -1038,14 +1090,14 @@
     align-items: center;
     gap: 10px;
     padding: 9px 12px 9px 20px;
-    background: #1d0f12;
+    background: var(--bg2);
   }
   .read {
     z-index: 2;
     display: grid;
     gap: 12px;
     padding: 14px 20px 16px;
-    background: #160c0e;
+    background: var(--bg2);
   }
   @keyframes up {
     from {
@@ -1080,7 +1132,7 @@
     max-width: 55%;
     padding: 0 10px;
     border: 1px solid var(--ln);
-    background: #0c0708;
+    background: var(--bg);
   }
   nav {
     grid-area: nav;
@@ -1089,9 +1141,9 @@
     min-height: 68px;
     padding-bottom: env(safe-area-inset-bottom);
     border-top: 1px solid var(--dim);
-    background: #0c0708;
+    background: var(--bg);
   }
-  .recon nav button {
+  .whole nav button {
     flex: 1;
     display: flex;
     flex-direction: column;
@@ -1100,12 +1152,12 @@
     gap: 5px;
     font-size: 12px;
     color: var(--soft);
-    letter-spacing: -0.04em;
+    letter-spacing: 0;
   }
-  .recon nav button.on {
-    color: #fff;
+  .whole nav button.on {
+    color: var(--text);
   }
-  .recon nav button.on :global(svg) {
+  .whole nav button.on :global(svg) {
     color: var(--red);
   }
   .which {
@@ -1114,11 +1166,99 @@
     z-index: 5;
     overflow-y: auto;
     padding: calc(14px + env(safe-area-inset-top)) 20px 30px;
-    background: #0c0708;
+    background: var(--bg);
     animation: open 380ms linear;
   }
   .which .li {
     max-width: 640px;
+  }
+
+  .recon :is(.ch, .btn, .larger) {
+    border-radius: var(--r-pill);
+  }
+  .recon :is(.li img, .sw img, .what img) {
+    border-radius: calc(8px * var(--rs));
+  }
+  /* In the deck's Stats: a part of the page, which scrolls as a whole. */
+  .inside {
+    margin-bottom: 12px;
+    padding: 4px 14px 14px;
+    border-radius: calc(20px * var(--rp));
+  }
+  .inside:not(.two) {
+    display: flex;
+    flex-direction: column;
+  }
+  .inside:not(.two) > :is(.strip, nav) {
+    order: -1;
+  }
+  .inside .strip {
+    border-top: none;
+  }
+  .inside nav {
+    min-height: 0;
+    margin: 12px 0 4px;
+    padding: 3px;
+  }
+  .inside nav button {
+    gap: 6px;
+    min-height: 38px;
+    padding-inline: 4px;
+  }
+  .inside .rad {
+    /* Up and down goes on scrolling the page; sideways turns it. */
+    --radar-touch: pan-y;
+    position: relative;
+    height: clamp(270px, 82vw, 400px);
+  }
+  .inside .cap {
+    margin: 0;
+  }
+  .recon .larger {
+    position: absolute;
+    right: 0;
+    top: 4px;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--dim);
+    cursor: pointer;
+  }
+  .inside .pan {
+    padding: 4px 0 0;
+    overflow: visible;
+  }
+  .recon.inside :is(.fi, .li, .ro) {
+    width: calc(100% + 16px);
+    margin: 0 -8px;
+    padding-inline: 8px;
+  }
+  .inside h1 {
+    font-size: 19px;
+  }
+  .two {
+    display: grid;
+    grid-template: "strip strip" auto "nav nav" auto "rad pan" auto / minmax(0, 1.1fr) minmax(0, 1fr);
+    column-gap: 18px;
+    align-items: start;
+  }
+  .two .rad {
+    position: sticky;
+    top: 84px;
+    height: 340px;
+  }
+  .inside :is(.tray, .read) {
+    position: sticky;
+    bottom: var(--under);
+    z-index: 4;
+    grid-column: 1 / -1;
+    margin-top: 12px;
+    border: 1px solid var(--a1);
+    border-radius: calc(16px * var(--rs));
+    background: var(--bg2);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
   }
 
   /* A phone held sideways: the radar beside what is said of it. */
@@ -1145,7 +1285,7 @@
   .columns .strip {
     border-top: none;
   }
-  .columns .strip button {
+  .columns .strip :is(button, .cell) {
     padding-block: 12px;
   }
   .columns .find {

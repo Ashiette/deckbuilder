@@ -284,6 +284,10 @@ export type Finding =
   | { key: "wipes"; n: number }
   | { key: "rare"; n: number }
   | { key: "size"; n: number };
+/** What it lights on the radar. */
+export const findingKey = (f: Finding) => "f-" + (f.key === "short" ? f.role : f.key === "lands" ? "land" : f.key === "wipes" ? "wipe" : f.key);
+/** The two to say beside the deck's cards: real gaps only. What is not here is said there already. */
+export const pressing = (all: Finding[], cards: number) => (cards < 60 ? [] : all.filter((f) => f.key !== "away" && f.key !== "rare" && f.key !== "wipes" && (f.key !== "lands" || f.far)).slice(0, 2));
 /** What is worth a look, the most pressing first. */
 export function findings(f: Figures, target: number | null, rolesKnown: boolean): Finding[] {
   const out: Finding[] = [];
