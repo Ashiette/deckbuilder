@@ -81,6 +81,9 @@
   .own [data-noswipe]:active {
     cursor: grabbing;
   }
+  .own [data-noswipe] button {
+    cursor: pointer;
+  }
   .own .cardgrid button:hover img {
     filter: brightness(1.12);
   }

@@ -31,6 +31,10 @@ class Screen {
   get panes() {
     return this.size !== "phone";
   }
+  /** Used with a mouse on a tablet- or PC-sized window: what a finger turns or slides gets buttons too. */
+  get mouse() {
+    return this.wide && !this.finger;
+  }
   /** Used with a finger rather than a mouse: every size but the PC's, and any size on a touch screen. */
   get touch() {
     return this.size !== "pc" || this.finger;

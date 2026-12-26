@@ -66,6 +66,7 @@ macro_rules! all_handlers {
             pc::open_link,
             pc::menu_entry,
             pc::set_menu_entry,
+            pc::graphics_report,
             commands::lookup_cards,
             commands::library_stats,
             commands::storage_info,

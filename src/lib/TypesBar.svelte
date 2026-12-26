@@ -1,6 +1,7 @@
 <script lang="ts">
   // The card types of the list showing (`.blist.on`), as pills: a tap jumps to a type, and the pill lit
   // follows the one on screen. Build tab and a deck's build screen.
+  import Arrows from "$lib/own/Arrows.svelte";
   import { t } from "$lib/i18n";
   import { scrollBox } from "$lib/tabs";
   import { stillMotion } from "$lib/prefs.svelte";
@@ -70,14 +71,21 @@
 </script>
 
 {#if types.length > 1}
+  <div class="strip">
   <nav aria-label={tb.cardTypes} bind:this={nav}>
     {#each types as ty (ty)}
       <button class="pill" class:soft={current === ty} data-type={ty} onclick={() => jump(ty)}>{tb.sections[ty] ?? ty}</button>
     {/each}
   </nav>
+  <Arrows el={nav} />
+  </div>
 {/if}
 
 <style>
+  .strip {
+    position: relative;
+    min-width: 0;
+  }
   nav {
     display: flex;
     gap: 6px;

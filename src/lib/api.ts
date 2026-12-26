@@ -34,6 +34,8 @@ export type RefreshResult = { checked: number; updated: number; not_found: numbe
 /** The AppImage in the applications menu (Linux); null when the app does not run from one. */
 export const menuEntry = () => invoke<boolean | null>("menu_entry");
 export const setMenuEntry = (on: boolean) => invoke<void>("set_menu_entry", { on });
+/** Linux: the web engine's page about how it draws (which chip, or the processor), in its own window. */
+export const graphicsReport = () => invoke<void>("graphics_report");
 export const appInfo = () => invoke<AppInfo>("app_info");
 export const lookupCards = (lines: string[]) => invoke<LookupResult>("lookup_cards", { lines });
 export const libraryStats = () => invoke<LibraryStats>("library_stats");

@@ -11,6 +11,7 @@
   import { t } from "$lib/i18n";
   import { press } from "$lib/press";
   import type { HomeProps } from "../own.svelte";
+  import Arrows from "../Arrows.svelte";
   import Art from "../Art.svelte";
   import Stage from "../Stage.svelte";
   import { animate, clamp, inOut, need, recordText, tween } from "../tools";
@@ -36,6 +37,7 @@
   const BIG: Box = { x: 26, y: 4, w: 360, h: 350 };
   let flying = $state.raw<{ up: HomeDeck; down: HomeDeck; a: Box; b: Box } | null>(null);
   let bigEl: HTMLElement | undefined = $state();
+  let strip: HTMLElement | undefined = $state();
   let poolEl: HTMLElement | undefined = $state();
   let whatEl: HTMLElement | undefined = $state();
   const wobble = [{ transform: "scale(1.02,.98)" }, { offset: 0.4, transform: "scale(.985,1.02)" }, { transform: "none" }];
@@ -65,7 +67,7 @@
 
 <div class="own">
   <Stage height={716} cut={370} beside={390}>
-    <Goo><i style="width:330px;height:330px;left:-90px;top:-130px;background:var(--glass-strong)"></i><i style="width:170px;height:170px;left:276px;top:222px;background:var(--a1)"></i><i style="width:90px;height:90px;left:352px;top:356px;background:var(--a1)"></i></Goo>
+    <Goo blobs={[{ x: -90, y: -130, d: 330, fill: 'var(--glass-strong)' }, { x: 276, y: 222, d: 170, fill: 'var(--a1)' }, { x: 352, y: 356, d: 90, fill: 'var(--a1)' }]} />
     <button class="blob" bind:this={bigEl} style:visibility={flying ? "hidden" : undefined} use:press={() => deck && hold(deck)} onclick={() => open(mid)} aria-label={deck?.name}><Art of={deck?.commanders ?? []} /></button>
     {#snippet below()}
     {#if deck && said}
@@ -79,9 +81,9 @@
       <button class="rd" onclick={scan} aria-label={t.scan.title}><ScanLine size={20} /></button>
       <button class="rd" onclick={log} aria-label={t.home.logGame}><Swords size={20} /></button>
     </div>
-    <div class="pool" data-noswipe>
+    <div class="shore"><div class="pool" data-noswipe bind:this={strip}>
       <div class="line" style:width="{Math.max(412, order.length * 74 + 38)}px">
-        <Goo>{#each order as id, j (j)}<i style="width:74px;height:74px;left:{19 + j * 74}px;top:{j % 2 ? 58 : 28}px;background:var(--glass-strong)"></i>{/each}</Goo>
+        <Goo blobs={order.map((_, j) => ({ x: 19 + j * 74, y: j % 2 ? 58 : 28, d: 74, fill: 'var(--glass-strong)' }))} />
         <div bind:this={poolEl}>
           {#each order as id, j (j)}
             {@const d = of(id)}
@@ -89,10 +91,10 @@
           {/each}
         </div>
       </div>
-    </div>
+    </div><Arrows el={strip} /></div>
     {/snippet}
     {#if flying}
-      {#each [["b", flying.down, flying.b], ["a", flying.up, flying.a]] as const as [k, d, b] (k)}<span class="fly" style="left:{b.x}px;top:{b.y}px;width:{b.w}px;height:{b.h}px"><Art of={d.commanders} /></span>{/each}
+      {#each [["b", flying.down, flying.b], ["a", flying.up, flying.a]] as const as [k, d, b] (k)}<span class="fly" style:transform="translate({b.x}px, {b.y}px) scale({b.w / BIG.w}, {b.h / BIG.h})"><Art of={d.commanders} /></span>{/each}
     {/if}
   </Stage>
 </div>
@@ -194,10 +196,14 @@
     place-items: center;
     background: var(--glass) !important;
   }
-  .pool {
+  .shore {
     position: absolute;
     left: 0;
     top: 548px;
+    width: 412px;
+    height: 160px;
+  }
+  .pool {
     width: 412px;
     height: 160px;
     overflow-x: auto;
@@ -215,8 +221,15 @@
     border-radius: 50% !important;
     overflow: hidden;
   }
+  /* Always at its large size, moved and shrunk as a whole: nothing is drawn again on the way. */
   .fly {
     position: absolute;
+    left: 0;
+    top: 0;
+    width: 360px;
+    height: 350px;
+    transform-origin: 0 0;
+    will-change: transform;
     z-index: 5;
     border-radius: 50%;
     overflow: hidden;

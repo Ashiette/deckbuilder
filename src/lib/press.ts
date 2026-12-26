@@ -12,11 +12,16 @@ export function press(node: HTMLElement, onpress: () => void) {
   const cancel = () => {
     clearTimeout(timer);
     start = null;
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", cancel);
   };
   const down = (e: PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     fired = false;
     start = { x: e.clientX, y: e.clientY };
+    // On the window: a mouse can leave the element before it has moved far on it.
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", cancel);
     timer = setTimeout(() => {
       fired = true;
       start = null;
@@ -40,8 +45,6 @@ export function press(node: HTMLElement, onpress: () => void) {
     if (!fired) handler();
   };
   node.addEventListener("pointerdown", down);
-  node.addEventListener("pointermove", move);
-  node.addEventListener("pointerup", cancel);
   node.addEventListener("pointercancel", cancel);
   node.addEventListener("click", click, true);
   node.addEventListener("contextmenu", menu);
@@ -52,8 +55,6 @@ export function press(node: HTMLElement, onpress: () => void) {
     destroy() {
       cancel();
       node.removeEventListener("pointerdown", down);
-      node.removeEventListener("pointermove", move);
-      node.removeEventListener("pointerup", cancel);
       node.removeEventListener("pointercancel", cancel);
       node.removeEventListener("click", click, true);
       node.removeEventListener("contextmenu", menu);

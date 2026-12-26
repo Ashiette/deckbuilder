@@ -20,6 +20,7 @@
   /** Where a drop is now (it moves without being replaced). */
   const spot = (o: Drop) => (void frame, { x: o.x - o.r, y: o.y - o.r });
   let awake = 0;
+  const planned = $derived(new Set(decks.filter((d) => d.planned).map((d) => d.id)));
   $effect(() => {
     const wide = W > 412, across = W;
     // On a wide page the drops grow until they fill about half of what is seen.
@@ -100,7 +101,7 @@
 
 <div class="own" data-noswipe bind:clientWidth={room}>
   <Stage height={H} width={W}>
-    <Goo>{#each drops as o (o.id)}<i style="width:{2 * o.r + 18}px;height:{2 * o.r + 18}px;background:var({decks.find((d) => d.id === o.id)?.planned ? '--a1' : '--glass-strong'});transform:translate({spot(o).x - 9}px,{spot(o).y - 9}px)"></i>{/each}</Goo>
+    <Goo blobs={drops.map((o) => ({ x: spot(o).x - 9, y: spot(o).y - 9, d: 2 * o.r + 18, fill: planned.has(o.id) ? 'var(--a1)' : 'var(--glass-strong)' }))} />
     {#each drops as o (o.id)}
       {@const d = decks.find((x) => x.id === o.id)}
       {#if d}
@@ -120,6 +121,7 @@
     left: 0;
     top: 0;
     touch-action: pan-y;
+    will-change: transform;
   }
   .pic {
     position: absolute;

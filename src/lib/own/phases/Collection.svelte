@@ -7,6 +7,7 @@
   import { untrack } from "svelte";
   import { screen } from "$lib/size.svelte";
   import { own, type CollectionProps } from "../own.svelte";
+  import Turn from "../Turn.svelte";
   import Stage from "../Stage.svelte";
   import { animate, clamp, finger, out, TAU, tween, wrap, type Spot } from "../tools";
   import { capitalise, rarityGroup } from "$lib/grouping";
@@ -66,6 +67,10 @@
   const now = $derived(pile?.cards[clamp(Math.round(pos), 0, pile.cards.length - 1)] ?? null);
   const jump = (m: { at: number } | undefined) => m && (goTo(m.at), show2(m.at));
   const cardAt = (p: Spot) => clamp(Math.round(pos + angle(p) / STEP), 0, (pile?.cards.length ?? 1) - 1);
+  const step = (d: number) => {
+    const j = clamp(Math.round(pos) + d, 0, (pile?.cards.length ?? 1) - 1);
+    goTo(j), show2(j);
+  };
   const touch = {
     start: (p: Spot) => (fan?.stop(), (from = pos), (a0 = angle(p))),
     move: (p: Spot) => (pos = clamp(from - ((angle(p) - a0) / STEP) * 1.15, -0.4, (pile?.cards.length ?? 1) - 0.6)),
@@ -108,6 +113,7 @@
     </div>
     {#if pile}<p>{#if now}<i class="gem {rarityGroup(now.rarity)}"></i>{capitalise(t.own.rarity[rarityGroup(now.rarity)])} · {/if}{t.own.cardOf(Math.round(clamp(pos, 0, pile.cards.length - 1)) + 1, pile.cards.length)}</p>{/if}
   </Stage>
+  {#if pile}<Turn cards {step} at={Math.round(clamp(pos, 0, pile.cards.length - 1))} n={pile.cards.length} />{/if}
 </div>
 
 <style>

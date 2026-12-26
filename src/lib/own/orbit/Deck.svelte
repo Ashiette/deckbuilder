@@ -8,6 +8,7 @@
   import { theme } from "$lib/theme.svelte";
   import { screen } from "$lib/size.svelte";
   import { own, type DeckProps } from "../own.svelte";
+  import Turn from "../Turn.svelte";
   import Stage from "../Stage.svelte";
   import { animate, byKind, entrance, finger, isHere, recordText, statusKind, TAU, tween, whereIs, wrap } from "../tools";
   import { click, turner } from "./turner";
@@ -128,6 +129,7 @@
       </div>
     {/if}
   </Stage>
+  <Turn cards step={(d) => to(at + d, 260)} at={mod(at)} {n} />
   <div class="kinds" data-noswipe>{#each parts as p (p.key)}<button class:on={now?.part === p.key} onclick={() => jump(p.key)}><b>{p.n}</b>{p.name}</button>{/each}</div>
   <div class="tools">{@render tools()}{#if pullable}<button class="main" onclick={gather}>{t.deck.gather(pullable)}</button>{/if}<button class="rec" onclick={history}>{recordText(record)} ›</button></div>
 </div>

@@ -77,7 +77,7 @@ export function entrance(node: HTMLElement, play: () => void) {
 export function toSection(from: Element | null | undefined, key: string) {
   const deck = from?.closest(".deck"), h = deck?.querySelector<HTMLElement>(`[data-sec="${key}"]`), sc = scrollBox(from);
   if (!h) return;
-  const bar = [".head", ".subs"].reduce((n, q) => { const e = deck!.querySelector<HTMLElement>(q); return n + (e && getComputedStyle(e).position === "sticky" ? e.offsetHeight : 0); }, 0);
+  const bar = [".head", ".pc-row", ".subs"].reduce((n, q) => { const e = deck!.querySelector<HTMLElement>(q); return n + (e && getComputedStyle(e).position === "sticky" ? e.offsetHeight : 0); }, 0);
   sc.scrollTo({ top: sc.scrollTop + h.getBoundingClientRect().top - (sc === document.documentElement ? 0 : sc.getBoundingClientRect().top) - bar - 10, behavior: stillMotion() ? "auto" : "smooth" });
 }
 

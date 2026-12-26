@@ -76,7 +76,21 @@ export function mouseGestures(): () => void {
     mode = "press";
     tell("touchstart", e.clientX, e.clientY);
   }
+  // A mouse can report a thousand moves a second: one per picture is enough.
+  let next: PointerEvent | null = null, frame = 0;
   function move(e: PointerEvent) {
+    if (!s || e.pointerId !== s.id) return;
+    next = e;
+    if (!frame) frame = requestAnimationFrame(flush);
+  }
+  function flush() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    const e = next;
+    next = null;
+    if (e) moved(e);
+  }
+  function moved(e: PointerEvent) {
     if (!s || e.pointerId !== s.id) return;
     if (!(e.buttons & 1)) return finish(e, false); // let go outside the window
     const x = (s.lx = e.clientX), y = (s.ly = e.clientY), dx = x - s.x, dy = y - s.y;
@@ -98,7 +112,7 @@ export function mouseGestures(): () => void {
       if (axis === "x") el.scrollLeft = from - p;
       else el.scrollTop = from - p;
       trail.push({ p, t: e.timeStamp });
-      if (trail.length > 6) trail.shift();
+      if (trail.length > 4) trail.shift();
       return;
     }
     if (tell("touchmove", x, y) && mode === "press") {
@@ -109,6 +123,9 @@ export function mouseGestures(): () => void {
   }
   function finish(e: PointerEvent, click: boolean) {
     if (!s || e.pointerId !== s.id) return;
+    if (next && click) flush(); // where it was let go
+    next = null;
+    if (!s) return;
     if (mode === "strip" && el) settle(el, axis, e.timeStamp);
     else tell(e.type === "pointercancel" ? "touchcancel" : "touchend", s.lx, s.ly);
     if (mode !== "press") {
@@ -149,6 +166,7 @@ export function mouseGestures(): () => void {
   document.addEventListener("dragstart", noGhost);
   return () => {
     cancelAnimationFrame(glide);
+    cancelAnimationFrame(frame);
     document.removeEventListener("pointerdown", down, o);
     document.removeEventListener("pointermove", move, o);
     document.removeEventListener("pointerup", up, o);

@@ -1,6 +1,7 @@
 <script lang="ts">
   // Places to jump to in a list: a colour's types, or the guilds and shards with their mana. The one shown now is lit
   // and kept in sight.
+  import Arrows from "./Arrows.svelte";
   import { stillMotion } from "$lib/prefs.svelte";
   let { items, on, go }: { items: { key: string; label: string; n: number; symbols?: string[] }[]; on: string; go: (key: string) => void } = $props();
   let row: HTMLElement | undefined = $state();
@@ -10,6 +11,7 @@
   });
 </script>
 
+<div class="strip">
 <div class="chips" bind:this={row}>
   {#each items as c (c.key)}
     <button class="chip" class:on={c.key === on} data-k={c.key} aria-current={c.key === on ? "true" : undefined} onclick={() => go(c.key)}
@@ -17,8 +19,13 @@
     >
   {/each}
 </div>
+<Arrows el={row} />
+</div>
 
 <style>
+  .strip {
+    position: relative;
+  }
   .chips {
     position: relative;
     display: flex;

@@ -10,6 +10,7 @@
   const tk = t.deck;
   import { onMount, tick, untrack } from "svelte";
   import { BACK, backable } from "$lib/back";
+  import Arrows from "$lib/own/Arrows.svelte";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Plus from "@lucide/svelte/icons/plus";
@@ -325,6 +326,17 @@
   let at = $state(0);
   // The highlight sits under the real tab: tabs are as wide as their label (« Construire » is wider
   // than « Infos »), so their places are measured, and a swipe slides between two of them.
+  // PC: the list passes under the row of sub-tabs, which then needs a ground of its own.
+  let stuck = $state(false);
+  $effect(() => {
+    if (!pc || !deckEl) return;
+    const box = scrollBox(deckEl), target = box === document.documentElement ? window : box;
+    const look = () => (stuck = box.scrollTop > 6);
+    look();
+    target.addEventListener("scroll", look, { passive: true });
+    return () => target.removeEventListener("scroll", look);
+  });
+  let chipsEl: HTMLElement | undefined = $state();
   let subBtns: HTMLButtonElement[] = $state([]);
   let subBox = $state<{ left: number; width: number }[]>([]);
   function measureSubs() {
@@ -409,13 +421,22 @@
                 {record.games ? tk.record(record.wins, record.losses, record.rate) : tk.noGame} ›
               </button>
             </div>
-            {#if pc}{@render subIcons()}{/if}
           </div>
         </section>
 {/snippet}
 
+{#snippet subBar(icons: boolean)}
+      <nav class="subs glass" style:--n={SUBS.length} style:--at={at}>
+        <span class="glider" class:dragging class:measured={!!glide} style:--gl={glide ? `${glide.left}px` : undefined} style:--gw={glide ? `${glide.width}px` : undefined} aria-hidden="true"></span>
+        {#each SUBS as s, i (s)}
+          {@const Icon = SUB_ICON[s]}
+          <button bind:this={subBtns[i]} class:on={sub === s} aria-current={icons && sub === s ? "page" : undefined} onclick={() => goSub(s)}>{#if icons}<Icon size={17} />{/if}{SUB_LABEL[s]}</button>
+        {/each}
+      </nav>
+{/snippet}
+
 {#snippet subIcons()}
-  <nav class="subs-bottom" class:glass={!pc}>
+  <nav class="subs-bottom glass">
     {#each SUBS as s (s)}
       {@const Icon = SUB_ICON[s]}
       <button class:on={sub === s} onclick={() => goSub(s)}><span class="ic"><Icon size={20} /></span>{SUB_LABEL[s]}</button>
@@ -426,7 +447,7 @@
 <!-- PC: the actions are in the row above already. -->
 {#snippet none()}{/snippet}
 {#snippet chips()}
-  <div class="chips">
+  <div class="chips" bind:this={chipsEl}>
     <button class="pill" onclick={() => openRecon(deckId)} title={t.recon.openSub}><Radar size={15} /> {t.recon.open}</button>
     <button class="pill" onclick={() => ((addingCards = true), (message = ""))}><Plus size={15} /> {tk.addCard}</button>
     <button class="pill" class:on={picker.on} aria-pressed={picker.on} onclick={() => (picker.on ? picker.stop() : picker.start())}
@@ -489,12 +510,13 @@
     {/if}
     <div class="main">
     {#if pc}
-      <!-- PC: "‹ All decks" first in the list's top row, the list's actions after it, ⋯ at the end. -->
-      <header class="pc-row">
-        <button class="back" onclick={() => onback()}><ChevronLeft size={18} /> {tk.allDecks}</button>
-        {#if deck && sub === "cards"}{@render chips()}{:else}<span class="spacer"></span>{/if}
+      <!-- PC: "‹ All decks", the sub-tabs and ⋯ stay at the top of the list; its actions in a row under them. -->
+      <header class="pc-row" class:stuck>
+        <button class="back" onclick={() => onback()} title={tk.allDecks} aria-label={tk.allDecks}><ChevronLeft size={20} /></button>
+        {#if deck && !error}{@render subBar(true)}{:else}<span class="spacer"></span>{/if}
         <button class="round" onclick={() => (more = true)} aria-label={tk.more}><Ellipsis size={20} /></button>
       </header>
+      {#if deck && sub === "cards"}<div class="pc-chips">{@render chips()}<Arrows el={chipsEl} /></div>{/if}
     {:else}
     <header class="head" class:slim>
       <button class="round" onclick={() => onback()} aria-label={tk.allDecks}><ChevronLeft size={20} /></button>
@@ -529,14 +551,7 @@
       <p class="muted">{t.common.loading}</p>
     {:else}
       <!-- One bar for every sub-tab, staying in place; its highlight glides to the tab (and follows a swipe). -->
-      {#if !panes}
-      <nav class="subs glass" style:--n={SUBS.length} style:--at={at}>
-        <span class="glider" class:dragging class:measured={!!glide} style:--gl={glide ? `${glide.left}px` : undefined} style:--gw={glide ? `${glide.width}px` : undefined} aria-hidden="true"></span>
-        {#each SUBS as s, i (s)}
-          <button bind:this={subBtns[i]} class:on={sub === s} onclick={() => goSub(s)}>{SUB_LABEL[s]}</button>
-        {/each}
-      </nav>
-      {/if}
+      {#if !panes}{@render subBar(false)}{/if}
 
       <!-- The sub-tabs' contents side by side, following the finger (lib/pager.ts); each keeps its state once opened. -->
       <div
@@ -609,7 +624,7 @@
         {/each}
       </div>
       {#if panes && !short && !pc}
-        <!-- Tablet: the sub-tabs as icons under the list (PC: at the foot of the commander's pane). -->
+        <!-- Tablet: the sub-tabs as icons under the list (PC: at the top of the list). -->
         {@render subIcons()}
       {/if}
     {/if}
@@ -1143,11 +1158,36 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    margin-bottom: 12px;
+    position: sticky;
+    top: 0;
+    z-index: 14;
+    margin: -14px -16px 0;
+    padding: 12px 16px;
+    border-radius: calc(22px * var(--rp)) calc(22px * var(--rp)) 0 0;
   }
-  .pc-row .chips {
+  .pc-row.stuck {
+    /* What .main looks like, opaque. */
+    background: color-mix(in srgb, var(--bg2) 82%, var(--bg));
+  }
+  .pc-row .subs {
+    position: relative;
+    top: 0;
     flex: 1;
     min-width: 0;
+    margin: 0;
+  }
+  .pc-row .subs button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    cursor: pointer;
+  }
+  .pc-chips {
+    position: relative;
+    margin-bottom: 12px;
+  }
+  .pc-chips .chips {
     margin: 0;
   }
   .pc-row .spacer {
@@ -1158,7 +1198,7 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 8px 14px 8px 10px;
+    padding: 8px;
     border-radius: var(--r-pill);
     color: var(--muted);
   }
@@ -1187,7 +1227,7 @@
   .hero.pc .hero-text {
     left: 20px;
     right: 8px;
-    bottom: 0;
+    bottom: 14px;
   }
   .deck-name {
     font-size: 13px;
@@ -1209,13 +1249,6 @@
     align-items: center;
     gap: 6px;
     margin-top: 4px;
-  }
-  .hero.pc .subs-bottom {
-    position: static;
-    margin: 14px 0 0;
-    padding: 0;
-    background: none;
-    border: none;
   }
   /* A deck without a commander yet (planned): the pane keeps its place, without art. */
   .art.none {

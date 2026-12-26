@@ -30,6 +30,28 @@ pub fn set_menu_entry(on: bool) -> crate::error::Result<()> {
     Ok(())
 }
 
+/// The web engine's own report on how it draws (webkit://gpu), in a window of its own: which graphics chip, and
+/// whether pages are drawn by it or by the processor.
+#[tauri::command]
+pub async fn graphics_report(app: tauri::AppHandle) -> crate::error::Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        use tauri::Manager;
+        if let Some(w) = app.get_webview_window("graphics") {
+            let _ = w.set_focus();
+            return Ok(());
+        }
+        let url = "webkit://gpu".parse().expect("a valid address");
+        tauri::WebviewWindowBuilder::new(&app, "graphics", tauri::WebviewUrl::External(url))
+            .title("Khonsu: graphics")
+            .inner_size(900.0, 900.0)
+            .build()
+            .map_err(|e| crate::error::Error::Other(e.to_string()))?;
+    }
+    let _ = app;
+    Ok(())
+}
+
 #[cfg(target_os = "linux")]
 pub mod linux {
     use std::path::{Path, PathBuf};
@@ -150,11 +172,13 @@ pub mod linux {
     /// own and asks only when the scan screen opens; sound and screen recording stay refused.
     pub fn allow_camera(window: &tauri::WebviewWindow) {
         use webkit2gtk::glib::prelude::*;
-        use webkit2gtk::{PermissionRequestExt, SettingsExt, UserMediaPermissionRequest, UserMediaPermissionRequestExt, WebViewExt};
+        use webkit2gtk::{HardwareAccelerationPolicy, PermissionRequestExt, SettingsExt, UserMediaPermissionRequest, UserMediaPermissionRequestExt, WebViewExt};
         let _ = window.with_webview(|w| {
             let view = w.inner();
             if let Some(s) = WebViewExt::settings(&view) {
                 s.set_enable_media_stream(true);
+                // Drawn by the graphics chip whenever there is one, not only when a page asks for it (older versions).
+                s.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Always);
             }
             view.connect_permission_request(|_, request| {
                 let Some(r) = request.downcast_ref::<UserMediaPermissionRequest>() else { return false };

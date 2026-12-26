@@ -26,7 +26,7 @@
 
 <div class="own">
   {#if !screen.panes}<Stage height={444}>
-    <Goo><i style="width:330px;height:330px;left:-90px;top:-130px;background:var(--glass-strong)"></i><i style="width:170px;height:170px;left:276px;top:222px;background:var(--a1)"></i></Goo>
+    <Goo blobs={[{ x: -90, y: -130, d: 330, fill: 'var(--glass-strong)' }, { x: 276, y: 222, d: 170, fill: 'var(--a1)' }]} />
     {#if deck.commanders[0]}<div class="blob"><Art of={deck.commanders} name="deck-art" /></div>{/if}
     <div class="what">
       <h2>{deck.commanders.length ? deck.commanders.map((c) => cn(c.name, c.oracle_id)).join(" + ") : deck.name}</h2>

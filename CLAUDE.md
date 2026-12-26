@@ -87,7 +87,8 @@ The full specification (decisions, data model, screens, build order) is the Clau
 | `src/lib/DeckPickBar.svelte` | Actions on several chosen cards of a deck (its list, the build screen's Added list): Where… (`PlaceCards`, Rust `decks::set_place`), wishlist, proxies, Remove… (`RemoveCards`) |
 | `src/lib/api.ts` | Typed wrappers around the commands |
 | `src/lib/call.ts` | The commands' order: they run beside the window's own thread (`command(async)`), a change waits for the one before it, a read for the changes. A new command that writes goes in `CHANGES` (`npm test` checks) |
-| `src/lib/mouse.ts` | The mouse as a finger: a click-and-drag is told to the touch gestures, and moves rows that scroll sideways. What has its own pointer dragging wears `data-nodrag` (`finger()` does it by itself); text one may select: `READ` |
+| `src/lib/mouse.ts` | The mouse as a finger: a click-and-drag is told to the touch gestures, and moves rows that scroll sideways. What has its own pointer dragging wears `data-nodrag` (`finger()` does it by itself); text one may select: `READ`. On the PC whatever is turned or slid can also be clicked: `own/Arrows` (a row that goes on), `own/Turn` (previous / next), shown when `screen.mouse` |
+| `src/lib/own/confluence/blobs.ts` | The PC's merging drops as curves, tested; the phone keeps `Goo`'s SVG filter (on Linux the processor computes it) |
 | `src/lib/scale.ts`, `scaleWindow` in `size.svelte.ts` | PC: the interface grows with the window (the web view's zoom, so layouts see about 1500 × 900 whatever the screen), times Settings › Interface size; `density()` for canvases and picture sizes |
 | `src/lib/i18n/`, `cardnames.svelte.ts` | Every text of the app, one file per language found by itself (`en.ts` is the source, also for the game rules and, in `engine`, the Rust messages; missing texts show in English; adding one: `docs/TRANSLATING.md`); card names shown in French (`cn()`) |
 | `src/lib/theme.svelte.ts` | Dark / Light / Auto and the CSS variables from the commander art; `src/app.css` = shared look |
@@ -244,7 +245,9 @@ The repository uses SHA-256 commit IDs: `actions/checkout` does not support them
     ready 2026-12-25, waits for Warren's push and the first run on GitHub.
     After Warren's first try of the AppImage (2026-12-25): work off the window's thread, 60 pictures a second at most,
     nothing animated for ever (`loop` and `inUse` in `own/tools.ts`, `html.away`), the screen's own chip also with a second
-    screen on the NVIDIA side, mouse gestures, interface growing with the window.
+    screen on the NVIDIA side, mouse gestures, interface growing with the window. Second round (2026-12-26): drops as
+    curves, the app's colours change once a deck stays chosen (`theme.svelte.ts`), a deck's sub-tabs at the top of the
+    PC's middle column, Settings › About › Graphics = WebKit's own report (`webkit://gpu`).
 
 ## Agent skills
 

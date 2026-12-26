@@ -27,6 +27,7 @@
   import { theme, type Mode, type NoDeck } from "$lib/theme.svelte";
   import {
     appInfo,
+    graphicsReport,
     menuEntry,
     setMenuEntry,
     cardImage,
@@ -98,6 +99,7 @@
   // Data and storage.
   let storage = $state<StorageInfo | null>(null);
   let dataMsg = $state("");
+  let graphicsMsg = $state("");
   let dataBusy = $state(false);
   const loadStorage = () => {
     storageInfo().then((x) => (storage = x)).catch((e) => (dataMsg = String(e)));
@@ -632,6 +634,12 @@
     <h2><Info size={18} /> {ts.sections.about}</h2>
     {#if info}<p><strong>Khonsu : MTG Commander Deckbuilder</strong></p>
     <p>{ts.versionLine(info.version, info.platform, sync.enabled)}</p>{/if}
+    {#if info?.platform === "linux"}
+      <div class="setting">
+        <span><strong>{ts.graphics}</strong><small>{graphicsMsg || ts.graphicsSub}</small></span>
+        <button onclick={() => graphicsReport().catch((e) => (graphicsMsg = String(e)))}>{ts.graphicsOpen}</button>
+      </div>
+    {/if}
     <p class="hint">{ts.licence}</p>
     <p class="hint">{ts.sources}</p>
     <p class="hint">{ts.fanContent}</p>

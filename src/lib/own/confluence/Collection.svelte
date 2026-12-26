@@ -55,7 +55,7 @@
 
 <div class="own">
   <Stage height={206}>
-    <Goo>{#each piles as p (p.key)}{@const o = at[p.key] ?? goal[p.key]}<i style="left:{o.x - o.s / 2}px;top:{o.y - o.s / 2}px;width:{o.s}px;height:{o.s}px;background:{p.colour}"></i>{/each}</Goo>
+    <Goo blobs={piles.map((p) => ((o) => ({ x: o.x - o.s / 2, y: o.y - o.s / 2, d: o.s, fill: p.colour }))(at[p.key] ?? goal[p.key]))} />
     {#each piles as p (p.key)}
       {@const o = at[p.key] ?? goal[p.key]}
       <button aria-pressed={on.includes(p.key)} aria-label="{p.name}: {p.n}" style="left:{o.x - o.s / 2}px;top:{o.y - o.s / 2}px;width:{o.s}px;height:{o.s}px;color:{p.on} !important" onclick={() => mix(p.key)}><b style:font-size="{on.includes(p.key) ? 23 : 13}px">{p.n.toLocaleString(locale)}</b>{#if on.includes(p.key)}<span>{p.name}</span>{/if}</button>

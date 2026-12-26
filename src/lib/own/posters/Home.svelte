@@ -14,6 +14,7 @@
   import type { HomeProps } from "../own.svelte";
   import Art from "../Art.svelte";
   import Fit from "../Fit.svelte";
+  import Turn from "../Turn.svelte";
   import { need, recordText } from "../tools";
 
   let { decks, sel, select, open, hold, play, live, scan, log, history }: HomeProps = $props();
@@ -38,6 +39,7 @@
     const i = at;
     if (strip && strip.clientHeight && Math.round(strip.scrollTop / strip.clientHeight) !== i && !scrolling) strip.scrollTo({ top: i * strip.clientHeight, behavior: stillMotion() ? "auto" : "smooth" });
   });
+  const step = (d: number) => (clearTimeout(rest), (scrolling = false), select(decks[(at + d + decks.length) % decks.length].id));
   onMount(() => void (strip && (strip.scrollTop = at * strip.clientHeight)));
   const from = $derived(Math.max(0, Math.min(decks.length - 9, at - 4)));
 </script>
@@ -51,6 +53,7 @@
       </button>
     {/each}
   </div>
+  <div class="turns"><Turn upright {step} {at} n={decks.length} /></div>
   <div class="dots" aria-hidden="true">{#each decks.slice(from, from + 9) as d (d.id)}<i class:on={d.id === deck.id}></i>{/each}</div>
   <div class="foot">
     <div class="row">
@@ -73,6 +76,17 @@
     display: grid;
     grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
     align-items: end;
+  }
+  :global(.wide) :is(.posters, .turns) {
+    grid-area: 1 / 1;
+  }
+  .turns {
+    --turn-r: 10px;
+    position: relative;
+    z-index: 1;
+    justify-self: end;
+    align-self: center;
+    margin-right: 10px;
   }
   :global(.wide) .posters {
     height: clamp(340px, 52vh, 560px);

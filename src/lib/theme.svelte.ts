@@ -3,7 +3,9 @@
 // here it becomes CSS variables on <html> (palette.ts). Bracket, win/loss and mana colours never follow it.
 import { artPalette, deckTiles, keep, mostPlayedDecks, remember, type Palette } from "$lib/api";
 import { designStyle, designVars, hasLight, isDesign, isKit, isOwn, lookOf, type Design } from "$lib/designs";
+import { untrack } from "svelte";
 import { moon } from "$lib/moon";
+import { screen } from "$lib/size.svelte";
 
 export type Mode = "dark" | "light" | "auto";
 /** What tabs without a deck (Collection, Lists, Build…) take their colours from. */
@@ -119,31 +121,40 @@ export function startTheme() {
 
   refreshMostPlayed();
 
+  let first = true;
   // Which art colours the app now. "Most played" falls back to the last deck viewed until a game is logged.
   $effect(() => {
     const fallback =
       theme.noDeck === "chosen" ? theme.chosenArt : theme.noDeck === "most" ? (theme.mostArt ?? theme.lastArt) : theme.lastArt;
     const art = !theme.dynamic ? null : (theme.screenArt ?? fallback);
     const hue = theme.screenArt ? theme.screenAccent : null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // New colours draw the whole window again. On the PC, where the mouse goes over one deck after another, the
+    // app takes a deck's colours once one stays on it.
+    const wear = (p: Palette) => {
+      if (first || untrack(() => screen.size) !== "pc") theme.palette = p;
+      else timer = setTimeout(() => (theme.palette = p), 220);
+      first = false;
+    };
     if (!art) {
-      theme.palette = DEFAULT_PALETTE;
-      return;
+      wear(DEFAULT_PALETTE);
+      return () => clearTimeout(timer);
     }
     const known = cache.get(art);
     if (known) {
-      theme.palette = withAccent(known, hue);
-      return;
+      wear(withAccent(known, hue));
+      return () => clearTimeout(timer);
     }
     let current = true;
     artPalette(art)
       .then((p) => {
         cache.set(art, p);
-        if (current) theme.palette = withAccent(p, hue);
+        if (current) wear(withAccent(p, hue));
       })
       .catch(() => {
-        if (current) theme.palette = DEFAULT_PALETTE;
+        if (current) wear(DEFAULT_PALETTE);
       });
-    return () => (current = false);
+    return () => ((current = false), clearTimeout(timer));
   });
 
   // Windows: the window's title bar follows the app, not the system (null: the system's, as "Auto" asks).

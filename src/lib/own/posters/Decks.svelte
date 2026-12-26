@@ -54,10 +54,10 @@
 <div class="own" use:entrance={arrive}>
   <div class="behind" aria-hidden="true"><div>{#if deck}<Art of={deck.commanders} bind:el={img} />{/if}</div></div>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="names" class:many bind:this={list} onpointerdown={slide} onpointermove={slide}>
+  <div class="names" class:many bind:this={list} onpointerdown={slide} onpointermove={(e) => e.pointerType !== "mouse" && slide(e)}>
     {#each decks as d, i (d.id)}
       {@const n = need(d)}
-      <button class:on={i === at} use:press={() => hold(d)} onclick={() => open(d.id)}>
+      <button class:on={i === at} onpointerenter={(e) => e.pointerType === "mouse" && (at = i)} use:press={() => hold(d)} onclick={() => open(d.id)}>
         <span class="nm" style:view-transition-name={named === d.id ? "deck-name" : undefined}><Fit text={d.name} font={"'Bebas Neue'"} max={screen.wide ? (many ? 84 : 116) : many ? 54 : 78} min={many ? 28 : 34} lift={0.14} /></span>
         <small>{recordText(d.record)} <b class={n.kind}>{n.text}</b></small>
         <span class="hex"><Hex n={d.bracket} size={32} /></span>
