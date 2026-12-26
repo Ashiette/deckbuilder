@@ -473,13 +473,28 @@ html[data-design="phases"] .deck .hero.in-pane:not(.pc) .hero-text {
   padding-top: 14px;
 }
 html[data-design="phases"] .deck .hero.pc .art {
-  inset: 24px auto auto -34%;
-  width: min(134%, 62cqh);
+  position: static;
+  height: auto;
+  width: min(100% - 24px, 58cqh);
+  margin: 18px auto 0;
   aspect-ratio: 1;
+}
+html[data-design="phases"] .deck .hero.pc .hero-text {
+  position: static;
+  padding: 18px 8px 0 20px;
 }
 html[data-design="phases"] .deck.pc .main {
   background: none;
   border-color: transparent;
+}
+/* The list goes out into the sky under the sub-tabs, with no band. */
+html[data-design="phases"] .deck.pc .pc-row.stuck {
+  border-radius: 0;
+  background: linear-gradient(color-mix(in srgb, var(--bg2) 42%, var(--bg)) 78%, transparent);
+}
+/* Under Home's orbits: pieces of sky, not boxes. */
+html[data-design="phases"] .deckrows.compact button:not(.on) {
+  background: color-mix(in srgb, var(--bg) 62%, transparent) !important;
 }
 html[data-design="phases"] .deck .deck-name {
   text-transform: none;

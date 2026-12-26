@@ -24,7 +24,7 @@
     const run = tween(700, (k) => ((from ||= lit), (lit = from + (to - from) * k)));
     return () => run.stop();
   });
-  const sats = $derived([...kinds.map((k) => ({ key: k.key, name: k.name, n: k.n })), { key: "off", name: t.own.notHere, n: offN }]);
+  const sats = $derived([...kinds.map((k) => ({ key: k.key, name: k.name, n: k.n })), ...(offN || dark ? [{ key: "off", name: t.own.notHere, n: offN }] : [])]);
   let spin = $state(0);
   onMount(() => void tween(900, (k) => (spin = -1.1 * (1 - k)), out));
 
@@ -56,10 +56,10 @@
     {/each}
   </Stage>
   <div class="tools">{@render tools()}</div>
-  <div class="title">
+  {#if (dark && pullable) || !screen.panes}<div class="title">
     {#if dark && pullable}<h2>{t.own.notHere}</h2><button class="gather" onclick={gather}>{t.deck.gather(pullable)}</button>
     {:else}<button class="rec" onclick={history}>{record.games ? t.own.record(record.wins, record.losses) : t.decks.noGame} ›</button>{/if}
-  </div>
+  </div>{/if}
 </div>
 {@render cards(null)}
 
@@ -97,6 +97,8 @@
     font-weight: 500;
     color: var(--muted);
     white-space: nowrap;
+    /* The orbit passes behind the word. */
+    text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 5px var(--bg), 0 0 5px var(--bg);
   }
   .sat.off {
     background: var(--bg) !important;

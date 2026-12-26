@@ -273,3 +273,8 @@ html[data-design="construct"] .table .panel::before {
 html[data-design="construct"] .table {
   --hair: color-mix(in srgb, var(--text) 42%, transparent);
 }
+/* The decks under Home's drawing: labels on the sheet. */
+html[data-design="construct"] .deckrows.compact {
+  --row-r: 0;
+  --thumb-r: 0;
+}

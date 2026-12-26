@@ -3,6 +3,7 @@ import Collection from "./Collection.svelte";
 import Deck from "./Deck.svelte";
 import Decks from "./Decks.svelte";
 import Home from "./Home.svelte";
+import Thumb from "./Thumb.svelte";
 import Life from "./Life.svelte";
 import Nav from "./Nav.svelte";
 import type { OwnSet } from "../own.svelte";
@@ -14,4 +15,4 @@ const change: OwnSet["change"] = (from, to, i, j) => {
   play(from, [{ transform: "none" }, { transform: `scale(.92) rotate(${i < j ? -5 : 5}deg)` }], 640);
   return play(to, [{ clipPath: `circle(26px at ${at})` }, { clipPath: `circle(150vh at ${at})` }], 680, "cubic-bezier(.5,0,.2,1)");
 };
-export default { Nav, navHeight: 118, Home, Decks, Deck, Collection, Life, change, turn: (a, b) => (turned(a, b) / TAU) * 40 } satisfies OwnSet;
+export default { Nav, navHeight: 118, Home, Decks, Deck, Collection, Life, change, turn: (a, b) => (turned(a, b) / TAU) * 40, Thumb } satisfies OwnSet;

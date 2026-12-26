@@ -28,14 +28,19 @@
   const small = $derived(Math.min(60, (TAU * RO * 0.78) / Math.min(M, LIT)));
   let mid = $state(0);
   $effect(() => {
-    const ids = shown.map((d) => d.id);
-    untrack(() => {
-      if (busy) return;
-      mid = ids.includes(sel) ? sel : (ids[0] ?? 0);
-      const kept = orbit.filter((i) => ids.includes(i) && i !== mid);
-      orbit = [...kept, ...ids.filter((i) => i !== mid && !kept.includes(i))];
-    });
+    void [shown, sel];
+    untrack(sync);
   });
+  /** The moons follow the decks and the one chosen, also from the names below. */
+  function sync() {
+    if (busy) return; // done again once the two have changed places
+    const ids = shown.map((d) => d.id), want = ids.includes(sel) ? sel : (ids[0] ?? 0);
+    const fly = mid !== want && ids.includes(mid) && active();
+    if (!fly) mid = want;
+    const kept = orbit.filter((i) => ids.includes(i) && i !== mid);
+    orbit = [...kept, ...ids.filter((i) => i !== mid && !kept.includes(i))];
+    if (fly) swap(orbit.indexOf(want));
+  }
   let busy = false;
   let turn = $state(0);
   /** While two change places: where each of them is. */
@@ -58,7 +63,7 @@
   onMount(() => loop((dt) => resting && !busy && (turn += dt * (many ? 0.02 : 0.035)), () => active() && inUse()).stop);
 
   async function swap(j: number) {
-    if (busy) return;
+    if (busy) return select(orbit[j]); // it comes next
     busy = true;
     const was = mid, now = orbit[j], a0 = place(j).a;
     select(now);
@@ -76,6 +81,7 @@
     orbit[j] = was;
     flight = {};
     busy = false;
+    sync();
   }
   const at = (id: number) => {
     if (flight[id]) return flight[id];
@@ -126,7 +132,7 @@
     <div class="wheel" use:finger={touch} data-noswipe>
       {#each shown as d (d.id)}
         {@const p = at(d.id)}
-        {#if p.s > 1}<button
+        {#if p.s > 5}<button
           class="moon"
           style:transform="translate({p.x - BIG / 2}px, {p.y - BIG / 2}px) scale({p.s / BIG})"
           style:z-index={p.z}
@@ -151,7 +157,7 @@
     <button class="play" onclick={play}><Play size={24} />{live ? t.home.continueGame : t.home.playGame}</button>
     <button class="ring" style="left:40px" onclick={scan} aria-label={t.scan.title}><ScanLine size={20} /></button>
     <button class="ring" style="right:40px" onclick={log} aria-label={t.home.logGame}><Swords size={20} /></button>
-    <button class="streak" onclick={history}>{deck ? streakText(results(deck.id)) : ""}</button>
+    <button class="streak" onclick={history}>{deck?.record.games ? streakText(results(deck.id)) : ""}</button>
     {/snippet}
   </Stage>
 </div>

@@ -269,7 +269,7 @@
       {#if wide && mine && frontDeck}
         <section class="a-own">
           {@render ownHome()}
-          {#if !mine.pool && panels.length > 1}<div class="own picks"><DeckRows compact decks={panels} on={frontDeck.id} open={show} hold={(d) => (held = d)} /></div>{/if}
+          {#if !mine.pool && panels.length > 1}<div class="own picks"><DeckRows compact Thumb={mine.Thumb} decks={panels} on={frontDeck.id} open={show} hold={(d) => (held = d)} /></div>{/if}
         </section>
       {/if}
       {#if !mine || wide}

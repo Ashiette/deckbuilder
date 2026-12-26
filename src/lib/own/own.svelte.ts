@@ -89,6 +89,8 @@ export type OwnSet = {
   ring?: boolean;
   /** Its Home shows every deck already: no names under it on a tablet or PC. */
   pool?: boolean;
+  /** A deck's small picture in the names under Home; its commander's art without it. */
+  Thumb?: Component<{ deck: HomeDeck }>;
   /** The number itself, where it moves in its own way. */
   Digits?: Component<{ value: number }>;
   /** Something over the whole table. */

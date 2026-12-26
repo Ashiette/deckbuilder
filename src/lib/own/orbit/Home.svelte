@@ -119,7 +119,7 @@
       <p><b>{t.own.ofHere(Math.round(Math.max(0, readiness(deck)) * 100))}</b>{#if said.kind !== "here"} · <b class={said.kind}>{said.text}</b>{/if}</p>
     </div>
     <div class="acts"><button class="main" onclick={play}><Play size={18} /> {live ? t.home.continueGame : t.home.playGame}</button><button class="rd" onclick={scan} aria-label={t.scan.title}><ScanLine size={19} /></button><button class="rd" onclick={log} aria-label={t.home.logGame}><Swords size={19} /></button></div>
-    <button class="streak" onclick={history}><b class:miss={games[0] === "loss"}>{streakText(games)}</b>{#if games.length}<small>{t.own.innerRing}</small>{/if}</button>
+    {#if games.length}<button class="streak" onclick={history}><b class:miss={games[0] === "loss"}>{streakText(games)}</b><small>{t.own.innerRing}</small></button>{/if}
     {/snippet}
   </Stage>
 </div>
