@@ -15,4 +15,4 @@ const change: OwnSet["change"] = (from, to, i, j) => {
   play(from, [{ transform: "none" }, { transform: `translateX(${-30 * d}%)` }], 460);
   return play(to, [{ transform: `translateX(${100 * d}%)` }, { transform: "none" }], 460, "cubic-bezier(.1,.8,.1,1)");
 };
-export default { Nav, navHeight: 88, Home, Decks, Deck, Collection, Life, Digits, change, turn: (a, b) => (a.y - b.y) / 24 } satisfies OwnSet;
+export default { Nav, navHeight: 88, Home, Decks, Deck, Collection, Life, Digits, change, turn: (a, b) => (a.y - b.y) / 24, pool: true } satisfies OwnSet;

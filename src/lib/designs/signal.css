@@ -81,6 +81,10 @@ html[data-design="signal"] div.home .panel-top {
   flex-direction: row;
   align-items: center;
 }
+/* Recently played: two and two, none alone on its row. */
+html[data-design="signal"] div.home.wide .rows {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 /* Actions as cards: the first one lit. */
 html[data-design="signal"] div.home:not(.short, .middle) .actions {
   display: grid;

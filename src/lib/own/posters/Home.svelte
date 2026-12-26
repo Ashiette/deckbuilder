@@ -11,6 +11,7 @@
   import { readiness } from "$lib/moon";
   import { press } from "$lib/press";
   import { stillMotion } from "$lib/prefs.svelte";
+  import { screen } from "$lib/size.svelte";
   import type { HomeProps } from "../own.svelte";
   import Art from "../Art.svelte";
   import Fit from "../Fit.svelte";
@@ -41,6 +42,21 @@
   });
   const step = (d: number) => (clearTimeout(rest), (scrolling = false), select(decks[(at + d + decks.length) % decks.length].id));
   onMount(() => void (strip && (strip.scrollTop = at * strip.clientHeight)));
+  let names: HTMLElement | undefined = $state();
+  let room = $state(0);
+  let tall = $state(0);
+  // One column while every name fits, then two; the letters as large as the room allows.
+  const LEAST = 30;
+  const rows = $derived(decks.length * LEAST <= tall || room < 300 ? decks.length : Math.ceil(decks.length / 2));
+  const row = $derived(Math.max(LEAST, Math.min(56, Math.floor(tall / rows))));
+  // The name of the poster shown stays in sight in the list (only the list moves, never the page).
+  $effect(() => {
+    const b = names?.children[at] as HTMLElement | undefined;
+    if (!names || !b || !room || !row) return;
+    const top = b.offsetTop - names.offsetTop;
+    if (top < names.scrollTop) names.scrollTop = top;
+    else if (top + b.offsetHeight > names.scrollTop + names.clientHeight) names.scrollTop = top + b.offsetHeight - names.clientHeight;
+  });
   const from = $derived(Math.max(0, Math.min(decks.length - 9, at - 4)));
 </script>
 
@@ -53,9 +69,15 @@
       </button>
     {/each}
   </div>
-  <div class="turns"><Turn upright {step} {at} n={decks.length} /></div>
   <div class="dots" aria-hidden="true">{#each decks.slice(from, from + 9) as d (d.id)}<i class:on={d.id === deck.id}></i>{/each}</div>
   <div class="foot">
+    {#if screen.wide && decks.length > 1}
+      <!-- Beside the poster: every deck by name, in the posters' own letters, and the arrows at the right edge. -->
+      <div class="turns"><Turn {step} {at} n={decks.length} /></div>
+      <div class="names" bind:this={names} bind:clientWidth={room} bind:clientHeight={tall} style:--rows={rows} style:--row="{row}px">
+        {#each decks as d, i (d.id)}<button class:on={i === at} aria-current={i === at ? "true" : undefined} title={d.name} use:press={() => hold(d)} onclick={() => step(i - at)}>{d.name}</button>{/each}
+      </div>
+    {/if}
     <div class="row">
       <button class="fig" onclick={history}><span><b>{deck.record.games ? `${Math.round((100 * deck.record.wins) / deck.record.games)}%` : "–"}</b><small>{recordText(deck.record)}</small></span><span><b>{Math.round(Math.max(0, readiness(deck)) * 100)}</b><small class={said.kind}>{said.text}</small></span></button>
       <Hex n={deck.bracket} size={40} />
@@ -77,31 +99,65 @@
     grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
     align-items: end;
   }
-  :global(.wide) :is(.posters, .turns) {
-    grid-area: 1 / 1;
-  }
-  .turns {
-    --turn-r: 10px;
-    position: relative;
-    z-index: 1;
-    justify-self: end;
-    align-self: center;
-    margin-right: 10px;
-  }
-  :global(.wide) .posters {
-    height: clamp(340px, 52vh, 560px);
+  :global(.wide) :is(.posters, .foot) {
+    height: clamp(420px, 62vh, 680px);
   }
   :global(.wide) .dots {
     display: none;
   }
   :global(.wide) .foot {
-    padding: 0 0 12px 24px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 4px 0 0 24px;
   }
   :global(.wide) .foot .row {
     flex-wrap: wrap;
+    align-items: center;
+  }
+  :global(.wide) .foot :is(.fig, .sq) {
+    flex: 1;
   }
   :global(.wide) .foot .main {
     flex: 1 0 100%;
+  }
+  .turns {
+    --turn-r: 10px;
+  }
+  .turns :global(.turn) {
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .turns :global(.turn span) {
+    order: -1;
+    flex: 1;
+    font: 400 30px/1 "Bebas Neue", sans-serif;
+    color: var(--muted);
+  }
+  .names {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(var(--rows), var(--row));
+    grid-auto-columns: minmax(0, 1fr);
+    column-gap: 16px;
+    margin: 10px 0 14px;
+  }
+  .names button {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    text-align: left;
+    text-transform: uppercase;
+    font: 400 calc(var(--row) * 0.82) / var(--row) "Bebas Neue", sans-serif;
+    cursor: pointer;
+  }
+  .names button:hover,
+  .names .on {
+    color: var(--a1);
   }
   .posters {
     height: min(118vw, 58vh);
